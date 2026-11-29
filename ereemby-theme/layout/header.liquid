@@ -75,6 +75,23 @@
       margin-top: 0 !important;
     }
   }
+
+  /* Cabeçalho em vidro */
+  .gx-header {
+    background: rgba(0,0,0,0.55);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .gx-header-logo { box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 0 18px rgba(255,66,42,.35); }
+  .gx-header #cart-btn, .gx-header #wishlist-btn, .gx-header #mobile-search-btn, .gx-header #user-btn {
+    border-radius: 9999px;
+  }
+  .gx-header #cart-btn, .gx-header #wishlist-btn {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.10);
+  }
+  #cart-badge, #wishlist-badge { box-shadow: 0 0 12px rgba(255,66,42,.6) !important; }
 </style>
 
 <script>
@@ -119,16 +136,16 @@
   })();
 </script>
 
-<header class="bg-black border-b border-neutral-800 shadow-lg sticky top-0 z-40">
+<header class="gx-header sticky top-0 z-40">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
     <div class="flex justify-between h-16">
       <div class="flex">
         <div class="flex items-center">
           <a href="/" class="flex items-center gap-2 pr-4">
             {% if store.icon %}
-              <img src="{{ store.icon }}" alt="{{ store.name }}" class="w-7 h-7 rounded-lg object-cover flex-shrink-0">
+              <img src="{{ store.icon }}" alt="{{ store.name }}" class="w-8 h-8 rounded-xl object-cover flex-shrink-0 gx-header-logo">
             {% endif %}
-            <span class="text-[12px] sm:text-[16px] text-white line-clamp-2">
+            <span class="text-[12px] sm:text-[16px] text-white font-semibold tracking-tight line-clamp-2">
               {{- store.name | default: 'nome da loja' -}}
             </span>
           </a>
@@ -152,7 +169,7 @@
             <input
               id="search-input"
               name="search"
-              class="block w-full bg-neutral-900/50 border border-neutral-800 rounded-xl py-2 pl-10 pr-10 text-sm placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-white/30 focus:border-white/50 focus:bg-black transition-all"
+              class="block w-full bg-neutral-900/50 border border-neutral-800 rounded-full py-2 pl-10 pr-10 text-sm placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-white/30 focus:border-white/50 focus:bg-black transition-all"
               placeholder="Pesquisar produtos..."
               type="text"
               autocomplete="off"

@@ -1,44 +1,62 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
 <style>
   :root {
-    /* ── Backgrounds ─────────────────────────────────────── */
-    --color-bg-base:       #000000;   /* bg-black  — fundo principal das páginas */
-    --color-bg-surface:    #0a0a0a;   /* bg-neutral-950 — cards, painéis */
-    --color-bg-subtle:     #171717;   /* bg-neutral-900 — inputs, preço, variantes */
-    --color-bg-muted:      #262626;   /* bg-neutral-800 — hover, badges, thumbs */
-    --color-bg-faint:      #404040;   /* bg-neutral-700 — bordas de foco, quantity */
+    /* ── Paleta da marca ─────────────────────────────────── */
+    --brand:               #FF422A;   /* laranja/vermelho principal */
+    --brand-hover:         #FF5C47;   /* hover mais claro */
+    --brand-active:        #E8331C;   /* pressionado */
+    --brand-deep:          #8A1A0C;   /* tom escuro p/ gradientes */
+    --brand-soft:          rgba(255,66,42,0.14);
+    --brand-glow:          rgba(255,66,42,0.45);
+    --brand-gradient:      linear-gradient(135deg, #FF6A4D 0%, #FF422A 45%, #E8331C 100%);
+    --white:               #FFFFFF;
+    --black:               #000000;
 
-    /* ── Borders ─────────────────────────────────────────── */
-    --color-border:        #262626;   /* border-neutral-800 — borda padrão */
-    --color-border-subtle: #404040;   /* border-neutral-700 — borda secundária */
-    --color-border-focus:  #737373;   /* border-neutral-500 — hover/focus */
+    /* ── Backgrounds ─────────────────────────────────────── */
+    --color-bg-base:       #000000;   /* fundo principal das páginas */
+    --color-bg-surface:    #0c0908;   /* cards, painéis, dropdowns */
+    --color-bg-subtle:     #151110;   /* inputs, preço, variantes */
+    --color-bg-muted:      #211a18;   /* hover, badges, thumbs */
+    --color-bg-faint:      #322825;   /* bordas de foco, quantity */
+
+    /* ── Borders (estilo vidro) ──────────────────────────── */
+    --color-border:        rgba(255,255,255,0.09);
+    --color-border-subtle: rgba(255,255,255,0.14);
+    --color-border-focus:  rgba(255,66,42,0.65);
 
     /* ── Text ────────────────────────────────────────────── */
-    --color-text-primary:  #ffffff;   /* text-white — título, preço, destaque */
-    --color-text-secondary:#d4d4d4;   /* text-neutral-300 — texto de suporte */
-    --color-text-muted:    #a3a3a3;   /* text-neutral-400 — descrições, labels */
-    --color-text-faint:    #737373;   /* text-neutral-500 — textos discretos */
-    --color-text-disabled: #525252;   /* text-neutral-600 — desabilitado */
+    --color-text-primary:  #ffffff;
+    --color-text-secondary:#e6e1df;
+    --color-text-muted:    #a8a09d;
+    --color-text-faint:    #7a716e;
+    --color-text-disabled: #544c49;
 
-    /* ── CTA / Ação principal ────────────────────────────── */
-    --color-cta-bg:        #ffffff;   /* bg-white — botão primário */
-    --color-cta-bg-hover:  #e5e5e5;   /* hover:bg-neutral-200 */
-    --color-cta-text:      #000000;   /* text-black — texto no botão primário */
+    /* ── CTA / Ação principal (laranja) ──────────────────── */
+    --color-cta-bg:        var(--brand);
+    --color-cta-bg-hover:  var(--brand-hover);
+    --color-cta-text:      #ffffff;
 
-    /* ── Botão secundário ────────────────────────────────── */
-    --color-btn-secondary-bg:       #171717;  /* bg-neutral-900 */
-    --color-btn-secondary-bg-hover: #262626;  /* hover:bg-neutral-800 */
+    /* ── Botão secundário (vidro) ────────────────────────── */
+    --color-btn-secondary-bg:       rgba(255,255,255,0.06);
+    --color-btn-secondary-bg-hover: rgba(255,255,255,0.10);
     --color-btn-secondary-text:     #ffffff;
 
     /* ── Acentos semânticos ──────────────────────────────── */
-    --color-success:  #4ade80;   /* text-green-400  — estoque, confirmações */
-    --color-warning:  #facc15;   /* text-yellow-400 — estrelas de avaliação */
-    --color-error:    #ef4444;   /* text-red-500    — erros, alertas */
-    --color-info:     #60a5fa;   /* text-blue-400   — informações */
+    --color-success:  #4ade80;
+    --color-warning:  #FF422A;   /* estrelas de avaliação na cor da marca */
+    --color-error:    #ff5a4a;
+    --color-info:     #60a5fa;
 
     /* ── Overlay / Glassmorphism ─────────────────────────── */
-    --color-overlay:        rgba(0,0,0,0.80);   /* bg-black/80 — modais */
-    --color-surface-alpha:  rgba(23,23,23,0.40); /* bg-neutral-900/40 — cards translúcidos */
-    --color-surface-alpha2: rgba(23,23,23,0.60); /* bg-neutral-900/60 — headers de card */
+    --color-overlay:        rgba(0,0,0,0.80);
+    --color-surface-alpha:  rgba(255,255,255,0.04);
+    --color-surface-alpha2: rgba(255,255,255,0.06);
+    --glass-bg:             rgba(20,14,12,0.55);
+    --glass-border:         rgba(255,255,255,0.12);
+    --glass-blur:           blur(16px) saturate(140%);
 
     /* ── Gradientes ──────────────────────────────────────── */
     --gradient-overlay-bottom: linear-gradient(to top, rgba(0,0,0,0.90), rgba(0,0,0,0.30), transparent);
@@ -46,17 +64,117 @@
 
     /* ── Sombras ─────────────────────────────────────────── */
     --shadow-card:   0 20px 25px -5px rgba(0,0,0,0.4), 0 8px 10px -6px rgba(0,0,0,0.4);
-    --shadow-cta:    0 10px 15px -3px rgba(255,255,255,0.05);
+    --shadow-cta:    0 10px 30px -8px var(--brand-glow);
 
     /* ── Border Radius ───────────────────────────────────── */
-    --radius-sm:   0.5rem;    /* rounded-lg  — 8px */
-    --radius-md:   0.75rem;   /* rounded-xl  — 12px */
-    --radius-lg:   1rem;      /* rounded-2xl — 16px */
-    --radius-xl:   1.5rem;    /* rounded-3xl — 24px */
+    --radius-sm:   0.5rem;
+    --radius-md:   0.75rem;
+    --radius-lg:   1rem;
+    --radius-xl:   1.5rem;
+    --radius-pill: 9999px;
+
+    /* ── Tipografia ──────────────────────────────────────── */
+    --font-sans: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
     /* ── Transição padrão ────────────────────────────────── */
     --transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
   }
+
+  /* ================================================================
+     BASE
+     ================================================================ */
+  html, body, #__ecommerce { background-color: var(--color-bg-base); }
+  body, #__ecommerce, button, input, select, textarea { font-family: var(--font-sans) !important; }
+  ::selection { background: var(--brand); color: #fff; }
+  * { scrollbar-color: #3a2c28 transparent; }
+
+  h1, h2, h3, .font-extrabold, .font-black { letter-spacing: -0.025em; }
+
+  /* ================================================================
+     UTILITÁRIOS DO TEMA
+     ================================================================ */
+  .text-brand   { color: var(--brand) !important; }
+  .bg-brand     { background-color: var(--brand) !important; }
+  .border-brand { border-color: var(--brand) !important; }
+
+  .glass {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 20px 40px -20px rgba(0,0,0,0.6);
+  }
+
+  .btn-pill {
+    display: inline-flex; align-items: center; justify-content: center; gap: .6rem;
+    border-radius: var(--radius-pill);
+    font-weight: 600;
+    transition: transform var(--transition), box-shadow var(--transition), background-color var(--transition), filter var(--transition);
+  }
+  .btn-pill:active { transform: scale(.97); }
+  .btn-brand {
+    background: var(--brand-gradient);
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), var(--shadow-cta);
+  }
+  .btn-brand:hover { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 14px 38px -8px rgba(255,66,42,0.65); }
+  .btn-glass {
+    background: rgba(255,255,255,0.05);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.14);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  .btn-glass:hover { background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.24); }
+  .btn-glass .btn-arrow { transition: transform var(--transition); }
+  .btn-glass:hover .btn-arrow { transform: translateX(3px); }
+
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: .5rem;
+    color: var(--brand);
+    font-size: .75rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase;
+  }
+  .eyebrow::before {
+    content: ''; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--brand); box-shadow: 0 0 10px 2px var(--brand-glow);
+  }
+
+  /* Títulos de seção grandes e compactos */
+  .gx-section-title {
+    font-weight: 600; line-height: 1; letter-spacing: -0.04em;
+    font-size: clamp(1.75rem, 4vw, 2.75rem);
+  }
+
+  /* Cards em vidro escuro */
+  .gx-card {
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.012) 100%) !important;
+    border-radius: 1.25rem !important;
+  }
+  .gx-badge { box-shadow: 0 6px 16px -4px var(--brand-glow); }
+
+  /* Banner final com brilho laranja */
+  .gx-banner { background: #000; }
+  .gx-banner::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 60% 90% at 50% 50%, rgba(255,66,42,0.45) 0%, rgba(255,66,42,0.12) 45%, transparent 75%);
+    mix-blend-mode: screen;
+  }
+  .gx-banner > .absolute { z-index: 1; }
+
+  /* Rodapé */
+  .gx-footer { position: relative; }
+  .gx-footer::before {
+    content: ''; position: absolute; top: -1px; left: 50%; transform: translateX(-50%);
+    width: min(720px, 90%); height: 1px;
+    background: linear-gradient(90deg, transparent, var(--brand), transparent);
+    box-shadow: 0 0 24px 2px var(--brand-glow);
+  }
+  .gx-footer .rounded-full.bg-neutral-900 { border: 1px solid rgba(255,255,255,0.10); }
+  .gx-footer .rounded-full.bg-neutral-900:hover {
+    background-color: var(--brand) !important; border-color: var(--brand); color: #fff !important;
+    box-shadow: 0 8px 24px -6px var(--brand-glow);
+  }
+  .gx-footer a.hover\:text-white:hover { color: var(--brand) !important; }
 
   /* ================================================================
      THEME OVERRIDES — mapeia classes Tailwind → variáveis CSS root
@@ -71,14 +189,25 @@
   .bg-neutral-700          { background-color: var(--color-bg-faint)    !important; }
   .bg-white                { background-color: var(--color-cta-bg)      !important; }
 
+  /* Botões e links primários (bg-white) → pílula laranja com brilho */
+  a.bg-white, button.bg-white {
+    background-image: var(--brand-gradient) !important;
+    border-radius: var(--radius-pill) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), var(--shadow-cta) !important;
+  }
+  a.bg-white:hover, button.bg-white:hover { filter: brightness(1.08); }
+  a.bg-white svg[fill="#000000"], button.bg-white svg[fill="#000000"] { fill: #fff; }
+
   /* alpha/opacity variants */
   .bg-neutral-900\/40      { background-color: var(--color-surface-alpha)  !important; }
+  .bg-neutral-900\/50      { background-color: rgba(255,255,255,0.05)      !important; }
   .bg-neutral-900\/60      { background-color: var(--color-surface-alpha2) !important; }
   .bg-neutral-950\/80      { background-color: color-mix(in srgb, var(--color-bg-surface) 80%, transparent) !important; }
+  .bg-neutral-800\/80      { background-color: rgba(255,255,255,0.08) !important; }
   .bg-black\/80            { background-color: var(--color-overlay) !important; }
   .bg-black\/70            { background-color: rgba(0,0,0,0.70)    !important; }
   .bg-black\/50            { background-color: rgba(0,0,0,0.50)    !important; }
-  .bg-white\/5             { background-color: rgba(255,255,255,0.05) !important; }
+  .bg-white\/5             { background-color: rgba(255,66,42,0.10) !important; }
   .bg-white\/10            { background-color: rgba(255,255,255,0.10) !important; }
 
   /* -- Text -------------------------------------------------------- */
@@ -101,17 +230,19 @@
   .border-neutral-700      { border-color: var(--color-border-subtle) !important; }
   .border-neutral-600      { border-color: var(--color-border-subtle) !important; }
   .border-neutral-500      { border-color: var(--color-border-focus)  !important; }
-  .border-neutral-900      { border-color: var(--color-bg-subtle)     !important; }
+  .border-neutral-900      { border-color: var(--color-border)        !important; }
   .border-white            { border-color: var(--color-cta-bg)        !important; }
 
   /* border-b active tab */
   .border-b-white          { border-bottom-color: var(--color-cta-bg) !important; }
 
   /* border alpha */
-  .border-neutral-700\/30  { border-color: rgba(64,64,64,0.30) !important; }
-  .border-neutral-700\/20  { border-color: rgba(64,64,64,0.20) !important; }
-  .border-neutral-800\/40  { border-color: rgba(38,38,38,0.40) !important; }
-  .border-neutral-800\/60  { border-color: rgba(38,38,38,0.60) !important; }
+  .border-neutral-700\/30  { border-color: rgba(255,255,255,0.07) !important; }
+  .border-neutral-700\/20  { border-color: rgba(255,255,255,0.05) !important; }
+  .border-neutral-800\/40  { border-color: rgba(255,255,255,0.05) !important; }
+  .border-neutral-800\/50  { border-color: rgba(255,255,255,0.06) !important; }
+  .border-neutral-800\/60  { border-color: rgba(255,255,255,0.07) !important; }
+  .border-neutral-800\/70  { border-color: rgba(255,255,255,0.08) !important; }
   .border-dashed           { } /* preserva estilo dashed */
 
   /* divide */
@@ -119,7 +250,10 @@
 
   /* -- Hover: backgrounds ------------------------------------------ */
   .hover\:bg-neutral-200:hover { background-color: var(--color-cta-bg-hover)              !important; }
+  .group:hover .group-hover\:bg-neutral-200 { background-color: var(--color-cta-bg-hover) !important; }
+  .active\:bg-neutral-300:active { background-color: var(--brand-active)                  !important; }
   .hover\:bg-neutral-800:hover { background-color: var(--color-btn-secondary-bg-hover)    !important; }
+  .hover\:bg-neutral-800\/80:hover { background-color: rgba(255,255,255,0.08)             !important; }
   .hover\:bg-neutral-900:hover { background-color: var(--color-btn-secondary-bg)          !important; }
   .hover\:bg-neutral-700:hover { background-color: var(--color-bg-faint)                  !important; }
 
@@ -127,16 +261,26 @@
   .hover\:text-white:hover      { color: var(--color-text-primary)   !important; }
   .hover\:text-neutral-200:hover{ color: var(--color-text-secondary) !important; }
   .hover\:text-neutral-300:hover{ color: var(--color-text-secondary) !important; }
+  .group:hover .group-hover\:text-neutral-300,
+  .group:hover .group-hover\:text-neutral-200 { color: var(--brand) !important; }
 
-  /* -- Hover: borders ---------------------------------------------- */
+  /* -- Hover: borders (laranja) ------------------------------------ */
   .hover\:border-neutral-500:hover { border-color: var(--color-border-focus)  !important; }
   .hover\:border-neutral-700:hover { border-color: var(--color-border-subtle) !important; }
   .hover\:border-neutral-600:hover { border-color: var(--color-border-subtle) !important; }
 
+  /* Cards com borda laranja + brilho no hover */
+  .group.hover\:border-neutral-500:hover {
+    box-shadow: 0 0 0 1px rgba(255,66,42,0.25), 0 24px 50px -24px rgba(255,66,42,0.55) !important;
+  }
+
   /* -- Focus rings ------------------------------------------------- */
   .focus\:ring-neutral-600:focus { --tw-ring-color: var(--color-border-focus)  !important; }
-  .focus\:ring-neutral-700:focus { --tw-ring-color: var(--color-border-subtle) !important; }
-  .focus\:border-neutral-500:focus { border-color: var(--color-border-focus)   !important; }
+  .focus\:ring-neutral-700:focus { --tw-ring-color: var(--color-border-focus)  !important; }
+  .focus\:ring-white\/20:focus,
+  .focus\:ring-white\/30:focus   { --tw-ring-color: rgba(255,66,42,0.45) !important; }
+  .focus\:border-neutral-500:focus,
+  .focus\:border-white\/50:focus { border-color: var(--color-border-focus) !important; }
 
   /* -- Gradients: hero-banner, category-card, index banner --------- */
   .from-black\/80  { --tw-gradient-from: rgba(0,0,0,0.80) !important; }
@@ -145,21 +289,26 @@
   .via-black\/20   { --tw-gradient-via:  rgba(0,0,0,0.20) !important; }
   .via-black\/30   { --tw-gradient-via:  rgba(0,0,0,0.30) !important; }
 
-  /* -- Swiper accent (product page) -------------------------------- */
-  .related-products-swiper .swiper-pagination-bullet-active {
-    background: var(--color-cta-bg) !important;
+  /* -- Swiper (carrosséis) ----------------------------------------- */
+  .swiper-pagination-bullet-active { background: var(--brand) !important; }
+  .swiper-button-prev.\!bg-white,
+  .swiper-button-next.\!bg-white {
+    background: var(--brand-gradient) !important;
+    box-shadow: var(--shadow-cta);
   }
+  .swiper-button-prev.\!bg-white svg,
+  .swiper-button-next.\!bg-white svg { fill: #fff; }
   .related-products-swiper .swiper-button-next:hover,
   .related-products-swiper .swiper-button-prev:hover {
     background-color: var(--color-cta-bg-hover) !important;
     color: var(--color-cta-text) !important;
   }
 
-  /* -- Star ratings ------------------------------------------------ */
-  .text-yellow-400 { color: var(--color-warning) !important; }
-
   /* -- Sidebar active indicator (category page) -------------------- */
-  .sidebar-link::before { background: var(--color-text-primary); }
-  .sidebar-link.active  { background: rgba(255,255,255,0.06); }
+  .sidebar-link::before { background: var(--brand); }
+  .sidebar-link.active  { background: rgba(255,66,42,0.10); }
   .sidebar-link:hover   { background: rgba(255,255,255,0.04); }
+
+  /* -- Inputs ------------------------------------------------------ */
+  input::placeholder, textarea::placeholder { color: var(--color-text-faint); }
 </style>

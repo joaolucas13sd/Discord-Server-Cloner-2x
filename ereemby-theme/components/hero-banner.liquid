@@ -1,144 +1,284 @@
+{% assign total_produtos = catalog.products | size %}
+{% assign total_categorias = catalog.categories | size %}
 
 <style>
-  @keyframes heroSlideUp {
-    from { opacity: 0; transform: translateY(22px); }
-    to   { opacity: 1; transform: translateY(0); }
+  @keyframes gxUp    { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+  @keyframes gxFloat { 0%,100% { transform: translate(-50%,-50%) translateY(0); } 50% { transform: translate(-50%,-50%) translateY(-12px); } }
+  @keyframes gxPulse { 0%,100% { opacity: .85; transform: translate(-50%,-50%) scale(1); } 50% { opacity: 1; transform: translate(-50%,-50%) scale(1.08); } }
+  @keyframes gxPing  { 0% { transform: scale(1); opacity: .8; } 80%,100% { transform: scale(2.4); opacity: 0; } }
+
+  .gx-hero { position: relative; overflow: hidden; isolation: isolate; background: #000; }
+  .gx-up   { animation: gxUp .8s cubic-bezier(.2,.7,.2,1) both; }
+  .gx-d1 { animation-delay: .05s } .gx-d2 { animation-delay: .15s } .gx-d3 { animation-delay: .28s }
+  .gx-d4 { animation-delay: .40s } .gx-d5 { animation-delay: .52s }
+
+  /* Fundo: brilho laranja central + grade fina + vinheta */
+  .gx-bg-glow {
+    position: absolute; inset: 0; z-index: -3;
+    background:
+      radial-gradient(ellipse 50% 58% at 50% 46%, rgba(255,130,100,1) 0%, rgba(255,66,42,0.95) 20%, rgba(220,48,24,0.6) 40%, rgba(110,20,8,0.3) 62%, transparent 80%),
+      radial-gradient(ellipse 90% 70% at 50% 110%, rgba(255,66,42,0.35) 0%, transparent 60%),
+      #000;
   }
-  @keyframes heroFloat {
-    0%, 100% { transform: translateY(0px); }
-    50%       { transform: translateY(-13px); }
+  .gx-bg-grid {
+    position: absolute; inset: 0; z-index: -2; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
+    background-size: 64px 64px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 30%, transparent 85%);
+            mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 30%, transparent 85%);
   }
-  @keyframes heroOrb {
-    0%, 100% { opacity: 0.6; transform: scale(1); }
-    50%       { opacity: 1;   transform: scale(1.12); }
-  }
-  @keyframes heroIconShine {
-    0%, 100% { box-shadow: 0 0 30px 6px rgba(255,255,255,0.05); }
-    50%       { box-shadow: 0 0 60px 14px rgba(255,255,255,0.10); }
-  }
-  @keyframes heroOrbit {
-    from { transform: rotate(0deg); }
-    to   { transform: rotate(360deg); }
-  }
-  @keyframes heroPing {
-    0%   { transform: scale(1); opacity: 0.7; }
-    70%  { transform: scale(2); opacity: 0; }
-    100% { transform: scale(2); opacity: 0; }
+  .gx-bg-banner { position: absolute; inset: 0; z-index: -2; mix-blend-mode: luminosity; opacity: .16; }
+  .gx-bg-banner img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.1); }
+  .gx-bg-vignette {
+    position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgba(0,0,0,.55) 0%, transparent 18%, transparent 70%, #000 100%),
+      radial-gradient(ellipse 120% 90% at 50% 50%, transparent 60%, rgba(0,0,0,.65) 100%);
   }
 
-  .hu { animation: heroSlideUp 0.65s ease-out both; }
-  .hu1 { animation-delay: 0.05s; }
-  .hu2 { animation-delay: 0.17s; }
-  .hu3 { animation-delay: 0.28s; }
-  .hu4 { animation-delay: 0.39s; }
-  .hu5 { animation-delay: 0.50s; }
+  /* Título gigante */
+  .gx-stage { position: relative; }
+  .gx-title {
+    display: block; width: 100%;
+    font-weight: 700; text-transform: uppercase; color: #fff;
+    line-height: .82; letter-spacing: -0.055em; white-space: nowrap; text-align: center;
+    font-size: clamp(3.5rem, 17vw, 15rem);
+    text-shadow: 0 10px 60px rgba(0,0,0,.25);
+  }
+  .gx-title.is-wrapped { white-space: normal; }
+
+  /* Ícone da loja sobreposto ao título */
+  .gx-icon-wrap {
+    position: absolute; left: 50%; top: 50%; z-index: 2;
+    width: clamp(130px, 24vw, 300px); aspect-ratio: 1;
+    animation: gxFloat 6s ease-in-out infinite;
+  }
+  .gx-icon-halo {
+    position: absolute; left: 50%; top: 50%; width: 160%; aspect-ratio: 1; border-radius: 50%; z-index: -1;
+    background: radial-gradient(circle, rgba(255,66,42,.55) 0%, rgba(255,66,42,.18) 40%, transparent 70%);
+    animation: gxPulse 5s ease-in-out infinite;
+  }
+  .gx-icon {
+    width: 100%; height: 100%; object-fit: cover; border-radius: 28%;
+    border: 1px solid rgba(255,255,255,.18);
+    box-shadow: 0 0 0 6px rgba(0,0,0,.25), 0 0 0 7px rgba(255,66,42,.55), 0 30px 80px -10px rgba(0,0,0,.8), 0 0 90px rgba(255,66,42,.45);
+  }
+
+  .gx-meta { font-size: .8rem; font-weight: 500; color: rgba(255,255,255,.85); }
+
+  .gx-stat-num {
+    background: linear-gradient(180deg, #FF8A70 0%, #FF422A 60%, #E8331C 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.04em;
+  }
+
+  .gx-avatars img { width: 30px; height: 30px; border-radius: 9999px; object-fit: cover; border: 2px solid #120c0b; }
+  .gx-avatars img + img { margin-left: -10px; }
+
+  .gx-social {
+    width: 40px; height: 40px; border-radius: 9999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: #fff;
+    transition: all .2s ease;
+  }
+  .gx-social:hover, .gx-social.is-primary { background: var(--brand); border-color: var(--brand); box-shadow: 0 8px 24px -6px var(--brand-glow); }
+
+  .gx-input {
+    width: 100%; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.14); color: #fff;
+    border-radius: 9999px; padding: .8rem 3.4rem .8rem 1.1rem; font-size: .875rem; outline: none;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .gx-input:focus { border-color: rgba(255,66,42,.7); box-shadow: 0 0 0 3px rgba(255,66,42,.18); }
+  .gx-input-btn {
+    position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+    width: 36px; height: 36px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--brand-gradient); color: #fff; box-shadow: 0 6px 18px -4px var(--brand-glow);
+    transition: filter .2s ease;
+  }
+  .gx-input-btn:hover { filter: brightness(1.1); }
+
+  .gx-ping { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+  .gx-ping::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--brand); animation: gxPing 1.8s ease-out infinite; }
+
+  .gx-title-text { display: inline-block; }
+  .gx-bottom { display: grid; gap: 2.5rem; align-items: end; }
+  @media (min-width: 1024px) { .gx-bottom { grid-template-columns: 1.1fr 1fr; gap: 4rem; } .gx-right { max-width: 28rem; margin-left: auto; } }
+  .gx-headline { font-weight: 500; line-height: .95; letter-spacing: -0.045em; font-size: clamp(2.5rem, 7.5vw, 4.4rem); }
+  .gx-small { font-size: 11px; }
+  .gx-scroll { display: none; margin-left: .5rem; }
+  @media (min-width: 640px) { .gx-scroll { display: inline; } }
+  .gx-link { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(255,255,255,.4); }
+  .gx-link:hover { text-decoration-color: var(--brand); }
+  .gx-chip { padding: 6px 16px 6px 6px; }
+  .gx-chip-sm { padding: 6px 14px; }
+  .gx-btn-lg { padding: 14px 28px; }
 </style>
 
-<section class="relative overflow-hidden bg-black min-h-[88vh] sm:min-h-0 flex items-center">
-
-  <!-- Dot grid -->
-  <div class="absolute inset-0 z-0" style="background-image: radial-gradient(rgba(255,255,255,0.055) 1px, transparent 1px); background-size: 28px 28px; opacity:0.8;"></div>
-
-  <!-- Glow orb — text side -->
-  <div class="absolute z-0 pointer-events-none" style="width:700px;height:700px;left:-220px;top:-220px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,0.055) 0%,transparent 65%);animation:heroOrb 7s ease-in-out infinite;"></div>
-
-  <!-- Glow orb — icon side -->
-  <div class="absolute z-0 pointer-events-none" style="width:480px;height:480px;right:-80px;bottom:-80px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,0.04) 0%,transparent 65%);animation:heroOrb 9s ease-in-out 3s infinite;"></div>
-
-  <!-- Banner image (ultra-subtle texture) -->
+<section class="gx-hero">
+  <div class="gx-bg-glow"></div>
   {% if store.banner %}
-  <div class="absolute inset-0 z-0">
-    <img fetchpriority="high" src="{{ store.banner }}" alt="" class="w-full h-full object-cover" style="opacity:0.055;filter:blur(3px) saturate(0);" />
-  </div>
+    <div class="gx-bg-banner"><img fetchpriority="high" src="{{ store.banner }}" alt=""></div>
   {% endif %}
+  <div class="gx-bg-grid"></div>
+  <div class="gx-bg-vignette"></div>
 
-  <!-- Bottom fade -->
-  <div class="absolute inset-x-0 bottom-0 h-28 z-0 pointer-events-none" style="background:linear-gradient(to top,#000 0%,transparent 100%);"></div>
+  <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-14 sm:pb-20">
 
-  <!-- ── Content ── -->
-  <div class="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 lg:py-28">
-    <div class="grid lg:grid-cols-2 gap-14 lg:gap-20 items-center">
+    <!-- Linha superior -->
+    <div class="gx-up gx-d1 flex items-center justify-between gap-4">
+      <div class="glass btn-pill gx-chip-sm text-xs text-white">
+        <span class="gx-ping"></span>
+        Loja online
+      </div>
+      <a href="/categories" class="btn-pill btn-glass px-4 py-2 text-xs sm:text-sm">
+        Ver catálogo
+        <svg class="btn-arrow w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"/></svg>
+      </a>
+    </div>
 
-      <!-- Left: text -->
-      <div>
+    <!-- Palco: título gigante + ícone -->
+    <div class="gx-stage mt-10 sm:mt-14 lg:mt-16">
+      <div class="gx-up gx-d2 flex items-end justify-between gx-meta mb-2 sm:mb-3 px-1">
+        <span>{{ dates.year }}</span>
+        {% if total_produtos > 0 %}<span>{{ total_produtos }}+ produtos</span>{% endif %}
+      </div>
 
-        <!-- Heading -->
-        <h1 class="hu hu2 font-black tracking-tight leading-none text-4xl sm:text-5xl lg:text-[3.6rem]">
-          <span class="text-white">{{ store.name }}</span>
-        </h1>
+      <div class="relative">
+        <h1 class="gx-title gx-up gx-d2" data-gx-fit><span class="gx-title-text">{{ store.name | default: 'Sua Loja' }}</span></h1>
 
-        <!-- Accent line -->
-        <div class="hu hu2 mt-5 w-10 h-0.5 bg-neutral-700 rounded-full"></div>
+        {% if store.icon %}
+          <div class="gx-icon-wrap">
+            <div class="gx-icon-halo"></div>
+            <img src="{{ store.icon }}" alt="{{ store.name }}" class="gx-icon">
+          </div>
+        {% endif %}
+      </div>
+    </div>
 
-        <!-- Description -->
-        <p class="hu hu3 mt-5 text-sm sm:text-lg leading-relaxed text-neutral-400 max-w-lg">
-          {{ store.description | default: 'Encontre os melhores produtos com qualidade e preços especiais para você.' }}
+    <!-- Parte inferior -->
+    <div class="mt-12 sm:mt-16 lg:mt-20 gx-bottom">
+
+      <!-- Esquerda -->
+      <div class="gx-up gx-d3">
+        <div class="glass inline-flex items-center gap-3 rounded-full gx-chip">
+          {% assign tem_avatar = false %}
+          <div class="gx-avatars flex">
+            {% for p in catalog.products limit: 3 %}
+              {% if p.images[0] %}{% assign tem_avatar = true %}<img src="{{ p.images[0] }}" alt="">{% endif %}
+            {% endfor %}
+          </div>
+          {% unless tem_avatar %}
+            <span class="w-8 h-8 rounded-full bg-brand flex items-center justify-center">
+              <svg class="w-4 h-4" viewBox="0 0 256 256" fill="#fff"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>
+            </span>
+          {% endunless %}
+          <div class="leading-tight">
+            <p class="text-xs font-semibold text-white">Entrega rápida</p>
+            <p class="gx-small text-neutral-400">{{ total_categorias }} categorias</p>
+          </div>
+        </div>
+
+        <h2 class="gx-headline mt-6 text-white">
+          Os melhores<br>
+          produtos em<br>
+          <span class="gx-stat-num font-semibold">&gt;{{ total_produtos }}+</span> <span class="text-white">opções</span>
+        </h2>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <a href="#produtos" class="btn-pill btn-brand gx-btn-lg text-sm sm:text-base">Ver Produtos</a>
+          <a href="/categories" class="btn-pill btn-glass gx-btn-lg text-sm sm:text-base">
+            Categorias
+            <svg class="btn-arrow w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"/></svg>
+          </a>
+          <span class="gx-scroll gx-small text-neutral-400">(Role para baixo)</span>
+        </div>
+      </div>
+
+      <!-- Direita -->
+      <div class="gx-up gx-d4 gx-right w-full">
+        <p class="text-white text-base sm:text-lg leading-snug">
+          {{ store.description | default: 'Encontre os melhores produtos com qualidade, entrega rápida e preços especiais para você.' }}
         </p>
+        <a href="/categories" class="gx-link inline-block mt-2 text-sm text-white">Como podemos ajudar?</a>
 
-        <!-- CTAs -->
-        <div class="hu hu4 mt-8 sm:mt-10 flex flex-wrap gap-3">
+        <div class="glass rounded-3xl p-5 sm:p-6 mt-6">
+          <h3 class="text-white text-xl sm:text-2xl font-medium" style="letter-spacing:-0.02em;">Encontre seu produto</h3>
+          <p class="text-neutral-400 text-sm mt-1">Digite o nome e veja os resultados na hora</p>
 
-          <!-- Primary button -->
-          <a href="#produtos" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 rounded-2xl text-sm sm:text-base font-semibold overflow-hidden transition-all duration-200 active:scale-[0.97]" style="background:linear-gradient(135deg,#ffffff 0%,#e8e8e8 100%);color:#000;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 8px 24px rgba(0,0,0,0.35),0 2px 8px rgba(0,0,0,0.2);">
-            <!-- Shine sweep on hover -->
-            <span class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300" style="background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,0.45) 50%,transparent 60%);"></span>
-            <svg class="relative h-4 sm:h-[18px] w-4 sm:w-[18px] flex-shrink-0 transition-transform duration-200 group-hover:scale-110" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="#000000" viewBox="0 0 256 256"><path d="M236,96a12,12,0,0,0-.44-3.3L221.2,42.51A20.08,20.08,0,0,0,202,28H54A20.08,20.08,0,0,0,34.8,42.51L20.46,92.7A12,12,0,0,0,20,96h0v16a43.94,43.94,0,0,0,16,33.92V216a12,12,0,0,0,12,12H208a12,12,0,0,0,12-12V145.92A43.94,43.94,0,0,0,236,112V96ZM57.05,52H199l9.14,32H47.91Zm91,56v4a20,20,0,0,1-40,0v-4ZM53,128.71A20,20,0,0,1,44,112v-4H84v4a20,20,0,0,1-20,20,19.76,19.76,0,0,1-9.07-2.2A11.54,11.54,0,0,0,53,128.71ZM196,204H60V155.81c1.32.12,2.65.19,4,.19a43.86,43.86,0,0,0,32-13.85,43.89,43.89,0,0,0,64,0A43.86,43.86,0,0,0,192,156c1.35,0,2.68-.07,4-.19Zm16-92a20,20,0,0,1-9,16.71,11.66,11.66,0,0,0-1.88,1.09A20,20,0,0,1,172,112v-4h40Z"></path></svg>
-            <span class="relative">Ver Produtos</span>
-          </a>
-
-          <!-- Secondary button -->
-          <a href="/categories" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 rounded-2xl text-sm sm:text-base font-semibold text-neutral-300 overflow-hidden transition-all duration-200 active:scale-[0.97] hover:text-white" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);box-shadow:0 1px 0 rgba(255,255,255,0.06) inset,0 4px 16px rgba(0,0,0,0.3);backdrop-filter:blur(8px);">
-            <!-- Hover fill -->
-            <span class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" style="background:rgba(255,255,255,0.06);"></span>
-            <span class="relative">Categorias</span>
-            <svg xmlns="http://www.w3.org/2000/svg" class="relative h-4 w-4 flex-shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" viewBox="0 0 20 20" fill="currentColor">
-              <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" />
-            </svg>
-          </a>
-
-        </div>
-
-      </div>
-
-      <!-- Right: icon showcase (desktop only) -->
-      {% if store.icon %}
-      <div class="hidden lg:flex items-center justify-center" style="animation:heroSlideUp 0.8s 0.25s ease-out both;">
-        <div class="relative flex items-center justify-center" style="width:360px;height:360px;">
-
-          <!-- Radial glow -->
-          <div class="absolute inset-0 rounded-full pointer-events-none" style="animation:heroOrb 5s ease-in-out infinite;"></div>
-
-          <!-- Outer orbit ring with spinning dot -->
-          <div class="absolute rounded-full border border-neutral-800/70" style="width:340px;height:340px;"></div>
-          <div style="position:absolute;width:340px;height:340px;top:50%;left:50%;margin:-170px;animation:heroOrbit 22s linear infinite;">
-            <div style="position:absolute;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,0.28);top:-4px;left:50%;margin-left:-4px;box-shadow:0 0 8px 2px rgba(255,255,255,0.15);"></div>
-          </div>
-
-          <!-- Inner ring with reverse orbit -->
-          <div class="absolute rounded-full border border-neutral-800/50" style="width:276px;height:276px;"></div>
-          <div style="position:absolute;width:276px;height:276px;top:50%;left:50%;margin:-138px;animation:heroOrbit 32s linear infinite reverse;">
-            <div style="position:absolute;width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,0.18);bottom:-2.5px;left:50%;margin-left:-2.5px;"></div>
-          </div>
-
-          <!-- Floating icon card -->
-          <div class="relative z-10" style="animation:heroFloat 5s ease-in-out infinite;">
-
-            <!-- Card -->
-            <div class="relative rounded-[2rem] overflow-hidden" style="4.5s ease-in-out infinite">
-              <img
-                src="{{ store.icon }}"
-                alt="{{ store.name }}"
-                class="relative z-10 w-52 h-52 object-cover"
-              />
+          {% if social.discord or social.instagram or social.twitter or social.whatsapp or social.telegram %}
+            <div class="flex items-center gap-2.5 mt-5">
+              {% if social.discord %}
+                <a href="{{ social.discord }}" target="_blank" class="gx-social is-primary" aria-label="Discord"><svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 00.031.057 19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028 14.09 14.09 0 001.226-1.994.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.008-.128 10.2 10.2 0 00.372-.292.074.074 0 01.077-.01 13.988 13.988 0 0012.244 0 .074.074 0 01.077.01c.124.097.248.195.372.292a.077.077 0 01-.006.127 12.299 12.299 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.839 19.839 0 006.002-3.03.077.077 0 00.032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 00-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.419-2.157 2.419zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.419-2.157 2.419z"/></svg></a>
+              {% endif %}
+              {% if social.instagram %}
+                <a href="{{ social.instagram }}" target="_blank" class="gx-social" aria-label="Instagram"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
+              {% endif %}
+              {% if social.twitter %}
+                <a href="{{ social.twitter }}" target="_blank" class="gx-social" aria-label="X"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+              {% endif %}
+              {% if social.whatsapp %}
+                <a href="{{ social.whatsapp }}" target="_blank" class="gx-social" aria-label="WhatsApp"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/></svg></a>
+              {% endif %}
+              {% if social.telegram %}
+                <a href="{{ social.telegram }}" target="_blank" class="gx-social" aria-label="Telegram"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg></a>
+              {% endif %}
             </div>
+          {% endif %}
 
-          </div>
-
+          <form class="relative mt-5" data-gx-search>
+            <input type="text" class="gx-input" placeholder="Buscar produtos..." aria-label="Buscar produtos" autocomplete="off">
+            <button type="submit" class="gx-input-btn" aria-label="Buscar">
+              <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+            </button>
+          </form>
         </div>
       </div>
-      {% endif %}
 
     </div>
   </div>
-
 </section>
+
+<script>
+  (function () {
+    /* Ajusta o nome da loja para ocupar toda a largura (estilo pôster) */
+    function fit() {
+      document.querySelectorAll('[data-gx-fit]').forEach(function (el) {
+        var box = el.parentElement.clientWidth;
+        if (!box) return;
+        var txt = el.querySelector('.gx-title-text') || el;
+        el.classList.remove('is-wrapped');
+        el.style.fontSize = '100px';
+        var w = txt.getBoundingClientRect().width || 1;
+        var size = Math.min(100 * box / w, 330);
+        if (size < 56) { el.classList.add('is-wrapped'); size = 56; }
+        el.style.fontSize = size + 'px';
+      });
+    }
+    fit();
+    window.addEventListener('resize', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+
+    /* Busca do card: reaproveita a busca do cabeçalho */
+    document.querySelectorAll('[data-gx-search]').forEach(function (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var q = form.querySelector('input').value;
+        var desktop = document.getElementById('search-input');
+        var mobileBtn = document.getElementById('mobile-search-btn');
+        var mobile = document.getElementById('mobile-search-input');
+        var useMobile = window.innerWidth < 640 && mobileBtn && mobile;
+        if (useMobile) {
+          mobileBtn.click();
+          setTimeout(function () { mobile.value = q; mobile.dispatchEvent(new Event('input', { bubbles: true })); mobile.focus(); }, 60);
+        } else if (desktop) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          desktop.value = q;
+          desktop.dispatchEvent(new Event('input', { bubbles: true }));
+          desktop.focus();
+        }
+      });
+    });
+  })();
+</script>

@@ -25,7 +25,7 @@
         opacity: 1;
       }
       .categories-swiper .swiper-pagination-bullet-active {
-        background: #fff !important;
+        background: var(--brand) !important;
       }
       .categories-nav-wrapper {
         position: relative;
@@ -99,8 +99,8 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex items-center justify-between mb-6 sm:mb-10">
           <div>
-            <p class="text-neutral-500 text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1">Explore</p>
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Categorias</h2>
+            <p class="eyebrow mb-2">Explore</p>
+            <h2 class="gx-section-title text-white">Categorias</h2>
           </div>
         </div>
 
@@ -178,13 +178,13 @@
         <div>
           <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between mb-6 sm:mb-10 gap-3 sm:gap-4">
             <div>
-              <p class="text-neutral-500 text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1">Catálogo</p>
-              <h2 class="text-xl sm:text-2xl font-extrabold text-white">{{ category.name | default: 'Sem nome' }}</h2>
+              <p class="eyebrow mb-2">Catálogo</p>
+              <h2 class="gx-section-title text-white">{{ category.name | default: 'Sem nome' }}</h2>
               <p class="mt-1 sm:mt-2 text-sm sm:text-base text-neutral-400">
                 Confira nossa seleção especial de produtos.
               </p>
             </div>
-            <span class="whitespace-nowrap inline-flex items-center gap-1.5 text-xs sm:text-sm text-neutral-500">
+            <span class="glass whitespace-nowrap inline-flex items-center gap-1.5 self-start sm:self-auto rounded-full px-3 py-1.5 text-xs sm:text-sm text-neutral-300">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                 <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
               </svg>
@@ -222,16 +222,14 @@
   {% if store.banner %}
     <section class="py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
       <div class="max-w-7xl mx-auto">
-        <div class="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-neutral-800">
+        <div class="gx-banner relative rounded-2xl sm:rounded-3xl overflow-hidden border border-neutral-800">
           <img
             src="{{ store.banner }}"
             alt="{{ store.name }}"
             class="w-full sm:h-48 md:h-64 object-cover opacity-30 h-[270px]"
           >
           <div class="absolute inset-0 flex flex-col items-center justify-center text-center p-4">
-            <p class="text-xs sm:text-sm text-neutral-400 font-semibold uppercase tracking-widest mb-1 sm:mb-2">
-              Conheça
-            </p>
+            <p class="eyebrow mb-2 sm:mb-3">Conheça</p>
             <h3 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white line-clamp-2">{{ store.name }}</h3>
             {% if store.description %}
               <p class="mt-1 sm:mt-2 text-sm text-neutral-300 max-w-xs sm:max-w-md line-clamp-2">
