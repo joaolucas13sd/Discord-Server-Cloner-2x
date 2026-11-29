@@ -1,8 +1,8 @@
 # Análise de referência: cortes, movimento, brilho, cor, som e folha de contato (área do vídeo dentro do player).
-import subprocess, sys, json, colorsys, numpy as np
+import subprocess, sys, os, json, colorsys, numpy as np
 from PIL import Image, ImageDraw
 src, name, out = sys.argv[1], sys.argv[2], sys.argv[3]
-CROP = 'crop=864:1536:0:182'
+CROP = os.environ.get('CROP', 'crop=864:1536:0:182')   # gravação do player do Vimeo; para vídeo de tela cheia use CROP=scale=864:1536
 W, H = 72, 128
 raw = subprocess.run(['ffmpeg','-v','error','-i',src,'-vf',CROP+',fps=30,scale=%d:%d'%(W,H),'-f','rawvideo','-pix_fmt','rgb24','-'],capture_output=True).stdout
 fr = np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3).astype(np.float32)
