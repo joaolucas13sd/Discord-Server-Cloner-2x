@@ -92,6 +92,17 @@
     border: 1px solid rgba(255,255,255,0.10);
   }
   #cart-badge, #wishlist-badge { box-shadow: 0 0 12px rgba(255,66,42,.6) !important; }
+
+  /* Menu principal (desktop) */
+  .gx-nav { display: none; align-items: center; gap: 1.6rem; margin-left: .75rem; padding-left: 1.25rem; border-left: 1px solid rgba(255,255,255,0.12); height: 22px; }
+  @media (min-width: 1024px) { .gx-nav { display: flex; } }
+  .gx-nav a { position: relative; font-size: 14px; font-weight: 500; color: rgba(255,255,255,0.62); transition: color .2s ease; white-space: nowrap; }
+  .gx-nav a:hover { color: #fff; }
+  .gx-nav a.is-active { color: #fff; font-weight: 700; }
+  .gx-nav a.is-active::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: -9px; height: 2px; border-radius: 2px;
+    background: var(--brand); box-shadow: 0 0 10px var(--brand-glow);
+  }
 </style>
 
 <script>
@@ -149,6 +160,11 @@
               {{- store.name | default: 'nome da loja' -}}
             </span>
           </a>
+          <nav class="gx-nav" aria-label="Navegação principal">
+            <a href="/" data-gx-nav="/">Início</a>
+            <a href="/categories" data-gx-nav="/categories">Categorias</a>
+            <a href="/terms" data-gx-nav="/terms">Termos</a>
+          </nav>
         </div>
       </div>
 
@@ -542,6 +558,15 @@
     </div>
   </div>
 </header>
+<script>
+  (function () {
+    var path = location.pathname.replace(/\/+$/, '') || '/';
+    document.querySelectorAll('[data-gx-nav]').forEach(function (a) {
+      var t = a.getAttribute('data-gx-nav');
+      if (t === '/' ? path === '/' : path.indexOf(t) === 0) a.classList.add('is-active');
+    });
+  })();
+</script>
 
 <!-- Mobile Search Modal -->
 <div id="mobile-search-modal" class="fixed inset-0 z-[60] hidden">

@@ -1,284 +1,663 @@
-{% assign total_produtos = catalog.products | size %}
-{% assign total_categorias = catalog.categories | size %}
+{%- comment -%}
+  HERO CINEMA — slider de destaques no topo da home.
+  Escolhe até 5 produtos com imagem: o 1º de cada categoria e, se faltar, completa com o catálogo.
+  Cada slide: categoria + título gigante condensado + subtítulo em pincel + descrição + preço + botões,
+  imagem em card com círculo laranja, fundo ambiente com a própria imagem desfocada,
+  abas numeradas com barra de progresso (autoplay), setas e glitch na troca.
+{%- endcomment -%}
+
+{%- assign cine_max = 5 -%}
+{%- assign cine_used = ',' -%}
+{%- assign cine_cats = ',' -%}
+{%- assign cine_total = 0 -%}
+
+{%- for c in catalog.categories -%}
+  {%- if cine_total >= cine_max -%}{%- break -%}{%- endif -%}
+  {%- assign cine_ci = forloop.index0 -%}
+  {%- for p in c.products -%}
+    {%- if p.images[0] -%}
+      {%- assign cine_k = ',' | append: p.id | append: ',' -%}
+      {%- unless cine_used contains cine_k -%}
+        {%- assign cine_used = cine_used | append: p.id | append: ',' -%}
+        {%- assign cine_cats = cine_cats | append: p.id | append: '=' | append: cine_ci | append: ',' -%}
+        {%- assign cine_total = cine_total | plus: 1 -%}
+        {%- break -%}
+      {%- endunless -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+
+{%- if cine_total < cine_max -%}
+  {%- for p in catalog.products -%}
+    {%- if cine_total >= cine_max -%}{%- break -%}{%- endif -%}
+    {%- if p.images[0] -%}
+      {%- assign cine_k = ',' | append: p.id | append: ',' -%}
+      {%- unless cine_used contains cine_k -%}
+        {%- assign cine_used = cine_used | append: p.id | append: ',' -%}
+        {%- assign cine_total = cine_total | plus: 1 -%}
+      {%- endunless -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+
+{%- assign cine_i = 0 -%}
+{%- assign cine_first_url = '/categories' -%}
+{%- assign cine_copy = '' -%}
+{%- assign cine_visual = '' -%}
+{%- assign cine_ambient = '' -%}
+{%- assign cine_tabs = '' -%}
+
+{%- for product in catalog.products -%}
+  {%- assign cine_k = ',' | append: product.id | append: ',' -%}
+  {%- if cine_used contains cine_k -%}
+    {%- assign cine_i = cine_i | plus: 1 -%}
+
+    {%- comment -%} Categoria do produto {%- endcomment -%}
+    {%- assign cine_cat = nil -%}
+    {%- assign cine_ck = ',' | append: product.id | append: '=' -%}
+    {%- if cine_cats contains cine_ck -%}
+      {%- assign cine_ci = cine_cats | split: cine_ck | last | split: ',' | first | plus: 0 -%}
+      {%- assign cine_cat = catalog.categories[cine_ci] -%}
+    {%- elsif product.category_id -%}
+      {%- assign cine_pc = product.category_id | append: '' -%}
+      {%- for c in catalog.categories -%}
+        {%- assign cine_cid = c.id | append: '' -%}
+        {%- if cine_cid == cine_pc -%}{%- assign cine_cat = c -%}{%- break -%}{%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+
+    {%- comment -%} Dados do slide {%- endcomment -%}
+    {%- assign cine_slug = product.slug | default: product.id -%}
+    {%- assign cine_url = '/product/' | append: cine_slug -%}
+    {%- if cine_i == 1 -%}{%- assign cine_first_url = cine_url -%}{%- assign cine_act = ' is-active' -%}{%- else -%}{%- assign cine_act = '' -%}{%- endif -%}
+    {%- capture cine_num -%}{% if cine_i < 10 %}0{% endif %}{{ cine_i }}{%- endcapture -%}
+
+    {%- assign cine_len = product.name | size -%}
+    {%- assign cine_size = '' -%}
+    {%- if cine_len > 30 -%}{%- assign cine_size = ' is-long' -%}{%- elsif cine_len > 15 -%}{%- assign cine_size = ' is-mid' -%}{%- endif -%}
+
+    {%- if product.type == 'variante' and product.variants_values.min -%}
+      {%- assign cine_price = product.variants_values.min.price | default: 0 -%}
+      {%- assign cine_from = true -%}
+    {%- else -%}
+      {%- assign cine_price = product.price | default: 0 -%}
+      {%- assign cine_from = false -%}
+    {%- endif -%}
+
+    {%- assign cine_desc = product.description | replace: '><', '> <' | strip_html | strip | truncatewords: 26 -%}
+    {%- if cine_desc == '' -%}{%- assign cine_desc = store.description | default: '' -%}{%- endif -%}
+
+    {%- assign cine_script = store.name -%}
+    {%- if product.type != 'variante' and product.discount_percentage and product.discount_percentage > 0 -%}
+      {%- capture cine_script -%}-{{ product.discount_percentage }}% off{%- endcapture -%}
+    {%- elsif product.type != 'variante' and product.automatic and product.stock_amount > 0 -%}
+      {%- assign cine_script = 'Entrega imediata' -%}
+    {%- endif -%}
+
+    {%- assign cine_buy = 'Comprar agora' -%}
+    {%- if product.type != 'variante' and product.type != 'texto' and product.stock_amount <= 0 -%}{%- assign cine_buy = 'Ver detalhes' -%}{%- endif -%}
+
+    {%- capture cine_ambient -%}{{ cine_ambient }}<div class="cine-amb{{ cine_act }}" data-cine-ambient style="background-image:url('{{ product.images[0] }}')"></div>{%- endcapture -%}
+
+    {%- capture cine_visual -%}{{ cine_visual }}
+      <a href="{{ cine_url }}" class="cine-card{{ cine_act }}" data-cine-visual tabindex="-1" aria-hidden="true">
+        <img src="{{ product.images[0] }}" alt="" {% if cine_i == 1 %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+        <span class="cine-card-shine"></span>
+      </a>
+    {%- endcapture -%}
+
+    {%- capture cine_copy -%}{{ cine_copy }}
+      <article class="cine-slide{{ cine_act }}" data-cine-slide data-href="{{ cine_url }}" aria-roledescription="slide" aria-label="{{ cine_num }} de {{ cine_total }}">
+        <div class="cine-eyebrow cine-anim" style="--d:0">
+          {% if store.icon %}<img src="{{ store.icon }}" alt="" class="cine-eyebrow-icon">{% endif %}
+          <span>{{ cine_cat.name | default: 'Destaque' }}</span>
+        </div>
+
+        <h2 class="cine-title{{ cine_size }} cine-anim" style="--d:1" data-text="{{ product.name | escape }}">{{ product.name }}</h2>
+        <span class="cine-script cine-anim" style="--d:2">{{ cine_script }}</span>
+
+        {% if cine_desc != '' %}<p class="cine-desc cine-anim" style="--d:3">{{ cine_desc }}</p>{% endif %}
+
+        <div class="cine-meta cine-anim" style="--d:4">
+          <div class="cine-price">
+            <span class="cine-price-label">{% if cine_from %}a partir de{% else %}por{% endif %}</span>
+            {% if cine_from == false and product.comparison and product.comparison > 0 and product.price < product.comparison %}
+              <s>{{ product.comparison | priceFormatter }}</s>
+            {% endif %}
+            <strong>{% if cine_price == 0 %}Grátis{% else %}{{ cine_price | priceFormatter }}{% endif %}</strong>
+          </div>
+          {% if product.type != 'variante' %}
+            <span class="cine-tag">
+              <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>
+              {% if product.automatic %}Entrega automática{% else %}Entrega manual{% endif %}
+            </span>
+            {% if product.type == 'texto' %}
+              <span class="cine-tag"><i class="cine-dot"></i>Disponível</span>
+            {% elsif product.stock_amount > 0 %}
+              <span class="cine-tag"><i class="cine-dot"></i>{{ product.stock_amount }} em estoque</span>
+            {% else %}
+              <span class="cine-tag is-off"><i class="cine-dot"></i>Esgotado</span>
+            {% endif %}
+          {% else %}
+            <span class="cine-tag"><i class="cine-dot"></i>Várias opções</span>
+          {% endif %}
+        </div>
+
+        <div class="cine-ctas cine-anim" style="--d:5">
+          <a href="{{ cine_url }}" class="cine-btn cine-btn-primary">
+            <span>
+              {{ cine_buy }}
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+            </span>
+          </a>
+          {% if cine_cat %}
+            <a href="/category/{{ cine_cat.slug | default: cine_cat.id }}" class="cine-btn cine-btn-ghost"><span>Ver categoria</span></a>
+          {% else %}
+            <a href="/categories" class="cine-btn cine-btn-ghost"><span>Ver catálogo</span></a>
+          {% endif %}
+        </div>
+      </article>
+    {%- endcapture -%}
+
+    {%- capture cine_tabs -%}{{ cine_tabs }}
+      <button type="button" class="cine-tab{{ cine_act }}" data-cine-tab role="tab" aria-selected="{% if cine_i == 1 %}true{% else %}false{% endif %}" aria-label="Destaque {{ cine_num }}: {{ product.name | escape }}">
+        <span class="cine-tab-top"><span class="cine-tab-num">{{ cine_num }}</span><span class="cine-tab-name">{{ product.name }}</span></span>
+        <span class="cine-tab-bar"><i></i></span>
+      </button>
+    {%- endcapture -%}
+  {%- endif -%}
+{%- endfor -%}
+
+{%- comment -%} Sem produtos com imagem: slide único com os dados da loja {%- endcomment -%}
+{%- if cine_i == 0 -%}
+  {%- assign cine_img = store.banner | default: store.icon -%}
+  {%- if cine_img -%}
+    {%- capture cine_ambient -%}<div class="cine-amb is-active" data-cine-ambient style="background-image:url('{{ cine_img }}')"></div>{%- endcapture -%}
+    {%- capture cine_visual -%}<a href="/categories" class="cine-card is-active" data-cine-visual tabindex="-1" aria-hidden="true"><img src="{{ cine_img }}" alt="" fetchpriority="high"><span class="cine-card-shine"></span></a>{%- endcapture -%}
+  {%- endif -%}
+  {%- capture cine_copy -%}
+    <article class="cine-slide is-active" data-cine-slide data-href="/categories">
+      <div class="cine-eyebrow cine-anim" style="--d:0">{% if store.icon %}<img src="{{ store.icon }}" alt="" class="cine-eyebrow-icon">{% endif %}<span>Bem-vindo</span></div>
+      <h2 class="cine-title cine-anim" style="--d:1" data-text="{{ store.name | escape }}">{{ store.name }}</h2>
+      {% if store.description %}<p class="cine-desc cine-anim" style="--d:3">{{ store.description }}</p>{% endif %}
+      <div class="cine-ctas cine-anim" style="--d:5">
+        <a href="#produtos" class="cine-btn cine-btn-primary"><span>Ver produtos</span></a>
+        <a href="/categories" class="cine-btn cine-btn-ghost"><span>Categorias</span></a>
+      </div>
+    </article>
+  {%- endcapture -%}
+  {%- assign cine_total = 1 -%}
+{%- endif -%}
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Kaushan+Script&display=swap" rel="stylesheet">
 
 <style>
-  @keyframes gxUp    { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
-  @keyframes gxFloat { 0%,100% { transform: translate(-50%,-50%) translateY(0); } 50% { transform: translate(-50%,-50%) translateY(-12px); } }
-  @keyframes gxPulse { 0%,100% { opacity: .85; transform: translate(-50%,-50%) scale(1); } 50% { opacity: 1; transform: translate(-50%,-50%) scale(1.08); } }
-  @keyframes gxPing  { 0% { transform: scale(1); opacity: .8; } 80%,100% { transform: scale(2.4); opacity: 0; } }
+  /* ── Cabeçalho transparente sobre o hero (vira vidro ao rolar) ── */
+  .has-cine .gx-header { transition: background-color .35s ease, border-color .35s ease; }
+  .has-cine .gx-header:not(.is-scrolled) {
+    background: transparent;
+    border-bottom-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 
-  .gx-hero { position: relative; overflow: hidden; isolation: isolate; background: #000; }
-  .gx-up   { animation: gxUp .8s cubic-bezier(.2,.7,.2,1) both; }
-  .gx-d1 { animation-delay: .05s } .gx-d2 { animation-delay: .15s } .gx-d3 { animation-delay: .28s }
-  .gx-d4 { animation-delay: .40s } .gx-d5 { animation-delay: .52s }
+  /* ── Estrutura ── */
+  .cine {
+    --cine-dur: 7s;
+    position: relative; isolation: isolate; overflow: hidden; color: #fff;
+    margin-top: -64px; padding-top: 64px;
+  }
+  .cine-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  /* Fundo: brilho laranja central + grade fina + vinheta */
-  .gx-bg-glow {
-    position: absolute; inset: 0; z-index: -3;
+  .cine-bg, .cine-shade, .cine-noise {
+    position: absolute; inset: 0; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+            mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+  }
+  .cine-bg { z-index: -4; background: #000; overflow: hidden; }
+  .cine-amb {
+    position: absolute; inset: -12%;
+    background-size: cover; background-position: center;
+    filter: blur(52px) saturate(1.5) brightness(.6);
+    opacity: 0; visibility: hidden;
+    transition: opacity 1.1s ease, visibility 0s linear 1.1s;
+  }
+  .cine-amb.is-active {
+    opacity: 1; visibility: visible;
+    transition: opacity 1.1s ease;
+    animation: cineDrift 18s ease-in-out infinite alternate;
+  }
+  .cine-shade {
+    z-index: -3;
     background:
-      radial-gradient(ellipse 50% 58% at 50% 46%, rgba(255,130,100,1) 0%, rgba(255,66,42,0.95) 20%, rgba(220,48,24,0.6) 40%, rgba(110,20,8,0.3) 62%, transparent 80%),
-      radial-gradient(ellipse 90% 70% at 50% 110%, rgba(255,66,42,0.35) 0%, transparent 60%),
-      #000;
+      radial-gradient(ellipse 42% 55% at 74% 52%, rgba(255,66,42,.20), transparent 70%),
+      linear-gradient(90deg, rgba(0,0,0,.94) 0%, rgba(0,0,0,.74) 34%, rgba(0,0,0,.28) 68%, rgba(0,0,0,.6) 100%),
+      linear-gradient(180deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,0) 24%, rgba(0,0,0,0) 60%, rgba(0,0,0,.92) 100%);
   }
-  .gx-bg-grid {
-    position: absolute; inset: 0; z-index: -2; pointer-events: none;
-    background-image:
-      linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
-    background-size: 64px 64px;
-    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 30%, transparent 85%);
-            mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 30%, transparent 85%);
-  }
-  .gx-bg-banner { position: absolute; inset: 0; z-index: -2; mix-blend-mode: luminosity; opacity: .16; }
-  .gx-bg-banner img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.1); }
-  .gx-bg-vignette {
-    position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    background:
-      linear-gradient(to bottom, rgba(0,0,0,.55) 0%, transparent 18%, transparent 70%, #000 100%),
-      radial-gradient(ellipse 120% 90% at 50% 50%, transparent 60%, rgba(0,0,0,.65) 100%);
+  .cine-noise {
+    z-index: -2; opacity: .08; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   }
 
-  /* Título gigante */
-  .gx-stage { position: relative; }
-  .gx-title {
-    display: block; width: 100%;
-    font-weight: 700; text-transform: uppercase; color: #fff;
-    line-height: .82; letter-spacing: -0.055em; white-space: nowrap; text-align: center;
-    font-size: clamp(3.5rem, 17vw, 15rem);
-    text-shadow: 0 10px 60px rgba(0,0,0,.25);
-  }
-  .gx-title.is-wrapped { white-space: normal; }
-
-  /* Ícone da loja sobreposto ao título */
-  .gx-icon-wrap {
-    position: absolute; left: 50%; top: 50%; z-index: 2;
-    width: clamp(130px, 24vw, 300px); aspect-ratio: 1;
-    animation: gxFloat 6s ease-in-out infinite;
-  }
-  .gx-icon-halo {
-    position: absolute; left: 50%; top: 50%; width: 160%; aspect-ratio: 1; border-radius: 50%; z-index: -1;
-    background: radial-gradient(circle, rgba(255,66,42,.55) 0%, rgba(255,66,42,.18) 40%, transparent 70%);
-    animation: gxPulse 5s ease-in-out infinite;
-  }
-  .gx-icon {
-    width: 100%; height: 100%; object-fit: cover; border-radius: 28%;
-    border: 1px solid rgba(255,255,255,.18);
-    box-shadow: 0 0 0 6px rgba(0,0,0,.25), 0 0 0 7px rgba(255,66,42,.55), 0 30px 80px -10px rgba(0,0,0,.8), 0 0 90px rgba(255,66,42,.45);
+  /* Nome da loja gigante em contorno no fundo */
+  .cine-outline {
+    position: absolute; z-index: -1; right: -3vw; bottom: 13%;
+    font-family: 'Bebas Neue', 'Inter Tight', sans-serif; font-weight: 400;
+    font-size: clamp(8rem, 23vw, 23rem); line-height: .8; letter-spacing: .01em;
+    text-transform: uppercase; white-space: nowrap;
+    color: transparent; -webkit-text-stroke: 1.5px rgba(255,255,255,.075);
+    pointer-events: none; user-select: none;
   }
 
-  .gx-meta { font-size: .8rem; font-weight: 500; color: rgba(255,255,255,.85); }
-
-  .gx-stat-num {
-    background: linear-gradient(180deg, #FF8A70 0%, #FF422A 60%, #E8331C 100%);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-    font-variant-numeric: tabular-nums; letter-spacing: -0.04em;
+  /* Linha laranja fina descendo do topo */
+  .cine-topline {
+    position: absolute; z-index: 0; top: 64px; left: 50%; width: 1px; height: 86px;
+    background: linear-gradient(180deg, var(--brand), transparent);
+    box-shadow: 0 0 14px var(--brand-glow);
   }
 
-  .gx-avatars img { width: 30px; height: 30px; border-radius: 9999px; object-fit: cover; border: 2px solid #120c0b; }
-  .gx-avatars img + img { margin-left: -10px; }
-
-  .gx-social {
-    width: 40px; height: 40px; border-radius: 9999px;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: #fff;
-    transition: all .2s ease;
+  .cine-wrap {
+    position: relative; z-index: 1;
+    max-width: 80rem; margin: 0 auto; padding: 0 1rem;
+    display: flex; flex-direction: column;
   }
-  .gx-social:hover, .gx-social.is-primary { background: var(--brand); border-color: var(--brand); box-shadow: 0 8px 24px -6px var(--brand-glow); }
-
-  .gx-input {
-    width: 100%; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.14); color: #fff;
-    border-radius: 9999px; padding: .8rem 3.4rem .8rem 1.1rem; font-size: .875rem; outline: none;
-    transition: border-color .2s ease, box-shadow .2s ease;
+  .cine-main {
+    flex: 1; display: grid; grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem; align-items: center; padding: 1.25rem 0 2rem;
   }
-  .gx-input:focus { border-color: rgba(255,66,42,.7); box-shadow: 0 0 0 3px rgba(255,66,42,.18); }
-  .gx-input-btn {
-    position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
-    width: 36px; height: 36px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center;
-    background: var(--brand-gradient); color: #fff; box-shadow: 0 6px 18px -4px var(--brand-glow);
-    transition: filter .2s ease;
+
+  /* ── Texto ── */
+  .cine-copy { display: grid; }
+  .cine-slide {
+    grid-area: 1 / 1; align-self: center;
+    opacity: 0; visibility: hidden;
+    transition: opacity .45s ease, visibility 0s linear .45s;
   }
-  .gx-input-btn:hover { filter: brightness(1.1); }
+  .cine-slide.is-active { opacity: 1; visibility: visible; transition: opacity .45s ease; }
+  .cine-slide.is-active .cine-anim {
+    animation: cineIn .85s cubic-bezier(.2,.75,.2,1) both;
+    animation-delay: calc(var(--d, 0) * 85ms + 100ms);
+  }
 
-  .gx-ping { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
-  .gx-ping::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--brand); animation: gxPing 1.8s ease-out infinite; }
+  .cine-eyebrow {
+    display: flex; align-items: center; gap: .65rem;
+    font-size: 12px; font-weight: 600; letter-spacing: .34em; text-transform: uppercase;
+    color: rgba(255,255,255,.88);
+  }
+  .cine-eyebrow-icon { width: 24px; height: 24px; border-radius: 7px; object-fit: cover; box-shadow: 0 0 0 1px rgba(255,255,255,.15), 0 0 16px rgba(255,66,42,.45); }
+  .cine-eyebrow::after { content: ''; width: 34px; height: 1px; background: var(--brand); box-shadow: 0 0 8px var(--brand-glow); }
 
-  .gx-title-text { display: inline-block; }
-  .gx-bottom { display: grid; gap: 2.5rem; align-items: end; }
-  @media (min-width: 1024px) { .gx-bottom { grid-template-columns: 1.1fr 1fr; gap: 4rem; } .gx-right { max-width: 28rem; margin-left: auto; } }
-  .gx-headline { font-weight: 500; line-height: .95; letter-spacing: -0.045em; font-size: clamp(2.5rem, 7.5vw, 4.4rem); }
-  .gx-small { font-size: 11px; }
-  .gx-scroll { display: none; margin-left: .5rem; }
-  @media (min-width: 640px) { .gx-scroll { display: inline; } }
-  .gx-link { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(255,255,255,.4); }
-  .gx-link:hover { text-decoration-color: var(--brand); }
-  .gx-chip { padding: 6px 16px 6px 6px; }
-  .gx-chip-sm { padding: 6px 14px; }
-  .gx-btn-lg { padding: 14px 28px; }
+  .cine-title {
+    position: relative;
+    font-family: 'Bebas Neue', 'Inter Tight', sans-serif; font-weight: 400;
+    font-size: clamp(3.5rem, 8vw, 7.4rem); line-height: .88; letter-spacing: .012em;
+    text-transform: uppercase; color: #fff;
+    text-shadow: 0 6px 40px rgba(0,0,0,.45);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+    padding-top: .16em; margin-top: .55rem;
+  }
+  .cine-title.is-mid  { font-size: clamp(3rem, 6.2vw, 6rem); }
+  .cine-title.is-long { font-size: clamp(2.5rem, 4.8vw, 4.6rem); }
+  .cine-title::before, .cine-title::after {
+    content: attr(data-text); position: absolute; inset: 0; padding-top: .16em;
+    opacity: 0; pointer-events: none;
+  }
+  .cine-slide.is-glitch .cine-title::before { color: var(--brand); animation: cineGlitchA .6s steps(1) .2s both; }
+  .cine-slide.is-glitch .cine-title::after  { color: #fff;        animation: cineGlitchB .6s steps(1) .2s both; }
+
+  .cine-script {
+    display: inline-block; margin: -.3em 0 0 9%;
+    font-family: 'Kaushan Script', cursive; font-size: clamp(1.7rem, 3.1vw, 2.9rem); line-height: 1.1;
+    color: var(--brand); transform: rotate(-5deg); transform-origin: left center;
+    text-shadow: 0 4px 22px rgba(0,0,0,.65), 0 0 28px rgba(255,66,42,.35);
+    white-space: nowrap;
+  }
+
+  .cine-desc {
+    margin-top: 1.1rem; max-width: 34rem;
+    font-size: 15px; line-height: 1.65; color: rgba(255,255,255,.72);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  .cine-meta { margin-top: 1.35rem; display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.2rem; }
+  .cine-price {
+    display: inline-flex; align-items: baseline; gap: .55rem;
+    padding: .5rem .85rem; border: 1px solid rgba(255,255,255,.24);
+    background: rgba(0,0,0,.25);
+  }
+  .cine-price-label { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: rgba(255,255,255,.55); }
+  .cine-price s { font-size: 12px; color: rgba(255,255,255,.45); }
+  .cine-price strong { font-size: 17px; font-weight: 800; letter-spacing: -.01em; color: #fff; }
+  .cine-tag { display: inline-flex; align-items: center; gap: .45rem; font-size: 13px; color: rgba(255,255,255,.72); }
+  .cine-tag svg { width: 14px; height: 14px; color: var(--brand); }
+  .cine-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 10px rgba(74,222,128,.7); }
+  .cine-tag.is-off .cine-dot { background: #737373; box-shadow: none; }
+
+  .cine-ctas { margin-top: 1.9rem; display: flex; flex-wrap: wrap; gap: .9rem 1.1rem; padding-left: 6px; }
+  .cine-btn {
+    position: relative; display: inline-flex; align-items: center;
+    padding: .95rem 1.85rem; transform: skewX(-14deg);
+    font-size: 12.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #fff;
+    transition: transform .25s ease, box-shadow .25s ease, background-color .25s ease, filter .25s ease;
+  }
+  .cine-btn > span { display: inline-flex; align-items: center; gap: .65rem; transform: skewX(14deg); }
+  .cine-btn svg { width: 15px; height: 15px; transition: transform .25s ease; }
+  .cine-btn:hover svg { transform: translateX(3px); }
+  .cine-btn:active { transform: skewX(-14deg) scale(.97); }
+  .cine-btn-primary {
+    background: var(--brand-gradient);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 14px 34px -10px rgba(255,66,42,.8);
+  }
+  .cine-btn-primary:hover { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 18px 44px -10px rgba(255,66,42,.95); }
+  .cine-btn-ghost { border: 1.5px solid rgba(255,66,42,.85); background: rgba(0,0,0,.25); }
+  .cine-btn-ghost:hover { background: rgba(255,66,42,.14); }
+
+  /* ── Imagem ── */
+  .cine-visual { position: relative; display: grid; place-items: center; padding: 10% 0; order: -1; }
+  .cine-circle, .cine-ring {
+    position: absolute; z-index: 0; top: 50%; aspect-ratio: 1; border-radius: 50%;
+  }
+  .cine-circle {
+    right: 0; width: 74%; transform: translateY(-50%);
+    background: radial-gradient(circle at 30% 26%, #FF7C60 0%, #FF422A 42%, #B3230E 100%);
+    box-shadow: 0 0 120px 6px rgba(255,66,42,.38), inset -20px -30px 60px rgba(0,0,0,.25);
+  }
+  .cine-ring {
+    right: -28px; width: calc(74% + 56px); transform: translateY(-50%);
+    border: 1px dashed rgba(255,255,255,.22);
+    animation: cineRing 90s linear infinite;
+  }
+  .cine-cards { position: relative; z-index: 1; display: grid; width: 92%; justify-self: start; }
+  .cine-card {
+    grid-area: 1 / 1; position: relative; display: block;
+    aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: #0c0908;
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 40px 80px -30px rgba(0,0,0,.95), 0 26px 90px -24px rgba(255,66,42,.5);
+    opacity: 0; visibility: hidden;
+    transform: translate3d(40px, 0, 0) scale(.95) rotate(0deg);
+    transition: opacity .7s ease, transform .95s cubic-bezier(.2,.75,.2,1), visibility 0s linear .7s;
+  }
+  .cine-card.is-active {
+    opacity: 1; visibility: visible; transform: rotate(-2deg);
+    transition: opacity .7s ease, transform .95s cubic-bezier(.2,.75,.2,1);
+  }
+  .cine-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .cine-card.is-active img { animation: cineZoom 9s ease-out both; }
+  .cine-card::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 -60px 80px -40px rgba(0,0,0,.55);
+  }
+  .cine-card-shine {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.2) 50%, transparent 65%);
+    transform: translateX(-120%); transition: transform 1s ease;
+  }
+  .cine-card:hover .cine-card-shine { transform: translateX(120%); }
+
+  /* Selo giratório */
+  .cine-badge {
+    position: absolute; z-index: 2; left: -3%; bottom: -1%;
+    width: 84px; height: 84px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.14);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    box-shadow: 0 16px 40px -12px rgba(0,0,0,.8);
+  }
+  .cine-badge-ring { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); animation: cineSpin 16s linear infinite; }
+  .cine-badge-ring text { fill: #fff; font-size: 9.6px; font-weight: 600; letter-spacing: 2.4px; text-transform: uppercase; font-family: 'Inter Tight', sans-serif; }
+  .cine-badge-core {
+    position: relative; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--brand-gradient);
+    box-shadow: 0 10px 28px -6px var(--brand-glow); transition: transform .3s ease;
+  }
+  .cine-badge-core svg { width: 16px; height: 16px; color: #fff; }
+  .cine-badge:hover .cine-badge-core { transform: scale(1.1); }
+
+  /* ── Barra inferior: abas + setas ── */
+  .cine-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: 1rem 0 1.6rem; border-top: 1px solid rgba(255,255,255,.1);
+  }
+  .cine-tabs { display: flex; align-items: flex-end; gap: 1rem; min-width: 0; }
+  .cine-tab {
+    appearance: none; background: none; border: 0; padding: .3rem 0 0; cursor: pointer;
+    display: flex; flex-direction: column; gap: .6rem; min-width: 26px; text-align: left;
+    color: rgba(255,255,255,.42); transition: color .25s ease;
+  }
+  .cine-tab:hover { color: rgba(255,255,255,.8); }
+  .cine-tab.is-active { color: #fff; }
+  .cine-tab-top { display: flex; align-items: baseline; gap: .6rem; white-space: nowrap; }
+  .cine-tab-num { font-size: 13px; font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; transition: color .25s ease, font-size .25s ease; }
+  .cine-tab.is-active .cine-tab-num { color: var(--brand); font-size: 20px; }
+  .cine-tab-name { display: none; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
+  .cine-tab-bar { display: block; width: 100%; height: 2px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.14); }
+  .cine-tab-bar i { display: block; width: 100%; height: 100%; background: var(--brand); transform: scaleX(0); transform-origin: left center; }
+  .cine-tab.is-active .cine-tab-bar i { animation: cineProgress var(--cine-dur) linear forwards; }
+  .cine.is-paused .cine-tab.is-active .cine-tab-bar i { animation-play-state: paused; }
+  @media (hover: hover) {
+    .cine:hover .cine-tab.is-active .cine-tab-bar i { animation-play-state: paused; }
+  }
+
+  .cine-pager { display: flex; align-items: center; gap: .7rem; flex-shrink: 0; }
+  .cine-counter { display: none; font-size: 13px; letter-spacing: .1em; color: rgba(255,255,255,.5); font-variant-numeric: tabular-nums; margin: 0 .35rem; }
+  .cine-counter b { font-size: 22px; font-weight: 700; color: #fff; margin-right: .15rem; }
+  .cine-arrow {
+    width: 42px; height: 42px; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer;
+    color: #fff; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.2);
+    transition: background-color .25s ease, border-color .25s ease, transform .2s ease;
+  }
+  .cine-arrow:hover { background: var(--brand); border-color: var(--brand); }
+  .cine-arrow:active { transform: scale(.94); }
+  .cine-arrow svg { width: 18px; height: 18px; }
+  .cine.is-single .cine-bar { display: none; }
+
+  /* Redes sociais na lateral direita */
+  .cine-social {
+    display: none; position: absolute; z-index: 2; right: 26px; top: 50%; transform: translateY(-50%);
+    flex-direction: column; align-items: center; gap: 16px;
+  }
+  .cine-social::before, .cine-social::after { content: ''; width: 1px; height: 56px; }
+  .cine-social::before { background: linear-gradient(transparent, rgba(255,255,255,.3)); }
+  .cine-social::after  { background: linear-gradient(rgba(255,255,255,.3), transparent); }
+  .cine-social a { color: rgba(255,255,255,.62); transition: color .2s ease, transform .2s ease; }
+  .cine-social a:hover { color: var(--brand); transform: scale(1.12); }
+  .cine-social svg { width: 17px; height: 17px; }
+
+  /* ── Responsivo ── */
+  @media (max-width: 479px) {
+    .cine-ctas { gap: .75rem .8rem; }
+    .cine-btn { padding: .85rem 1.15rem; font-size: 11px; letter-spacing: .1em; }
+  }
+  @media (min-width: 640px) {
+    .cine-wrap { padding: 0 1.5rem; }
+    .cine-badge { width: 108px; height: 108px; }
+    .cine-badge-core { width: 44px; height: 44px; }
+    .cine-badge-ring text { font-size: 10px; }
+  }
+  @media (min-width: 1024px) {
+    .cine-wrap { padding: 0 2rem; min-height: clamp(600px, calc(100vh - 64px), 820px); }
+    .cine-main { grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); gap: 3.5rem; padding: 2rem 0; }
+    .cine-visual { order: 0; padding: 12% 0; }
+    .cine-badge { width: 124px; height: 124px; left: -8%; bottom: 3%; }
+    .cine-badge-core { width: 52px; height: 52px; }
+    .cine-tabs { gap: 2rem; }
+    .cine-tab-name { display: block; }
+    .cine-tab.is-active .cine-tab-num { font-size: 13px; }
+    .cine-counter { display: inline; }
+  }
+  @media (min-width: 1380px) { .cine-social { display: flex; } }
+  @media (max-width: 1023px) {
+    .cine-topline, .cine-outline { display: none; }
+    .cine-visual { max-width: 560px; width: 100%; margin: 0 auto; }
+  }
+
+  /* ── Animações ── */
+  @keyframes cineIn { from { opacity: 0; transform: translate3d(0, 26px, 0); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes cineZoom { from { transform: scale(1.14); } to { transform: scale(1.02); } }
+  @keyframes cineDrift { from { transform: scale(1.05) translate3d(-1.5%, -1%, 0); } to { transform: scale(1.16) translate3d(1.5%, 1%, 0); } }
+  @keyframes cineProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes cineRing { from { transform: translateY(-50%) rotate(0deg); } to { transform: translateY(-50%) rotate(360deg); } }
+  @keyframes cineSpin { to { transform: rotate(360deg); } }
+  @keyframes cineGlitchA {
+    0%   { opacity: 1; clip-path: inset(8% 0 70% 0);  transform: translate(-7px, 0); }
+    20%  { clip-path: inset(48% 0 30% 0); transform: translate(6px, 0); }
+    40%  { clip-path: inset(22% 0 52% 0); transform: translate(-4px, 0); }
+    60%  { clip-path: inset(68% 0 8% 0);  transform: translate(5px, 0); }
+    80%  { clip-path: inset(36% 0 44% 0); transform: translate(-3px, 0); }
+    100% { opacity: 0; clip-path: inset(0 0 100% 0); transform: none; }
+  }
+  @keyframes cineGlitchB {
+    0%   { opacity: .85; clip-path: inset(60% 0 12% 0); transform: translate(6px, 0); }
+    20%  { clip-path: inset(14% 0 64% 0); transform: translate(-5px, 0); }
+    40%  { clip-path: inset(76% 0 4% 0);  transform: translate(3px, 0); }
+    60%  { clip-path: inset(30% 0 50% 0); transform: translate(-6px, 0); }
+    80%  { clip-path: inset(52% 0 26% 0); transform: translate(2px, 0); }
+    100% { opacity: 0; clip-path: inset(0 0 100% 0); transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cine-amb.is-active, .cine-card.is-active img, .cine-ring, .cine-badge-ring,
+    .cine-slide.is-active .cine-anim, .cine-slide.is-glitch .cine-title::before, .cine-slide.is-glitch .cine-title::after { animation: none !important; }
+    .cine-tab.is-active .cine-tab-bar i { animation: none; transform: scaleX(1); }
+  }
 </style>
 
-<section class="gx-hero">
-  <div class="gx-bg-glow"></div>
-  {% if store.banner %}
-    <div class="gx-bg-banner"><img fetchpriority="high" src="{{ store.banner }}" alt=""></div>
-  {% endif %}
-  <div class="gx-bg-grid"></div>
-  <div class="gx-bg-vignette"></div>
+<section class="cine{% if cine_total < 2 %} is-single{% endif %}" data-cine aria-roledescription="carrossel" aria-label="Destaques da loja">
+  <h1 class="cine-sr">{{ store.name }}</h1>
 
-  <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-14 sm:pb-20">
+  <div class="cine-bg" aria-hidden="true">{{ cine_ambient }}</div>
+  <div class="cine-shade" aria-hidden="true"></div>
+  <div class="cine-noise" aria-hidden="true"></div>
+  <div class="cine-outline" aria-hidden="true">{{ store.name }}</div>
+  <span class="cine-topline" aria-hidden="true"></span>
 
-    <!-- Linha superior -->
-    <div class="gx-up gx-d1 flex items-center justify-between gap-4">
-      <div class="glass btn-pill gx-chip-sm text-xs text-white">
-        <span class="gx-ping"></span>
-        Loja online
-      </div>
-      <a href="/categories" class="btn-pill btn-glass px-4 py-2 text-xs sm:text-sm">
-        Ver catálogo
-        <svg class="btn-arrow w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"/></svg>
-      </a>
-    </div>
+  <div class="cine-wrap">
+    <div class="cine-main">
+      <div class="cine-copy">{{ cine_copy }}</div>
 
-    <!-- Palco: título gigante + ícone -->
-    <div class="gx-stage mt-10 sm:mt-14 lg:mt-16">
-      <div class="gx-up gx-d2 flex items-end justify-between gx-meta mb-2 sm:mb-3 px-1">
-        <span>{{ dates.year }}</span>
-        {% if total_produtos > 0 %}<span>{{ total_produtos }}+ produtos</span>{% endif %}
-      </div>
-
-      <div class="relative">
-        <h1 class="gx-title gx-up gx-d2" data-gx-fit><span class="gx-title-text">{{ store.name | default: 'Sua Loja' }}</span></h1>
-
-        {% if store.icon %}
-          <div class="gx-icon-wrap">
-            <div class="gx-icon-halo"></div>
-            <img src="{{ store.icon }}" alt="{{ store.name }}" class="gx-icon">
-          </div>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Parte inferior -->
-    <div class="mt-12 sm:mt-16 lg:mt-20 gx-bottom">
-
-      <!-- Esquerda -->
-      <div class="gx-up gx-d3">
-        <div class="glass inline-flex items-center gap-3 rounded-full gx-chip">
-          {% assign tem_avatar = false %}
-          <div class="gx-avatars flex">
-            {% for p in catalog.products limit: 3 %}
-              {% if p.images[0] %}{% assign tem_avatar = true %}<img src="{{ p.images[0] }}" alt="">{% endif %}
-            {% endfor %}
-          </div>
-          {% unless tem_avatar %}
-            <span class="w-8 h-8 rounded-full bg-brand flex items-center justify-center">
-              <svg class="w-4 h-4" viewBox="0 0 256 256" fill="#fff"><path d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z"/></svg>
+      {% if cine_visual != '' %}
+        <div class="cine-visual">
+          <span class="cine-ring" aria-hidden="true"></span>
+          <span class="cine-circle" aria-hidden="true"></span>
+          <div class="cine-cards">{{ cine_visual }}</div>
+          <a href="{{ cine_first_url }}" class="cine-badge" data-cine-badge aria-label="Ver produto em destaque">
+            <svg class="cine-badge-ring" viewBox="0 0 120 120" aria-hidden="true">
+              <defs><path id="cineBadgePath" d="M60,60 m-47,0 a47,47 0 1,1 94,0 a47,47 0 1,1 -94,0"/></defs>
+              <text><textPath href="#cineBadgePath" textLength="292" lengthAdjust="spacing">Ver produto • Comprar agora •</textPath></text>
+            </svg>
+            <span class="cine-badge-core">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.5 5.6v12.8c0 .8.9 1.3 1.6.8l9.4-6.4c.6-.4.6-1.2 0-1.6L6.1 4.8c-.7-.5-1.6 0-1.6.8z"/><path d="M14 5.6v12.8c0 .8.9 1.3 1.6.8l6.1-4.2c.6-.4.6-1.2 0-1.6L15.6 4.8c-.7-.5-1.6 0-1.6.8z" opacity=".55"/></svg>
             </span>
-          {% endunless %}
-          <div class="leading-tight">
-            <p class="text-xs font-semibold text-white">Entrega rápida</p>
-            <p class="gx-small text-neutral-400">{{ total_categorias }} categorias</p>
-          </div>
-        </div>
-
-        <h2 class="gx-headline mt-6 text-white">
-          Os melhores<br>
-          produtos em<br>
-          <span class="gx-stat-num font-semibold">&gt;{{ total_produtos }}+</span> <span class="text-white">opções</span>
-        </h2>
-
-        <div class="mt-8 flex flex-wrap items-center gap-3">
-          <a href="#produtos" class="btn-pill btn-brand gx-btn-lg text-sm sm:text-base">Ver Produtos</a>
-          <a href="/categories" class="btn-pill btn-glass gx-btn-lg text-sm sm:text-base">
-            Categorias
-            <svg class="btn-arrow w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"/></svg>
           </a>
-          <span class="gx-scroll gx-small text-neutral-400">(Role para baixo)</span>
         </div>
+      {% endif %}
+    </div>
+
+    <div class="cine-bar">
+      <div class="cine-tabs" role="tablist" aria-label="Escolher destaque">{{ cine_tabs }}</div>
+      <div class="cine-pager">
+        <button type="button" class="cine-arrow" data-cine-prev aria-label="Destaque anterior">
+          <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd"/></svg>
+        </button>
+        <span class="cine-counter"><b data-cine-current>01</b>/ {% if cine_total < 10 %}0{% endif %}{{ cine_total }}</span>
+        <button type="button" class="cine-arrow" data-cine-next aria-label="Próximo destaque">
+          <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+        </button>
       </div>
-
-      <!-- Direita -->
-      <div class="gx-up gx-d4 gx-right w-full">
-        <p class="text-white text-base sm:text-lg leading-snug">
-          {{ store.description | default: 'Encontre os melhores produtos com qualidade, entrega rápida e preços especiais para você.' }}
-        </p>
-        <a href="/categories" class="gx-link inline-block mt-2 text-sm text-white">Como podemos ajudar?</a>
-
-        <div class="glass rounded-3xl p-5 sm:p-6 mt-6">
-          <h3 class="text-white text-xl sm:text-2xl font-medium" style="letter-spacing:-0.02em;">Encontre seu produto</h3>
-          <p class="text-neutral-400 text-sm mt-1">Digite o nome e veja os resultados na hora</p>
-
-          {% if social.discord or social.instagram or social.twitter or social.whatsapp or social.telegram %}
-            <div class="flex items-center gap-2.5 mt-5">
-              {% if social.discord %}
-                <a href="{{ social.discord }}" target="_blank" class="gx-social is-primary" aria-label="Discord"><svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 00.031.057 19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028 14.09 14.09 0 001.226-1.994.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.008-.128 10.2 10.2 0 00.372-.292.074.074 0 01.077-.01 13.988 13.988 0 0012.244 0 .074.074 0 01.077.01c.124.097.248.195.372.292a.077.077 0 01-.006.127 12.299 12.299 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.839 19.839 0 006.002-3.03.077.077 0 00.032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 00-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.419-2.157 2.419zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.419-2.157 2.419z"/></svg></a>
-              {% endif %}
-              {% if social.instagram %}
-                <a href="{{ social.instagram }}" target="_blank" class="gx-social" aria-label="Instagram"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
-              {% endif %}
-              {% if social.twitter %}
-                <a href="{{ social.twitter }}" target="_blank" class="gx-social" aria-label="X"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
-              {% endif %}
-              {% if social.whatsapp %}
-                <a href="{{ social.whatsapp }}" target="_blank" class="gx-social" aria-label="WhatsApp"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/></svg></a>
-              {% endif %}
-              {% if social.telegram %}
-                <a href="{{ social.telegram }}" target="_blank" class="gx-social" aria-label="Telegram"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg></a>
-              {% endif %}
-            </div>
-          {% endif %}
-
-          <form class="relative mt-5" data-gx-search>
-            <input type="text" class="gx-input" placeholder="Buscar produtos..." aria-label="Buscar produtos" autocomplete="off">
-            <button type="submit" class="gx-input-btn" aria-label="Buscar">
-              <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
-            </button>
-          </form>
-        </div>
-      </div>
-
     </div>
   </div>
+
+  {% if social.discord or social.instagram or social.twitter or social.youtube or social.whatsapp or social.telegram %}
+    <div class="cine-social">
+      {% if social.discord %}<a href="{{ social.discord }}" target="_blank" rel="noopener" aria-label="Discord"><svg fill="currentColor" viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 00.031.057 19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028 14.09 14.09 0 001.226-1.994.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.008-.128 10.2 10.2 0 00.372-.292.074.074 0 01.077-.01 13.988 13.988 0 0012.244 0 .074.074 0 01.077.01c.124.097.248.195.372.292a.077.077 0 01-.006.127 12.299 12.299 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.839 19.839 0 006.002-3.03.077.077 0 00.032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 00-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.419-2.157 2.419zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.419-2.157 2.419z"/></svg></a>{% endif %}
+      {% if social.instagram %}<a href="{{ social.instagram }}" target="_blank" rel="noopener" aria-label="Instagram"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>{% endif %}
+      {% if social.twitter %}<a href="{{ social.twitter }}" target="_blank" rel="noopener" aria-label="X"><svg fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>{% endif %}
+      {% if social.youtube %}<a href="{{ social.youtube }}" target="_blank" rel="noopener" aria-label="YouTube"><svg fill="currentColor" viewBox="0 0 24 24"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 4-8 4z"/></svg></a>{% endif %}
+      {% if social.whatsapp %}<a href="{{ social.whatsapp }}" target="_blank" rel="noopener" aria-label="WhatsApp"><svg fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654z"/></svg></a>{% endif %}
+      {% if social.telegram %}<a href="{{ social.telegram }}" target="_blank" rel="noopener" aria-label="Telegram"><svg fill="currentColor" viewBox="0 0 24 24"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg></a>{% endif %}
+    </div>
+  {% endif %}
 </section>
 
 <script>
   (function () {
-    /* Ajusta o nome da loja para ocupar toda a largura (estilo pôster) */
-    function fit() {
-      document.querySelectorAll('[data-gx-fit]').forEach(function (el) {
-        var box = el.parentElement.clientWidth;
-        if (!box) return;
-        var txt = el.querySelector('.gx-title-text') || el;
-        el.classList.remove('is-wrapped');
-        el.style.fontSize = '100px';
-        var w = txt.getBoundingClientRect().width || 1;
-        var size = Math.min(100 * box / w, 330);
-        if (size < 56) { el.classList.add('is-wrapped'); size = 56; }
-        el.style.fontSize = size + 'px';
-      });
-    }
-    fit();
-    window.addEventListener('resize', fit);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    var root = document.querySelector('[data-cine]');
+    if (!root) return;
 
-    /* Busca do card: reaproveita a busca do cabeçalho */
-    document.querySelectorAll('[data-gx-search]').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var q = form.querySelector('input').value;
-        var desktop = document.getElementById('search-input');
-        var mobileBtn = document.getElementById('mobile-search-btn');
-        var mobile = document.getElementById('mobile-search-input');
-        var useMobile = window.innerWidth < 640 && mobileBtn && mobile;
-        if (useMobile) {
-          mobileBtn.click();
-          setTimeout(function () { mobile.value = q; mobile.dispatchEvent(new Event('input', { bubbles: true })); mobile.focus(); }, 60);
-        } else if (desktop) {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          desktop.value = q;
-          desktop.dispatchEvent(new Event('input', { bubbles: true }));
-          desktop.focus();
-        }
-      });
+    /* Cabeçalho transparente enquanto o hero está no topo */
+    var header = document.querySelector('.gx-header');
+    if (header) {
+      document.documentElement.classList.add('has-cine');
+      var onScroll = function () { header.classList.toggle('is-scrolled', (window.scrollY || window.pageYOffset) > 24); };
+      onScroll();
+      window.addEventListener('scroll', onScroll, { passive: true });
+    }
+
+    var q = function (s) { return Array.prototype.slice.call(root.querySelectorAll(s)); };
+    var slides = q('[data-cine-slide]');
+    var visuals = q('[data-cine-visual]');
+    var ambients = q('[data-cine-ambient]');
+    var tabs = q('[data-cine-tab]');
+    var current = root.querySelector('[data-cine-current]');
+    var badge = root.querySelector('[data-cine-badge]');
+    var n = slides.length;
+    var cur = 0;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (n < 2) return;
+
+    function mark(list, i) {
+      for (var j = 0; j < list.length; j++) list[j].classList.toggle('is-active', j === i);
+    }
+
+    function go(i) {
+      i = (i + n) % n;
+      if (i === cur) return;
+      cur = i;
+      mark(slides, i); mark(visuals, i); mark(ambients, i); mark(tabs, i);
+      for (var j = 0; j < tabs.length; j++) tabs[j].setAttribute('aria-selected', j === i ? 'true' : 'false');
+      if (current) current.textContent = (i + 1 < 10 ? '0' : '') + (i + 1);
+      if (badge) badge.setAttribute('href', slides[i].getAttribute('data-href'));
+      if (!reduce) {
+        var s = slides[i];
+        s.classList.remove('is-glitch');
+        void s.offsetWidth;
+        s.classList.add('is-glitch');
+        setTimeout(function () { s.classList.remove('is-glitch'); }, 900);
+      }
+    }
+
+    /* Autoplay: avança quando a barra de progresso da aba ativa termina */
+    root.addEventListener('animationend', function (e) {
+      if (e.animationName === 'cineProgress') go(cur + 1);
     });
+
+    tabs.forEach(function (t, i) { t.addEventListener('click', function () { go(i); }); });
+    var prev = root.querySelector('[data-cine-prev]');
+    var next = root.querySelector('[data-cine-next]');
+    if (prev) prev.addEventListener('click', function () { go(cur - 1); });
+    if (next) next.addEventListener('click', function () { go(cur + 1); });
+
+    root.addEventListener('keydown', function (e) {
+      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      if (e.key === 'ArrowLeft') go(cur - 1);
+      if (e.key === 'ArrowRight') go(cur + 1);
+    });
+
+    /* Deslizar no celular */
+    var sx = 0, sy = 0;
+    root.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    root.addEventListener('touchend', function (e) {
+      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+
+    /* Pausa quando o hero sai da tela */
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) {
+        root.classList.toggle('is-paused', !entries[0].isIntersecting);
+      }, { threshold: 0.15 }).observe(root);
+    }
   })();
 </script>
