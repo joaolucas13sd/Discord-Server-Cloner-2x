@@ -6,35 +6,37 @@
 <meta name="viewport" content="width=1080, height=1920">
 <link rel="stylesheet" href="../../comofunciona/runtime/fonts.css">
 <style>
-@font-face { font-family: "Baloo 2"; src: url("../../comofunciona/assets/fonts/baloo-2-latin-800-normal.woff2") format("woff2"); font-weight: 800; font-display: block; }
-:root { --g: #21F167; --r: #ff3b52; --head: "Baloo 2", system-ui, sans-serif; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+/* identidade nova (29/11): laranja-vermelho #FF422A, branco e preto; fonte Montserrat, como nas referências */
+:root { --g: #FF422A; --r: #FFFFFF; --head: "Montserrat", system-ui, sans-serif; }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
 #main { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(120% 80% at 50% 38%, #0f1d17 0%, #07090d 55%, #030405 100%); color: #fff; font-family: "Inter", system-ui, sans-serif; }
 #shake, #punch { position: absolute; inset: 0; transform-origin: 540px 960px; }
 .full { position: absolute; inset: 0; }
 #grid { position: absolute; left: -20%; top: 40%; width: 140%; height: 90%; transform-origin: 50% 0; transform: perspective(900px) rotateX(62deg);
-  background-image: linear-gradient(rgba(33,241,103,.16) 2px, transparent 2px), linear-gradient(90deg, rgba(33,241,103,.16) 2px, transparent 2px); background-size: 110px 110px;
+  background-image: linear-gradient(rgba(255,66,42,.16) 2px, transparent 2px), linear-gradient(90deg, rgba(255,66,42,.16) 2px, transparent 2px); background-size: 110px 110px;
   -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
-#glow { position: absolute; left: -10%; top: 10%; width: 120%; height: 60%; border-radius: 50%; background: radial-gradient(closest-side, rgba(33,241,103,.28), rgba(33,241,103,0)); }
+#glow { position: absolute; left: -10%; top: 10%; width: 120%; height: 60%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,66,42,.28), rgba(255,66,42,0)); }
 #glowR { position: absolute; left: -10%; top: 10%; width: 120%; height: 60%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,59,82,.35), rgba(255,59,82,0)); opacity: 0; }
 /* palco 3D: cartões dos produtos com perspectiva e profundidade */
 #stage { position: absolute; inset: 0; perspective: 1800px; perspective-origin: 540px 760px; }
 .bgc { position: absolute; width: 420px; height: 236px; border-radius: 26px; overflow: hidden; opacity: .35; filter: blur(3px); transform-style: preserve-3d; }
 .bgc img { width: 100%; height: 100%; object-fit: cover; }
 .card { position: absolute; left: 110px; top: 470px; width: 860px; height: 484px; transform-style: preserve-3d; }
-.card .face { position: absolute; inset: 0; border-radius: 40px; overflow: hidden; backface-visibility: hidden; box-shadow: 0 60px 120px rgba(0,0,0,.7), 0 0 120px rgba(33,241,103,.18); }
+.card .face { position: absolute; inset: 0; border-radius: 40px; overflow: hidden; backface-visibility: hidden; box-shadow: 0 60px 120px rgba(0,0,0,.7), 0 0 120px rgba(255,66,42,.18); }
 .card .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.card .back { transform: rotateY(180deg); background: #050607; display: flex; align-items: center; justify-content: center; border: 3px solid rgba(33,241,103,.5); }
+.card .back { transform: rotateY(180deg); background: #050607; display: flex; align-items: center; justify-content: center; border: 3px solid rgba(255,66,42,.5); }
 .card .back img { width: 330px; height: 330px; border-radius: 40px; }
 .shine { position: absolute; top: -30%; left: 0; width: 220px; height: 160%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.35), rgba(255,255,255,0)); filter: blur(8px); rotate: 14deg; transform: translateX(-500px); }
 /* preço: "de" riscado e "por" em verde */
 .price { position: absolute; left: 0; top: 1010px; width: 1080px; height: 330px; text-align: center; }
 .de { position: absolute; left: 0; width: 1080px; top: 272px; font: 700 64px/80px "Inter", sans-serif; color: #9aa0a6; }
 .de span { position: relative; } .de i { position: absolute; left: -8px; right: -8px; top: 44%; height: 8px; border-radius: 4px; background: var(--r); transform-origin: 0 50%; }
-.por { position: absolute; left: 0; width: 1080px; top: 0; font: 800 210px/220px var(--head); color: var(--g); letter-spacing: -4px; text-shadow: 0 0 60px rgba(33,241,103,.45); }
+.por { position: absolute; left: 0; width: 1080px; top: 0; font: 800 210px/220px var(--head); color: var(--g); letter-spacing: -4px; text-shadow: 0 0 60px rgba(255,66,42,.45); }
 .por small { font-size: 96px; letter-spacing: 0; vertical-align: 52%; margin-right: 10px; }
-#hookp { position: absolute; left: 0; top: 1050px; width: 1080px; text-align: center; font: 800 190px/200px var(--head); color: var(--r); text-shadow: 0 0 60px rgba(255,59,82,.5); }
+#hookp { position: absolute; left: 0; top: 1050px; width: 1080px; text-align: center; font: 800 190px/200px var(--head); color: var(--r); text-shadow: 0 0 60px rgba(255,66,42,.6); }
 /* legenda palavra por palavra */
 #caps { position: absolute; left: 40px; width: 1000px; top: 1560px; height: 200px; text-align: center; }
 .grp { position: absolute; left: 0; top: 0; width: 1000px; text-align: center; font: 800 92px/104px var(--head); white-space: nowrap; }
@@ -53,11 +55,11 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; backgro
   <div id="hookp">R$ 51,90</div>
   <div id="prices"></div>
   <section id="end">
-    <div style="position:absolute;left:-15%;top:18%;width:130%;height:60%;border-radius:50%;background:radial-gradient(closest-side, rgba(33,241,103,.32), rgba(33,241,103,0))"></div>
+    <div style="position:absolute;left:-15%;top:18%;width:130%;height:60%;border-radius:50%;background:radial-gradient(closest-side, rgba(255,66,42,.32), rgba(255,66,42,0))"></div>
     <div id="lock" class="full" style="transform-origin:540px 820px">
-      <img id="logo" src="assets/logo.jpg" style="position:absolute;left:330px;top:520px;width:420px;height:420px;border-radius:56px;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 140px rgba(33,241,103,.35)">
+      <img id="logo" src="assets/logo.jpg" style="position:absolute;left:330px;top:520px;width:420px;height:420px;border-radius:56px;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 140px rgba(255,66,42,.35)">
       <div id="lname" class="head" style="top:990px;font-size:124px;line-height:140px">Rei Dos Nitros</div>
-      <div id="bio" style="position:absolute;left:290px;top:1180px;width:500px;height:124px;border-radius:62px;background:var(--g);color:#04210f;font:800 70px/128px var(--head);text-align:center;box-shadow:0 0 70px rgba(33,241,103,.5)">Link na bio</div>
+      <div id="bio" style="position:absolute;left:290px;top:1180px;width:500px;height:124px;border-radius:62px;background:linear-gradient(180deg,#FF7A5C,#FF422A 55%,#D42A14);color:#fff;font:800 66px/124px var(--head);text-align:center;box-shadow:0 0 70px rgba(255,66,42,.5)">Link na bio</div>
     </div>
   </section>
   <div id="caps"></div>
@@ -142,7 +144,7 @@ function build() {
     gr.forEach((w, j) => {
       const f = V(w.start) - 1, hot = HOT.test(FIX[w.w] || w.w);
       M.enter('#w' + i + '_' + j, { at: f, frames: 6, ease: 'softLand', from: { scale: 1.5, y: 20 } });
-      M.kf('#w' + i + '_' + j, 'color', [[0, '#ffffff'], [f, hot ? '#21F167' : '#ffffff'], [f + 6, hot ? '#21F167' : '#ffffff'], [f + 7, hot ? '#21F167' : '#ffffff']]);
+      M.kf('#w' + i + '_' + j, 'color', [[0, '#ffffff'], [f, hot ? '#FF422A' : '#ffffff'], [f + 6, hot ? '#FF422A' : '#ffffff'], [f + 7, hot ? '#FF422A' : '#ffffff']]);
     });
   });
   // batidas visuais nos preços e nos cortes

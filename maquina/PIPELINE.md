@@ -78,8 +78,11 @@ Voz e modelo da ElevenLabs (`creative_generate_speech`, `model_id` `eleven_v4`, 
 3. Imagens do produto: as do `catalogo.json` (`imagens[0].url`). Baixe com `curl` para `assets/`.
 4. Legendas:
    - cada palavra acende no quadro em que é dita, 0–2 quadros antes;
-   - palavra-chave (preço, produto) em verde `#21F167`.
-5. Verde `#21F167` é a cor da marca; fundo escuro com grade e luz.
+   - palavra-chave (preço, produto) na cor da marca `#FF422A`.
+5. **Identidade nova (desde 29/11):**
+   - cores: laranja-vermelho `#FF422A`, branco `#FFFFFF` e preto `#000000`; fundo preto com brilho laranja subindo do chão e botões em pílula com degradê laranja;
+   - fonte: **Montserrat** 900/800 (a sans geométrica pesada dos vídeos de referência), em `comofunciona/assets/fonts/`; a Baloo 2 não é mais usada;
+   - emojis 3D recortados (sem marca d'água) em `sneakpeek/assets/emoji/`: use os que combinarem com a fala.
 
 ## 5. Som (10 min)
 `cd videos/<pasta>/audio && python3 mix.py` (copiado do molde, com os tempos do vídeo):
