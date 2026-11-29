@@ -83,7 +83,28 @@
   /* ================================================================
      BASE
      ================================================================ */
-  html, body, #__ecommerce { background-color: var(--color-bg-base); }
+  html { background-color: #000; }
+  body, #__ecommerce { background-color: transparent !important; }
+
+  /* Fundo global: brilho laranja central + grade fina + vinheta (fixo atrás de todo o site) */
+  body::before, body::after {
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  }
+  body::before {
+    background:
+      radial-gradient(ellipse 50% 58% at 50% 46%, rgba(255,130,100,1) 0%, rgba(255,66,42,0.95) 20%, rgba(220,48,24,0.6) 40%, rgba(110,20,8,0.3) 62%, transparent 80%),
+      radial-gradient(ellipse 90% 70% at 50% 110%, rgba(255,66,42,0.35) 0%, transparent 60%),
+      #000;
+  }
+  body::after {
+    background-image:
+      linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px),
+      radial-gradient(ellipse 120% 90% at 50% 50%, transparent 60%, rgba(0,0,0,.65) 100%);
+    background-size: 64px 64px, 64px 64px, 100% 100%;
+    -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, rgba(0,0,0,.35) 100%);
+            mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, rgba(0,0,0,.35) 100%);
+  }
   body, #__ecommerce, button, input, select, textarea { font-family: var(--font-sans) !important; }
   ::selection { background: var(--brand); color: #fff; }
   * { scrollbar-color: #3a2c28 transparent; }
@@ -182,7 +203,10 @@
      ================================================================ */
 
   /* -- Backgrounds ------------------------------------------------- */
-  .bg-black                { background-color: var(--color-bg-base)    !important; }
+  /* Containers de página ficam transparentes para mostrar o fundo global */
+  .bg-black                { background-color: transparent !important; }
+  .rounded-xl.bg-black,
+  .rounded-full.bg-black   { background-color: var(--color-bg-base) !important; }
   .bg-neutral-950          { background-color: var(--color-bg-surface)  !important; }
   .bg-neutral-900          { background-color: var(--color-bg-subtle)   !important; }
   .bg-neutral-800          { background-color: var(--color-bg-muted)    !important; }
