@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Jéssica e o lanche</title>
+<meta name="viewport" content="width=1080, height=1920">
+<link rel="stylesheet" href="../../comofunciona/runtime/fonts.css">
+<style>
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+:root { --r: #FF422A; --w: #FFFFFF; --k: #000000; --head: "Montserrat", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#main { position: absolute; inset: 0; overflow: hidden; background: var(--k); color: var(--w); font-family: var(--head); }
+.full { position: absolute; inset: 0; }
+#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 1000px; }
+#glow { position: absolute; left: -380px; top: 1120px; width: 1840px; height: 1300px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,66,42,.8), rgba(255,66,42,.34) 38%, rgba(255,66,42,.07) 70%, rgba(255,66,42,0)); filter: blur(30px); }
+#floor { position: absolute; left: -100px; top: 1500px; width: 1280px; height: 420px; background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 60%);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); }
+#floorline { position: absolute; left: 80px; top: 1500px; width: 920px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.35), rgba(255,255,255,0)); }
+.w { display: inline-block; filter: blur(var(--b, 0px)); }
+.head { position: absolute; left: 0; width: 1080px; text-align: center; font-weight: 900; white-space: pre; letter-spacing: -2px; text-shadow: 0 8px 30px rgba(0,0,0,.85); }
+.r { color: var(--r); }
+#chars { position: absolute; left: 0; top: 760px; width: 1080px; height: 760px; }
+/* balão de pensamento com o lanche */
+#bub { position: absolute; left: 170px; top: 450px; width: 420px; height: 330px; filter: blur(var(--b, 0px)); }
+#bub .c { position: absolute; border-radius: 50%; background: #fff; }
+/* streamings */
+#pst { position: absolute; inset: 0; perspective: 1800px; perspective-origin: 800px 900px; }
+.svc { position: absolute; left: 560px; width: 460px; height: 259px; border-radius: 28px; overflow: hidden; filter: blur(var(--b, 0px));
+  box-shadow: 0 0 0 2px rgba(255,255,255,.12), 0 30px 80px rgba(0,0,0,.8); }
+.svc img { width: 100%; height: 100%; object-fit: cover; }
+.prc { position: absolute; left: 530px; width: 520px; text-align: center; font: 900 56px/66px var(--head); white-space: nowrap; filter: blur(var(--b, 0px)); }
+.prc s { color: rgba(255,255,255,.55); font-size: 38px; text-decoration-color: var(--r); text-decoration-thickness: 6px; }
+.coin { position: absolute; left: 0; top: 0; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; text-align: center; font: 900 30px/70px var(--head); color: #8A5A00;
+  background: radial-gradient(circle at 35% 30%, #FFF0A6, #FFC531 55%, #D79A12); box-shadow: 0 0 0 4px #E0A419 inset, 0 8px 18px rgba(0,0,0,.5); }
+#wal { position: absolute; left: 380px; top: 1120px; width: 190px; height: 190px; filter: drop-shadow(0 16px 24px rgba(0,0,0,.6)); }
+#wal img { width: 100%; height: 100%; }
+#endw { position: absolute; left: 0; top: 780px; width: 1080px; text-align: center; font: 900 128px/150px var(--head); letter-spacing: -4px; white-space: pre; }
+#pill { position: absolute; left: 70px; top: 1150px; width: 940px; height: 132px; border-radius: 66px; text-align: center; font: 800 56px/132px var(--head); color: #fff; white-space: nowrap;
+  background: linear-gradient(180deg, #FF7A5C 0%, #FF422A 55%, #D42A14 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.25) inset, 0 20px 70px rgba(255,66,42,.6); }
+#rflash { position: absolute; inset: 0; background: #FF6A4E; opacity: 0; mix-blend-mode: screen; }
+.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.6) 100%); }
+</style>
+</head>
+<body>
+<div id="main">
+ <div id="shake"><div id="punch">
+  <div id="glow"></div><div id="floor"></div><div id="floorline"></div>
+  <div id="t1" class="head" style="top:256px;font-size:96px;line-height:116px">Olha a <span class="r">Jéssica.</span></div>
+  <div id="t2" class="head" style="top:230px;font-size:80px;line-height:98px">Ela só queria um lanche</div>
+  <div id="t2b" class="head" style="top:330px;font-size:80px;line-height:98px">no <span class="r">fim de semana.</span></div>
+  <div id="t3" class="head" style="top:236px;font-size:74px;line-height:92px">Mas a Netflix e o Spotify</div>
+  <div id="t3b" class="head" style="top:330px;font-size:96px;line-height:112px">levaram <span class="r">tudo.</span></div>
+  <div id="t4" class="head" style="top:236px;font-size:72px;line-height:92px">Ela ainda não conhecia a</div>
+  <div id="t4b" class="head" style="top:336px;font-size:104px;line-height:120px">Rei Dos <span class="r">Nitros!</span></div>
+  <div id="t5" class="head" style="top:236px;font-size:72px;line-height:92px">Netflix Premium + Spotify</div>
+  <div id="t5b" class="head" style="top:336px;font-size:116px;line-height:132px">por <span class="r">R$ 18,98</span></div>
+  <div id="bub">
+    <div class="c" style="left:10px;top:290px;width:30px;height:30px"></div>
+    <div class="c" style="left:44px;top:236px;width:50px;height:50px"></div>
+    <div class="c" style="left:70px;top:0;width:340px;height:240px;border-radius:120px"></div>
+    <svg id="food" style="position:absolute;left:110px;top:18px;width:260px;height:200px" viewBox="0 0 260 200">
+      <g id="burger"><path d="M20 92 Q20 22 110 22 Q200 22 200 92 Z" fill="#E39B3C"/><circle cx="80" cy="50" r="5" fill="#FFF1C9"/><circle cx="120" cy="40" r="5" fill="#FFF1C9"/><circle cx="150" cy="60" r="5" fill="#FFF1C9"/>
+        <path d="M14 100 Q40 88 60 102 Q80 88 100 102 Q120 88 140 102 Q160 88 180 102 Q196 90 206 100 L206 110 L14 110 Z" fill="#53C24A"/>
+        <rect x="16" y="108" width="188" height="16" rx="6" fill="#FFC531"/><rect x="18" y="120" width="184" height="30" rx="14" fill="#6B3A1E"/>
+        <path d="M20 152 L200 152 Q200 182 110 182 Q20 182 20 152 Z" fill="#E39B3C"/></g>
+      <g id="drink"><path d="M212 60 L252 60 L246 182 L218 182 Z" fill="#FF422A"/><rect x="208" y="52" width="48" height="12" rx="4" fill="#fff"/><rect x="234" y="16" width="6" height="40" rx="3" fill="#fff" transform="rotate(12 237 36)"/></g>
+    </svg>
+  </div>
+  <div id="pst">
+    <div class="svc" id="sv1" style="top:640px"><img src="assets/netflix.png"></div>
+    <div class="svc" id="sv2" style="top:1010px"><img src="assets/spotify.png"></div>
+  </div>
+  <div class="prc" id="p1" style="top:910px">R$ 71,90</div>
+  <div class="prc" id="p2" style="top:1280px">R$ 23,90</div>
+  <div class="prc" id="q1" style="top:910px"><span class="r">R$ 12,99</span> <s>R$ 71,90</s></div>
+  <div class="prc" id="q2" style="top:1280px"><span class="r">R$ 5,99</span> <s>R$ 23,90</s></div>
+  <div id="wal"><img src="assets/carteira.png"></div>
+  <div id="coins" class="full"></div>
+  <div id="chars"></div>
+  <div id="end" class="full">
+    <div id="endw">Rei Dos <span class="r">Nitros</span></div>
+    <div id="pill"><span>Netflix</span> <span>+</span> <span>Spotify</span> <span>·</span> <span>R$</span> <span>18,98</span></div>
+  </div>
+  <div class="vig"></div>
+ </div></div>
+ <div id="rflash"></div>
+</div>
+<script src="../../comofunciona/runtime/vendor/gsap.min.js"></script>
+<script src="../../comofunciona/runtime/motion.js"></script>
+<script src="../../maquina/historias/personagem.js"></script>
+<script>
+/* História sem narração (sem créditos na ElevenLabs): o narrador é o texto grande; o tempo vem do funk a 129 BPM. B(n) = quadro da batida n.
+   Preços do catálogo de 30/11: Netflix Plano Premium R$ 12,99 (de R$ 71,90); Conta Spotify Premium Mensal R$ 5,99 (de R$ 23,90). */
+const BEAT = 0.46439909, DUR = 19.0;
+const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
+const B = n => Math.round(30 * n * BEAT);
+const $ = s => document.querySelector(s);
+const jess = Personagem.criar('#chars', { id: 'jess', pele: '#C98B62', cabelo: '#3B2216', roupa: '#F2F2F2', calca: '#2A3B8F', estilo: 'longo' });
+const NC = 6;
+$('#coins').innerHTML = Array.from({ length: NC }, (_, i) => `<div class="coin" id="co${i}">R$</div>`).join('');
+
+function build() {
+  const words = (sel, beats, o = {}) => {
+    const el = $(sel), parts = [];
+    el.childNodes.forEach(nd => nd.textContent.split(/\s+/).filter(Boolean).forEach(w => parts.push([w, nd.nodeType === 1 ? nd.className : ''])));
+    el.innerHTML = parts.map(([w, c]) => `<span class="w ${c}">${w}</span>`).join(' ');
+    const from = o.shrink ? { scale: 2.4, opacity: 0, blur: 10 } : { y: 60, opacity: 0, blur: 8 };
+    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: beats[Math.min(k, beats.length - 1)], frames: 9, ease: o.shrink ? 'snapSettle' : 'softLand', from }));
+  };
+  const out = (sels, f) => sels.forEach(s => M.exit(s, { at: f - 2, frames: 7, ease: 'accelExit', to: { y: -160, opacity: 0, blur: 12 }, hide: true }));
+  const h = n => B(n) + Math.round(BEAT * 15);
+
+  /* 1 "Olha a Jéssica." — ela entra andando e acena */
+  words('#t1', [B(0), h(0), B(1)]); out(['#t1'], B(6));
+  jess.andar(M, 0, B(3), 1100, 340, 'softLand'); jess.acenar(M, B(3) + 4, B(5) + 6);
+  jess.cara(M, 0, 'neutro'); jess.cara(M, B(3), 'feliz');
+
+  /* 2 "Ela só queria um lanche no fim de semana." — anda para a esquerda; o lanche aparece no pensamento */
+  words('#t2', [B(6), h(6), B(7), h(7), B(8)]); words('#t2b', [h(8), B(9), h(9), B(10)]); out(['#t2', '#t2b'], B(13));
+  jess.andar(M, B(6), B(7) + 8, 340, 20, 'softLand'); jess.olhar(M, B(8), 12);
+  M.enter('#bub', { at: B(8), frames: 12, ease: 'snapSettle', from: { scale: .2, opacity: 0, blur: 10 } });
+  M.kf('#bub', 'y', [[0, 0], [B(8) + 12, 0], [B(13), -16, 'softInOut'], [B(19), 0, 'softInOut']]);
+
+  /* 3 "Mas a Netflix e o Spotify levaram tudo." — as moedas saem da carteira para as assinaturas; o lanche some */
+  words('#t3', [B(13), h(13), B(14), h(14), B(15)]); words('#t3b', [B(16), h(16)], { shrink: true }); out(['#t3', '#t3b'], B(22));
+  M.enter('#wal', { at: B(13), frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, rotation: -20 } });
+  M.enter('#sv1', { at: B(14), frames: 11, ease: 'snapSettle', from: { x: 600, opacity: 0, blur: 12 } });
+  M.enter('#sv2', { at: h(14), frames: 11, ease: 'snapSettle', from: { x: 600, opacity: 0, blur: 12 } });
+  M.kf('#sv1', 'rotationY', [[0, -18], [B(14) + 12, -8, 'softLand'], [B(35), 6, 'softInOut']]);
+  M.kf('#sv2', 'rotationY', [[0, -18], [h(14) + 12, -8, 'softLand'], [B(35), 6, 'softInOut']]);
+  M.enter('#p1', { at: B(15), frames: 9, ease: 'snapSettle', from: { scale: 2.2, opacity: 0 } });
+  M.enter('#p2', { at: h(15), frames: 9, ease: 'snapSettle', from: { scale: 2.2, opacity: 0 } });
+  // moedas: da carteira (475, 1215) para os cartões, em arco, e depois voltam
+  const W0 = [475, 1215], T1 = [790, 770], T2 = [790, 1140];
+  for (let i = 0; i < NC; i++) {
+    const to = i % 2 ? T2 : T1, a = B(16) + 4 * i, back = B(28) + 3 * i;
+    M.hide('#co' + i, 0); M.show('#co' + i, a, a + 12); M.show('#co' + i, back, back + 12);
+    M.kf('#co' + i, 'x', [[0, W0[0]], [a, W0[0]], [a + 12, to[0], 'cruise'], [back, to[0]], [back + 12, W0[0], 'cruise']]);
+    M.kf('#co' + i, 'y', [[0, W0[1]], [a, W0[1]], [a + 5, Math.min(W0[1], to[1]) - 160, 'softLand'], [a + 12, to[1], 'gentleIn'], [back, to[1]], [back + 5, Math.min(W0[1], to[1]) - 160, 'softLand'], [back + 12, W0[1], 'gentleIn']]);
+    M.kf('#co' + i, 'rotation', [[0, 0], [a, 0], [a + 12, 360], [back, 0], [back + 12, -360]]);
+  }
+  M.kf('#wal img', 'scale', [[0, 1], [B(16), 1], [B(19), .78, 'softInOut'], [B(28), .78], [B(30) + 8, 1.06, 'softLand'], [B(31) + 4, 1, 'softLand']]);
+  M.exit('#bub', { at: B(19), frames: 8, ease: 'accelExit', to: { scale: .2, opacity: 0, blur: 10 } });
+  jess.cara(M, B(16), 'susto'); jess.cara(M, B(19), 'triste'); jess.suar(M, B(19), B(22));
+
+  /* 4 "Ela ainda não conhecia a Rei Dos Nitros!" — clarão e a coroa */
+  words('#t4', [B(22), h(22), B(23), h(23), B(23)]); words('#t4b', [B(24), h(24), B(25)], { shrink: true }); out(['#t4', '#t4b'], B(27));
+  jess.cara(M, B(22), 'susto'); jess.coroa(M, B(24)); jess.cara(M, B(24) + 9, 'feliz');
+
+  /* 5 "Netflix Premium + Spotify por R$ 18,98" — preços da loja; as moedas voltam e o lanche também */
+  words('#t5', [B(27), h(27), B(28), h(28)]); words('#t5b', [B(29), h(29)], { shrink: true }); out(['#t5', '#t5b'], B(35));
+  M.exit('#p1', { at: B(27), frames: 6, ease: 'accelExit', to: { scale: .4, opacity: 0 }, hide: true });
+  M.exit('#p2', { at: B(27), frames: 6, ease: 'accelExit', to: { scale: .4, opacity: 0 }, hide: true });
+  M.enter('#q1', { at: B(27) + 4, frames: 10, ease: 'snapSettle', from: { scale: 2.4, opacity: 0, blur: 8 } });
+  M.enter('#q2', { at: h(27) + 4, frames: 10, ease: 'snapSettle', from: { scale: 2.4, opacity: 0, blur: 8 } });
+  M.enter('#bub', { at: B(31), frames: 12, ease: 'snapSettle', from: { scale: .2, opacity: 0, blur: 10 } });
+  jess.olhar(M, B(31), -10);   // feliz, olhando o lanche que voltou
+  ['#sv1', '#sv2', '#q1', '#q2', '#wal', '#bub'].forEach(s => M.exit(s, { at: B(35) - 2, frames: 8, ease: 'accelExit', to: { x: 600, opacity: 0, blur: 12 }, hide: true }));
+  M.exit('#jess', { at: B(35) - 2, frames: 8, ease: 'accelExit', to: { scale: .4, opacity: 0, blur: 10 }, hide: true });
+
+  /* FIM */
+  const L = B(35);
+  M.hide('#end', 0); M.show('#end', L);
+  words('#endw', [L, L + 5, L + 9], { shrink: true });
+  M.enter('#pill', { at: B(37), frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, blur: 8 } });
+  M.kf('#end', 'scale', [[0, 1], [B(37) + 10, 1], [Math.round(DUR * 30) - 1, .96, 'softInOut']]);
+
+  jess.piscar(M, [B(2), B(9), B(14), B(21), B(26), B(33)]);
+  jess.montar(M, Math.round(DUR * 30));
+
+  const gl = [[0, .75]]; for (let n = 2; B(n) < DUR * 30; n += 2) gl.push([B(n), n % 4 ? .95 : .75, 'softInOut']); M.kf('#glow', 'opacity', gl);
+  const HITS = [B(8), B(13), B(14), B(16), B(19), B(22), B(24) + 9, B(27) + 4, B(31), L];
+  const pk = [[0, 1]]; HITS.forEach(f => pk.push([f, 1], [f + 1, 1.03, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk.sort((a, b) => a[0] - b[0]));
+  const rf = [[0, 0]]; [B(22), B(27), L].forEach(f => rf.push([f, 0], [f, .45], [f + 6, 0, 'softLand'])); M.kf('#rflash', 'opacity', rf);
+  HITS.forEach(f => M.mark(f, 'cut', 'golpe'));
+}
+window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });
+</script>
+</body>
+</html>

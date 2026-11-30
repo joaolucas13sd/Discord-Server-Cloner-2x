@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Mirosvaldo e o Nitro</title>
+<meta name="viewport" content="width=1080, height=1920">
+<link rel="stylesheet" href="../../comofunciona/runtime/fonts.css">
+<style>
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+:root { --r: #FF422A; --w: #FFFFFF; --k: #000000; --head: "Montserrat", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#main { position: absolute; inset: 0; overflow: hidden; background: var(--k); color: var(--w); font-family: var(--head); }
+.full { position: absolute; inset: 0; }
+#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 1000px; }
+#glow { position: absolute; left: -380px; top: 1120px; width: 1840px; height: 1300px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,66,42,.8), rgba(255,66,42,.34) 38%, rgba(255,66,42,.07) 70%, rgba(255,66,42,0)); filter: blur(30px); }
+#floor { position: absolute; left: -100px; top: 1500px; width: 1280px; height: 420px; background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 60%);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); }
+#floorline { position: absolute; left: 80px; top: 1500px; width: 920px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.35), rgba(255,255,255,0)); }
+.w { display: inline-block; filter: blur(var(--b, 0px)); }
+.head { position: absolute; left: 0; width: 1080px; text-align: center; font-weight: 900; white-space: pre; letter-spacing: -2px; text-shadow: 0 8px 30px rgba(0,0,0,.85); }
+.r { color: var(--r); }
+#chars { position: absolute; left: 0; top: 760px; width: 1080px; height: 760px; }
+/* cartão de perfil (genérico, desenhado aqui) */
+#pstage { position: absolute; inset: 0; perspective: 1800px; perspective-origin: 760px 1000px; }
+#card { position: absolute; left: 480px; top: 640px; width: 540px; height: 720px; border-radius: 40px; overflow: hidden; background: #1C1D22;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.1), 0 40px 100px rgba(0,0,0,.8); filter: blur(var(--b, 0px)); }
+#banner { position: absolute; left: 0; top: 0; width: 540px; height: 190px; background: #474A52; }
+#banner2 { position: absolute; left: 0; top: 0; width: 540px; height: 190px; background: linear-gradient(120deg, #FF422A 0%, #FF8A3D 45%, #B73CFF 100%); opacity: 0; }
+#av { position: absolute; left: 36px; top: 110px; width: 170px; height: 170px; border-radius: 50%; background: #1C1D22; padding: 12px; }
+#avIn { width: 100%; height: 100%; border-radius: 50%; background: #5B5F69; position: relative; overflow: hidden; }
+#avIn::after { content: ""; position: absolute; left: 30%; top: 22%; width: 40%; height: 40%; border-radius: 50%; background: #868B96; box-shadow: 0 70px 0 18px #868B96; }
+#avOn { position: absolute; left: 12px; top: 12px; width: 146px; height: 146px; border-radius: 50%; opacity: 0; background: radial-gradient(circle at 50% 38%, #FFE2C4 0 22%, transparent 23%), radial-gradient(circle at 50% 100%, #FFE2C4 0 34%, transparent 35%), linear-gradient(140deg, #FF422A, #FF8A3D); }
+#ring { position: absolute; left: 30px; top: 104px; width: 182px; height: 182px; border-radius: 50%; opacity: 0;
+  background: conic-gradient(#FF422A, #FFC531, #B73CFF, #FF422A); -webkit-mask: radial-gradient(closest-side, transparent 82%, #000 84%); mask: radial-gradient(closest-side, transparent 82%, #000 84%); }
+#nm { position: absolute; left: 40px; top: 300px; font: 900 52px/60px var(--head); }
+#tag { position: absolute; left: 40px; top: 362px; font: 800 30px/36px var(--head); color: rgba(255,255,255,.5); }
+.slot { position: absolute; left: 30px; width: 480px; height: 78px; border-radius: 22px; background: rgba(255,255,255,.05); font: 800 32px/78px var(--head); padding-left: 96px; color: rgba(255,255,255,.65); }
+.lock { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; filter: drop-shadow(0 10px 16px rgba(0,0,0,.6)) blur(var(--b, 0px)); }
+.lock img { width: 100%; height: 100%; }
+.gem { position: absolute; left: 22px; top: 12px; width: 54px; height: 54px; }
+#chip { position: absolute; left: 520px; top: 1390px; height: 80px; padding: 0 30px; border-radius: 40px; font: 800 38px/80px var(--head); background: rgba(255,66,42,.16); box-shadow: 0 0 0 3px var(--r) inset; }
+/* etiqueta de preço que cai na cabeça */
+#ptag { position: absolute; left: 70px; top: 700px; width: 340px; height: 120px; border-radius: 24px; background: #fff; color: #111; text-align: center; font: 900 60px/120px var(--head);
+  box-shadow: 0 20px 50px rgba(0,0,0,.6); transform-origin: 50% 100%; }
+#ptag::before { content: ""; position: absolute; left: 22px; top: 46px; width: 26px; height: 26px; border-radius: 50%; background: #1C1D22; }
+#ptag small { font-size: 34px; color: #FF422A; }
+#endw { position: absolute; left: 0; top: 780px; width: 1080px; text-align: center; font: 900 128px/150px var(--head); letter-spacing: -4px; white-space: pre; }
+#pill { position: absolute; left: 150px; top: 1150px; width: 780px; height: 132px; border-radius: 66px; text-align: center; font: 800 60px/132px var(--head); color: #fff; white-space: nowrap;
+  background: linear-gradient(180deg, #FF7A5C 0%, #FF422A 55%, #D42A14 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.25) inset, 0 20px 70px rgba(255,66,42,.6); }
+#rflash { position: absolute; inset: 0; background: #FF6A4E; opacity: 0; mix-blend-mode: screen; }
+.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.6) 100%); }
+</style>
+</head>
+<body>
+<div id="main">
+ <div id="shake"><div id="punch">
+  <div id="glow"></div><div id="floor"></div><div id="floorline"></div>
+  <div id="t1" class="head" style="top:256px;font-size:84px;line-height:104px">Esse é o <span class="r">Mirosvaldo.</span></div>
+  <div id="t2" class="head" style="top:230px;font-size:80px;line-height:98px">Ele só queria um perfil</div>
+  <div id="t2b" class="head" style="top:330px;font-size:80px;line-height:98px">bonito no <span class="r">Discord.</span></div>
+  <div id="t3" class="head" style="top:230px;font-size:84px;line-height:100px">Mas o Nitro custa</div>
+  <div id="t3b" class="head" style="top:336px;font-size:96px;line-height:112px"><span class="r">R$ 24,99</span> por mês.</div>
+  <div id="t4" class="head" style="top:230px;font-size:84px;line-height:100px">Sorte dele: chegou a</div>
+  <div id="t4b" class="head" style="top:336px;font-size:104px;line-height:120px">Rei Dos <span class="r">Nitros!</span></div>
+  <div id="t5" class="head" style="top:230px;font-size:84px;line-height:100px">Nitro 3 meses por</div>
+  <div id="t5b" class="head" style="top:336px;font-size:120px;line-height:136px"><span class="r">R$ 17,99</span></div>
+  <div id="pstage"><div id="card">
+    <div id="banner"></div><div id="banner2"></div><div id="ring"></div><div id="av"><div id="avIn"></div><div id="avOn"></div></div>
+    <div id="nm">mirosvaldo</div><div id="tag">@mirosvaldo</div>
+    <div class="slot" style="top:430px" id="s1">Banner</div>
+    <div class="slot" style="top:522px" id="s2">Avatar animado</div>
+    <div class="slot" style="top:614px" id="s3">Insígnia</div>
+    <svg class="gem" id="g1" style="top:442px;left:52px" viewBox="0 0 60 60"><path d="M30 4 L56 22 L30 56 L4 22 Z" fill="#FF7AD9"/><path d="M30 4 L42 22 L30 56 L18 22 Z" fill="#FFB3EC"/></svg>
+    <svg class="gem" id="g2" style="top:534px;left:52px" viewBox="0 0 60 60"><path d="M30 4 L56 22 L30 56 L4 22 Z" fill="#FFC531"/><path d="M30 4 L42 22 L30 56 L18 22 Z" fill="#FFE08A"/></svg>
+    <svg class="gem" id="g3" style="top:626px;left:52px" viewBox="0 0 60 60"><path d="M30 4 L56 22 L30 56 L4 22 Z" fill="#FF422A"/><path d="M30 4 L42 22 L30 56 L18 22 Z" fill="#FF9277"/></svg>
+  </div></div>
+  <div id="locks" class="full">
+    <div class="lock" id="l1" style="left:950px;top:700px"><img src="assets/cadeado.png"></div>
+    <div class="lock" id="l2" style="left:601px;top:835px"><img src="assets/cadeado.png"></div>
+    <div class="lock" id="l3" style="left:950px;top:1295px"><img src="assets/cadeado.png"></div>
+  </div>
+  <div id="chip">Só pra quem tem Nitro</div>
+  <div id="chars"></div>
+  <div id="ptag"><small>●</small> R$ 24,99</div>
+  <div id="end" class="full">
+    <div id="endw">Rei Dos <span class="r">Nitros</span></div>
+    <div id="pill"><span>Nitro</span> <span>3</span> <span>meses</span> <span>·</span> <span>R$</span> <span>17,99</span></div>
+  </div>
+  <div class="vig"></div>
+ </div></div>
+ <div id="rflash"></div>
+</div>
+<script src="../../comofunciona/runtime/vendor/gsap.min.js"></script>
+<script src="../../comofunciona/runtime/motion.js"></script>
+<script src="../../maquina/historias/personagem.js"></script>
+<script>
+/* História sem narração (sem créditos na ElevenLabs): o narrador é o texto grande; o tempo vem do funk a 129 BPM. B(n) = quadro da batida n. */
+const BEAT = 0.46439909, DUR = 18.6;
+const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
+const B = n => Math.round(30 * n * BEAT);
+const $ = s => document.querySelector(s);
+const miro = Personagem.criar('#chars', { id: 'miro', pele: '#E8B48F', cabelo: '#2B1A12', roupa: '#FF422A', calca: '#1D1F2A', estilo: 'curto' });
+
+function build() {
+  const words = (sel, beats, o = {}) => {
+    const el = $(sel), parts = [];
+    el.childNodes.forEach(nd => nd.textContent.split(/\s+/).filter(Boolean).forEach(w => parts.push([w, nd.nodeType === 1 ? nd.className : ''])));
+    el.innerHTML = parts.map(([w, c]) => `<span class="w ${c}">${w}</span>`).join(' ');
+    const from = o.shrink ? { scale: 2.4, opacity: 0, blur: 10 } : { y: 60, opacity: 0, blur: 8 };
+    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: beats[Math.min(k, beats.length - 1)], frames: 9, ease: o.shrink ? 'snapSettle' : 'softLand', from }));
+  };
+  const out = (sels, f) => sels.forEach(s => M.exit(s, { at: f - 2, frames: 7, ease: 'accelExit', to: { y: -160, opacity: 0, blur: 12 }, hide: true }));
+  const h = n => B(n) + Math.round(BEAT * 15);   // meia batida
+
+  /* 1 "Esse é o Mirosvaldo." — ele entra andando e acena */
+  words('#t1', [B(0), h(0), B(1), h(1)]); out(['#t1'], B(7));
+  miro.andar(M, 0, B(3), -560, 340, 'softLand');
+  miro.acenar(M, B(3) + 4, B(6));
+  miro.cara(M, 0, 'neutro'); miro.cara(M, B(3), 'feliz');
+
+  /* 2 "Ele só queria um perfil bonito no Discord." — o perfil sem nada; três cadeados */
+  words('#t2', [B(7), h(7), B(8), h(8), B(9)]); words('#t2b', [h(9), B(10), h(10)]); out(['#t2', '#t2b'], B(15));
+  // ele anda para a esquerda; o cartão entra da direita girando
+  miro.andar(M, B(7), B(8) + 8, 340, 10, 'softLand');
+  miro.olhar(M, B(8), 14); miro.cara(M, B(7), 'neutro'); miro.cara(M, B(12), 'triste');
+  M.enter('#card', { at: B(8), frames: 12, ease: 'snapSettle', from: { x: 600, opacity: 0, blur: 12 } });
+  M.kf('#card', 'rotationY', [[0, -30], [B(8), -30], [B(8) + 14, -10, 'softLand'], [B(27), -6, 'softInOut'], [B(28) + 8, 6, 'softLand'], [B(35), -4, 'softInOut']]);
+  ['#l1', '#l2', '#l3'].forEach((l, i) => M.enter(l, { at: B(11 + i), frames: 9, ease: 'snapSettle', from: { scale: 2.6, opacity: 0, rotation: -30, blur: 8 } }));
+  M.enter('#chip', { at: B(13) + 6, frames: 9, ease: 'softLand', from: { y: 40, opacity: 0 } });
+  M.exit('#chip', { at: B(21), frames: 7, ease: 'accelExit', to: { opacity: 0, y: 30 }, hide: true });
+
+  /* 3 "Mas o Nitro custa R$ 24,99 por mês." — a etiqueta de preço cai na cabeça dele */
+  words('#t3', [B(15), h(15), B(16), h(16)]); words('#t3b', [B(17), B(17), h(17), B(18)], { shrink: true }); out(['#t3', '#t3b'], B(22));
+  M.enter('#ptag', { at: B(17) - 6, frames: 7, ease: 'gentleIn', from: { y: -900 } });
+  M.kf('#ptag', 'rotation', [[0, -12], [B(17), -12], [B(17) + 4, 6, 'softLand'], [B(17) + 12, -4, 'softLand']]);
+  miro.amassar(M, B(17)); miro.cara(M, B(17), 'susto'); miro.suar(M, B(17) + 2, B(21)); miro.cara(M, B(19), 'triste');
+  M.exit('#ptag', { at: B(22), frames: 9, ease: 'accelExit', to: { y: -900, rotation: 40 }, hide: true });
+
+  /* 4 "Sorte dele: chegou a Rei Dos Nitros!" — clarão e a coroa cai na cabeça */
+  words('#t4', [B(22), h(22), B(23), h(23)]); words('#t4b', [B(24), h(24), B(25)], { shrink: true }); out(['#t4', '#t4b'], B(27));
+  miro.cara(M, B(22), 'susto'); miro.coroa(M, B(24)); miro.cara(M, B(24) + 9, 'feliz');
+
+  /* 5 "Nitro 3 meses por R$ 17,99." — o perfil se completa e ele pula */
+  words('#t5', [B(27), h(27), B(28), h(28)]); words('#t5b', [B(29)], { shrink: true }); out(['#t5', '#t5b'], B(35));
+  ['#l1', '#l2', '#l3'].forEach((l, i) => M.exit(l, { at: B(28) + 2 * i, frames: 8, ease: 'accelExit', to: { scale: 2, opacity: 0, rotation: 40, blur: 10 }, hide: true }));
+  M.kf('#banner2', 'opacity', [[0, 0], [B(28), 0], [B(28) + 8, 1, 'softLand']]);
+  M.kf('#ring', 'opacity', [[0, 0], [B(29), 0], [B(29) + 6, 1, 'softLand']]);
+  M.kf('#ring', 'rotation', [[0, 0], [B(29), 0], [B(35), 540, 'cruise']]);
+  M.kf('#avOn', 'opacity', [[0, 0], [B(29), 0], [B(29) + 8, 1, 'softLand']]);
+  ['#g1', '#g2', '#g3'].forEach((g, i) => { M.hide(g, 0); M.enter(g, { at: B(30) + 3 * i, frames: 9, ease: 'snapSettle', from: { scale: 2.6, opacity: 0, rotation: -40 } }); });
+  ['#s1', '#s2', '#s3'].forEach((s, i) => M.kf(s, 'color', [[0, 'rgba(255,255,255,.65)'], [B(30) + 3 * i, 'rgba(255,255,255,.65)'], [B(30) + 3 * i + 4, '#FFFFFF']]));
+  miro.pular(M, B(31)); miro.pular(M, B(33));
+  M.exit('#card', { at: B(35) - 2, frames: 8, ease: 'accelExit', to: { x: 700, opacity: 0, blur: 12 }, hide: true });
+  M.exit('#miro', { at: B(35) - 2, frames: 8, ease: 'accelExit', to: { scale: .4, opacity: 0, blur: 10 }, hide: true });
+
+  /* FIM */
+  const L = B(35);
+  M.hide('#end', 0); M.show('#end', L);
+  words('#endw', [L, L + 5, L + 9], { shrink: true });
+  M.enter('#pill', { at: B(37), frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, blur: 8 } });
+  M.kf('#end', 'scale', [[0, 1], [B(37) + 10, 1], [Math.round(DUR * 30) - 1, .96, 'softInOut']]);
+
+  miro.piscar(M, [B(2), B(9), B(14), B(20), B(26), B(32) + 6]);
+  miro.montar(M, Math.round(DUR * 30));
+
+  /* luz e golpes */
+  const gl = [[0, .75]]; for (let n = 2; B(n) < DUR * 30; n += 2) gl.push([B(n), n % 4 ? .95 : .75, 'softInOut']); M.kf('#glow', 'opacity', gl);
+  const HITS = [B(8), B(11), B(12), B(13), B(17), B(22), B(24) + 9, B(28), B(31), L];
+  const pk = [[0, 1]]; HITS.forEach(f => pk.push([f, 1], [f + 1, 1.03, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk.sort((a, b) => a[0] - b[0]));
+  const rf = [[0, 0]]; [B(22), B(28), L].forEach(f => rf.push([f, 0], [f, .45], [f + 6, 0, 'softLand'])); M.kf('#rflash', 'opacity', rf);
+  HITS.forEach(f => M.mark(f, 'cut', 'golpe'));
+}
+window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });
+</script>
+</body>
+</html>
