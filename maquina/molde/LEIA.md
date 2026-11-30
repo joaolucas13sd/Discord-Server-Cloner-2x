@@ -6,7 +6,7 @@
    - `python3 maquina/transcreve.py videos/<pasta>/audio/vo.mp3`;
    - `python3 maquina/caps.py videos/<pasta>`.
 4. No `index.html`, edite **só o bloco "DADOS DO VÍDEO"**:
-   - `DUR`: fim da fala + 1 s;
+   - `DUR`: fim da fala + 1 s, **no máximo 20 s** (regra do cliente);
    - `FIX`: maiúsculas e correções da transcrição;
    - `HOT`: palavras em verde;
    - `P`: id da imagem, segundo em que o produto é dito, preço "antes" e "por" do catálogo, segundo em que o preço é dito;

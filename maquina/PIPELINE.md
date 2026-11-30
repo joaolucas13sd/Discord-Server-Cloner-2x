@@ -53,7 +53,7 @@ python3 maquina/catalogo.py        # preços REAIS do dia (API v2 da Ereemby; a 
    - os tempos de cada parte e o que a imagem faz em cada fala.
 3. Escreva um **roteiro novo**, nunca uma cópia de frase:
    - **gancho forte nos 2 primeiros segundos** (dor ou curiosidade, falado e escrito ao mesmo tempo);
-   - 15–25 s no total, 45–65 palavras;
+   - **no máximo 20 s de vídeo, do primeiro quadro ao último** (regra do cliente): narração de até ~18 s, 40–50 palavras; se a narração passar de 18 s, corte palavras e gere de novo, nunca acelere a voz além de 1,07×;
    - só preços e fatos do `catalogo.json` (preço do dia, variantes reais), sem número inventado;
    - fecha com "Rei Dos Nitros" e a chamada para a loja.
 
@@ -102,7 +102,7 @@ node $SK/scripts/lint.mjs videos/<pasta>/index.html
 2. Confira se cada legenda está na palavra certa e se nenhum texto sai da tela.
 3. Corrija e renderize de novo.
 4. Final: `--shutter 180 --subframes 8 --grain 0.03`, depois `look.py --expect-audio` no `final.mp4`.
-5. G0, G2, G3 e G5 têm que passar.
+5. G0, G2, G3 e G5 têm que passar, e a duração do `final.mp4` tem que ser **≤ 20,0 s** (`ffprobe`); se passar, encurte o fim ou o roteiro.
 6. Lint: o "antes R$ X" vai **embaixo** do preço novo (em cima, o lint acusa C7).
 7. Escreva o `NOTE.md`: referências (URL, views, comentários), estrutura desmontada, roteiro, voz, números dos gates e o que é real.
 
