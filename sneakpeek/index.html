@@ -39,6 +39,9 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; backgro
 /* emojis 3D */
 .emo { position: absolute; width: 250px; height: 250px; margin: -125px 0 0 -125px; filter: drop-shadow(0 26px 30px rgba(0,0,0,.6)) blur(var(--b, 0px)); }
 .emo img { width: 100%; height: 100%; object-fit: contain; }
+/* prêmios da competição: fotos recortadas, maiores que os emojis, com brilho da marca por trás */
+.prz { position: absolute; width: 380px; height: 300px; margin: -150px 0 0 -190px; filter: drop-shadow(0 24px 34px rgba(0,0,0,.75)) drop-shadow(0 0 40px rgba(255,66,42,.35)) blur(var(--b, 0px)); }
+.prz img { width: 100%; height: 100%; object-fit: contain; }
 /* abertura: as 4 telas girando */
 #ring { position: absolute; inset: 0; perspective: 1500px; perspective-origin: 540px 980px; filter: blur(var(--b, 0px)); }
 #ring3 { position: absolute; inset: 0; transform-style: preserve-3d; }
@@ -149,9 +152,12 @@ const EMO = [
   ['porcento', 32.24, 34.3, 900, 560, -12], ['moedas', 34.96, 36.4, 150, 1180, 10], ['presente', 38.02, 39.2, 900, 1180, -10],
   ['controle', 41.62, 43.3, 150, 330, 12], ['ampulheta', 46.12, 47.6, 900, 360, -12], ['alvo', 51.42, 52.4, 900, 1220, 10], ['lupa', 52.52, 54.3, 150, 420, -10],
   ['saco', 59.56, 62.6, 900, 1240, -10], ['dinheiro', 61.50, 62.6, 150, 1180, 12], ['grafico', 63.32, 64.0, 900, 1220, -8], ['megafone', 64.70, 65.4, 150, 360, 12],
-  ['trofeu', 68.84, 74.5, 900, 240, -10],
+  ['trofeu', 68.84, 74.5, 880, 250, -10],
 ];
 $('#emos').innerHTML = EMO.map(([n], i) => `<div class="emo" id="e${i}"><img src="assets/emoji/${n}.png"></div>`).join('');
+/* prêmios: [foto, segundo da voz, x, y, giro]; cada um cai ao lado da sua linha quando é dito e os três ficam até o fim da parte */
+const PRZ = [['pc', 70.94, 885, 650, -8], ['iphone', 72.54, 950, 838, 7], ['ps5', 73.56, 880, 1030, -6]];
+$('#emos').innerHTML += PRZ.map(([n], i) => `<div class="prz" id="z${i}"><img src="assets/premios/${n}.png"></div>`).join('');
 
 /* legenda: grupos de até 3 palavras, quebra na pontuação; some nas aberturas das partes, na abertura e no fim */
 const OFF = [[0, 4.42], [4.42, 6.38], [23.44, 25.94], [39.28, 41.58], [55.5, 58.14], [74.7, 99]];
@@ -232,6 +238,9 @@ function build() {
     M.show('#enter', e);
     ey.push([e, 700], [e + 12, 0, 'snapSettle']); eb.push([e, 14], [e + 10, 0, 'softLand']); eR.push([e, -28], [e + 16, -6, 'softLand']); eX.push([e, 22], [e + 16, 4, 'softLand']);
   });
+  // prêmios: em "PC gamer" a janela encolhe e vai para a esquerda, abrindo a coluna da direita para as fotos dos prêmios
+  const PZ = V(70.94);
+  ex.push([PZ - 8, 0], [PZ + 4, -130, 'softInOut']);
   M.kf('#enter', 'x', ex); M.kf('#enter', 'y', ey); M.kf('#enter', 'rotation', er); M.kf('#win', '--b', eb, { fmt: v => v + 'px' });
   M.kf('#enter', 'rotationY', eR); M.kf('#enter', 'rotationX', eX);
   // deriva lenta da janela: troca de lado a cada corte
@@ -328,6 +337,13 @@ function build() {
     M.exit(el, { at: fb - 2, frames: 7, ease: 'accelExit', to: { scale: .3, opacity: 0 }, hide: true });
   });
 
+  PRZ.forEach(([n, a, x, y, rot], i) => {
+    const el = '#z' + i; gsap.set(el, { left: x, top: y }); const fa = V(a);
+    M.enter(el, { at: fa - 1, frames: 11, ease: 'snapSettle', from: { scale: 3, rotation: rot * 3, blur: 12, opacity: 0 } });
+    M.kf(el + ' img', 'y', [[0, 0], [fa + 10, 0], [V(74.6), -14, 'softInOut']]);
+    M.exit(el, { at: V(74.74) - 9, frames: 8, ease: 'accelExit', to: { scale: .4, opacity: 0 }, hide: true });
+  });
+
   /* legenda: o grupo entra com a primeira palavra; cada palavra acende 1 quadro antes de ser dita */
   groups.forEach((gr, j) => {
     const a = V(gr[0].s) - 1, nx = groups[j + 1] ? V(groups[j + 1][0].s) - 1 : V(gr[gr.length - 1].s) + 14;
@@ -340,7 +356,7 @@ function build() {
 
   /* ===== FINAL: "Rei Dos Nitros. Link na bio." ===== */
   const L = V(74.74) - 1;
-  M.kf('#enter', 'scale', [[0, 1], [L, 1], [L + 9, .2, 'accelExit']]); M.hide('#enter', L + 9);
+  M.kf('#enter', 'scale', [[0, 1], [V(70.94) - 8, 1], [V(70.94) + 4, .8, 'softInOut'], [L, .8], [L + 9, .16, 'accelExit']]); M.hide('#enter', L + 9);
   M.hide('#end', 0); M.show('#end', L);
   ws('#endw', [74.727, 75.007, 75.227], { mech: 'shrink', dist: 2.6, frames: 11 });
   // "Aguarde para mais prévias": a pílula cai em "Aguarde" e as palavras acendem com a fala

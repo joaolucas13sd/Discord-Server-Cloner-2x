@@ -42,7 +42,7 @@ Voz "João Pedro" (ElevenLabs, eleven_v4), a mais parecida com as vozes masculin
 | 58,2 | "Divulga o seu link e ganha 20% de cada venda, com saque no Pix." | "Indique a Rei dos Nitros e ganhe 20%"; 💰 💵 |
 | 62,7 | "Tem simulador de ganhos, guia de onde divulgar" | "Quanto dá pra ganhar" (R$ 118,39 com 30 vendas); "Onde divulgar" com as dicas **borradas**; 📈 📣 |
 | 65,5 | "e painel com carteira e links personalizados." | "Carteira"; "Links personalizados" |
-| 68,3 | "E ainda tem a competição de 2027: PC gamer de 5 mil, iPhone 15 e PS5." | "Competição 2027": 1º, 2º e 3º lugar acendem com a fala; 🏆 |
+| 68,3 | "E ainda tem a competição de 2027: PC gamer de 5 mil, iPhone 15 e PS5." | "Competição 2027": 1º, 2º e 3º lugar acendem com a fala; 🏆. Em "PC gamer" a janela encolhe para a esquerda e as fotos do PC, do iPhone e do PS5 caem, cada uma ao lado da sua linha, na palavra dita |
 | 74,7 | "Rei Dos Nitros. Aguarde para mais prévias." | nome e pílula "Aguarde para mais prévias" |
 
 Itens comentados: **24** (ofertas do topo, 4 selos, vistos recentemente, categorias, em alta nos streamings, vídeo oficial, estoque, desconto, saldo de volta, comparar opções, presentear, 180 jogos, leve 3 pague 2, relâmpago, franquias, requisitos, não sei o que jogar, peça a conta, 20% de comissão e saque Pix, simulador, onde divulgar, carteira, links, competição).
@@ -52,6 +52,7 @@ Ficaram fora por tempo: comunidade no Discord e suporte via WhatsApp, "Ganhe div
 ## O que é real e o que foi feito para o vídeo
 - **Real:** todas as telas são quadros das suas 9 gravações; preços, textos e prêmios são os que aparecem nelas.
 - **Borrado:** as dicas do guia "Onde divulgar" (a pedido: só o título e a frase de cima aparecem); o código do link de afiliado (o nome no chip e o fim do endereço `?pid=`). Os dados de saque já vinham ocultos pelo site. Não usei os quadros em que o teclado sugeria nome e telefone de uma pessoa nem o nome da conta logada.
+- **Fotos dos prêmios** (enviadas por vocês, recortadas do fundo em `assets/premios/`): a do PC tem a marca d'água "Vecteezy", que aparece fraca sobre o gabinete. Para anúncio, troquem por uma foto sem marca d'água (ou com licença) e eu substituo.
 - **Feito para o vídeo:** janela 3D, câmera, contornos, números das partes, roda de abertura, legendas e final.
 - **Gerado:** a narração (ElevenLabs, 1.212 créditos), mais a fala final nova (42 créditos). O fim "link na bio" foi trocado por "Aguarde para mais prévias": `audio/emenda.py` corta a fala original (`vo_v1.mp3`) na pausa depois de "PS5" e encaixa `fim_v2.mp3`.
 - **Música:** os funks 1 a 4 da prévia (mesmo andamento), um por parte. A troca acontece no golpe do número, depois de 0,35 s de silêncio. A música abaixa 10 dB sob a voz.
@@ -62,7 +63,7 @@ Ficaram fora por tempo: comunidade no Discord e suporte via WhatsApp, "Ganhe div
 | G0 o render existe | PASS | 78,90 s, 2.367 quadros, áudio presente |
 | G1 provas legíveis | por olho | A tela fica ampliada de 1,04× a 1,66×. O item citado ganha contorno laranja e aparece grande; o texto miúdo do site continua pequeno, como no celular. |
 | G2 nenhum quadro vazio | PASS | nenhuma sequência com mais de 3 quadros sem mudança |
-| G3 final curto | PASS | repouso final de 0,70 s; último plano de 3,6 s = 5% |
+| G3 final curto | PASS | repouso final de 1,23 s; último plano de 3,6 s = 5% |
 | G4 um herói por quadro | por olho | uma janela por vez; nos selos, os 4 contornos acendem um a um com a fala |
 | G5 sem elementos de página | PASS | `lint.mjs`. O rascunho tinha "PARTE" em caixa alta espaçada (C2); virou "Parte". |
 | Movimento | 1,5/255 | **abaixo** da faixa humana (4,4 a 9,8): é um vídeo de interface sobre telas paradas. A vida vem da janela 3D que muda de lado a cada corte, da câmera, dos emojis e das legendas. Nenhum trecho fica congelado por 0,6 s ou mais. |
