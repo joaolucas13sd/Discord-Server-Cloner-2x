@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sneak peek do site</title>
+<meta name="viewport" content="width=1080, height=1920">
+<link rel="stylesheet" href="../comofunciona/runtime/fonts.css">
+<style>
+@font-face { font-family: "Montserrat"; src: url("assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("assets/fonts/montserrat-600.woff2") format("woff2"); font-weight: 600; font-display: block; }
+/* identidade nova: laranja-vermelho #FF422A, branco e preto */
+:root { --r: #FF422A; --w: #FFFFFF; --k: #000000; --head: "Montserrat", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#main { position: absolute; inset: 0; overflow: hidden; background: var(--k); color: var(--w); font-family: var(--head); }
+.full { position: absolute; inset: 0; }
+#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 900px; }
+/* luz: brilho laranja que sobe do chão, como na referência visual */
+#glow { position: absolute; left: -380px; top: 1080px; width: 1840px; height: 1300px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,66,42,.85), rgba(255,66,42,.38) 38%, rgba(255,66,42,.08) 70%, rgba(255,66,42,0)); filter: blur(30px); }
+#glow2 { position: absolute; left: -500px; top: -520px; width: 1300px; height: 1100px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,120,80,.22), rgba(255,66,42,0)); }
+#rays { position: absolute; left: -200px; top: 900px; width: 1480px; height: 1100px; opacity: .5;
+  background: repeating-conic-gradient(from 180deg at 50% 100%, rgba(255,90,60,.0) 0deg 6deg, rgba(255,90,60,.10) 6deg 7deg); filter: blur(6px);
+  -webkit-mask: radial-gradient(closest-side at 50% 100%, #000 30%, transparent 100%); mask: radial-gradient(closest-side at 50% 100%, #000 30%, transparent 100%); }
+/* palco 3D da janela do site */
+#stage { position: absolute; inset: 0; perspective: 2300px; perspective-origin: 540px 820px; }
+#enter { position: absolute; left: 100px; top: 220px; width: 880px; height: 1180px; transform-style: preserve-3d; transform-origin: 440px 590px; }
+#tilt { position: absolute; inset: 0; transform-style: preserve-3d; }
+#win { position: absolute; inset: 0; border-radius: 48px; overflow: hidden; background: #0b0b0d; filter: blur(var(--b, 0px));
+  box-shadow: 0 0 0 2px rgba(255,255,255,.09), 0 60px 140px rgba(0,0,0,.85), 0 30px 160px rgba(255,66,42,.32); }
+#win::after { content: ""; position: absolute; inset: 0; border-radius: 48px; pointer-events: none;
+  background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,0) 30%); }
+.scr { position: absolute; left: 0; top: 0; width: 864px; height: 1640px; transform-origin: 0 0; }
+.scr > img { position: absolute; left: 0; top: 0; width: 864px; height: 1640px; }
+.hl { position: absolute; border-radius: 22px; border: 6px solid var(--r);
+  box-shadow: 0 0 40px rgba(255,66,42,.85), inset 0 0 30px rgba(255,66,42,.22); }
+/* emojis 3D */
+.emo { position: absolute; width: 250px; height: 250px; margin: -125px 0 0 -125px; filter: drop-shadow(0 26px 30px rgba(0,0,0,.6)) blur(var(--b, 0px)); }
+.emo img { width: 100%; height: 100%; object-fit: contain; }
+/* prêmios da competição: fotos recortadas, maiores que os emojis, com brilho da marca por trás */
+.prz { position: absolute; width: 380px; height: 300px; margin: -150px 0 0 -190px; filter: drop-shadow(0 24px 34px rgba(0,0,0,.75)) drop-shadow(0 0 40px rgba(255,66,42,.35)) blur(var(--b, 0px)); }
+.prz img { width: 100%; height: 100%; object-fit: contain; }
+/* abertura: as 4 telas girando */
+#ring { position: absolute; inset: 0; perspective: 1500px; perspective-origin: 540px 980px; filter: blur(var(--b, 0px)); }
+#ring3 { position: absolute; inset: 0; transform-style: preserve-3d; }
+.mini { position: absolute; left: 330px; top: 700px; width: 420px; height: 563px; border-radius: 26px; overflow: hidden; background: #0b0b0d;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.12), 0 30px 80px rgba(0,0,0,.8), 0 0 60px rgba(255,66,42,.25); backface-visibility: hidden; }
+.mini img { position: absolute; left: 0; top: 0; width: 420px; }
+.mn { position: absolute; left: 0; bottom: -18px; width: 100%; text-align: center; font: 900 190px/1 var(--head); color: var(--w);
+  text-shadow: 0 0 40px rgba(255,66,42,.9), 0 10px 30px rgba(0,0,0,.8); -webkit-text-stroke: 4px var(--r); filter: blur(var(--b, 0px)); }
+.w { display: inline-block; filter: blur(var(--b, 0px)); }
+.head { position: absolute; left: 0; width: 1080px; text-align: center; font-weight: 900; white-space: pre; letter-spacing: -2px; }
+.r { color: var(--r); }
+/* partes */
+.num { position: absolute; left: 0; top: 330px; width: 1080px; text-align: center; font: 900 760px/1 var(--head); letter-spacing: -20px;
+  background: linear-gradient(180deg, #FF9277 0%, #FF422A 45%, #A3170A 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 60px rgba(255,66,42,.55)) blur(var(--b, 0px)); }
+.pt { filter: blur(var(--b, 0px)); }
+.plab { position: absolute; left: 0; top: 250px; width: 1080px; text-align: center; font: 800 76px/1 var(--head); letter-spacing: -1px; color: rgba(255,255,255,.9); }
+.ptit { position: absolute; left: 0; top: 1190px; width: 1080px; text-align: center; font: 900 112px/124px var(--head); letter-spacing: -2px; white-space: pre; }
+/* legenda palavra por palavra */
+.cap { position: absolute; left: 40px; top: 1530px; width: 1000px; text-align: center; font: 900 88px/104px var(--head); letter-spacing: -1px; white-space: nowrap;
+  text-shadow: 0 6px 24px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); }
+.cap span, #pill span { display: inline-block; }
+.cap .r { text-shadow: 0 0 26px rgba(255,66,42,.65), 0 6px 24px rgba(0,0,0,.85); }
+/* final */
+#endw { position: absolute; left: 0; top: 780px; width: 1080px; text-align: center; font: 900 128px/150px var(--head); letter-spacing: -4px; white-space: pre; }
+#pill { position: absolute; left: 90px; top: 1150px; width: 900px; height: 132px; border-radius: 66px; text-align: center; font: 800 60px/132px var(--head); white-space: nowrap; color: #fff;
+  background: linear-gradient(180deg, #FF7A5C 0%, #FF422A 55%, #D42A14 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.25) inset, 0 20px 70px rgba(255,66,42,.6); }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; } #rflash { position: absolute; inset: 0; background: #FF6A4E; opacity: 0; mix-blend-mode: screen; }
+.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.6) 100%); }
+</style>
+</head>
+<body>
+<div id="main">
+ <div id="shake"><div id="punch">
+  <div id="glow2"></div><div id="rays"></div><div id="glow"></div>
+  <!-- abertura -->
+  <div id="ring"><div id="ring3"></div></div>
+  <div id="hk1" class="head" style="top:256px;font-size:74px;line-height:96px">O site da Rei Dos Nitros</div>
+  <div id="hk2" class="head" style="top:360px;font-size:118px;line-height:136px">mudou <span class="r">inteiro.</span></div>
+  <div id="hk3" class="head" style="top:250px;font-size:96px;line-height:110px">Bora ver tudo</div>
+  <div id="hk4" class="head" style="top:360px;font-size:120px;line-height:136px">em <span class="r">4 partes.</span></div>
+  <!-- partes -->
+  <div id="parts" class="full"></div>
+  <!-- janela do site -->
+  <div id="stage"><div id="enter"><div id="tilt"><div id="win"></div></div></div></div>
+  <div id="emos" class="full"></div>
+  <div id="caps" class="full"></div>
+  <!-- final -->
+  <div id="end" class="full">
+    <div id="endw">Rei Dos <span class="r">Nitros</span></div>
+    <div id="pill"><span>Aguarde</span> <span>para</span> <span>mais</span> <span>prévias</span></div>
+  </div>
+  <div class="vig"></div>
+ </div></div>
+ <div id="rflash"></div><div id="flash"></div>
+</div>
+<script src="../comofunciona/runtime/vendor/gsap.min.js"></script>
+<script src="../comofunciona/runtime/motion.js"></script>
+<script>
+const LEAD = 0.3, DUR = 78.9;
+const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
+/* A NARRAÇÃO manda (audio/vo.mp3, voz João Pedro): começa em LEAD e corre inteira. V(t) = quadro do filme em que a voz diz o segundo t do arquivo. */
+const V = t => Math.round(30 * (t + LEAD));
+const $ = s => document.querySelector(s);
+const CAPS = /*CAPS*/[{"w": "O", "s": 0.0}, {"w": "site", "s": 0.12}, {"w": "da", "s": 0.38}, {"w": "Rei", "s": 0.6}, {"w": "Dos", "s": 0.8}, {"w": "Nitros", "s": 0.9}, {"w": "mudou", "s": 1.28}, {"w": "inteiro,", "s": 1.66}, {"w": "bora", "s": 2.52}, {"w": "ver", "s": 2.8}, {"w": "tudo", "s": 2.96}, {"w": "em", "s": 3.16}, {"w": "quatro", "s": 3.34}, {"w": "partes.", "s": 3.58}, {"w": "Parte", "s": 4.46}, {"w": "1", "s": 4.66}, {"w": "A", "s": 5.34}, {"w": "Home", "s": 5.46}, {"w": "Nova.", "s": 5.64}, {"w": "Lá", "s": 6.42}, {"w": "no", "s": 6.66}, {"w": "topo", "s": 6.8}, {"w": "as", "s": 7.24}, {"w": "ofertas", "s": 7.42}, {"w": "do", "s": 7.8}, {"w": "dia,", "s": 8.04}, {"w": "tipo", "s": 8.58}, {"w": "Red", "s": 8.84}, {"w": "Dead", "s": 9.22}, {"w": "Redemption", "s": 9.38}, {"w": "2", "s": 9.74}, {"w": "por", "s": 10.16}, {"w": "R$ 15,99,", "s": 10.4}, {"w": "Pix", "s": 11.86}, {"w": "na", "s": 12.06}, {"w": "hora,", "s": 12.28}, {"w": "entrega", "s": 12.74}, {"w": "automática,", "s": 13.06}, {"w": "4%", "s": 13.9}, {"w": "de", "s": 14.52}, {"w": "cashback", "s": 14.74}, {"w": "e", "s": 15.26}, {"w": "suporte", "s": 15.52}, {"w": "humano.", "s": 15.92}, {"w": "Os", "s": 16.74}, {"w": "produtos", "s": 16.86}, {"w": "que", "s": 17.16}, {"w": "você", "s": 17.28}, {"w": "viu", "s": 17.48}, {"w": "ficam", "s": 17.74}, {"w": "salvos,", "s": 18.04}, {"w": "as", "s": 18.84}, {"w": "categorias", "s": 18.96}, {"w": "ganharam", "s": 19.44}, {"w": "ícones", "s": 19.88}, {"w": "novos", "s": 20.24}, {"w": "e", "s": 20.62}, {"w": "tem", "s": 21.0}, {"w": "até", "s": 21.12}, {"w": "os", "s": 21.32}, {"w": "filmes", "s": 21.52}, {"w": "em", "s": 21.9}, {"w": "alta", "s": 22.04}, {"w": "nos", "s": 22.26}, {"w": "streamings.", "s": 22.46}, {"w": "Parte", "s": 23.48}, {"w": "2", "s": 23.74}, {"w": "A", "s": 24.58}, {"w": "página", "s": 24.64}, {"w": "do", "s": 24.98}, {"w": "produto.", "s": 25.2}, {"w": "Vídeo", "s": 25.98}, {"w": "oficial,", "s": 26.28}, {"w": "estoque", "s": 27.12}, {"w": "e", "s": 27.66}, {"w": "o", "s": 27.98}, {"w": "desconto", "s": 28.06}, {"w": "na", "s": 28.4}, {"w": "cara:", "s": 28.58}, {"w": "Nitro", "s": 29.34}, {"w": "3", "s": 29.76}, {"w": "meses", "s": 30.14}, {"w": "por", "s": 30.5}, {"w": "R$ 17,99,", "s": 30.72}, {"w": "76%", "s": 32.24}, {"w": "off.", "s": 33.54}, {"w": "Você", "s": 34.38}, {"w": "já", "s": 34.56}, {"w": "vê", "s": 34.74}, {"w": "o", "s": 34.88}, {"w": "saldo", "s": 34.96}, {"w": "que", "s": 35.34}, {"w": "volta", "s": 35.48}, {"w": "pra", "s": 35.68}, {"w": "você,", "s": 35.88}, {"w": "compara", "s": 36.46}, {"w": "as", "s": 36.8}, {"w": "opções", "s": 36.94}, {"w": "e", "s": 37.26}, {"w": "pode", "s": 37.62}, {"w": "até", "s": 37.78}, {"w": "presentear", "s": 38.02}, {"w": "um", "s": 38.52}, {"w": "amigo.", "s": 38.64}, {"w": "Parte", "s": 39.32}, {"w": "3", "s": 39.54}, {"w": "Jogos", "s": 40.46}, {"w": "da", "s": 40.72}, {"w": "Steam.", "s": 40.84}, {"w": "São", "s": 41.62}, {"w": "180", "s": 41.78}, {"w": "jogos,", "s": 42.36}, {"w": "com", "s": 43.34}, {"w": "leve", "s": 43.4}, {"w": "3", "s": 43.66}, {"w": "pague", "s": 44.1}, {"w": "2.", "s": 44.4}, {"w": "Tem", "s": 45.04}, {"w": "jogo", "s": 45.22}, {"w": "relâmpago", "s": 45.4}, {"w": "com", "s": 45.9}, {"w": "cronômetro,", "s": 46.12}, {"w": "filtro", "s": 47.0}, {"w": "por", "s": 47.34}, {"w": "franquia,", "s": 47.5}, {"w": "requisitos", "s": 48.26}, {"w": "do", "s": 48.7}, {"w": "sistema", "s": 48.9}, {"w": "e", "s": 49.36}, {"w": "o", "s": 49.72}, {"w": "botão", "s": 49.8}, {"w": "não", "s": 50.14}, {"w": "sei", "s": 50.42}, {"w": "o", "s": 50.68}, {"w": "que", "s": 50.78}, {"w": "jogar,", "s": 50.84}, {"w": "que", "s": 51.38}, {"w": "sorteia", "s": 51.42}, {"w": "um", "s": 51.88}, {"w": "pra", "s": 52.08}, {"w": "você.", "s": 52.22}, {"w": "Não", "s": 52.52}, {"w": "achou", "s": 53.04}, {"w": "a", "s": 53.3}, {"w": "conta", "s": 53.38}, {"w": "que", "s": 53.54}, {"w": "queria?", "s": 53.7}, {"w": "Pede", "s": 54.38}, {"w": "do", "s": 54.62}, {"w": "seu", "s": 54.76}, {"w": "jeito.", "s": 54.88}, {"w": "Parte", "s": 55.56}, {"w": "4", "s": 55.78}, {"w": "O", "s": 56.58}, {"w": "programa", "s": 56.62}, {"w": "de", "s": 56.98}, {"w": "afiliados.", "s": 57.18}, {"w": "Divulga", "s": 58.18}, {"w": "o", "s": 58.58}, {"w": "seu", "s": 58.68}, {"w": "link", "s": 58.76}, {"w": "e", "s": 59.06}, {"w": "ganha", "s": 59.32}, {"w": "20%", "s": 59.56}, {"w": "de", "s": 60.32}, {"w": "cada", "s": 60.56}, {"w": "venda", "s": 60.86}, {"w": "com", "s": 61.32}, {"w": "saque", "s": 61.5}, {"w": "no", "s": 61.88}, {"w": "Pix.", "s": 61.98}, {"w": "Tem", "s": 62.74}, {"w": "simulador", "s": 62.88}, {"w": "de", "s": 63.32}, {"w": "ganhos,", "s": 63.54}, {"w": "guia", "s": 64.14}, {"w": "de", "s": 64.4}, {"w": "onde", "s": 64.54}, {"w": "divulgar", "s": 64.7}, {"w": "e", "s": 65.24}, {"w": "painel", "s": 65.48}, {"w": "com", "s": 65.86}, {"w": "carteira", "s": 66.0}, {"w": "e", "s": 66.56}, {"w": "links", "s": 66.66}, {"w": "personalizados.", "s": 66.88}, {"w": "E", "s": 68.26}, {"w": "ainda", "s": 68.34}, {"w": "tem", "s": 68.56}, {"w": "a", "s": 68.78}, {"w": "competição", "s": 68.84}, {"w": "de", "s": 69.34}, {"w": "2027,", "s": 69.48}, {"w": "PC", "s": 70.94}, {"w": "Gamer", "s": 71.14}, {"w": "de", "s": 71.54}, {"w": "5 mil,", "s": 71.68}, {"w": "iPhone", "s": 72.54}, {"w": "15", "s": 72.8}, {"w": "e", "s": 73.28}, {"w": "PS5.", "s": 73.56}, {"w": "Rei", "s": 74.727}, {"w": "Dos", "s": 75.007}, {"w": "Nitros.", "s": 75.227}, {"w": "Aguarde", "s": 76.267}, {"w": "para", "s": 76.827}, {"w": "mais", "s": 77.027}, {"w": "prévias.", "s": 77.287}];
+
+/* telas (recortes 864x1640 das gravações, ver make_screens.py) e destaques [x, y, w, h] em pixels do recorte */
+const SCR = {
+  h1: ['h1_hero', { preco: [14, 372, 330, 122] }],
+  h3: ['h3_vistos', { pix: [24, 578, 392, 150], ent: [412, 578, 392, 150], cash: [24, 775, 392, 150], sup: [412, 775, 392, 150], vistos: [16, 985, 832, 420] }],
+  h4: ['h4_cat', { cat: [12, 650, 852, 480] }],
+  h6: ['h6_emalta', { poster: [226, 738, 400, 632] }],
+  p1: ['p1_video', { video: [44, 136, 732, 450], est: [40, 955, 730, 110] }],
+  p2: ['p2_preco', { preco: [20, 610, 646, 110], saldo: [22, 795, 748, 130] }],
+  p4: ['p4_compare', { comp: [12, 585, 828, 430], pres: [12, 1120, 836, 150] }],
+  s3: ['s3_grid', { todos: [24, 150, 236, 68], fran: [286, 150, 214, 68] }],
+  s1: ['s1_leve3', { leve: [22, 296, 808, 196] }],
+  s2: ['s2_relampago', { rel: [22, 192, 820, 116], nao: [22, 345, 820, 112] }],
+  s4: ['s4_requisitos', { req: [18, 672, 830, 776] }],
+  s5: ['s5_naoachou', { nao: [402, 734, 398, 568] }],
+  s6: ['s6_form', { form: [16, 160, 560, 130] }],
+  a1: ['a1_indique', { pct: [610, 40, 200, 90], sim: [36, 1172, 560, 104] }],
+  a4: ['a4_onde', { disc: [16, 256, 830, 690] }],
+  a6: ['a6_painel', { cart: [22, 272, 816, 266] }],
+  a7: ['a7_links', { links: [20, 996, 826, 446] }],
+  a5: ['a5_comp', { head: [20, 316, 620, 86], p1: [60, 708, 744, 168], p2: [60, 898, 744, 168], p3: [60, 1088, 744, 168] }],
+};
+$('#win').innerHTML = Object.entries(SCR).map(([id, [f, hls]]) => `<div class="scr" id="${id}"><img src="assets/scr/${f}.jpg">` +
+  Object.entries(hls).map(([k, [x, y, w, h]]) => `<div class="hl" id="${id}_${k}" style="left:${x - 6}px;top:${y - 6}px;width:${w + 12}px;height:${h + 12}px"></div>`).join('') + `</div>`).join('');
+
+/* abertura: as 4 partes como 4 telas */
+const MINIS = ['h1_hero', 'p2_preco', 's1_leve3', 'a1_indique'];
+$('#ring3').innerHTML = MINIS.map((f, i) => `<div class="mini" id="m${i}"><img src="assets/scr/${f}.jpg"><div class="mn" id="mn${i}">${i + 1}</div></div>`).join('');
+
+/* partes: número gigante + título falado */
+/* [número, linhas do título com o segundo da voz de cada palavra, segundo de "Parte N"] */
+const PARTS = [[1, [['A home <span class="r">nova</span>', [5.34, 5.46, 5.64]]], 4.46],
+  [2, [['A página', [24.58, 24.64]], ['do <span class="r">produto</span>', [24.98, 25.20]]], 23.48],
+  [3, [['Jogos', [40.46]], ['da <span class="r">Steam</span>', [40.72, 40.84]]], 39.32],
+  [4, [['Programa', [56.62]], ['de <span class="r">afiliados</span>', [56.98, 57.18]]], 55.56]];
+$('#parts').innerHTML = PARTS.map(([n, L]) => `<div id="pt${n}" class="full pt"><div class="plab" id="pl${n}">Parte</div><div class="num" id="pn${n}">${n}</div>` +
+  L.map(([t], k) => `<div class="ptit" id="ptt${n}_${k}" style="top:${1190 + 124 * k}px">${t}</div>`).join('') + `</div>`).join('');
+
+/* emojis: [nome, segundo da voz em que entra, segundo em que sai, x, y, giro] (x, y = centro no quadro) */
+const EMO = [
+  ['fogo', 7.42, 11.7, 900, 300, -14],
+  ['dinheiro', 11.86, 16.6, 150, 560, 12], ['raio', 12.74, 16.6, 900, 640, -10], ['carteira', 13.90, 16.6, 150, 1180, -8], ['suporte', 15.52, 16.6, 900, 1230, 10],
+  ['porcento', 32.24, 34.3, 900, 560, -12], ['moedas', 34.96, 36.4, 150, 1180, 10], ['presente', 38.02, 39.2, 900, 1180, -10],
+  ['controle', 41.62, 43.3, 150, 330, 12], ['ampulheta', 46.12, 47.6, 900, 360, -12], ['alvo', 51.42, 52.4, 900, 1220, 10], ['lupa', 52.52, 54.3, 150, 420, -10],
+  ['saco', 59.56, 62.6, 900, 1240, -10], ['dinheiro', 61.50, 62.6, 150, 1180, 12], ['grafico', 63.32, 64.0, 900, 1220, -8], ['megafone', 64.70, 65.4, 150, 360, 12],
+  ['trofeu', 68.84, 74.5, 880, 250, -10],
+];
+$('#emos').innerHTML = EMO.map(([n], i) => `<div class="emo" id="e${i}"><img src="assets/emoji/${n}.png"></div>`).join('');
+/* prêmios: [foto, segundo da voz, x, y, giro]; cada um cai ao lado da sua linha quando é dito e os três ficam até o fim da parte */
+const PRZ = [['pc', 70.94, 885, 650, -8], ['iphone', 72.54, 950, 838, 7], ['ps5', 73.56, 880, 1030, -6]];
+$('#emos').innerHTML += PRZ.map(([n], i) => `<div class="prz" id="z${i}"><img src="assets/premios/${n}.png"></div>`).join('');
+
+/* legenda: grupos de até 3 palavras, quebra na pontuação; some nas aberturas das partes, na abertura e no fim */
+const OFF = [[0, 4.42], [4.42, 6.38], [23.44, 25.94], [39.28, 41.58], [55.5, 58.14], [74.7, 99]];
+const isOff = s => OFF.some(([a, b]) => s >= a && s < b);
+const HOT = /\d|R\$|Pix|cashback|relâmpago|grátis|presentear|afiliados|Steam|Nitro\b|off/i;
+const groups = []; let g = [];
+CAPS.forEach((w, i) => {
+  if (isOff(w.s)) { if (g.length) groups.push(g); g = []; return; }
+  if (g.length && OFF.some(([a]) => g[0].s < a && w.s >= a)) { groups.push(g); g = []; }
+  g.push(w); if (/[?!.,:]$/.test(w.w) || g.length === 3 || i === CAPS.length - 1) { groups.push(g); g = []; }
+});
+if (g.length) groups.push(g);
+$('#caps').innerHTML = groups.map((gr, j) => `<div class="cap" id="c${j}">` + gr.map(w => {
+  const t = w.w.replace(/[,.:]$/, ''); return `<span${HOT.test(t) ? ' class="r"' : ''}>${t}</span>`; }).join(' ') + `</div>`).join('');
+
+function build() {
+  const cams = {}, vis = {};
+  // câmera da tela: o ponto (px, py) do recorte vai para o centro da janela (440, 590), na escala s
+  const on = (s, px, py) => ({ s, x: Math.min(0, Math.max(880 - 864 * s, 440 - px * s)), y: Math.min(0, Math.max(1180 - 1640 * s, 590 - py * s)) });
+  const cam = (id, f, c, e) => (cams[id] = cams[id] || []).push([f, c, e]);
+  const shot = (id, a, b) => (vis[id] = vis[id] || []).push([a, b]);
+  const hl = (id, f, off) => { M.enter('#' + id, { at: f, frames: 8, ease: 'softLand', from: { scale: 1.2, opacity: 0 } }); if (off) M.hide('#' + id, off); };
+  const W0 = V(6.42);   // a janela entra aqui
+
+  /* ===== ABERTURA: "O site da Rei Dos Nitros mudou inteiro. Bora ver tudo em quatro partes." ===== */
+  const R = 420, F0 = V(2.52), N = 4;
+  const base = f => -40 + 250 * (1 - Math.pow(1 - Math.min(1, f / F0), 1.7));     // a roda gira e desacelera
+  const FAN = [[160, -5], [400, -2], [680, 2], [920, 5]];
+  for (let i = 0; i < N; i++) {
+    const xs = [], zs = [], rys = [], ss = [], ys = [], rs = [];
+    for (let f = 0; f <= F0; f += 2) {
+      const th = (base(f) + i * 90) * Math.PI / 180;
+      xs.push([f, R * Math.sin(th)]); zs.push([f, R * Math.cos(th) - R]); rys.push([f, base(f) + i * 90]); ss.push([f, 1]); ys.push([f, 0]); rs.push([f, 0]);
+    }
+    const th = base(F0) + i * 90, ry = Math.round(th / 360) * 360;            // gira até a frente mais próxima
+    const E = F0 + 12;
+    xs.push([E, FAN[i][0] - 540, 'softLand'], [V(4.46), (FAN[i][0] - 540) * 1.06, 'cruise']); zs.push([E, 0, 'softLand']); rys.push([E, ry, 'softLand']); ss.push([E, .55, 'softLand'], [V(4.46), .6, 'cruise']); ys.push([E, 120, 'softLand']); rs.push([E, FAN[i][1], 'softLand']);
+    M.kf('#m' + i, 'x', xs); M.kf('#m' + i, 'z', zs); M.kf('#m' + i, 'rotationY', rys); M.kf('#m' + i, 'scale', ss); M.kf('#m' + i, 'y', ys); M.kf('#m' + i, 'rotation', rs);
+    M.enter('#mn' + i, { at: V(3.34) + 3 * i, frames: 9, ease: 'snapSettle', from: { scale: 2.6, opacity: 0, blur: 8 } });
+  }
+  M.exit('#ring', { at: V(4.46), frames: 10, ease: 'accelExit', to: { scale: 1.35, blur: 16, opacity: 0 }, hide: true });   // "Parte 1": as telas passam pela câmera
+  // palavra por palavra: cada palavra vira um bloco que guarda o seu lugar, então a linha já nasce centralizada; entra no quadro em que é dita
+  const ws = (sel, T, o) => {
+    const el = $(sel), parts = [];
+    el.childNodes.forEach(nd => (nd.nodeType === 3 ? nd.textContent : nd.textContent).split(/\s+/).filter(Boolean).forEach(w => parts.push([w, nd.nodeType === 1 ? nd.className : ''])));
+    el.innerHTML = parts.map(([w, c]) => `<span class="w ${c}">${w}</span>`).join(' ');
+    const from = o.mech === 'shrink' ? { scale: o.dist || 2, opacity: 0, blur: 10 } : { y: o.dist || 60, opacity: 0, blur: 8 };
+    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: V(T[Math.min(k, T.length - 1)]) - 1, frames: o.frames || 9, ease: o.mech === 'shrink' ? 'snapSettle' : 'softLand', from }));
+  };
+  ws('#hk1', [0, .12, .38, .6, .8, .9], { mech: 'rise', dist: 50 });
+  ws('#hk2', [1.28, 1.66], { mech: 'shrink', dist: 2.2 });
+  ['#hk1', '#hk2'].forEach(h => M.exit(h, { at: V(2.52) - 4, frames: 8, ease: 'accelExit', to: { y: -120, blur: 12, opacity: 0 }, hide: true }));
+  ws('#hk3', [2.52, 2.8, 2.96], { mech: 'rise', dist: 60, frames: 8 });
+  ws('#hk4', [3.16, 3.34, 3.58], { mech: 'shrink', dist: 2 });
+  ['#hk3', '#hk4'].forEach(h => M.exit(h, { at: V(4.46), frames: 8, ease: 'accelExit', to: { y: -140, blur: 12, opacity: 0 }, hide: true }));
+
+  /* ===== PARTES: o número cai de 3,5x; "PARTE" e o título entram com a fala ===== */
+  const ENTER = [V(6.42), V(25.98), V(41.62), V(58.18)];    // primeira palavra do conteúdo: a janela entra
+  PARTS.forEach(([n, L, t], k) => {
+    const a = V(t), b = ENTER[k];
+    M.enter('#pn' + n, { at: a, frames: 12, ease: 'snapSettle', from: { scale: 3.5, opacity: 0, blur: 18 } });
+    M.enter('#pl' + n, { at: a + 2, frames: 9, ease: 'softLand', from: { y: 40, opacity: 0 } });
+    L.forEach(([, T], j) => ws('#ptt' + n + '_' + j, T, { mech: 'rise', dist: 70 }));
+    M.kf('#pn' + n, 'y', [[0, 0], [a + 10, 0], [b, -50, 'cruise']]);                       // o número sobe devagar enquanto o título é dito
+    L.forEach((_, j) => M.kf('#ptt' + n + '_' + j, 'y', [[0, 0], [a + 10, 20], [b, -24, 'cruise']]));
+    M.exit('#pt' + n, { at: b - 3, frames: 9, ease: 'accelExit', to: { scale: .82, y: -160, blur: 16, opacity: 0 }, hide: true });
+  });
+  /* a janela (#enter) sai voando para a esquerda em "Parte N" e volta de baixo, girando no espaço, na primeira palavra da parte */
+  const ex = [[0, 0]], ey = [[0, 700]], er = [[0, 0]], eb = [[0, 14]], eR = [[0, -28]], eX = [[0, 22]];
+  M.hide('#enter', 0);
+  PARTS.forEach(([, , t], k) => {
+    const a = V(t), e = ENTER[k];
+    if (k) {
+      ex.push([a - 1, 0], [a + 8, -1100, 'accelExit'], [a + 9, 0]); er.push([a - 1, 0], [a + 8, -8, 'accelExit'], [a + 9, 0]);
+      eb.push([a - 1, 0], [a + 8, 10, 'accelExit'], [a + 9, 14]); ey.push([a - 1, 0], [a + 9, 700]); eR.push([a - 1, -6], [a + 9, -28]); eX.push([a - 1, 4], [a + 9, 22]);
+      M.hide('#enter', a + 9);
+    }
+    M.show('#enter', e);
+    ey.push([e, 700], [e + 12, 0, 'snapSettle']); eb.push([e, 14], [e + 10, 0, 'softLand']); eR.push([e, -28], [e + 16, -6, 'softLand']); eX.push([e, 22], [e + 16, 4, 'softLand']);
+  });
+  // prêmios: em "PC gamer" a janela encolhe e vai para a esquerda, abrindo a coluna da direita para as fotos dos prêmios
+  const PZ = V(70.94);
+  ex.push([PZ - 8, 0], [PZ + 4, -130, 'softInOut']);
+  M.kf('#enter', 'x', ex); M.kf('#enter', 'y', ey); M.kf('#enter', 'rotation', er); M.kf('#win', '--b', eb, { fmt: v => v + 'px' });
+  M.kf('#enter', 'rotationY', eR); M.kf('#enter', 'rotationX', eX);
+  // deriva lenta da janela: troca de lado a cada corte
+  const CUTS = [V(11.86), V(18.84), V(21.0), V(28.06), V(36.46), V(43.34), V(45.04), V(47.0), V(48.26), V(49.72), V(52.52), V(54.38), V(64.14), V(65.48), V(66.66), V(68.26)];
+  const ry = [[0, 0]], rx = [[0, 0]];
+  CUTS.forEach((c, i) => { const sg = i % 2 ? 1 : -1; ry.push([c + 20, 7 * sg, 'softInOut']); rx.push([c + 20, -3 * sg, 'softInOut']); });
+  M.kf('#tilt', 'rotationY', ry); M.kf('#tilt', 'rotationX', rx);
+
+  /* ===== PARTE 1: a home nova ===== */
+  shot('h1', V(6.42), V(11.86));
+  cam('h1', V(6.42), on(1.02, 432, 480)); cam('h1', V(9.6), on(1.08, 432, 470), 'cruise'); cam('h1', V(10.16), on(1.6, 250, 433), 'softInOut'); cam('h1', V(11.86), on(1.66, 250, 433), 'cruise');
+  hl('h1_preco', V(10.40));
+  shot('h3', V(11.86), V(18.84));
+  cam('h3', V(11.86), on(1.04, 432, 760)); cam('h3', V(16.6), on(1.1, 432, 760), 'cruise'); cam('h3', V(17.16), on(1.12, 432, 1195), 'softInOut'); cam('h3', V(18.84), on(1.18, 432, 1195), 'cruise');
+  hl('h3_pix', V(11.86)); hl('h3_ent', V(12.74)); hl('h3_cash', V(13.90)); hl('h3_sup', V(15.52));
+  ['pix', 'ent', 'cash', 'sup'].forEach(k => M.hide('#h3_' + k, V(16.74)));
+  hl('h3_vistos', V(17.48));
+  shot('h4', V(18.84), V(21.0));
+  cam('h4', V(18.84), on(1.08, 432, 860)); cam('h4', V(21.0), on(1.14, 432, 880), 'cruise');
+  hl('h4_cat', V(18.96));
+  shot('h6', V(21.0), V(23.48));
+  cam('h6', V(21.0), on(1.1, 432, 1040)); cam('h6', V(23.48), on(1.26, 426, 1054), 'cruise');
+  hl('h6_poster', V(21.52));
+
+  /* ===== PARTE 2: a página do produto ===== */
+  shot('p1', V(25.98), V(28.06));
+  cam('p1', V(25.98), on(1.2, 410, 340)); cam('p1', V(26.9), on(1.24, 410, 340), 'cruise'); cam('p1', V(27.3), on(1.45, 410, 1010), 'softInOut'); cam('p1', V(28.06), on(1.5, 410, 1010), 'cruise');
+  hl('p1_video', V(25.98), V(27.12)); hl('p1_est', V(27.30));
+  shot('p2', V(28.06), V(36.46));
+  cam('p2', V(28.06), on(1.3, 380, 665)); cam('p2', V(29.34), on(1.5, 340, 665), 'softInOut'); cam('p2', V(34.2), on(1.62, 340, 665), 'cruise');
+  cam('p2', V(34.7), on(1.4, 400, 860), 'softInOut'); cam('p2', V(36.46), on(1.46, 400, 860), 'cruise');
+  hl('p2_preco', V(28.40), V(34.38)); hl('p2_saldo', V(34.96));
+  shot('p4', V(36.46), V(39.32));
+  cam('p4', V(36.46), on(1.14, 432, 800)); cam('p4', V(37.5), on(1.18, 432, 810), 'cruise'); cam('p4', V(38.0), on(1.36, 432, 1195), 'softInOut'); cam('p4', V(39.32), on(1.42, 432, 1195), 'cruise');
+  hl('p4_comp', V(36.46), V(37.9)); hl('p4_pres', V(38.02));
+
+  /* ===== PARTE 3: jogos da Steam ===== */
+  shot('s3', V(41.62), V(43.34)); shot('s3', V(47.0), V(48.26));
+  cam('s3', V(41.62), on(1.08, 432, 700)); cam('s3', V(43.34), on(1.16, 432, 680), 'cruise');
+  hl('s3_todos', V(41.78));
+  shot('s1', V(43.34), V(45.04));
+  cam('s1', V(43.34), on(1.2, 432, 560)); cam('s1', V(45.04), on(1.3, 432, 520), 'cruise');
+  hl('s1_leve', V(43.40));
+  shot('s2', V(45.04), V(47.0)); shot('s2', V(49.72), V(52.52));
+  cam('s2', V(45.04), on(1.42, 432, 330)); cam('s2', V(47.0), on(1.5, 432, 330), 'cruise');
+  cam('s2', V(49.72), on(1.44, 432, 400)); cam('s2', V(52.52), on(1.52, 432, 400), 'cruise');
+  hl('s2_rel', V(45.40), V(47.0)); hl('s2_nao', V(50.14));
+  // "filtro por franquia": a mesma tela da grade, aproximando no botão Franquias
+  cam('s3', V(47.0), on(1.5, 393, 184)); cam('s3', V(48.26), on(1.58, 393, 184), 'cruise');
+  hl('s3_fran', V(47.5));
+  shot('s4', V(48.26), V(49.72));
+  cam('s4', V(48.26), on(1.1, 432, 1000)); cam('s4', V(49.72), on(1.18, 432, 1000), 'cruise');
+  hl('s4_req', V(48.26));
+  shot('s5', V(52.52), V(54.38));
+  cam('s5', V(52.52), on(1.3, 600, 1010)); cam('s5', V(54.38), on(1.4, 600, 1010), 'cruise');
+  hl('s5_nao', V(53.04));
+  shot('s6', V(54.38), V(55.56));
+  cam('s6', V(54.38), on(1.08, 432, 700)); cam('s6', V(55.56), on(1.14, 432, 680), 'cruise');
+  hl('s6_form', V(54.62));
+
+  /* ===== PARTE 4: programa de afiliados ===== */
+  shot('a1', V(58.18), V(64.14));
+  cam('a1', V(58.18), on(1.16, 432, 300)); cam('a1', V(62.3), on(1.22, 470, 300), 'cruise'); cam('a1', V(62.9), on(1.3, 320, 1220), 'softInOut'); cam('a1', V(64.14), on(1.36, 320, 1220), 'cruise');
+  hl('a1_pct', V(59.56), V(62.74)); hl('a1_sim', V(62.88));
+  shot('a4', V(64.14), V(65.48));
+  cam('a4', V(64.14), on(1.1, 432, 600)); cam('a4', V(65.48), on(1.16, 432, 620), 'cruise');
+  hl('a4_disc', V(64.70));
+  shot('a6', V(65.48), V(66.66));
+  cam('a6', V(65.48), on(1.26, 432, 460)); cam('a6', V(66.66), on(1.34, 432, 440), 'cruise');
+  hl('a6_cart', V(66.0));
+  shot('a7', V(66.66), V(68.26));
+  cam('a7', V(66.66), on(1.22, 432, 1200)); cam('a7', V(68.26), on(1.28, 432, 1200), 'cruise');
+  hl('a7_links', V(66.88));
+  shot('a5', V(68.26), V(74.74));
+  cam('a5', V(68.26), on(1.04, 432, 640)); cam('a5', V(70.4), on(1.06, 432, 680), 'cruise'); cam('a5', V(70.94), on(1.06, 432, 960), 'softInOut'); cam('a5', V(74.74), on(1.12, 432, 960), 'cruise');
+  hl('a5_head', V(68.84), V(70.94)); hl('a5_p1', V(70.94)); hl('a5_p2', V(72.54)); hl('a5_p3', V(73.56));
+
+  /* telas: visibilidade e câmera (um trilho por tela) */
+  Object.keys(SCR).forEach(id => {
+    M.hide('#' + id, 0); (vis[id] || []).forEach(([a, b]) => M.show('#' + id, a, b));
+    const k = (cams[id] || []).sort((p, q) => p[0] - q[0]); if (!k.length) return;
+    const xs = [[0, k[0][1].x]], ys = [[0, k[0][1].y]], ss = [[0, k[0][1].s]];
+    k.forEach(([f, c, e], j) => { const dup = j && !e ? 1 : 0; xs.push([f, c.x, e]); ys.push([f, c.y, e]); ss.push([f, c.s, e]); });
+    M.kf('#' + id, 'x', xs); M.kf('#' + id, 'y', ys); M.kf('#' + id, 'scale', ss);
+  });
+
+
+  /* emojis: caem de 2,8x girando, flutuam e saem encolhendo */
+  EMO.forEach(([n, a, b, x, y, rot], i) => {
+    const el = '#e' + i; gsap.set(el, { left: x, top: y });
+    const fa = V(a), fb = V(b);
+    M.enter(el, { at: fa, frames: 10, ease: 'snapSettle', from: { scale: 2.8, rotation: rot * 3, blur: 10, opacity: 0 } });
+    M.kf(el + ' img', 'y', [[0, 0], [fa + 10, 0], [fa + 10 + Math.round((fb - fa - 10) / 2), -16, 'softInOut'], [fb, 0, 'softInOut']]);
+    M.exit(el, { at: fb - 2, frames: 7, ease: 'accelExit', to: { scale: .3, opacity: 0 }, hide: true });
+  });
+
+  PRZ.forEach(([n, a, x, y, rot], i) => {
+    const el = '#z' + i; gsap.set(el, { left: x, top: y }); const fa = V(a);
+    M.enter(el, { at: fa - 1, frames: 11, ease: 'snapSettle', from: { scale: 3, rotation: rot * 3, blur: 12, opacity: 0 } });
+    M.kf(el + ' img', 'y', [[0, 0], [fa + 10, 0], [V(74.6), -14, 'softInOut']]);
+    M.exit(el, { at: V(74.74) - 9, frames: 8, ease: 'accelExit', to: { scale: .4, opacity: 0 }, hide: true });
+  });
+
+  /* legenda: o grupo entra com a primeira palavra; cada palavra acende 1 quadro antes de ser dita */
+  groups.forEach((gr, j) => {
+    const a = V(gr[0].s) - 1, nx = groups[j + 1] ? V(groups[j + 1][0].s) - 1 : V(gr[gr.length - 1].s) + 14;
+    const last = gr[gr.length - 1].s, endF = Math.min(nx, V(last) + 24);
+    const off = OFF.find(([x]) => x > last); const cap = Math.min(endF, off ? V(off[0]) : endF);
+    const spans = document.querySelectorAll('#c' + j + ' span');
+    spans.forEach((sp, k) => M.enter(sp, { at: V(gr[k].s) - 1, frames: 6, ease: 'softLand', from: { scale: 1.18, y: 18, opacity: 0, blur: 6 } }));
+    M.show('#c' + j, a, cap);
+  });
+
+  /* ===== FINAL: "Rei Dos Nitros. Link na bio." ===== */
+  const L = V(74.74) - 1;
+  M.kf('#enter', 'scale', [[0, 1], [V(70.94) - 8, 1], [V(70.94) + 4, .8, 'softInOut'], [L, .8], [L + 9, .16, 'accelExit']]); M.hide('#enter', L + 9);
+  M.hide('#end', 0); M.show('#end', L);
+  ws('#endw', [74.727, 75.007, 75.227], { mech: 'shrink', dist: 2.6, frames: 11 });
+  // "Aguarde para mais prévias": a pílula cai em "Aguarde" e as palavras acendem com a fala
+  M.enter('#pill', { at: V(76.267) - 1, frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, blur: 8 } });
+  const PW = [76.267, 76.827, 77.027, 77.287];
+  document.querySelectorAll('#pill span').forEach((sp, k) => { if (k) M.kf(sp, 'opacity', [[0, .35], [V(PW[k]) - 1, .35], [V(PW[k]) + 3, 1, 'softLand']]); });
+  M.kf('#end', 'scale', [[0, 1], [V(76.8), 1], [DUR * 30 - 1, .96, 'softInOut']]);
+
+  /* luz viva: o brilho do chão respira e sobe nas entradas das partes */
+  const gl = [[0, .75]]; for (let f = 30; f < DUR * 30; f += 60) gl.push([f, f % 120 ? .95 : .75, 'softInOut']);
+  M.kf('#glow', 'opacity', gl);
+  const gs = [[0, 1]]; PARTS.forEach(([, , t]) => gs.push([V(t), 1], [V(t) + 3, 1.18, 'softLand'], [V(t) + 30, 1, 'softInOut'])); gs.push([L, 1], [L + 3, 1.25, 'softLand'], [L + 40, 1.05, 'softInOut']);
+  M.kf('#glow', 'scale', gs.sort((a, b) => a[0] - b[0]));
+  M.drift('#rays', { prop: 'rotation', from: -6, to: 6, start: 0, end: Math.round(DUR * 30) });
+
+  /* golpes: soco de câmera nos cortes, clarão laranja nas partes e no fim */
+  const pk = [[0, 1]]; CUTS.forEach(f => pk.push([f, 1], [f + 1, 1.02, 'cruise'], [f + 7, 1, 'softLand']));
+  PARTS.forEach(([, , t]) => { const f = V(t); pk.push([f, 1], [f + 1, 1.05, 'cruise'], [f + 9, 1, 'softLand']); });
+  pk.push([L, 1], [L + 1, 1.06, 'cruise'], [L + 9, 1, 'softLand']); M.kf('#punch', 'scale', pk.sort((a, b) => a[0] - b[0]));
+  const rf = [[0, 0]]; PARTS.forEach(([, , t]) => rf.push([V(t), 0], [V(t), .35], [V(t) + 6, 0, 'softLand'])); rf.push([L, 0], [L, .5], [L + 7, 0, 'softLand']);
+  M.kf('#rflash', 'opacity', rf);
+  CUTS.forEach(f => M.mark(f, 'cut', 'troca de tela'));
+  PARTS.forEach(([n, , t]) => M.mark(V(t), 'cut', 'parte ' + n));
+}
+window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });
+</script>
+</body>
+</html>
