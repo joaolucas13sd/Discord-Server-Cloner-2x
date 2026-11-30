@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sensi Premium</title>
+<meta name="viewport" content="width=1080, height=1920">
+<link rel="stylesheet" href="../../comofunciona/runtime/fonts.css">
+<style>
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+:root { --r: #FF422A; --w: #FFFFFF; --k: #000000; --head: "Montserrat", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#main { position: absolute; inset: 0; overflow: hidden; background: var(--k); color: var(--w); font-family: var(--head); }
+.full { position: absolute; inset: 0; }
+#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 900px; }
+#glow { position: absolute; left: -380px; top: 1080px; width: 1840px; height: 1300px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,66,42,.85), rgba(255,66,42,.38) 38%, rgba(255,66,42,.08) 70%, rgba(255,66,42,0)); filter: blur(30px); }
+#rays { position: absolute; left: -200px; top: 900px; width: 1480px; height: 1100px; opacity: .5;
+  background: repeating-conic-gradient(from 180deg at 50% 100%, rgba(255,90,60,0) 0deg 6deg, rgba(255,90,60,.10) 6deg 7deg); filter: blur(6px);
+  -webkit-mask: radial-gradient(closest-side at 50% 100%, #000 30%, transparent 100%); mask: radial-gradient(closest-side at 50% 100%, #000 30%, transparent 100%); }
+/* jogabilidade: fundo desfocado + tela 3D */
+.bgv { position: absolute; left: -740px; top: 0; width: 2560px; height: 1920px; object-fit: cover; filter: blur(34px) brightness(.32) saturate(1.3); }
+#stage { position: absolute; inset: 0; perspective: 2200px; perspective-origin: 540px 900px; }
+#scr { position: absolute; left: 40px; top: 560px; width: 1000px; height: 750px; border-radius: 40px; overflow: hidden; transform-style: preserve-3d; background: #111;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.12), 0 60px 140px rgba(0,0,0,.85), 0 30px 160px rgba(255,66,42,.35); filter: blur(var(--b, 0px)); }
+#scr video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* mira que trava na cabeça */
+#aim { position: absolute; left: 0; top: 0; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 6px solid var(--r); border-radius: 50%; box-shadow: 0 0 30px rgba(255,66,42,.9); }
+#aim::before, #aim::after { content: ""; position: absolute; background: var(--r); }
+#aim::before { left: 51px; top: -26px; width: 6px; height: 160px; } #aim::after { left: -26px; top: 51px; width: 160px; height: 6px; }
+.w { display: inline-block; filter: blur(var(--b, 0px)); }
+.head { position: absolute; left: 0; width: 1080px; text-align: center; font-weight: 900; white-space: pre; letter-spacing: -2px; text-shadow: 0 8px 30px rgba(0,0,0,.85); }
+.r { color: var(--r); }
+/* produto */
+#pstage { position: absolute; inset: 0; perspective: 1800px; perspective-origin: 540px 900px; }
+#card { position: absolute; left: 100px; top: 640px; width: 880px; height: 495px; border-radius: 36px; overflow: hidden;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.12), 0 50px 120px rgba(0,0,0,.8), 0 0 140px rgba(255,66,42,.4); filter: blur(var(--b, 0px)); }
+#card img { width: 100%; height: 100%; object-fit: cover; }
+.chip { position: absolute; top: 1230px; height: 96px; padding: 0 34px; border-radius: 48px; font: 800 50px/96px var(--head); color: #fff;
+  background: rgba(255,255,255,.08); box-shadow: 0 0 0 3px rgba(255,66,42,.85) inset, 0 16px 40px rgba(0,0,0,.6); filter: blur(var(--b, 0px)); }
+#price { position: absolute; left: 0; top: 560px; width: 1080px; text-align: center; }
+#priceP { font: 900 250px/1 var(--head); letter-spacing: -8px; text-shadow: 0 0 80px rgba(255,66,42,.7), 0 14px 40px rgba(0,0,0,.8); }
+#priceS { margin-top: 20px; font: 800 66px/1 var(--head); color: rgba(255,255,255,.75); }
+#priceS s { text-decoration-color: var(--r); text-decoration-thickness: 7px; }
+#endw { position: absolute; left: 0; top: 780px; width: 1080px; text-align: center; font: 900 128px/150px var(--head); letter-spacing: -4px; white-space: pre; }
+#pill { position: absolute; left: 120px; top: 1150px; width: 840px; height: 132px; border-radius: 66px; text-align: center; font: 800 60px/132px var(--head); color: #fff; white-space: nowrap;
+  background: linear-gradient(180deg, #FF7A5C 0%, #FF422A 55%, #D42A14 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.25) inset, 0 20px 70px rgba(255,66,42,.6); }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; } #rflash { position: absolute; inset: 0; background: #FF6A4E; opacity: 0; mix-blend-mode: screen; }
+.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.6) 100%); }
+</style>
+</head>
+<body>
+<div id="main">
+ <div id="shake"><div id="punch">
+  <div id="bgs" class="full"></div>
+  <div id="rays"></div><div id="glow"></div>
+  <div id="stage"><div id="scr"></div></div>
+  <!-- textos -->
+  <div id="t1" class="head" style="top:236px;font-size:100px;line-height:120px">Sua mira passa</div>
+  <div id="t1b" class="head" style="top:356px;font-size:112px;line-height:130px">da <span class="r">cabeça?</span></div>
+  <div id="t2" class="head" style="top:310px;font-size:108px;line-height:130px">Ou só dá <span class="r">peito?</span></div>
+  <div id="t3" class="head" style="top:330px;font-size:116px;line-height:140px">Sensi <span class="r">Premium</span></div>
+  <div id="pstage"><div id="card"><img src="assets/sensi.png"></div></div>
+  <div id="c1" class="chip" style="left:60px">Android</div>
+  <div id="c2" class="chip" style="left:372px">iPhone</div>
+  <div id="c3" class="chip" style="left:660px">Emulador</div>
+  <div id="price"><div id="priceP">R$ 10,99</div><div id="priceS">antes <s>R$ 59,99</s></div></div>
+  <div id="t4" class="head" style="top:280px;font-size:124px;line-height:150px">Mira na <span class="r">capa.</span></div>
+  <div id="end" class="full">
+    <div id="endw">Rei Dos <span class="r">Nitros</span></div>
+    <div id="pill"><span>Sensi</span> <span>Premium</span> <span>·</span> <span>R$</span> <span>10,99</span></div>
+  </div>
+  <div class="vig"></div>
+ </div></div>
+ <div id="rflash"></div><div id="flash"></div>
+</div>
+<script src="../../comofunciona/runtime/vendor/gsap.min.js"></script>
+<script src="../../comofunciona/runtime/motion.js"></script>
+<script>
+/* Sem narração (créditos da ElevenLabs acabaram): o tempo vem da música, funk a 129 BPM. B(n) = quadro da batida n. */
+const BEAT = 0.46439909, DUR = 15.8;
+const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
+const B = n => Math.round(30 * n * BEAT);
+const $ = s => document.querySelector(s);
+/* trechos de jogabilidade (clipes do TikTok de pro-players; créditos no NOTE): [arquivo, batida de entrada, batida de saída] */
+const GP = [['g1', 0, 5], ['g4', 5, 10.6], ['g3', 23, 26], ['g5', 26, 29]];
+$('#scr').innerHTML = GP.map(([f, a]) => `<video id="v_${f}" src="assets/gp/${f}.webm" muted playsinline preload="auto" data-start="${(B(a) / 30).toFixed(4)}"></video>`).join('');
+$('#bgs').innerHTML = GP.map(([f, a]) => `<video class="bgv" id="b_${f}" src="assets/gp/${f}.webm" muted playsinline preload="auto" data-start="${(B(a) / 30).toFixed(4)}"></video>`).join('');
+
+function build() {
+  const words = (sel, beats, o = {}) => {
+    const el = $(sel), parts = [];
+    el.childNodes.forEach(nd => nd.textContent.split(/\s+/).filter(Boolean).forEach(w => parts.push([w, nd.nodeType === 1 ? nd.className : ''])));
+    el.innerHTML = parts.map(([w, c]) => `<span class="w ${c}">${w}</span>`).join(' ');
+    const from = o.shrink ? { scale: 2.4, opacity: 0, blur: 10 } : { y: 60, opacity: 0, blur: 8 };
+    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: beats[Math.min(k, beats.length - 1)], frames: 9, ease: o.shrink ? 'snapSettle' : 'softLand', from }));
+  };
+  const out = (sel, f) => M.exit(sel, { at: f - 2, frames: 7, ease: 'accelExit', to: { y: -180, opacity: 0, blur: 12 }, hide: true });
+
+  /* vídeos: cada trecho só aparece no seu intervalo; corte seco na batida */
+  GP.forEach(([f, a, b]) => { ['#v_', '#b_'].forEach(p => { M.hide(p + f, 0); M.show(p + f, B(a), B(b)); }); });
+  // a tela 3D: entra de baixo girando, troca de lado a cada corte, sai para o produto e volta na montagem final
+  M.hide('#scr', 0); M.show('#scr', 0, B(10) + 8); M.show('#scr', B(23), B(29));
+  M.kf('#scr', 'y', [[0, 600], [10, 0, 'snapSettle'], [B(10) - 1, 0], [B(10) + 8, -1000, 'accelExit'], [B(23) - 1, 600], [B(23) + 8, 0, 'snapSettle']]);
+  M.kf('#scr', 'rotationY', [[0, -26], [12, -8, 'softLand'], [B(5), 8, 'softInOut'], [B(10), -4, 'softInOut'], [B(23), -20], [B(23) + 10, -6, 'softLand'], [B(26), 7, 'softInOut'], [B(29), -5, 'softInOut']]);
+  M.kf('#scr', 'rotationX', [[0, 20], [12, 6, 'softLand'], [B(10), 3, 'softInOut'], [B(23), 16], [B(23) + 10, 5, 'softLand'], [B(29), 2, 'softInOut']]);
+  M.kf('#scr', 'scale', [[0, 1], [B(10), 1.06, 'cruise'], [B(23), 1], [B(29), 1.08, 'cruise']]);
+  M.hide('#bgs', 0); M.show('#bgs', 0, B(10) + 8); M.show('#bgs', B(23), B(29));
+
+  /* GANCHO: "Sua mira passa da cabeça?" / "Ou só dá peito?" */
+  words('#t1', [B(0), B(0) + 4, B(1)]); words('#t1b', [B(2), B(3)], { shrink: true });
+  out('#t1', B(5)); out('#t1b', B(5));
+  words('#t2', [B(5), B(6), B(7), B(8)], { shrink: true }); out('#t2', B(10));
+
+  /* PRODUTO: "Sensi Premium" + as 3 versões, no lugar da jogabilidade */
+  words('#t3', [B(10), B(11)], { shrink: true });
+  M.enter('#card', { at: B(10), frames: 12, ease: 'snapSettle', from: { y: 500, scale: .7, opacity: 0, blur: 14 } });
+  M.kf('#card', 'rotationY', [[0, -30], [B(10), -30], [B(10) + 14, -6, 'softLand'], [B(17), 8, 'softInOut']]);
+  M.kf('#card', 'rotationX', [[0, 14], [B(10), 14], [B(10) + 14, 4, 'softLand'], [B(17), 2, 'softInOut']]);
+  ['#c1', '#c2', '#c3'].forEach((c, i) => M.enter(c, { at: B(12 + i), frames: 9, ease: 'snapSettle', from: { scale: 2, opacity: 0, blur: 8 } }));
+  ['#t3', '#card', '#c1', '#c2', '#c3'].forEach(s => M.exit(s, { at: B(17) - 2, frames: 7, ease: 'accelExit', to: { y: -220, opacity: 0, blur: 12 }, hide: true }));
+
+  /* PREÇO: R$ 10,99 cai gigante; antes R$ 59,99 */
+  M.enter('#priceP', { at: B(17), frames: 12, ease: 'snapSettle', from: { scale: 3.5, opacity: 0, blur: 18 } });
+  M.enter('#priceS', { at: B(19), frames: 10, ease: 'softLand', from: { y: 40, opacity: 0 } });
+  M.kf('#price', 'scale', [[0, 1], [B(17) + 12, 1], [B(23) - 2, 1.05, 'cruise']]);
+  out('#price', B(23));
+
+  /* MONTAGEM: dois trechos rápidos e "Mira na capa." */
+  words('#t4', [B(23), B(24), B(25)], { shrink: true }); out('#t4', B(29));
+
+  /* FIM */
+  const L = B(29);
+  M.hide('#end', 0); M.show('#end', L);
+  words('#endw', [L, L + 5, L + 9], { shrink: true });
+  M.enter('#pill', { at: B(31), frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, blur: 8 } });
+  M.kf('#end', 'scale', [[0, 1], [B(31) + 10, 1], [Math.round(DUR * 30) - 1, .96, 'softInOut']]);
+
+  /* luz e golpes na batida */
+  const gl = [[0, .75]]; for (let n = 2; B(n) < DUR * 30; n += 2) gl.push([B(n), n % 4 ? .95 : .75, 'softInOut']); M.kf('#glow', 'opacity', gl);
+  M.drift('#rays', { prop: 'rotation', from: -6, to: 6, start: 0, end: Math.round(DUR * 30) });
+  const HITS = [0, B(2), B(5), B(10), B(17), B(23), B(26), L].filter(f => f > 0);
+  const pk = [[0, 1]]; HITS.forEach(f => pk.push([f, 1], [f + 1, 1.04, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk);
+  const rf = [[0, 0]]; [B(10), B(17), L].forEach(f => rf.push([f, 0], [f, .45], [f + 6, 0, 'softLand'])); M.kf('#rflash', 'opacity', rf);
+  HITS.forEach(f => M.mark(f, 'cut', 'golpe'));
+}
+window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });
+</script>
+</body>
+</html>

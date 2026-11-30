@@ -4,3 +4,5 @@
 |---|---|---|---|---|---|---|---|
 | 29/11 | extra | sneak peek da atualização do site (4 partes) | home, produto, Steam, afiliados | "O site da Rei Dos Nitros mudou inteiro." | João Pedro | 78,9 s | `sneakpeek/` (fim: "Aguarde para mais prévias"; guia de divulgação borrado) |
 | 30/11 | manual | Discord | Discord Nitro 3 meses (R$ 17,99) | "Ainda paga 25 reais por mês no Nitro?" | João Pedro | 14,3 s | `videos/2026-11-30_nitro/` |
+| 30/11 | manual | Streaming | Netflix/Disney/HBO/Prime/Crunchyroll a partir de R$ 1,99 | "Netflix por R$ 1,99?" | sem voz (sem créditos) | 15,8 s | `videos/2026-11-30_streaming/` |
+| 30/11 | manual | Sensi Premium | Sensi Premium R$ 10,99 | "Sua mira passa da cabeça?" | sem voz (sem créditos) | 15,8 s | `videos/2026-11-30_sensi/` (jogabilidade de terceiros do TikTok) |
