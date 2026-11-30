@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>O último sem spoiler</title>
+<meta name="viewport" content="width=1080, height=1920">
+<link rel="stylesheet" href="../../comofunciona/runtime/fonts.css">
+<style>
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+:root { --r: #FF422A; --w: #FFFFFF; --k: #000000; --head: "Montserrat", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#main { position: absolute; inset: 0; overflow: hidden; background: var(--k); color: var(--w); font-family: var(--head); }
+.full { position: absolute; inset: 0; }
+#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 1000px; }
+#glow { position: absolute; left: -380px; top: 1120px; width: 1840px; height: 1300px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,66,42,.8), rgba(255,66,42,.34) 38%, rgba(255,66,42,.07) 70%, rgba(255,66,42,0)); filter: blur(30px); }
+#floorline { position: absolute; left: 80px; top: 1500px; width: 920px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.35), rgba(255,255,255,0)); }
+.w { display: inline-block; filter: blur(var(--b, 0px)); }
+.head { position: absolute; left: 0; width: 1080px; text-align: center; font-weight: 900; white-space: pre; letter-spacing: -2px; text-shadow: 0 8px 30px rgba(0,0,0,.85); }
+.r { color: var(--r); }
+.hold { position: absolute; width: 400px; height: 760px; transform-origin: 0 0; }
+/* cenários */
+#board { position: absolute; left: 140px; top: 520px; width: 800px; height: 330px; border-radius: 20px; background: #1E3A2C; box-shadow: 0 0 0 14px #5B3A22, 0 30px 60px rgba(0,0,0,.6); }
+#board b { position: absolute; left: 60px; top: 60px; font: 800 44px/60px var(--head); color: rgba(255,255,255,.7); }
+.bub { position: absolute; padding: 22px 26px; border-radius: 30px; background: #fff; color: #111; font: 800 34px/40px var(--head); white-space: nowrap; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+.bub i { display: inline-block; height: 26px; border-radius: 6px; background: #111; vertical-align: middle; margin: 0 4px; }
+.bub::after { content: ""; position: absolute; bottom: -18px; width: 34px; height: 34px; background: #fff; transform: rotate(45deg); }
+.bub.l::after { left: 40px; } .bub.rt::after { right: 40px; }
+#phone { position: absolute; left: 250px; top: 520px; width: 580px; height: 960px; border-radius: 70px; background: #0E0F13; box-shadow: 0 0 0 14px #2A2C33, 0 40px 100px rgba(0,0,0,.8); overflow: hidden; }
+#phone .top { position: absolute; left: 0; top: 0; width: 100%; height: 130px; background: #1A1B21; font: 800 36px/40px var(--head); padding: 64px 0 0 40px; }
+.msg { position: absolute; left: 30px; width: 470px; padding: 18px 22px; border-radius: 26px; background: #262832; font: 700 30px/36px var(--head); }
+.msg u { text-decoration: none; filter: blur(7px); }
+.msg em { font-style: normal; font-size: 22px; color: var(--r); display: block; margin-bottom: 6px; }
+#bus { position: absolute; left: 60px; top: 520px; width: 960px; height: 980px; border-radius: 40px; background: #20232B; overflow: hidden; }
+#win { position: absolute; left: 60px; top: 60px; width: 840px; height: 400px; border-radius: 30px; overflow: hidden; background: linear-gradient(#7CC6FF, #CFEBFF); box-shadow: 0 0 0 12px #3A3F4B; }
+#city { position: absolute; left: 0; bottom: 0; width: 3000px; height: 200px; }
+#city div { position: absolute; bottom: 0; background: #5C6A85; border-radius: 6px 6px 0 0; }
+#tvw { position: absolute; left: 280px; top: 470px; width: 760px; height: 430px; border-radius: 30px; overflow: hidden; box-shadow: 0 0 0 16px #1B1C22, 0 30px 90px rgba(0,0,0,.8), 0 0 120px rgba(120,90,255,.35); }
+#tvw img { width: 100%; height: 100%; object-fit: cover; }
+#ep { position: absolute; right: 20px; top: 20px; padding: 6px 18px; border-radius: 20px; background: rgba(0,0,0,.7); font: 900 46px/56px var(--head); color: transparent; }
+#ep span { color: #fff; }
+#ep span { position: absolute; right: 18px; top: 6px; white-space: nowrap; }
+#clock { position: absolute; left: 60px; top: 650px; width: 160px; height: 160px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 10px #FF422A; }
+#clock .h { position: absolute; left: 76px; top: 30px; width: 8px; height: 52px; border-radius: 4px; background: #111; transform-origin: 50% 100%; }
+#clock .m { position: absolute; left: 77px; top: 14px; width: 6px; height: 68px; border-radius: 3px; background: #FF422A; transform-origin: 50% 100%; }
+#sky { position: absolute; left: 40px; top: 470px; width: 200px; height: 140px; border-radius: 20px; background: #0B1030; box-shadow: 0 0 0 10px #3A3F4B; overflow: hidden; }
+#sun { position: absolute; left: 70px; top: 170px; width: 60px; height: 60px; border-radius: 50%; background: #FFC531; box-shadow: 0 0 40px #FFC531; }
+/* preço */
+#card { position: absolute; left: 140px; top: 600px; width: 800px; height: 450px; border-radius: 34px; overflow: hidden; box-shadow: 0 0 0 2px rgba(255,255,255,.12), 0 40px 100px rgba(0,0,0,.8), 0 0 120px rgba(255,66,42,.35); filter: blur(var(--b, 0px)); }
+#card img { width: 100%; height: 100%; object-fit: cover; }
+#ptag { position: absolute; left: 350px; top: 842px; width: 380px; height: 130px; border-radius: 26px; background: #fff; color: #111; text-align: center; font: 900 68px/130px var(--head); box-shadow: 0 20px 50px rgba(0,0,0,.6); }
+#price { position: absolute; left: 0; top: 1090px; width: 1080px; text-align: center; }
+#priceP { font: 900 200px/1 var(--head); letter-spacing: -6px; color: #fff; text-shadow: 0 0 80px rgba(255,66,42,.7), 0 14px 40px rgba(0,0,0,.8); }
+#priceS { margin-top: 14px; font: 800 56px/1 var(--head); color: rgba(255,255,255,.75); }
+#priceS s { text-decoration-color: var(--r); text-decoration-thickness: 7px; }
+#endw { position: absolute; left: 0; top: 780px; width: 1080px; text-align: center; font: 900 128px/150px var(--head); letter-spacing: -4px; white-space: pre; }
+#pill { position: absolute; left: 60px; top: 1150px; width: 960px; height: 132px; border-radius: 66px; text-align: center; font: 800 56px/132px var(--head); color: #fff; white-space: nowrap;
+  background: linear-gradient(180deg, #FF7A5C 0%, #FF422A 55%, #D42A14 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.25) inset, 0 20px 70px rgba(255,66,42,.6); }
+#rflash { position: absolute; inset: 0; background: #FF6A4E; opacity: 0; mix-blend-mode: screen; }
+.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.6) 100%); }
+</style>
+</head>
+<body>
+<div id="main">
+ <div id="shake"><div id="punch">
+  <div id="glow"></div><div id="floorline"></div>
+  <!-- escola -->
+  <div id="scA" class="full"><div id="board"><b>Prova de amanhã: capítulo 5</b></div></div>
+  <!-- celular -->
+  <div id="scP" class="full"><div id="phone"><div class="top">3º B 📚</div>
+    <div class="msg" id="m1" style="top:170px"><em>Pedro</em>gente o final 😭 <u>o pai dela era o</u></div>
+    <div class="msg" id="m2" style="top:330px"><em>Ana</em>NÃO ACREDITO que o <u>dragão morreu no fim</u></div>
+    <div class="msg" id="m3" style="top:490px"><em>Leo</em>caio já viu??? <u>a cena do casamento</u></div>
+    <div class="msg" id="m4" style="top:650px"><em>Bia</em>🫢🫢 <u>era tudo um sonho do</u></div>
+  </div></div>
+  <!-- ônibus -->
+  <div id="scB" class="full"><div id="bus"><div id="win"><div id="city"></div></div></div></div>
+  <!-- maratona -->
+  <div id="scT" class="full"><div id="sky"><div id="sun"></div></div><div id="tvw"><img src="assets/hbo.png"><div id="ep"></div></div>
+    <div id="clock"><div class="h" id="ch"></div><div class="m" id="cm"></div></div></div>
+  <!-- personagens -->
+  <div id="chars" class="full"></div>
+  <!-- balões -->
+  <div class="bub l" id="b1" style="left:60px;top:640px">o final é <i style="width:150px"></i></div>
+  <div class="bub rt" id="b2" style="left:640px;top:600px">quando o <i style="width:170px"></i></div>
+  <div class="bub rt" id="b3" style="left:330px;top:640px">você não vai acreditar quando o…</div>
+  <div class="bub l" id="b4" style="left:300px;top:620px">então, o final é <i style="width:160px"></i></div>
+  <!-- preço -->
+  <div id="card"><img src="assets/hbo.png"></div>
+  <div id="ptag">R$ 55,90</div>
+  <div id="price"><div id="priceP">R$ 10,99</div><div id="priceS">HBO Max Platinum · antes <s>R$ 55,90</s></div></div>
+  <!-- textos do narrador -->
+  <div id="t1" class="head" style="top:200px;font-size:72px;line-height:90px">O Caio é o único que</div>
+  <div id="t1b" class="head" style="top:290px;font-size:80px;line-height:98px">não viu o <span class="r">final da série.</span></div>
+  <div id="t2" class="head" style="top:236px;font-size:76px;line-height:96px">E todo mundo <span class="r">quer contar.</span></div>
+  <div id="t3" class="head" style="top:230px;font-size:92px;line-height:108px">No grupo da sala…</div>
+  <div id="t4" class="head" style="top:230px;font-size:92px;line-height:108px">…no ônibus…</div>
+  <div id="t5" class="head" style="top:230px;font-size:84px;line-height:100px">E a assinatura? <span class="r">R$ 55,90.</span></div>
+  <div id="t6" class="head" style="top:200px;font-size:76px;line-height:92px">Aí o Caio achou a</div>
+  <div id="t6b" class="head" style="top:300px;font-size:104px;line-height:120px">Rei Dos <span class="r">Nitros.</span></div>
+  <div id="t7" class="head" style="top:300px;font-size:92px;line-height:108px">HBO Max <span class="r">Platinum</span></div>
+  <div id="t8" class="head" style="top:230px;font-size:84px;line-height:100px">Maratonou <span class="r">numa noite.</span></div>
+  <div id="t9" class="head" style="top:230px;font-size:92px;line-height:108px">No dia seguinte…</div>
+  <div id="t10" class="head" style="top:200px;font-size:76px;line-height:92px">…quem conta spoiler</div>
+  <div id="t10b" class="head" style="top:296px;font-size:96px;line-height:112px">agora é <span class="r">ele.</span></div>
+  <div id="end" class="full">
+    <div id="endw">Rei Dos <span class="r">Nitros</span></div>
+    <div id="pill"><span>HBO</span> <span>Max</span> <span>Platinum</span> <span>·</span> <span>R$</span> <span>10,99</span></div>
+  </div>
+  <div class="vig"></div>
+ </div></div>
+ <div id="rflash"></div>
+</div>
+<script src="../../comofunciona/runtime/vendor/gsap.min.js"></script>
+<script src="../../comofunciona/runtime/motion.js"></script>
+<script src="../../maquina/historias/personagem.js"></script>
+<script>
+/* Roteiro D de maquina/historias/roteiros.md. Ritmo rápido (algo novo a cada ~1 s); trilha calma a 96 BPM com batida desde o início.
+   Sem narração (sem créditos na ElevenLabs): o narrador é o texto grande. b(n) = quadro da batida n (0,625 s). Preço: catálogo de 30/11. */
+const BT = 0.625, DUR = 26.3;
+const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
+const b = n => Math.round(30 * n * BT);
+const $ = s => document.querySelector(s);
+const SC = .78;                                              // personagens a 78%
+const mk = (id, o, left) => { const h = document.createElement('div'); h.className = 'hold'; h.id = 'h_' + id; h.style.cssText = `left:${left}px;top:${1500 - 740 * SC}px;transform:scale(${SC})`;
+  $('#chars').appendChild(h); return Personagem.criar('#h_' + id, Object.assign({ id }, o)); };
+const caio = mk('caio', { pele: '#D9A07A', cabelo: '#1C120C', roupa: '#FF422A', calca: '#1D1F2A', estilo: 'curto' }, 384);
+const ana = mk('ana', { pele: '#8D5A3B', cabelo: '#16100C', roupa: '#7B5CFF', calca: '#2A3B8F', estilo: 'longo' }, 20);
+const leo = mk('leo', { pele: '#F1C09A', cabelo: '#C9862E', roupa: '#2EC4B6', calca: '#1D1F2A', estilo: 'curto' }, 748);
+$('#city').innerHTML = Array.from({ length: 30 }, (_, i) => `<div style="left:${i * 100}px;width:${70 + (i * 37) % 30}px;height:${60 + (i * 53) % 130}px;background:${['#5C6A85', '#47546E', '#6E7C99'][i % 3]}"></div>`).join('');
+const EPS = 10; $('#ep').innerHTML = 'EP 10' + Array.from({ length: EPS }, (_, i) => `<span id="ep${i}">EP ${i + 1}</span>`).join('');
+
+function build() {
+  const words = (sel, ts, o = {}) => {
+    const el = $(sel), parts = [];
+    el.childNodes.forEach(nd => nd.textContent.split(/\s+/).filter(Boolean).forEach(w => parts.push([w, nd.nodeType === 1 ? nd.className : ''])));
+    el.innerHTML = parts.map(([w, c]) => `<span class="w ${c}">${w}</span>`).join(' ');
+    const from = o.shrink ? { scale: 2.4, opacity: 0, blur: 10 } : { y: 50, opacity: 0, blur: 8 };
+    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: ts[0] + (o.gap || 4) * k, frames: 8, ease: o.shrink ? 'snapSettle' : 'softLand', from }));
+  };
+  const out = (sels, f) => sels.forEach(s => M.exit(s, { at: f - 2, frames: 6, ease: 'accelExit', to: { y: -140, opacity: 0, blur: 12 }, hide: true }));
+  const pop = (s, f, fr = 8) => M.enter(s, { at: f, frames: fr, ease: 'snapSettle', from: { scale: .2, opacity: 0, blur: 6 } });
+  const gone = (s, f) => M.exit(s, { at: f, frames: 6, ease: 'accelExit', to: { scale: .3, opacity: 0 }, hide: true });
+  const scene = (s, a, z) => { M.hide(s, 0); M.show(s, a, z); };
+
+  /* cenários: escola (0–4,4 s e 19,4–24 s), celular, ônibus, maratona */
+  scene('#scA', 0, b(7)); M.show('#scA', b(31), b(38.5));
+  scene('#scP', b(7), b(10.5)); scene('#scB', b(10.5), b(14.5)); scene('#scT', b(25.5), b(31));
+  // colegas só na escola
+  ['#h_ana', '#h_leo'].forEach(h => { M.hide(h, 0); M.show(h, 0, b(7)); M.show(h, b(31), b(38.5)); });
+
+  /* 1 (0 s) abre no meio: os dois colegas já falando com balões tarjados */
+  words('#t1', [0], { gap: 3 }); words('#t1b', [b(1.5)], { gap: 4 }); out(['#t1', '#t1b'], b(4));
+  pop('#b1', 2); pop('#b2', 8);
+  caio.olhar(M, 4, -12); caio.olhar(M, 20, 12); caio.olhar(M, 36, 0); caio.cara(M, 0, 'neutro');
+  ana.cara(M, 0, 'feliz'); leo.cara(M, 0, 'feliz');
+  /* 2 (2,5 s) "E todo mundo quer contar." — eles chegam perto; ele tapa os ouvidos */
+  words('#t2', [b(4)], { gap: 4 }); out(['#t2'], b(7));
+  ana.andar(M, b(4), b(4) + 10, 0, 90, 'softLand'); leo.andar(M, b(4), b(4) + 10, 0, -90, 'softLand');
+  M.kf('#b1', 'x', [[0, 0], [b(4), 0], [b(4) + 10, 80, 'softLand']]); M.kf('#b2', 'x', [[0, 0], [b(4), 0], [b(4) + 10, -80, 'softLand']]);
+  caio.tapar(M, b(4) + 4, b(7) - 2); caio.cara(M, b(4) + 4, 'susto');
+  gone('#b1', b(7) - 4); gone('#b2', b(7) - 4);
+
+  /* 3 (4,4 s) "No grupo da sala…" — o celular vibra e chovem mensagens com spoiler borrado */
+  words('#t3', [b(7)], { gap: 4 }); out(['#t3'], b(10.5));
+  M.enter('#phone', { at: b(7), frames: 10, ease: 'snapSettle', from: { y: 900 } });
+  const ph = [[0, 0]]; for (let f = b(7) + 10; f < b(10.5); f += 2) ph.push([f, (f / 2) % 2 ? 2.5 : -2.5]); M.kf('#phone', 'rotation', ph);
+  ['#m1', '#m2', '#m3', '#m4'].forEach((m, i) => M.enter(m, { at: b(7.6) + 9 * i, frames: 7, ease: 'snapSettle', from: { x: -500, opacity: 0 } }));
+  M.hide('#h_caio', b(7)); M.show('#h_caio', b(10.5));
+
+  /* 4 (6,6 s) "…no ônibus…" — alguém começa a contar e ele pula pela janela */
+  words('#t4', [b(10.5)], { gap: 4 }); out(['#t4'], b(14.5));
+  M.kf('#city', 'x', [[0, 0], [b(10.5), 0], [b(14.5), -1600, 'cruise']]);
+  pop('#b3', b(11.5));
+  M.kf('#h_caio', 'x', [[0, 0], [b(13), 0], [b(13) + 6, -40, 'softInOut'], [b(13) + 16, 900, 'accelExit'], [b(14.5), 900], [b(14.5), 0], [b(25.5), 0], [b(25.5), -300], [b(31), -300], [b(31), -700], [b(32.5), 0, 'softLand']]);
+  M.show('#h_leo', b(10.5), b(14.5)); leo.cara(M, b(11.5), 'feliz');
+  M.kf('#h_caio', 'y', [[0, 0], [b(13) + 4, 0], [b(13) + 10, -520, 'softLand'], [b(13) + 16, -380, 'gentleIn'], [b(14.5), -380], [b(14.5), -900], [b(14.5) + 9, 0, 'gentleIn']]);
+  M.kf('#h_caio', 'rotation', [[0, 0], [b(13) + 4, 0], [b(13) + 16, 50, 'cruise'], [b(14.5), 0]]);
+  caio.cara(M, b(11.5), 'susto'); gone('#b3', b(13) + 6);
+
+  /* 5 (9,1 s) "E a assinatura? R$ 55,90." — ele cai de volta; a etiqueta cai na cabeça */
+  words('#t5', [b(14.5)], { gap: 4 }); out(['#t5'], b(18));
+  M.enter('#card', { at: b(15), frames: 8, ease: 'softLand', from: { opacity: 0, blur: 12 } });
+  M.kf('#card', 'x', [[0, 900], [b(15), 900], [b(15) + 10, 260, 'snapSettle'], [b(21.5), 260], [b(21.5) + 10, 0, 'snapSettle']]);
+  M.kf('#card', 'y', [[0, -200], [b(21.5), -200], [b(21.5) + 10, -40, 'snapSettle']]);
+  M.kf('#card', 'scale', [[0, .55], [b(15), .55], [b(18), .58, 'cruise'], [b(21.5), .58], [b(21.5) + 10, 1, 'snapSettle']]);
+  M.enter('#ptag', { at: b(16) - 6, frames: 7, ease: 'gentleIn', from: { y: -800 } });
+  caio.amassar(M, b(14.5) + 9); caio.amassar(M, b(16) + 1); caio.cara(M, b(16), 'triste'); caio.suar(M, b(16), b(18));
+  M.exit('#ptag', { at: b(18) - 3, frames: 7, ease: 'accelExit', to: { y: -800, rotation: 30 }, hide: true });
+
+  /* 6 (11,3 s) "Aí o Caio achou a Rei Dos Nitros." — clarão e coroa (a música vira) */
+  words('#t6', [b(18)], { gap: 3 }); words('#t6b', [b(19)], { shrink: true, gap: 4 }); out(['#t6', '#t6b'], b(21.5));
+  caio.cara(M, b(18), 'susto'); caio.coroa(M, b(19.5)); caio.cara(M, b(19.5) + 9, 'feliz');
+
+  /* 7 (13,4 s) "HBO Max Platinum R$ 10,99" — o preço cai gigante */
+  words('#t7', [b(21.5)], { shrink: true, gap: 4 }); out(['#t7'], b(25.5));
+  M.hide('#h_caio', b(21.5)); M.show('#h_caio', b(25.5));
+  M.enter('#priceP', { at: b(22.5), frames: 12, ease: 'snapSettle', from: { scale: 3.4, opacity: 0, blur: 16 } });
+  M.enter('#priceS', { at: b(23.5), frames: 9, ease: 'softLand', from: { y: 40, opacity: 0 } });
+  out(['#price'], b(25.5)); M.exit('#card', { at: b(25.5) - 2, frames: 6, ease: 'accelExit', to: { opacity: 0, blur: 12 }, hide: true });
+
+  /* 8 (15,9 s) "Maratonou numa noite." — episódios passando, relógio girando, noite vira dia */
+  words('#t8', [b(25.5)], { gap: 4 }); out(['#t8'], b(31));
+  for (let i = 0; i < EPS; i++) { M.hide('#ep' + i, 0); M.show('#ep' + i, b(25.8) + 9 * i, i < EPS - 1 ? b(25.8) + 9 * (i + 1) : b(31)); }
+  M.kf('#cm', 'rotation', [[0, 0], [b(25.5), 0], [b(31), 360 * 8, 'cruise']]); M.kf('#ch', 'rotation', [[0, 0], [b(25.5), 0], [b(31), 360 * .7, 'cruise']]);
+  M.kf('#sky', 'backgroundColor', [[0, '#0B1030'], [b(28), '#0B1030'], [b(31), '#FFB36B', 'softInOut']]);
+  M.kf('#sun', 'y', [[0, 0], [b(28), 0], [b(31), -150, 'softLand']]);
+  caio.olhar(M, b(25.5), 14);
+
+  /* 9 (19,4 s) "No dia seguinte…" — volta à escola com um sorriso suspeito */
+  words('#t9', [b(31)], { gap: 4 }); out(['#t9'], b(34.5));
+  caio.andar(M, b(31), b(32.5), 0, 0); caio.olhar(M, b(32), 0);   // pernas andando; o deslocamento é do suporte
+  ana.cara(M, b(31), 'neutro'); leo.cara(M, b(31), 'neutro');
+  /* 10 (21,6 s) "…quem conta spoiler agora é ele." — os dois tapam os ouvidos */
+  words('#t10', [b(34.5)], { gap: 3 }); words('#t10b', [b(35.5)], { shrink: true, gap: 4 }); out(['#t10', '#t10b'], b(38.5));
+  pop('#b4', b(35));
+  ana.tapar(M, b(35) + 4, b(38)); leo.tapar(M, b(35) + 4, b(38)); ana.cara(M, b(35) + 4, 'susto'); leo.cara(M, b(35) + 4, 'susto');
+  ['#h_caio', '#h_ana', '#h_leo', '#b4'].forEach(s => M.exit(s, { at: b(38.5) - 2, frames: 7, ease: 'accelExit', to: { opacity: 0, y: 60 }, hide: true }));
+
+  /* FIM */
+  const L = b(38.5);
+  M.hide('#end', 0); M.show('#end', L);
+  words('#endw', [L], { shrink: true, gap: 4 });
+  M.enter('#pill', { at: b(39.5), frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, blur: 8 } });
+  M.kf('#end', 'scale', [[0, 1], [b(39.5) + 10, 1], [Math.round(DUR * 30) - 1, .95, 'softInOut']]);
+
+  [caio, ana, leo].forEach((p, i) => { p.piscar(M, [b(2) + i * 5, b(6) + i * 7, b(16) + i, b(24) + i, b(33) + i * 4]); p.montar(M, Math.round(DUR * 30)); });
+
+  const gl = [[0, .75]]; for (let n = 2; b(n) < DUR * 30; n += 2) gl.push([b(n), n % 4 ? .95 : .75, 'softInOut']); M.kf('#glow', 'opacity', gl);
+  const HITS = [b(4), b(7), b(10.5), b(13), b(14.5) + 9, b(16), b(18), b(19.5) + 9, b(22.5), b(25.5), b(31), b(35), L];
+  const pk = [[0, 1]]; HITS.forEach(f => pk.push([f, 1], [f + 1, 1.03, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk.sort((p, q) => p[0] - q[0]));
+  const rf = [[0, 0]]; [b(18), b(22.5), L].forEach(f => rf.push([f, 0], [f, .45], [f + 6, 0, 'softLand'])); M.kf('#rflash', 'opacity', rf);
+  HITS.forEach(f => M.mark(f, 'cut', 'golpe'));
+}
+window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });
+</script>
+</body>
+</html>

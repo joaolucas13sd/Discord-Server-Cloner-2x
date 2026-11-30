@@ -65,7 +65,8 @@
       olhar(M, f, dx) { (api._looks = api._looks || []).push([f, dx]); },
       cara(M, f, tipo) { (api._faces = api._faces || []).push([f, tipo]); },
       suar(M, f0, f1) { api._sweat = [f0, f1]; },
-      coroa(M, f) { api._crown = f; },        // a coroa cai na cabeça no quadro f
+      coroa(M, f) { api._crown = f; },
+      tapar(M, f0, f1) { (api._ears = api._ears || []).push([f0, f1]); },   // tapa os ouvidos com as duas mãos de f0 a f1        // a coroa cai na cabeça no quadro f
       /* depois de marcar tudo, monta os trilhos (um por propriedade, sem tweens sobrepostos) */
       montar(M, dur) {
         // pivôs (no SVG o GSAP ignora o transform-origin do CSS): quadril, ombro, pescoço, centro
@@ -87,6 +88,8 @@
         // braço direito: caminhada + aceno
         let ar = L.ar.slice();
         if (api._wave) { const [a, b] = api._wave; ar.push([a, 0], [a + 6, -150, 'softLand']); for (let f = a + 6, k = 0; f < b; f += 6, k++) ar.push([f, k % 2 ? -150 : -120, 'softInOut']); ar.push([b, -150], [b + 8, 0, 'softInOut']); }
+        let al = L.al.slice();
+        (api._ears || []).forEach(([a, b]) => { al.push([a, 0], [a + 5, 174, 'softLand'], [b, 174], [b + 6, 0, 'softInOut']); ar.push([a, 0], [a + 5, -174, 'softLand'], [b, -174], [b + 6, 0, 'softInOut']); });
         // pulos (corpo todo sobe) e amassadas (squash no chão)
         const ry = [[0, 0]], rs = [[0, 1]], rsx = [[0, 1]];
         (api._jumps || []).forEach(f => { ry.push([f, 0], [f + 4, 20, 'softInOut'], [f + 12, -160, 'softLand'], [f + 20, 0, 'gentleIn'], [f + 24, 0]); rs.push([f + 2, 1], [f + 4, .9], [f + 10, 1.08], [f + 20, 1], [f + 22, .88], [f + 28, 1, 'softLand']); rsx.push([f + 2, 1], [f + 4, 1.1], [f + 10, .94], [f + 20, 1], [f + 22, 1.12], [f + 28, 1, 'softLand']); });
@@ -94,7 +97,7 @@
         const srt = a => a.sort((p, q) => p[0] - q[0]);
         M.kf($('root'), 'y', srt(ry)); M.kf($('root'), 'scaleY', srt(rs)); M.kf($('root'), 'scaleX', srt(rsx));
         gsap.set($('root'), { transformOrigin: '200px 740px' });
-        M.kf($('legL'), 'rotation', L.lp); M.kf($('legR'), 'rotation', L.rp); M.kf($('armL'), 'rotation', L.al); M.kf($('armR'), 'rotation', srt(ar)); M.kf($('bob'), 'y', L.bb);
+        M.kf($('legL'), 'rotation', L.lp); M.kf($('legR'), 'rotation', L.rp); M.kf($('armL'), 'rotation', srt(al)); M.kf($('armR'), 'rotation', srt(ar)); M.kf($('bob'), 'y', L.bb);
         // respiração e piscadas (vida mesmo parado)
         const br = [[0, 0]]; for (let f = 20; f < dur; f += 40) br.push([f, (f / 40) % 2 ? -4 : 0, 'softInOut']); M.kf($('torso'), 'y', br);
         const bl = [[0, 1]]; (api._blinks || []).forEach(f => bl.push([f, 1], [f + 2, .1], [f + 5, 1]));

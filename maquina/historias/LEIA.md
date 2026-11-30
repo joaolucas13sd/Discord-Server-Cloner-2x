@@ -2,7 +2,9 @@
 
 Estrutura que o cliente pediu: **personagem + hábito + dor → a Rei Dos Nitros chega → a vida dele melhora**.
 
-**Regras do cliente para histórias:** até **35 s** (as propagandas comuns continuam com 20 s) e **música calma**, nada de funk agitado. Ritmo de 80 BPM: cada frase tem tempo de ser lida.
+**Regras do cliente para histórias:** até **35 s** (as propagandas comuns continuam com 20 s) e **música calma**, nada de funk agitado — **mas a história NÃO pode ser lenta**: algo novo na tela a cada ~1 s, abrir no meio do problema, gancho aberto, dor em 3 degraus com piada, virada, fecho com callback. Ver `roteiros.md`. Trilha a ~96 BPM com batida desde o início (`trilha.py ... 96 1`).
+
+(A versão a 80 BPM de 30/11, com frases paradas para leitura, foi rejeitada por ser lenta.)
 
 1. Apresenta o personagem pelo nome ("Esse é o Mirosvaldo.") — ele entra andando e acena.
 2. O hábito e o desejo ("Ele só queria…").

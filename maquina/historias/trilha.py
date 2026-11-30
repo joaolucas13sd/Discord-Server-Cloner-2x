@@ -1,11 +1,13 @@
 # Trilha calma e original para as histórias animadas (gerada aqui, sem música de terceiros).
 # Lo-fi a 80 BPM: piano elétrico, pad, baixo macio, vinil. Começa triste (acordes menores, sem bateria) e na "virada"
 # (quando a Rei Dos Nitros chega) sobe um respiro e vira maior, com bateria leve.
-# Uso: python3 maquina/historias/trilha.py <saida.wav> <duração s> <batida da virada> [bpm=80]
+# Uso: python3 maquina/historias/trilha.py <saida.wav> <duração s> <batida da virada> [bpm=80] [batida_desde_o_inicio=0|1]
+# (1 = bateria leve já na parte triste, para o vídeo não perder ritmo: pedido do cliente nas histórias v2)
 import subprocess, sys
 import numpy as np
 OUT, DUR, TURN = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
 BPM = float(sys.argv[4]) if len(sys.argv) > 4 else 80.0
+DRIVE = len(sys.argv) > 5 and sys.argv[5] == '1'
 SR = 48000; BT = 60 / BPM; N = int((DUR + 2.5) * SR)
 rng = np.random.default_rng(7)
 mix = np.zeros((N, 2), np.float32)
@@ -51,6 +53,9 @@ def bars(start, end, prog, happy):
                 if q % 2 == 0: add(kick(), tb, g=.9)
                 else: add(noise_hit(.18, 22, 1200, 6000, .05), tb, pan=.1)
                 add(noise_hit(.05, 70, 6000, 14000, .02), tb + BT / 2, pan=.3)
+            elif DRIVE:
+                if q % 2 == 0: add(kick(), tb, g=.6)
+                add(noise_hit(.04, 80, 6000, 14000, .012), tb + BT / 2, pan=-.3)
             elif q == 0: add(kick(), tb, g=.5)
         t += 4 * BT; k += 1
 bars(0, turn_t, SAD, False)

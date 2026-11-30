@@ -61,3 +61,8 @@ Ten 30 s vertical explainer/promo films (and one 16:9 numbers reel). Common mech
 - Reação: "está muito desconexo e eu gostaria que você usasse vozes como as dos vídeos que eu coloquei você pra estudar".
 - Lição: narração não se cola por cima. A voz é a espinha: cada fala tem que dizer o que está na tela naquele quadro (palavras e perguntas entram com a fala, o check cai em "aprovação", o clique cai na palavra do botão), e o filme é reconstruído no tempo da voz (música esticada por compassos inteiros).
 - Voz: as referências desse usuário usam, na maioria, voz feminina natural e conversada (a mais próxima da biblioteca foi "Fernanda – Natural Conversational"). Comparar o timbre com as prévias da biblioteca antes de escolher, em vez de ir pela descrição.
+
+## 30/11: histórias animadas
+- "esses vídeos não precisam ter músicas tão animadas e o limite deles são de 35 segundos" → trilha calma nas histórias, até 35 s.
+- "você não pode deixar os vídeos lentos assim, o possível cliente vai assistir até o final" → calma é a MÚSICA, não o ritmo: algo novo a cada ~1 s, abre no meio da dor, callback no fim. A versão a 80 BPM com frases paradas foi rejeitada.
+- Das 4 narrativas novas, escolheu a D ("O último sem spoiler").
