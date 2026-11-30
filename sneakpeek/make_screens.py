@@ -14,6 +14,9 @@ SHOTS = {
   'a6_painel': ('17-51-55-966', 9.0, 60), 'a7_links': ('17-51-55-966', 11.6, 60),
 }
 BLUR = {'a7_links': [(155, 1248, 170, 52), (430, 1318, 245, 46)]}   # nome do link de afiliado (código pessoal)
+# guia "Onde divulgar": as dicas de como divulgar ficam borradas (só o título aparece), a pedido da loja
+BLUR['a4_onde'] = [(0, 290, 864, 1410)]
+STRONG = {'a4_onde': 26}
 BOTTOM = 1700
 os.makedirs('raw', exist_ok=True); os.makedirs('assets/scr', exist_ok=True)
 for name, (rec, t, top) in SHOTS.items():
@@ -21,6 +24,6 @@ for name, (rec, t, top) in SHOTS.items():
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(t), '-i', f, '-frames:v', '1', f'raw/{name}.png'], check=True)
     im = Image.open(f'raw/{name}.png').convert('RGB')
     for x, y, w, h in BLUR.get(name, []):
-        box = (x, y, x + w, y + h); im.paste(im.crop(box).filter(ImageFilter.GaussianBlur(14)), box)
+        box = (x, y, x + w, y + h); im.paste(im.crop(box).filter(ImageFilter.GaussianBlur(STRONG.get(name, 14))), box)
     im.crop((0, top, 864, BOTTOM)).save(f'assets/scr/{name}.jpg', quality=90)
     print(name, top)

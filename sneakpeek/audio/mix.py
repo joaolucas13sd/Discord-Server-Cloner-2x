@@ -2,10 +2,10 @@
 # com um respiro seco antes da troca; a música abaixa 10 dB sob a voz; efeitos nos golpes. Uso: cd audio && python3 mix.py -> mix.wav (-14 LUFS)
 import json, math, re, subprocess
 import numpy as np
-SR, DUR, LEAD, TARGET = 48000, 77.3, 0.3, -14.0
+SR, DUR, LEAD, TARGET = 48000, 78.9, 0.3, -14.0
 MUS = '../../preview/audio/v2/'; SFX = '../../comofunciona/audio/'
 V = lambda t: round(30 * (t + LEAD)) / 30          # segundo do filme em que a voz diz o segundo t do arquivo
-PARTS = [4.46, 23.48, 39.32, 55.56]; ENTER = [6.42, 25.98, 41.62, 58.18]; END = V(74.74) - 1 / 30; PILL = V(75.86)
+PARTS = [4.46, 23.48, 39.32, 55.56]; ENTER = [6.42, 25.98, 41.62, 58.18]; END = V(74.74) - 1 / 30; PILL = V(76.267)
 CUTS = [11.86, 18.84, 21.0, 28.06, 36.46, 43.34, 45.04, 47.0, 48.26, 49.72, 52.52, 54.38, 64.14, 65.48, 66.66, 68.26]
 EMO = [7.42, 11.86, 12.74, 13.90, 15.52, 32.24, 34.96, 38.02, 41.62, 46.12, 51.42, 52.52, 59.56, 61.50, 63.32, 64.70, 68.84]
 # trechos de música: (arquivo, início no filme, fim no filme)
