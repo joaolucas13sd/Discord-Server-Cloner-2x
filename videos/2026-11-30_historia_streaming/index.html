@@ -92,9 +92,9 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; backgro
 <script src="../../comofunciona/runtime/motion.js"></script>
 <script src="../../maquina/historias/personagem.js"></script>
 <script>
-/* História sem narração (sem créditos na ElevenLabs): o narrador é o texto grande; o tempo vem do funk a 129 BPM. B(n) = quadro da batida n.
+/* História sem narração (sem créditos na ElevenLabs): o narrador é o texto grande; o tempo vem da trilha calma a 80 BPM (maquina/historias/trilha.py). B(n) = quadro da batida n.
    Preços do catálogo de 30/11: Netflix Plano Premium R$ 12,99 (de R$ 71,90); Conta Spotify Premium Mensal R$ 5,99 (de R$ 23,90). */
-const BEAT = 0.46439909, DUR = 19.0;
+const BEAT = 0.75, DUR = 29.4;   // história: 80 BPM, mais calma (limite das histórias: 35 s)
 const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
 const B = n => Math.round(30 * n * BEAT);
 const $ = s => document.querySelector(s);

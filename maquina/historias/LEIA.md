@@ -1,6 +1,8 @@
 # Histórias animadas (formato "a dor do cliente")
 
-Estrutura que o cliente pediu: **personagem + hábito + dor → a Rei Dos Nitros chega → a vida dele melhora**, em até 20 s.
+Estrutura que o cliente pediu: **personagem + hábito + dor → a Rei Dos Nitros chega → a vida dele melhora**.
+
+**Regras do cliente para histórias:** até **35 s** (as propagandas comuns continuam com 20 s) e **música calma**, nada de funk agitado. Ritmo de 80 BPM: cada frase tem tempo de ser lida.
 
 1. Apresenta o personagem pelo nome ("Esse é o Mirosvaldo.") — ele entra andando e acena.
 2. O hábito e o desejo ("Ele só queria…").
@@ -12,4 +14,6 @@ Estrutura que o cliente pediu: **personagem + hábito + dor → a Rei Dos Nitros
 - Personagem: `personagem.js` (SVG original, articulado). `Personagem.criar('#onde', {id, pele, cabelo, roupa, calca, estilo: 'curto'|'longo'})`, depois `andar`, `acenar`, `cara('feliz'|'triste'|'susto'|'neutro')`, `pular`, `amassar`, `suar`, `coroa`, `piscar`, `olhar` e no fim `montar(M, duração)`.
 - No SVG o GSAP ignora o `transform-origin` do CSS: os pivôs ficam no `montar` (já resolvido).
 - Exemplos: `videos/2026-11-30_historia_nitro/` (Mirosvaldo) e `videos/2026-11-30_historia_streaming/` (Jéssica).
-- Sem narração, o texto grande é o narrador e o tempo vem da batida (`maquina/mix_batida.py`). Com créditos, a narração entra no lugar e o texto vira legenda.
+- Trilha: `python3 maquina/historias/trilha.py videos/<pasta>/audio/trilha.wav <duração> <batida da virada>`: lo-fi original a 80 BPM, triste (menor, sem bateria) até a virada e alegre (maior, bateria leve) depois, com um respiro subindo e um sino na virada.
+- Som: `audio/som.json` com `"bpm": 80, "musica": "trilha.wav", "sfx_ganho": 0.7` e `python3 maquina/mix_batida.py videos/<pasta>`.
+- Sem narração, o texto grande é o narrador. Com créditos, a narração entra no lugar e o texto vira legenda.

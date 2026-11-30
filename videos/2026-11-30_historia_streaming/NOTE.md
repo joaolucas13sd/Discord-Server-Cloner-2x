@@ -1,6 +1,6 @@
 # NOTE: história "Jéssica e o lanche" (sem narração)
 
-`final.mp4`: 1080×1920, 30 fps, **19,0 s**. Mesma personagem-base (`maquina/historias/personagem.js`), cabelo longo e roupa branca. Sem voz; funk 3. Som: `python3 maquina/mix_batida.py videos/2026-11-30_historia_streaming`.
+`final.mp4`: 1080×1920, 30 fps, **29,4 s** (limite das histórias: 35 s). Mesma personagem-base (`maquina/historias/personagem.js`), cabelo longo e roupa branca. Sem voz; trilha calma a 80 BPM. Trilha: `maquina/historias/trilha.py` (lo-fi original: triste até a virada na batida 22 = 16,5 s, alegre depois). Som: `python3 maquina/mix_batida.py videos/2026-11-30_historia_streaming`.
 
 | Batidas | Narrador (tela) | O que acontece |
 |---|---|---|
@@ -13,4 +13,7 @@
 
 **Real (catálogo de 30/11):** Netflix Plano Premium R$ 12,99 (de R$ 71,90); Conta Spotify Premium Mensal R$ 5,99 (de R$ 23,90); soma R$ 18,98. O "preço cheio" é o "de" da própria loja.
 
-Gates: G0 PASS (19,00 s, 570 quadros, áudio) · G2 PASS · G3 PASS (repouso 1,03 s; último plano 14%) · G5 PASS · G1/G4 por olho. Movimento 1,8/255. Áudio -14,1 LUFS, pico -3,1 dBFS.
+Gates: G0 PASS (29,40 s, 882 quadros, áudio) · G2 PASS · G3 PASS (repouso final 1,27 s; último plano 11%) · G5 PASS · G1/G4 por olho. Movimento 1,1/255 (abaixo da faixa humana: desenho calmo sobre fundo escuro; trechos de ~1 s parados enquanto a frase é lida, com o personagem respirando e piscando). Áudio -14,1 LUFS.
+
+
+_Versão 2 (30/11): música calma (antes funk) e ritmo mais lento (80 BPM), a pedido do cliente._

@@ -6,5 +6,5 @@
 | 30/11 | manual | Discord | Discord Nitro 3 meses (R$ 17,99) | "Ainda paga 25 reais por mês no Nitro?" | João Pedro | 14,3 s | `videos/2026-11-30_nitro/` |
 | 30/11 | manual | Streaming | Netflix/Disney/HBO/Prime/Crunchyroll a partir de R$ 1,99 | "Netflix por R$ 1,99?" | sem voz (sem créditos) | 15,8 s | `videos/2026-11-30_streaming/` |
 | 30/11 | manual | Sensi Premium | Sensi Premium R$ 10,99 | "Sua mira passa da cabeça?" | sem voz (sem créditos) | 15,8 s | `videos/2026-11-30_sensi/` (jogabilidade de terceiros do TikTok) |
-| 30/11 | manual | Discord (história) | Nitro 3 meses R$ 17,99 | "Esse é o Mirosvaldo." | sem voz | 18,6 s | `videos/2026-11-30_historia_nitro/` |
-| 30/11 | manual | Streaming (história) | Netflix Premium + Spotify R$ 18,98 | "Olha a Jéssica." | sem voz | 19,0 s | `videos/2026-11-30_historia_streaming/` |
+| 30/11 | manual | Discord (história) | Nitro 3 meses R$ 17,99 | "Esse é o Mirosvaldo." | sem voz, trilha calma | 29,4 s | `videos/2026-11-30_historia_nitro/` |
+| 30/11 | manual | Streaming (história) | Netflix Premium + Spotify R$ 18,98 | "Olha a Jéssica." | sem voz, trilha calma | 29,4 s | `videos/2026-11-30_historia_streaming/` |
