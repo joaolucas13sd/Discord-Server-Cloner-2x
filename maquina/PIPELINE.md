@@ -69,6 +69,15 @@ Voz e modelo da ElevenLabs (`creative_generate_speech`, `model_id` `eleven_v4`, 
 - São as vozes da biblioteca mais parecidas com as das referências estudadas (ver `estudo/`).
 - Nunca clonar a voz de ninguém e nunca usar a voz "Neymar".
 - Baixe o mp3 com `curl` da `content_url` e transcreva com `maquina/transcreve.py` para ter o tempo de cada palavra.
+- **Sessão agendada sem o conector da ElevenLabs** (sem as ferramentas `mcp__ElevenLabs__*`): use a API direto. A chave fica salva no ambiente e o proxy a coloca sozinho no cabeçalho `xi-api-key`; mande um valor qualquer, nunca a chave de verdade:
+  ```bash
+  python3 -c "import json;print(json.dumps({'text':open('videos/<pasta>/audio/vo.txt').read().strip(),'model_id':'eleven_v3'}))" > /tmp/tts.json
+  curl -sf -X POST "https://api.elevenlabs.io/v1/text-to-speech/7u8qsX4HQsSHJ0f8xsQZ?output_format=mp3_44100_128" \
+    -H "xi-api-key: dummy" -H "Content-Type: application/json" --data @/tmp/tts.json -o videos/<pasta>/audio/vo.mp3
+  ```
+  - Se `eleven_v3` for recusado, use `eleven_multilingual_v2`.
+  - Se der 401/403, a chave não está salva no ambiente: registre no `historico.md` e pare (sem narração inventada).
+  - Uma chamada por vídeo; nunca repita para "tentar de novo" sem ler o erro (cada chamada gasta créditos).
 
 ## 4. Cenas em 3D e legendas palavra por palavra (45 min)
 1. Parta do molde: siga `maquina/molde/LEIA.md`.
