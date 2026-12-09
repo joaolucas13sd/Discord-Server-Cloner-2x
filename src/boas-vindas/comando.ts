@@ -12,6 +12,7 @@ import {
 	type StringSelectMenuInteraction,
 } from 'discord.js';
 import { obterBoasVindas, salvarBoasVindas } from '../armazenamento';
+import { icone, trocarAtalhos } from '../emojis';
 import { estado } from '../estado';
 import type { ConfigBoasVindas } from '../tipos';
 import {
@@ -109,16 +110,22 @@ function citar(mensagem: string) {
 export function painelBoasVindas(config: ConfigBoasVindas, guild: Guild, aviso?: string): Painel {
 	const falta = pendencias(config, guild);
 	const canal = canalDeTexto(guild, config.canalId);
-	const status = !config.ativo ? '🔴 Desligado' : falta.length ? '🟠 Ligado, mas não está funcionando' : '🟢 Ligado';
+	const status = !config.ativo
+		? `${icone('cor_vermelho')} Desligado`
+		: falta.length
+			? `${icone('cor_laranja')} Ligado, mas não está funcionando`
+			: `${icone('cor_verde')} Ligado`;
 
-	const itens: ItemDoContainer[] = [
-		texto('## 👋 Boas-vindas\n-# quando alguém entra no servidor, eu envio esta mensagem automaticamente'),
+	const cabecalho = [
+		`## ${icone('boas_vindas')} Boas-vindas`,
+		'-# quando alguém entra no servidor, eu envio esta mensagem automaticamente',
 	];
-	if (aviso) itens.push(texto(aviso));
+	if (aviso) cabecalho.push(aviso);
+	const itens: ItemDoContainer[] = [texto(cabecalho.join('\n'))];
 	if (!estado.intentMembros) {
 		itens.push(
 			texto(
-				'⚠️ Para eu perceber quando alguém entra, ative **Server Members Intent** no Developer Portal (seu aplicativo → Bot) e me reinicie.',
+				`${icone('aviso')} Para eu perceber quando alguém entra, ative **Server Members Intent** no Developer Portal (seu aplicativo → Bot) e me reinicie.`,
 			),
 		);
 	}
@@ -126,26 +133,26 @@ export function painelBoasVindas(config: ConfigBoasVindas, guild: Guild, aviso?:
 		secao(
 			`**Status**\n-# ${status}`,
 			config.ativo
-				? botao(ID.desligar, 'Desligar', { estilo: ButtonStyle.Danger, emoji: '⏸️' })
-				: botao(ID.ligar, 'Ligar', { estilo: ButtonStyle.Success, emoji: '▶️', desativado: falta.length > 0 }),
+				? botao(ID.desligar, 'Desligar', { estilo: ButtonStyle.Danger, emoji: icone('pausar') })
+				: botao(ID.ligar, 'Ligar', { estilo: ButtonStyle.Success, emoji: icone('play'), desativado: falta.length > 0 }),
 		),
 		separador(),
-		texto(`**Mensagem**\n${config.mensagem ? citar(config.mensagem) : '-# vazia'}`),
-		linha(botao(ID.mensagem, 'Editar mensagem', { estilo: ButtonStyle.Primary, emoji: '✏️' })),
+		texto(`**Mensagem**\n${config.mensagem ? citar(trocarAtalhos(config.mensagem, guild)) : '-# vazia'}`),
+		linha(botao(ID.mensagem, 'Editar mensagem', { estilo: ButtonStyle.Primary, emoji: icone('editar') })),
 		secao(
 			`**Canal**\n-# ${canal ? `${canal}` : config.canalId ? 'o canal escolhido não existe mais' : 'nenhum — escolha antes de ligar'}`,
-			botao(ID.canal, '# Canal'),
+			botao(ID.canal, 'Canal', { emoji: icone('canal') }),
 		),
 		secao(
 			`**Apagar depois de**\n-# ${config.apagarApos ? formatarDuracao(config.apagarApos) : 'nunca — a mensagem fica no canal'}`,
-			botao(ID.tempo, 'Tempo', { emoji: '⏱️' }),
+			botao(ID.tempo, 'Tempo', { emoji: icone('cronometro') }),
 		),
 		separador(),
-		linha(botao(ID.testar, 'Enviar teste', { emoji: '🧪', desativado: falta.length > 0 })),
+		linha(botao(ID.testar, 'Enviar teste', { emoji: icone('teste'), desativado: falta.length > 0 })),
 	);
 
 	let rodape: string;
-	if (falta.length) rodape = `-# ${config.ativo ? '⚠️ Para funcionar falta' : 'Para ligar falta'}: ${falta.join(' · ')}`;
+	if (falta.length) rodape = `-# ${config.ativo ? `${icone('aviso')} Para funcionar falta` : 'Para ligar falta'}: ${falta.join(' · ')}`;
 	else if (config.ativo) {
 		const apagar = config.apagarApos ? ` e apago depois de ${formatarDuracao(config.apagarApos)}` : '';
 		rodape = `-# Quando alguém entrar, envio a mensagem em ${canal}${apagar}.`;
@@ -163,7 +170,7 @@ export function modalMensagem(config: ConfigBoasVindas) {
 		.setTitle('Mensagem de boas-vindas')
 		.addTextDisplayComponents(
 			texto(
-				'Palavras que eu troco na hora:\n`{membro}` menciona quem entrou · `{nome}` nome da pessoa\n`{servidor}` nome do servidor · `{contagem}` total de membros',
+				'Palavras que eu troco na hora:\n`{membro}` menciona quem entrou · `{nome}` nome da pessoa\n`{servidor}` nome do servidor · `{contagem}` total de membros\nÍcones do bot também funcionam: `:presente:`, `:estrela:`... (lista no botão **Ícones** do /anúncio)',
 			),
 		)
 		.addLabelComponents(
@@ -202,9 +209,9 @@ export function modalTempo(config: ConfigBoasVindas) {
 				lista(
 					'tempo',
 					...TEMPOS.map(([s, nome]) =>
-						opcao(String(s), nome, { emoji: s === 0 ? '♾️' : '⏱️', padrao: s === config.apagarApos }),
+						opcao(String(s), nome, { emoji: icone(s === 0 ? 'infinito' : 'cronometro'), padrao: s === config.apagarApos }),
 					),
-					opcao('personalizado', 'Personalizado', { emoji: '✏️', descricao: 'Use o campo abaixo', padrao: personalizado }),
+					opcao('personalizado', 'Personalizado', { emoji: icone('editar'), descricao: 'Use o campo abaixo', padrao: personalizado }),
 				).setRequired(true),
 			),
 			rotulo('Tempo personalizado', 'Usado quando escolher "Personalizado". De 1 segundo a 24 horas.').setTextInputComponent(
@@ -241,12 +248,12 @@ export async function tratarComponente(i: Qualquer): Promise<boolean> {
 				}
 				config.ativo = true;
 				salvarBoasVindas(i.guildId, config);
-				await atualizar('🟢 Boas-vindas ligadas.');
+				await atualizar(`${icone('cor_verde')} Boas-vindas ligadas.`);
 				break;
 			case ID.desligar:
 				config.ativo = false;
 				salvarBoasVindas(i.guildId, config);
-				await atualizar('🔴 Boas-vindas desligadas. A configuração continua salva.');
+				await atualizar(`${icone('cor_vermelho')} Boas-vindas desligadas. A configuração continua salva.`);
 				break;
 			case ID.mensagem:
 				await i.showModal(modalMensagem(config));
@@ -279,9 +286,9 @@ export async function tratarComponente(i: Qualquer): Promise<boolean> {
 				const segundos =
 					escolha === 'personalizado' ? lerDuracao(i.fields.getTextInputValue('personalizado')) : Number(escolha);
 				if (segundos === null || !Number.isInteger(segundos) || segundos < 0 || segundos > MAX_DURACAO) {
-					aviso = '⚠️ Tempo inválido: use algo como 45s, 2m ou 1h (de 1 segundo a 24 horas). O tempo não mudou.';
+					aviso = `${icone('aviso')} Tempo inválido: use algo como 45s, 2m ou 1h (de 1 segundo a 24 horas). O tempo não mudou.`;
 				} else if (escolha === 'personalizado' && segundos === 0) {
-					aviso = '⚠️ O tempo personalizado precisa ser de pelo menos 1 segundo. O tempo não mudou.';
+					aviso = `${icone('aviso')} O tempo personalizado precisa ser de pelo menos 1 segundo. O tempo não mudou.`;
 				} else config.apagarApos = segundos;
 				break;
 			}
@@ -301,10 +308,10 @@ async function testar(i: ButtonInteraction<'cached'>, config: ConfigBoasVindas) 
 	try {
 		const msg = await enviarBoasVindas(i.member, config);
 		const apagar = config.apagarApos ? ` Ela some em ${formatarDuracao(config.apagarApos)}.` : '';
-		aviso = `🧪 Teste enviado em ${msg.channel}, como se você tivesse acabado de entrar.${apagar} [Ver mensagem](${msg.url})`;
+		aviso = `${icone('teste')} Teste enviado em ${msg.channel}, como se você tivesse acabado de entrar.${apagar} [Ver mensagem](${msg.url})`;
 	} catch (e) {
 		console.error('Erro no teste de boas-vindas:', e);
-		aviso = `⚠️ Não consegui enviar o teste: ${explicarErro(e)}.`;
+		aviso = `${icone('aviso')} Não consegui enviar o teste: ${explicarErro(e)}.`;
 	}
 	await i.editReply({ ...painelBoasVindas(config, i.guild, aviso), flags: FLAGS_PAINEL });
 }

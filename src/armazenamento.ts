@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
+	Agendamento,
 	Anuncio,
 	ConfigBoasVindas,
 	ExclusaoAgendada,
@@ -19,6 +20,7 @@ const PASTA_IMAGENS = path.join(PASTA, 'imagens');
 const NOME_IMAGEM = /^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/;
 
 export const LIMITE_MODELOS = 25;
+export const LIMITE_AGENDAMENTOS = 25;
 
 interface Banco {
 	rascunhos: Record<string, Rascunho>;
@@ -27,6 +29,8 @@ interface Banco {
 	modelos: Record<string, Modelo[]>;
 	boasVindas: Record<string, ConfigBoasVindas>;
 	exclusoes: ExclusaoAgendada[];
+	/** Mensagens automáticas de todos os servidores. */
+	agendamentos: Agendamento[];
 }
 
 let banco: Banco | undefined;
@@ -37,6 +41,7 @@ const vazio = (): Banco => ({
 	modelos: {},
 	boasVindas: {},
 	exclusoes: [],
+	agendamentos: [],
 });
 
 function db(): Banco {
@@ -156,6 +161,45 @@ export function removerExclusao(mensagemId: string) {
 	if (d.exclusoes.length !== antes) salvar();
 }
 
+// ---------- Mensagens automáticas ----------
+
+export function listarAgendamentos(guildId?: string): Agendamento[] {
+	const todos = db().agendamentos;
+	return guildId ? todos.filter((a) => a.guildId === guildId) : [...todos];
+}
+
+export function obterAgendamento(id: string, guildId?: string): Agendamento | undefined {
+	const a = db().agendamentos.find((x) => x.id === id);
+	return a && (!guildId || a.guildId === guildId) ? a : undefined;
+}
+
+/** Cria a mensagem automática (ou devolve false se o servidor já chegou ao limite). */
+export function criarAgendamento(agendamento: Agendamento): boolean {
+	const d = db();
+	if (d.agendamentos.filter((a) => a.guildId === agendamento.guildId).length >= LIMITE_AGENDAMENTOS) return false;
+	d.agendamentos.push(agendamento);
+	salvar();
+	return true;
+}
+
+/** Muda uma mensagem automática que ainda existe e salva. Devolve a mensagem, ou undefined se ela foi apagada. */
+export function atualizarAgendamento(id: string, mudar: (a: Agendamento) => void): Agendamento | undefined {
+	const a = db().agendamentos.find((x) => x.id === id);
+	if (!a) return undefined;
+	mudar(a);
+	salvar();
+	return a;
+}
+
+export function apagarAgendamento(id: string): boolean {
+	const d = db();
+	const antes = d.agendamentos.length;
+	d.agendamentos = d.agendamentos.filter((a) => a.id !== id);
+	if (d.agendamentos.length === antes) return false;
+	salvar();
+	return true;
+}
+
 // ---------- Imagens enviadas ----------
 
 /** Guarda a imagem e devolve o nome do arquivo. Salve o rascunho logo em seguida, sem await no meio. */
@@ -179,7 +223,7 @@ export function imagemExiste(nome: string): boolean {
 	}
 }
 
-/** Apaga as imagens que nenhum rascunho, modelo ou anúncio enviado usa mais. */
+/** Apaga as imagens que nenhum rascunho, modelo, anúncio enviado ou mensagem automática usa mais. */
 function limparImagens() {
 	const d = db();
 	const usadas = new Set<string>();
@@ -189,6 +233,7 @@ function limparImagens() {
 	Object.values(d.rascunhos).forEach(marcar);
 	Object.values(d.enviados).forEach(marcar);
 	Object.values(d.modelos).flat().forEach((m) => marcar(m.anuncio));
+	d.agendamentos.forEach((a) => marcar(a.mensagem));
 
 	const agora = Date.now();
 	for (const nome of fs.readdirSync(PASTA_IMAGENS)) {

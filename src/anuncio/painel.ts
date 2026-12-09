@@ -8,8 +8,11 @@ import {
 	type GuildMember,
 	type MessageActionRowComponentBuilder,
 } from 'discord.js';
-import { imagemExiste, LIMITE_MODELOS } from '../armazenamento';
-import type { Modelo, Rascunho } from '../tipos';
+import { ID_AG } from '../agendamentos/ids';
+import { descreverHorario, nomeDoFuso } from '../agendamentos/tempo';
+import { LIMITE_AGENDAMENTOS, LIMITE_MODELOS, imagemExiste, obterAgendamento } from '../armazenamento';
+import { emojiDoBotao, emojisDoAplicativo, galeria, icone, iconesProntos } from '../emojis';
+import type { Agendamento, Modelo, Rascunho } from '../tipos';
 import { corHex } from '../util/validacao';
 import {
 	botao,
@@ -25,13 +28,13 @@ import {
 	trecho,
 	type ItemDoContainer,
 } from '../util/ui';
-import { CORES, FORMATOS, ID, MAX_BOTOES, temConteudo, temTexto } from './base';
-import { LIMITE_TEXTO_V2, tamanhoTextoV2 } from './mensagem';
+import { CORES, FORMATOS, ID, MAX_BOTOES, temConteudo, temDivisoria, temTexto } from './base';
+import { LIMITE_TEXTO_V2, blocosDeTexto, tamanhoTextoV2 } from './mensagem';
 
 interface Contexto {
 	guild: Guild;
 	member: GuildMember;
-	/** Mensagem curta mostrada no topo (ex.: "✅ Modelo salvo"). */
+	/** Mensagem curta mostrada no topo (ex.: "Modelo salvo"). */
 	aviso?: string;
 }
 
@@ -45,15 +48,23 @@ const hostDe = (url: string) => {
 
 export function nomeDaCor(cor: number) {
 	const preset = CORES.find((c) => c.valor === cor);
-	return preset ? `${preset.emoji} ${preset.nome}` : `🎨 ${corHex(cor)}`;
+	return preset ? `${icone(preset.icone)} ${preset.nome}` : `${icone('aparencia')} ${corHex(cor)}`;
 }
+
+/** A mensagem automática que este rascunho está editando, se ela ainda existir. */
+export function agendamentoEmEdicao(r: Rascunho, guild: Guild): Agendamento | undefined {
+	return r.agendamentoId ? obterAgendamento(r.agendamentoId, guild.id) : undefined;
+}
+
+export const nomeDoAgendamento = (a: Agendamento) =>
+	trecho(a.mensagem.titulo || a.mensagem.descricao.split('\n').find((l) => l.trim()) || 'Mensagem sem título', 50);
 
 /** O que ainda impede o envio, em frases curtas ("escolher o canal"). */
 export function pendencias(r: Rascunho, guild: Guild, member: GuildMember): string[] {
 	const falta: string[] = [];
 
 	if (!temTexto(r)) falta.push('escrever um título ou uma descrição');
-	else if (r.formato !== 'embed' && tamanhoTextoV2(r) > LIMITE_TEXTO_V2) {
+	else if (r.formato !== 'embed' && tamanhoTextoV2(r, guild) > LIMITE_TEXTO_V2) {
 		falta.push(`encurtar o texto (no formato ${FORMATOS[r.formato].nome} cabem até 4.000 caracteres)`);
 	}
 	if (r.imagem?.arquivo && !imagemExiste(r.imagem.arquivo)) falta.push('escolher a imagem de novo');
@@ -95,7 +106,12 @@ export function pendencias(r: Rascunho, guild: Guild, member: GuildMember): stri
 function resumoTexto(r: Rascunho) {
 	const titulo = r.titulo ? `“${trecho(r.titulo)}”` : 'sem título';
 	const descricao = r.descricao ? `${r.descricao.length.toLocaleString('pt-BR')} caracteres` : 'vazia';
-	return `**Texto**\n-# Título · ${titulo}\n-# Descrição · ${descricao}`;
+	const linhas = [`-# Título · ${titulo}`, `-# Descrição · ${descricao}`];
+	if (r.formato !== 'embed') {
+		const divisorias = blocosDeTexto(r.descricao).length - 1;
+		if (divisorias > 0) linhas.push(`-# ${divisorias === 1 ? '1 linha divisória' : `${divisorias} linhas divisórias`} no texto`);
+	}
+	return `**Texto**\n${linhas.join('\n')}`;
 }
 
 function resumoImagem(r: Rascunho) {
@@ -111,17 +127,19 @@ function resumoAparencia(r: Rascunho) {
 	let cor = r.cor === null ? 'sem cor' : nomeDaCor(r.cor);
 	if (r.cor !== null && r.formato === 'texto') cor += ' (não aparece no Texto simples)';
 	const linhas = [`-# Cor · ${cor}`];
+	if (r.formato !== 'embed') linhas.push(`-# Linha antes dos botões · ${temDivisoria(r) ? 'sim' : 'não'}`);
 	if (r.rodape) linhas.push(`-# Rodapé · “${trecho(r.rodape, 50)}”`);
 	if (r.mostrarData) linhas.push('-# Mostra a data e a hora do envio');
 	return `**Aparência**\n${linhas.join('\n')}`;
 }
 
-function resumoBotoes(r: Rascunho) {
+function resumoBotoes(r: Rascunho, guild: Guild) {
 	const cabecalho = `**Botões de link** · ${r.botoes.length}/${MAX_BOTOES}`;
 	if (!r.botoes.length) return `${cabecalho}\n-# Nenhum botão. Eles ficam embaixo do anúncio e podem ter emoji.`;
-	const itens = r.botoes.map(
-		(b, i) => `-# ${i + 1}. ${b.emoji ? `${b.emoji} ` : ''}${trecho(b.texto, 40)} → ${trecho(hostDe(b.url), 40)}`,
-	);
+	const itens = r.botoes.map((b, i) => {
+		const emoji = emojiDoBotao(b.emoji, guild);
+		return `-# ${i + 1}. ${emoji ? `${emoji} ` : ''}${trecho(b.texto, 40)} → ${trecho(hostDe(b.url), 40)}`;
+	});
 	return `${cabecalho}\n${itens.join('\n')}\n-# Toque em um botão abaixo para editar ou remover.`;
 }
 
@@ -148,85 +166,152 @@ function resumoEnvio(r: Rascunho, guild: Guild) {
 export function painelEditor(r: Rascunho, ctx: Contexto) {
 	const falta = pendencias(r, ctx.guild, ctx.member);
 	const semTexto = !temTexto(r);
+	const agendamento = agendamentoEmEdicao(r, ctx.guild);
+
+	const cabecalho = agendamento
+		? [
+				`## ${icone('agendar')} Editando mensagem automática`,
+				`-# “${nomeDoAgendamento(agendamento)}” · ${descreverHorario(agendamento)}`,
+				'-# as mudanças só valem quando você tocar em **Salvar**',
+			]
+		: [
+				`## ${icone('anuncio')} Novo anúncio`,
+				'-# cada mudança fica salva no rascunho · **Pré-visualizar** mostra como vai ficar',
+			];
+	if (ctx.aviso) cabecalho.push(ctx.aviso);
 
 	const itens: ItemDoContainer[] = [
-		texto('## 📋 Novo anúncio\n-# cada mudança fica salva no rascunho · **Pré-visualizar** mostra como vai ficar'),
-	];
-	if (ctx.aviso) itens.push(texto(ctx.aviso));
-	itens.push(
+		texto(cabecalho.join('\n')),
 		linha(
 			lista(
 				ID.formato,
 				...Object.entries(FORMATOS).map(([valor, f]) =>
-					opcao(valor, f.nome, { emoji: f.emoji, descricao: f.descricao, padrao: valor === r.formato }),
+					opcao(valor, f.nome, { emoji: icone(f.icone), descricao: f.descricao, padrao: valor === r.formato }),
 				),
 			),
 		),
 		separador(),
 		texto(resumoTexto(r)),
-		linha(botao(ID.texto, 'Editar texto', { estilo: ButtonStyle.Primary, emoji: '✏️' })),
-		secao(resumoImagem(r), botao(ID.imagem, 'Imagem', { emoji: '🖼️' })),
-		secao(resumoAparencia(r), botao(ID.aparencia, 'Aparência', { emoji: '🖌️' })),
+		linha(
+			botao(ID.texto, 'Editar texto', { estilo: ButtonStyle.Primary, emoji: icone('editar') }),
+			botao(ID.icones, 'Ícones', { emoji: icone('brilho') }),
+		),
+		secao(resumoImagem(r), botao(ID.imagem, 'Imagem', { emoji: icone('imagem') })),
+		secao(resumoAparencia(r), botao(ID.aparencia, 'Aparência', { emoji: icone('aparencia') })),
 		separador(),
 		secao(
-			resumoBotoes(r),
-			botao(ID.botaoNovo, 'Adicionar', { emoji: '➕', desativado: r.botoes.length >= MAX_BOTOES }),
+			resumoBotoes(r, ctx.guild),
+			botao(ID.botaoNovo, 'Adicionar', { emoji: icone('mais'), desativado: r.botoes.length >= MAX_BOTOES }),
 		),
-	);
+	];
 	if (r.botoes.length) {
 		// Sem o emoji do usuário aqui: um emoji inválido derrubaria o painel inteiro
 		itens.push(
 			linha(
 				...r.botoes.map((b, i) =>
-					botao(`${ID.botaoEditar}:${i}`, `${i + 1}. ${b.texto}`.slice(0, 80), { emoji: '✏️' }),
+					botao(`${ID.botaoEditar}:${i}`, `${i + 1}. ${b.texto}`.slice(0, 80), { emoji: icone('editar') }),
 				),
 			),
 		);
 	}
+
+	const acao = agendamento ? 'salvar' : 'enviar';
 	itens.push(
 		separador(),
 		texto(resumoEnvio(r, ctx.guild)),
-		linha(botao(ID.envio, '# Canal e menção')),
+		linha(botao(ID.envio, 'Canal e menção', { emoji: icone('canal') })),
 		separador(),
 		linha(
-			botao(ID.previa, 'Pré-visualizar', { emoji: '👁️', desativado: semTexto }),
-			botao(ID.salvarModelo, 'Salvar modelo', { emoji: '🔖', desativado: semTexto }),
+			botao(ID.previa, 'Pré-visualizar', { emoji: icone('olho'), desativado: semTexto }),
+			botao(ID.salvarModelo, 'Salvar modelo', { emoji: icone('modelo'), desativado: semTexto }),
 		),
 		texto(
 			falta.length
-				? `-# Para enviar falta: ${falta.join(' · ')}`
-				: '-# ✅ Tudo pronto. Confira na pré-visualização e envie.',
+				? `-# Para ${acao} falta: ${falta.join(' · ')}`
+				: agendamento
+					? `-# ${icone('check')} Tudo pronto. Toque em **Salvar** para escolher o horário e guardar as mudanças.`
+					: `-# ${icone('check')} Tudo pronto. Envie agora ou agende para um horário.`,
 		),
-		linha(botao(ID.enviar, 'Enviar', { estilo: ButtonStyle.Success, emoji: '✅', desativado: falta.length > 0 })),
+		agendamento
+			? linha(
+					botao(ID.agendar, 'Salvar', { estilo: ButtonStyle.Success, emoji: icone('check'), desativado: falta.length > 0 }),
+					botao(ID.cancelarEdicao, 'Cancelar edição', { emoji: icone('fechar') }),
+				)
+			: linha(
+					botao(ID.enviar, 'Enviar', { estilo: ButtonStyle.Success, emoji: icone('enviar'), desativado: falta.length > 0 }),
+					botao(ID.agendar, 'Agendar', { estilo: ButtonStyle.Primary, emoji: icone('agendar'), desativado: falta.length > 0 }),
+				),
 	);
 
-	return painel(container(itens, r.cor), linha(botao(ID.voltar, 'Voltar', { emoji: '◀️' })));
+	return painel(container(itens, r.cor), linha(botao(ID.voltar, 'Voltar', { emoji: icone('voltar') })));
+}
+
+// ---------- Galeria de ícones ----------
+
+export function painelIcones() {
+	const textos = [
+		[
+			`## ${icone('brilho')} Ícones`,
+			'-# escreva `:nome:` no texto do anúncio, no rodapé ou no emoji de um botão · ex.: `:loja:`',
+			'-# emojis do seu servidor também funcionam assim, pelo nome',
+		].join('\n'),
+	];
+	if (!iconesProntos()) {
+		textos.push(`-# ${icone('relogio')} Os ícones ainda estão sendo preparados; por enquanto aparecem emojis comuns.`);
+	}
+	for (const grupo of galeria()) {
+		textos.push(`**${grupo.titulo}**\n${grupo.itens.map((i) => `${i.emoji} ${i.nome}`).join(' · ')}`);
+	}
+
+	// Emojis que você enviou ao aplicativo no Developer Portal: mostra os que couberem no limite de texto
+	const extras = emojisDoAplicativo();
+	if (extras.length) {
+		const cabecalho = `**Emojis do seu aplicativo** · ${extras.length}`;
+		const rodape = (resto: number) => `\n-# … e mais ${resto}. Todos funcionam pelo nome, como \`:${extras[0].nome}:\`.`;
+		let espaco = 3900 - textos.join('').length - cabecalho.length - rodape(extras.length).length;
+		const cabem: string[] = [];
+		for (const e of extras) {
+			const item = `${e.emoji} ${e.nome}`;
+			if (item.length + 3 > espaco) break;
+			cabem.push(item);
+			espaco -= item.length + 3;
+		}
+		const resto = extras.length - cabem.length;
+		textos.push(`${cabecalho}\n${cabem.join(' · ')}${resto ? rodape(resto) : ''}`);
+	}
+
+	const itens: ItemDoContainer[] = [];
+	textos.forEach((t, i) => {
+		// Separador entre os grupos (o aviso de "preparando" fica colado no cabeçalho)
+		if (i > 0 && !t.startsWith('-#')) itens.push(separador());
+		itens.push(texto(t));
+	});
+	return painel(container(itens));
 }
 
 // ---------- Início ----------
 
-export function painelInicio(ctx: { rascunho?: Rascunho; modelos: Modelo[]; aviso?: string }) {
-	const itens: ItemDoContainer[] = [
-		texto('## 📢 Anúncios\n-# crie, pré-visualize e envie anúncios sem sair do Discord'),
-	];
-	if (ctx.aviso) itens.push(texto(ctx.aviso));
-	itens.push(separador());
+export function painelInicio(ctx: { rascunho?: Rascunho; modelos: Modelo[]; agendamentos: number; aviso?: string }) {
+	const cabecalho = [`## ${icone('anuncio')} Anúncios`, '-# crie, pré-visualize, envie e agende anúncios sem sair do Discord'];
+	if (ctx.aviso) cabecalho.push(ctx.aviso);
+	const itens: ItemDoContainer[] = [texto(cabecalho.join('\n')), separador()];
 
 	const r = ctx.rascunho && temConteudo(ctx.rascunho) ? ctx.rascunho : undefined;
 	if (r) {
 		const titulo = r.titulo ? `“${trecho(r.titulo, 50)}”` : 'sem título';
+		const tipo = r.agendamentoId ? 'Edição de mensagem automática' : 'Rascunho salvo';
 		itens.push(
 			secao(
-				`**Rascunho salvo**\n-# ${titulo} · editado <t:${Math.floor(r.atualizadoEm / 1000)}:R>`,
-				botao(ID.continuar, 'Continuar', { estilo: ButtonStyle.Primary, emoji: '✏️' }),
+				`**${tipo}**\n-# ${titulo} · editado <t:${Math.floor(r.atualizadoEm / 1000)}:R>`,
+				botao(ID.continuar, 'Continuar', { estilo: ButtonStyle.Primary, emoji: icone('editar') }),
 			),
-			linha(botao(ID.descartar, 'Descartar e começar do zero', { estilo: ButtonStyle.Danger, emoji: '🗑️' })),
+			linha(botao(ID.descartar, 'Descartar e começar do zero', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') })),
 		);
 	} else {
 		itens.push(
 			secao(
 				'**Novo anúncio**\n-# Comece do zero e veja como vai ficar antes de enviar.',
-				botao(ID.novo, 'Criar', { estilo: ButtonStyle.Primary, emoji: '➕' }),
+				botao(ID.novo, 'Criar', { estilo: ButtonStyle.Primary, emoji: icone('mais') }),
 			),
 		);
 	}
@@ -244,29 +329,66 @@ export function painelInicio(ctx: { rascunho?: Rascunho; modelos: Modelo[]; avis
 					ID.usarModelo,
 					...ctx.modelos.map((m) =>
 						opcao(m.nome, m.nome, {
-							emoji: FORMATOS[m.anuncio.formato].emoji,
+							emoji: icone(FORMATOS[m.anuncio.formato].icone),
 							descricao: m.anuncio.titulo || 'sem título',
 						}),
 					),
 				).setPlaceholder('Usar um modelo…'),
 			),
-			linha(botao(ID.apagarModelo, 'Apagar um modelo', { emoji: '🗑️' })),
+			linha(botao(ID.apagarModelo, 'Apagar um modelo', { emoji: icone('lixeira') })),
 		);
 	}
+
+	itens.push(
+		separador(),
+		secao(
+			`**Mensagens automáticas** · ${ctx.agendamentos}/${LIMITE_AGENDAMENTOS}\n-# Anúncios que eu envio sozinho no dia e horário que você escolher.`,
+			botao(ID_AG.lista, 'Gerenciar', { emoji: icone('agendar') }),
+		),
+	);
 	return painel(container(itens));
 }
 
 // ---------- Depois do envio ----------
 
 export function painelEnviado(info: { url: string; canalId: string; publicado: boolean | null }) {
-	const linhas = ['## ✅ Anúncio enviado', `-# em <#${info.canalId}> · <t:${Math.floor(Date.now() / 1000)}:R>`];
-	if (info.publicado === true) linhas.push('-# 📢 Também foi publicado para os servidores que seguem o canal.');
-	if (info.publicado === false) linhas.push('-# ⚠️ Não consegui publicar para os servidores que seguem o canal.');
+	const linhas = [
+		`## ${icone('sucesso')} Anúncio enviado`,
+		`-# em <#${info.canalId}> · <t:${Math.floor(Date.now() / 1000)}:R>`,
+	];
+	if (info.publicado === true) linhas.push(`-# ${icone('anuncio')} Também foi publicado para os servidores que seguem o canal.`);
+	if (info.publicado === false) linhas.push(`-# ${icone('aviso')} Não consegui publicar para os servidores que seguem o canal.`);
 
 	const acoes = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-		new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(info.url).setLabel('Ver mensagem').setEmoji('🔗'),
-		botao(ID.reaproveitar, 'Reaproveitar', { emoji: '♻️' }),
-		botao(ID.novo, 'Novo anúncio', { estilo: ButtonStyle.Primary, emoji: '➕' }),
+		new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(info.url).setLabel('Ver mensagem').setEmoji(icone('link')),
+		botao(ID.reaproveitar, 'Reaproveitar', { emoji: icone('copiar') }),
+		botao(ID.novo, 'Novo anúncio', { estilo: ButtonStyle.Primary, emoji: icone('mais') }),
 	);
-	return painel(container([texto(linhas.join('\n')), acoes], 0x57f287), linha(botao(ID.voltar, 'Voltar', { emoji: '◀️' })));
+	return painel(
+		container([texto(linhas.join('\n')), acoes], 0x57f287),
+		linha(botao(ID.voltar, 'Voltar', { emoji: icone('voltar') })),
+	);
+}
+
+/** Depois de agendar (ou salvar a edição de) uma mensagem automática. */
+export function painelAgendado(a: Agendamento, atualizado: boolean) {
+	const linhas = [
+		`## ${icone('agendar')} ${atualizado ? 'Mensagem automática atualizada' : 'Mensagem agendada'}`,
+		`-# “${nomeDoAgendamento(a)}” em <#${a.mensagem.canalId}>`,
+		`-# ${descreverHorario(a)} (${nomeDoFuso(a.fuso)})`,
+	];
+	if (a.proximoEnvio) {
+		const s = Math.floor(a.proximoEnvio / 1000);
+		linhas.push(`-# Próximo envio: <t:${s}:F> · <t:${s}:R>`);
+	}
+	return painel(
+		container([
+			texto(linhas.join('\n')),
+			linha(
+				botao(`${ID_AG.ver}:${a.id}`, 'Ver mensagem automática', { emoji: icone('agendar') }),
+				botao(ID.novo, 'Novo anúncio', { estilo: ButtonStyle.Primary, emoji: icone('mais') }),
+			),
+		]),
+		linha(botao(ID.voltar, 'Voltar', { emoji: icone('voltar') })),
+	);
 }

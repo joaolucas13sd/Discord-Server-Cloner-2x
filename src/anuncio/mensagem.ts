@@ -10,18 +10,25 @@ import {
 	SectionBuilder,
 	ThumbnailBuilder,
 	type ContainerBuilder,
+	type Guild,
 	type MessageActionRowComponentBuilder,
 	type MessageMentionOptions,
 	type SeparatorBuilder,
 	type TextDisplayBuilder,
 } from 'discord.js';
 import { caminhoImagem } from '../armazenamento';
-import type { Rascunho } from '../tipos';
-import { container, texto, type ItemDoContainer } from '../util/ui';
+import { emojiDoBotao, icone, trocarAtalhos } from '../emojis';
+import type { AnuncioComEnvio } from '../tipos';
+import { container, separador, texto, type ItemDoContainer } from '../util/ui';
+import { temDivisoria } from './base';
 
 /** Nos formatos novos (Container e Texto simples) a mensagem toda pode ter até 4.000 caracteres. */
 export const LIMITE_TEXTO_V2 = 4000;
-const AVISO_PREVIA = '-# 👀 Pré-visualização · só você está vendo isto';
+/** Cada linha "---" vira uma linha divisória, até este número (o Discord limita os componentes). */
+export const MAX_DIVISORIAS = 10;
+const LINHA_DIVISORIA = /^\s*(?:-{3,}|_{3,}|—{2,}|–{2,}|─{3,}|━{3,})\s*$/;
+
+const avisoPrevia = () => `-# ${icone('olho')} Pré-visualização · só você está vendo isto`;
 
 export interface MensagemPronta {
 	content?: string;
@@ -41,77 +48,108 @@ export interface MensagemPronta {
 	flags?: MessageFlags.IsComponentsV2;
 }
 
-export function textoDaMencao(r: Rascunho): string | null {
-	if (r.mencao === 'everyone') return '@everyone';
-	if (r.mencao === 'here') return '@here';
-	if (r.mencao === 'cargo' && r.cargoId) return `<@&${r.cargoId}>`;
+interface Opcoes {
+	previa?: boolean;
+	/** Para trocar :nome: pelos emojis do servidor e conferir os emojis dos botões. */
+	guild?: Guild;
+}
+
+export function textoDaMencao(m: AnuncioComEnvio): string | null {
+	if (m.mencao === 'everyone') return '@everyone';
+	if (m.mencao === 'here') return '@here';
+	if (m.mencao === 'cargo' && m.cargoId) return `<@&${m.cargoId}>`;
 	return null;
 }
 
 /** Só a menção escolhida notifica; menções escritas no texto não avisam ninguém. */
-function mencoesPermitidas(r: Rascunho): MessageMentionOptions {
-	if (r.mencao === 'everyone' || r.mencao === 'here') return { parse: ['everyone'] };
-	if (r.mencao === 'cargo' && r.cargoId) return { parse: [], roles: [r.cargoId] };
+function mencoesPermitidas(m: AnuncioComEnvio): MessageMentionOptions {
+	if (m.mencao === 'everyone' || m.mencao === 'here') return { parse: ['everyone'] };
+	if (m.mencao === 'cargo' && m.cargoId) return { parse: [], roles: [m.cargoId] };
 	return { parse: [] };
 }
 
-const textoPrincipal = (r: Rascunho) =>
-	[r.titulo && `## ${r.titulo}`, r.descricao].filter(Boolean).join('\n');
+const textoPrincipal = (m: AnuncioComEnvio, guild?: Guild) =>
+	trocarAtalhos([m.titulo && `## ${m.titulo}`, m.descricao].filter(Boolean).join('\n'), guild);
 
-const textoRodape = (r: Rascunho) =>
-	[r.rodape, r.mostrarData && `<t:${Math.floor(Date.now() / 1000)}:f>`].filter(Boolean).join(' · ');
+const textoRodape = (m: AnuncioComEnvio, guild?: Guild) =>
+	[m.rodape && trocarAtalhos(m.rodape, guild), m.mostrarData && `<t:${Math.floor(Date.now() / 1000)}:f>`]
+		.filter(Boolean)
+		.join(' · ');
 
-/** Quantos caracteres o anúncio ocupa nos formatos novos. */
-export function tamanhoTextoV2(r: Rascunho): number {
-	const rodape = textoRodape(r);
-	return (textoDaMencao(r)?.length ?? 0) + textoPrincipal(r).length + (rodape ? rodape.length + 3 : 0);
+/** Separa o texto nas linhas "---" (fora de blocos de código). Blocos vazios são ignorados. */
+export function blocosDeTexto(conteudo: string): string[] {
+	const blocos: string[][] = [[]];
+	let emCodigo = false;
+	for (const linha of conteudo.split('\n')) {
+		if (!emCodigo && LINHA_DIVISORIA.test(linha) && blocos.length <= MAX_DIVISORIAS) {
+			blocos.push([]);
+			continue;
+		}
+		if ((linha.match(/```/g)?.length ?? 0) % 2) emCodigo = !emCodigo;
+		blocos.at(-1)!.push(linha);
+	}
+	return blocos
+		.map((b) => b.join('\n').replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, ''))
+		.filter((b) => b.trim().length > 0);
 }
 
+/** Quantos caracteres o anúncio ocupa nos formatos novos (com os emojis já trocados). */
+export function tamanhoTextoV2(m: AnuncioComEnvio, guild?: Guild): number {
+	const rodape = textoRodape(m, guild);
+	return (textoDaMencao(m)?.length ?? 0) + textoPrincipal(m, guild).length + (rodape ? rodape.length + 3 : 0);
+}
+
+/** Usa o texto com os emojis trocados só se ele ainda couber no limite do campo. */
+const seCouber = (original: string, trocado: string, limite: number) => (trocado.length <= limite ? trocado : original);
+
 /** Monta o anúncio exatamente como ele vai aparecer no canal (ou na pré-visualização). */
-export function montarMensagem(r: Rascunho, opcoes: { previa?: boolean } = {}): MensagemPronta {
+export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): MensagemPronta {
+	const { guild } = opcoes;
 	const files: AttachmentBuilder[] = [];
 	let urlImagem: string | null = null;
-	if (r.imagem?.arquivo) {
-		const nome = `imagem${path.extname(r.imagem.arquivo)}`;
-		files.push(new AttachmentBuilder(caminhoImagem(r.imagem.arquivo), { name: nome }));
+	if (m.imagem?.arquivo) {
+		const nome = `imagem${path.extname(m.imagem.arquivo)}`;
+		files.push(new AttachmentBuilder(caminhoImagem(m.imagem.arquivo), { name: nome }));
 		urlImagem = `attachment://${nome}`;
-	} else if (r.imagem?.url) {
-		urlImagem = r.imagem.url;
+	} else if (m.imagem?.url) {
+		urlImagem = m.imagem.url;
 	}
-	const miniatura = urlImagem !== null && r.imagem?.posicao === 'miniatura';
+	const miniatura = urlImagem !== null && m.imagem?.posicao === 'miniatura';
 
-	const botoes = r.botoes.length
+	const botoes = m.botoes.length
 		? [
 				new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-					r.botoes.map((b) => {
+					m.botoes.map((b) => {
 						const botao = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(b.texto).setURL(b.url);
-						if (b.emoji) botao.setEmoji(b.emoji);
+						const emoji = emojiDoBotao(b.emoji, guild);
+						if (emoji) botao.setEmoji(emoji);
 						return botao;
 					}),
 				),
 			]
 		: [];
 
-	const mencao = textoDaMencao(r);
-	const allowedMentions = opcoes.previa ? { parse: [] } : mencoesPermitidas(r);
+	const mencao = textoDaMencao(m);
+	const allowedMentions = opcoes.previa ? { parse: [] } : mencoesPermitidas(m);
 	// O aviso da prévia só entra se couber no limite de texto
 	const aviso =
 		opcoes.previa &&
-		(r.formato === 'embed' || tamanhoTextoV2(r) + AVISO_PREVIA.length <= LIMITE_TEXTO_V2)
-			? AVISO_PREVIA
+		(m.formato === 'embed' || tamanhoTextoV2(m, guild) + avisoPrevia().length <= LIMITE_TEXTO_V2)
+			? avisoPrevia()
 			: null;
 
-	if (r.formato === 'embed') {
+	if (m.formato === 'embed') {
 		const embed = new EmbedBuilder();
-		if (r.titulo) embed.setTitle(r.titulo);
-		if (r.descricao) embed.setDescription(r.descricao);
-		if (r.cor !== null) embed.setColor(r.cor);
+		if (m.titulo) embed.setTitle(seCouber(m.titulo, trocarAtalhos(m.titulo, guild), 256));
+		if (m.descricao) embed.setDescription(seCouber(m.descricao, trocarAtalhos(m.descricao, guild), 4096));
+		if (m.cor !== null) embed.setColor(m.cor);
 		if (urlImagem) {
 			if (miniatura) embed.setThumbnail(urlImagem);
 			else embed.setImage(urlImagem);
 		}
-		if (r.rodape) embed.setFooter({ text: r.rodape });
-		if (r.mostrarData) embed.setTimestamp();
+		// O rodapé do embed não mostra emojis personalizados, então fica como foi escrito
+		if (m.rodape) embed.setFooter({ text: m.rodape });
+		if (m.mostrarData) embed.setTimestamp();
 		const content = [aviso, mencao].filter(Boolean).join('\n');
 		return {
 			...(content ? { content } : {}),
@@ -123,25 +161,31 @@ export function montarMensagem(r: Rascunho, opcoes: { previa?: boolean } = {}): 
 	}
 
 	// Container e Texto simples usam os componentes novos do Discord (Components V2)
+	const principal = textoPrincipal(m, guild);
+	const blocos = blocosDeTexto(principal);
+	if (!blocos.length) blocos.push(principal || '​');
+
 	const corpo: ItemDoContainer[] = [];
-	if (miniatura) {
-		corpo.push(
-			new SectionBuilder()
-				.addTextDisplayComponents(texto(textoPrincipal(r)))
-				.setThumbnailAccessory(new ThumbnailBuilder().setURL(urlImagem!)),
-		);
-	} else {
-		corpo.push(texto(textoPrincipal(r)));
-		if (urlImagem) corpo.push(new MediaGalleryBuilder().addItems((item) => item.setURL(urlImagem!)));
-	}
-	const rodape = textoRodape(r);
+	blocos.forEach((bloco, i) => {
+		if (i > 0) corpo.push(separador());
+		if (i === 0 && miniatura) {
+			corpo.push(
+				new SectionBuilder()
+					.addTextDisplayComponents(texto(bloco))
+					.setThumbnailAccessory(new ThumbnailBuilder().setURL(urlImagem!)),
+			);
+		} else corpo.push(texto(bloco));
+	});
+	if (urlImagem && !miniatura) corpo.push(new MediaGalleryBuilder().addItems((item) => item.setURL(urlImagem!)));
+	const rodape = textoRodape(m, guild);
 	if (rodape) corpo.push(texto(`-# ${rodape}`));
+	if (botoes.length && temDivisoria(m)) corpo.push(separador());
 	corpo.push(...botoes);
 
 	const components: MensagemPronta['components'] = [];
 	if (aviso) components.push(texto(aviso));
 	if (mencao) components.push(texto(mencao));
-	if (r.formato === 'container') components.push(container(corpo, r.cor));
+	if (m.formato === 'container') components.push(container(corpo, m.cor));
 	else components.push(...corpo);
 
 	return { components, files, allowedMentions, flags: MessageFlags.IsComponentsV2 };

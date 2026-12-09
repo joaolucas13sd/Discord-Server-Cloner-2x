@@ -1,9 +1,17 @@
 import { MessageFlags, REST, Routes, type APIApplication, type Interaction } from 'discord.js';
+import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
 import * as boasVindas from './boas-vindas/comando';
+import { icone } from './emojis';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [anuncio, boasVindas];
+const comandos = [anuncio, boasVindas, agendamentos];
+
+/** "/anúncio, /boas_vindas e /mensagens_automáticas" */
+export function nomesDosComandos() {
+	const nomes = comandos.map((c) => `/${c.data.name}`);
+	return nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes.join('');
+}
 
 export const comandosJSON = () => comandos.map((c) => c.data.toJSON());
 
@@ -30,7 +38,7 @@ export async function tratarInteracao(i: Interaction) {
 	} catch (e) {
 		console.error('Erro ao processar interação:', e);
 		if (!i.isRepliable()) return;
-		const content = '❌ Algo deu errado. Tente de novo.';
+		const content = `${icone('aviso')} Algo deu errado. Tente de novo.`;
 		await (i.deferred || i.replied
 			? i.followUp({ content, flags: MessageFlags.Ephemeral })
 			: i.reply({ content, flags: MessageFlags.Ephemeral })

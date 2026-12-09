@@ -9,18 +9,28 @@ import {
 	type ModalSubmitInteraction,
 	type StringSelectMenuInteraction,
 } from 'discord.js';
+import { randomBytes } from 'node:crypto';
+import { reprogramar } from '../agendamentos/agendador';
+import { guardarTentativa, lerModalHorario, modalHorario, pegarTentativa as pegarTentativaHorario, valoresDoAgendamento } from '../agendamentos/modal';
+import { painelDetalhe } from '../agendamentos/painel';
 import {
+	LIMITE_AGENDAMENTOS,
 	apagarModelo,
 	apagarRascunho,
+	atualizarAgendamento,
+	criarAgendamento,
 	guardarImagem,
+	listarAgendamentos,
 	listarModelos,
 	marcarComoEnviado,
+	obterAgendamento,
 	obterEnviado,
 	obterRascunho,
 	salvarModelo,
 	salvarRascunho,
 } from '../armazenamento';
-import type { Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
+import { icone, recarregarEmojisDoApp } from '../emojis';
+import type { Agendamento, AnuncioComEnvio, Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
 import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, trecho, type Painel } from '../util/ui';
 import {
 	ErroDeUsuario,
@@ -45,7 +55,7 @@ import {
 	modalTexto,
 	type Tentativa,
 } from './modais';
-import { painelEditor, painelEnviado, painelInicio, pendencias } from './painel';
+import { agendamentoEmEdicao, painelAgendado, painelEditor, painelEnviado, painelIcones, painelInicio, pendencias } from './painel';
 
 export const data = new SlashCommandBuilder()
 	.setName('anúncio')
@@ -59,7 +69,12 @@ type Qualquer = Componente | ModalSubmitInteraction<'cached'>;
 const rascunhoAtual = (i: Qualquer) => obterRascunho(i.guildId, i.user.id) ?? rascunhoVazio();
 const ctx = (i: Qualquer, aviso?: string) => ({ guild: i.guild, member: i.member, aviso });
 const inicio = (i: Qualquer, aviso?: string) =>
-	painelInicio({ rascunho: obterRascunho(i.guildId, i.user.id), modelos: listarModelos(i.guildId), aviso });
+	painelInicio({
+		rascunho: obterRascunho(i.guildId, i.user.id),
+		modelos: listarModelos(i.guildId),
+		agendamentos: listarAgendamentos(i.guildId).length,
+		aviso,
+	});
 
 const atualizar = (i: Componente, p: Painel) => i.update({ ...p, flags: FLAGS_PAINEL });
 const editar = (i: Qualquer, p: Painel) => i.editReply({ ...p, flags: FLAGS_PAINEL });
@@ -76,6 +91,13 @@ function pegarTentativa(i: Qualquer, formulario: string) {
 /** Evita enviar o mesmo anúncio duas vezes com um clique duplo. */
 const enviando = new Set<string>();
 
+/** O rascunho sem a marca de "editando mensagem automática" (para guardar como último enviado). */
+function semEdicao(r: Rascunho): Rascunho {
+	const copia = { ...r };
+	delete copia.agendamentoId;
+	return copia;
+}
+
 export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 	const rascunho = obterRascunho(i.guildId, i.user.id);
 	const modelos = listarModelos(i.guildId);
@@ -83,7 +105,7 @@ export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 	const p =
 		(!rascunho || !temConteudo(rascunho)) && modelos.length === 0
 			? painelEditor(rascunho ?? rascunhoVazio(), { guild: i.guild, member: i.member })
-			: painelInicio({ rascunho, modelos });
+			: painelInicio({ rascunho, modelos, agendamentos: listarAgendamentos(i.guildId).length });
 	await i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
 }
 
@@ -115,13 +137,13 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 			return atualizar(i, painelEditor(r, ctx(i)));
 		case ID.descartar:
 			apagarRascunho(i.guildId, i.user.id);
-			return atualizar(i, painelEditor(rascunhoVazio(), ctx(i, '🗑️ Rascunho descartado. Começando do zero.')));
+			return atualizar(i, painelEditor(rascunhoVazio(), ctx(i, `${icone('lixeira')} Rascunho descartado. Começando do zero.`)));
 		case ID.reaproveitar: {
 			const enviado = obterEnviado(i.guildId, i.user.id);
-			if (!enviado) return atualizar(i, inicio(i, '⚠️ Não encontrei o último anúncio enviado.'));
-			const copia = structuredClone(enviado);
+			if (!enviado) return atualizar(i, inicio(i, `${icone('aviso')} Não encontrei o último anúncio enviado.`));
+			const copia = semEdicao(structuredClone(enviado));
 			salvarRascunho(i.guildId, i.user.id, copia);
-			return atualizar(i, painelEditor(copia, ctx(i, '♻️ Anúncio carregado. Mude o que quiser e envie de novo.')));
+			return atualizar(i, painelEditor(copia, ctx(i, `${icone('copiar')} Anúncio carregado. Mude o que quiser e envie de novo.`)));
 		}
 		case ID.apagarModelo: {
 			const modelos = listarModelos(i.guildId);
@@ -145,6 +167,20 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 			return mostrarPrevia(i, r);
 		case ID.enviar:
 			return enviar(i, r);
+		case ID.icones:
+			return i.reply({ ...painelIcones(), flags: FLAGS_PAINEL_NOVO });
+		case ID.agendar: {
+			if (pendencias(r, i.guild, i.member).length) return atualizar(i, painelEditor(r, ctx(i)));
+			const emEdicao = agendamentoEmEdicao(r, i.guild);
+			const valores = pegarTentativaHorario(chaveTentativa(i, 'agendar')) ?? valoresDoAgendamento(emEdicao);
+			return i.showModal(modalHorario(MODAL.agendar, valores, emEdicao ? 'Salvar mensagem automática' : 'Agendar mensagem'));
+		}
+		case ID.cancelarEdicao: {
+			const emEdicao = agendamentoEmEdicao(r, i.guild);
+			apagarRascunho(i.guildId, i.user.id);
+			if (emEdicao) return atualizar(i, painelDetalhe(emEdicao, i.guild, i.member, `${icone('fechar')} Edição cancelada. Nada mudou.`));
+			return atualizar(i, inicio(i));
+		}
 	}
 }
 
@@ -160,10 +196,10 @@ async function tratarLista(i: StringSelectMenuInteraction<'cached'>) {
 	}
 	if (i.customId === ID.usarModelo) {
 		const modelo = listarModelos(i.guildId).find((m) => m.nome === valor);
-		if (!modelo) return atualizar(i, inicio(i, '⚠️ Esse modelo não existe mais.'));
+		if (!modelo) return atualizar(i, inicio(i, `${icone('aviso')} Esse modelo não existe mais.`));
 		const r: Rascunho = { ...rascunhoVazio(), ...extrairAnuncio(modelo.anuncio), modelo: modelo.nome };
 		salvarRascunho(i.guildId, i.user.id, r);
-		return atualizar(i, painelEditor(r, ctx(i, `📄 Modelo “${trecho(modelo.nome)}” carregado.`)));
+		return atualizar(i, painelEditor(r, ctx(i, `${icone('modelo')} Modelo “${trecho(modelo.nome)}” carregado.`)));
 	}
 }
 
@@ -192,12 +228,13 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			if (cor === 'sem') r.cor = null;
 			else if (cor === 'personalizada') {
 				const valor = lerCorHex(i.fields.getTextInputValue('hex'));
-				if (valor === null) aviso = '⚠️ Cor personalizada inválida: use um código como #FF8800. A cor não mudou.';
+				if (valor === null) aviso = `${icone('aviso')} Cor personalizada inválida: use um código como #FF8800. A cor não mudou.`;
 				else r.cor = valor;
 			} else {
 				r.cor = CORES.find((c) => c.id === cor)?.valor ?? r.cor;
 			}
 			r.rodape = i.fields.getTextInputValue('rodape').trim();
+			r.divisoria = i.fields.getCheckbox('divisoria');
 			r.mostrarData = i.fields.getCheckbox('data');
 			return salvarEMostrar(aviso);
 		}
@@ -207,7 +244,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			const existe = indice !== undefined && r.botoes[indice] !== undefined;
 			if (existe && i.fields.getCheckbox('remover')) {
 				r.botoes.splice(indice!, 1);
-				return salvarEMostrar('🗑️ Botão removido.');
+				return salvarEMostrar(`${icone('lixeira')} Botão removido.`);
 			}
 			const digitado = {
 				texto: i.fields.getTextInputValue('texto').trim(),
@@ -219,7 +256,12 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			if (!digitado.texto) erro = 'escreva o texto do botão';
 			else if (!lerLink(digitado.link)) erro = 'o link precisa ser um endereço completo, começando com https://';
 			else if (digitado.emoji) {
-				const lido = lerEmoji(digitado.emoji, i.guild);
+				let lido = lerEmoji(digitado.emoji, i.guild);
+				if ('naoAchou' in lido) {
+					// Pode ser um emoji que acabou de ser enviado ao aplicativo no Developer Portal
+					await recarregarEmojisDoApp().catch(() => {});
+					lido = lerEmoji(digitado.emoji, i.guild);
+				}
 				if ('erro' in lido) erro = lido.erro;
 				else emoji = lido.emoji;
 			}
@@ -228,7 +270,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 				tentativas.set(chaveTentativa(i, existe ? `botao:${indice}` : 'botao'), digitado);
 				return editar(
 					i,
-					painelEditor(r, ctx(i, `⚠️ Botão não salvo: ${erro}. Toque nele de novo: o que você escreveu foi guardado.`)),
+					painelEditor(r, ctx(i, `${icone('aviso')} Botão não salvo: ${erro}. Toque nele de novo: o que você escreveu foi guardado.`)),
 				);
 			}
 			const novo = { texto: digitado.texto, url: digitado.link, ...(emoji ? { emoji } : {}) };
@@ -247,14 +289,14 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			r.publicar = i.fields.getCheckbox('publicar');
 			const naoEhAnuncios =
 				r.publicar && canal && canal.type !== ChannelType.GuildAnnouncement
-					? 'ℹ️ "Publicar para quem segue o canal" só funciona em canais de anúncios.'
+					? `${icone('info')} "Publicar para quem segue o canal" só funciona em canais de anúncios.`
 					: undefined;
 			return salvarEMostrar(naoEhAnuncios);
 		}
 
 		case MODAL.salvarModelo: {
 			const nome = i.fields.getTextInputValue('nome').replace(/\s+/g, ' ').trim();
-			if (!nome) return editar(i, painelEditor(r, ctx(i, '⚠️ Dê um nome para o modelo.')));
+			if (!nome) return editar(i, painelEditor(r, ctx(i, `${icone('aviso')} Dê um nome para o modelo.`)));
 			const resultado = salvarModelo(i.guildId, {
 				nome,
 				anuncio: extrairAnuncio(r),
@@ -264,22 +306,28 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			if (resultado === 'limite') {
 				return editar(
 					i,
-					painelEditor(r, ctx(i, '⚠️ O servidor já tem 25 modelos. Apague um no início do /anúncio para salvar outro.')),
+					painelEditor(r, ctx(i, `${icone('aviso')} O servidor já tem 25 modelos. Apague um no início do /anúncio para salvar outro.`)),
 				);
 			}
 			r.modelo = nome;
 			return salvarEMostrar(
 				resultado === 'criado'
-					? `🔖 Modelo “${trecho(nome)}” salvo. Ele aparece no início do /anúncio.`
-					: `🔖 Modelo “${trecho(nome)}” atualizado.`,
+					? `${icone('modelo')} Modelo “${trecho(nome)}” salvo. Ele aparece no início do /anúncio.`
+					: `${icone('modelo')} Modelo “${trecho(nome)}” atualizado.`,
 			);
 		}
 
 		case MODAL.apagarModelo: {
 			const nome = i.fields.getStringSelectValues('modelo')[0];
 			const apagou = apagarModelo(i.guildId, nome);
-			return editar(i, inicio(i, apagou ? `🗑️ Modelo “${trecho(nome)}” apagado.` : '⚠️ Esse modelo já tinha sido apagado.'));
+			return editar(
+				i,
+				inicio(i, apagou ? `${icone('lixeira')} Modelo “${trecho(nome)}” apagado.` : `${icone('aviso')} Esse modelo já tinha sido apagado.`),
+			);
 		}
+
+		case MODAL.agendar:
+			return agendar(i, r);
 	}
 }
 
@@ -296,7 +344,7 @@ async function salvarImagem(i: ModalSubmitInteraction<'cached'>) {
 		return editar(i, painelEditor(r, ctx(i, aviso)));
 	};
 
-	if (posicao === 'sem') return aplicar((r) => (r.imagem = null), '🚫 Imagem removida.');
+	if (posicao === 'sem') return aplicar((r) => (r.imagem = null), `${icone('proibido')} Imagem removida.`);
 	const pos: PosicaoImagem = posicao === 'miniatura' ? 'miniatura' : 'grande';
 
 	try {
@@ -332,18 +380,18 @@ async function salvarImagem(i: ModalSubmitInteraction<'cached'>) {
 	} catch (e) {
 		if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar imagem:', e);
 		tentativas.set(chaveTentativa(i, 'imagem'), { link });
-		return editar(i, painelEditor(rascunhoAtual(i), ctx(i, `⚠️ Não consegui usar a imagem: ${explicarErro(e)}.`)));
+		return editar(i, painelEditor(rascunhoAtual(i), ctx(i, `${icone('aviso')} Não consegui usar a imagem: ${explicarErro(e)}.`)));
 	}
 }
 
 async function mostrarPrevia(i: ButtonInteraction<'cached'>, r: Rascunho) {
 	if (!temTexto(r)) return atualizar(i, painelEditor(r, ctx(i)));
 	try {
-		const m = montarMensagem(r, { previa: true });
+		const m = montarMensagem(r, { previa: true, guild: i.guild });
 		await i.reply({ ...m, flags: m.flags ? FLAGS_PAINEL_NOVO : MessageFlags.Ephemeral });
 	} catch (e) {
 		console.error('Erro na pré-visualização:', e);
-		if (!i.replied) await atualizar(i, painelEditor(r, ctx(i, `⚠️ O Discord recusou a prévia: ${explicarErro(e)}.`)));
+		if (!i.replied) await atualizar(i, painelEditor(r, ctx(i, `${icone('aviso')} O Discord recusou a prévia: ${explicarErro(e)}.`)));
 	}
 }
 
@@ -356,7 +404,7 @@ async function enviar(i: ButtonInteraction<'cached'>, r: Rascunho) {
 	try {
 		await i.deferUpdate();
 		const canal = canalDeTexto(i.guild, r.canalId)!;
-		const msg = await canal.send(montarMensagem(r));
+		const msg = await canal.send(montarMensagem(r, { guild: i.guild }));
 
 		let publicado: boolean | null = null;
 		if (r.publicar && canal.type === ChannelType.GuildAnnouncement) {
@@ -365,12 +413,82 @@ async function enviar(i: ButtonInteraction<'cached'>, r: Rascunho) {
 				() => false,
 			);
 		}
-		marcarComoEnviado(i.guildId, i.user.id, r);
+		marcarComoEnviado(i.guildId, i.user.id, semEdicao(r));
 		await editar(i, painelEnviado({ url: msg.url, canalId: canal.id, publicado }));
 	} catch (e) {
 		console.error('Erro ao enviar anúncio:', e);
-		await editar(i, painelEditor(r, ctx(i, `⚠️ Não consegui enviar: ${explicarErro(e)}.`)));
+		await editar(i, painelEditor(r, ctx(i, `${icone('aviso')} Não consegui enviar: ${explicarErro(e)}.`)));
 	} finally {
 		enviando.delete(chave);
 	}
+}
+
+function novoIdDeAgendamento(): string {
+	let id: string;
+	do id = randomBytes(5).toString('hex');
+	while (obterAgendamento(id));
+	return id;
+}
+
+/** Formulário "Agendar" (ou "Salvar", ao editar uma mensagem automática). */
+async function agendar(i: ModalSubmitInteraction<'cached'>, r: Rascunho) {
+	const lido = lerModalHorario(i);
+	if ('erro' in lido) {
+		guardarTentativa(chaveTentativa(i, 'agendar'), lido.valores);
+		return editar(
+			i,
+			painelEditor(r, ctx(i, `${icone('aviso')} Não agendei: ${lido.erro}. Toque no botão de novo: o que você escreveu foi guardado.`)),
+		);
+	}
+	if (pendencias(r, i.guild, i.member).length) return editar(i, painelEditor(r, ctx(i)));
+
+	const mensagem: AnuncioComEnvio = {
+		...extrairAnuncio(r),
+		canalId: r.canalId,
+		mencao: r.mencao,
+		cargoId: r.cargoId,
+		publicar: r.publicar,
+	};
+	const agora = Date.now();
+	const emEdicao = agendamentoEmEdicao(r, i.guild);
+	let agendamento: Agendamento | undefined;
+	if (emEdicao) {
+		agendamento = atualizarAgendamento(emEdicao.id, (a) => {
+			Object.assign(a, lido.horario);
+			a.mensagem = mensagem;
+			a.apagarAnterior = lido.apagarAnterior;
+			a.proximoEnvio = lido.proximo;
+			a.ativo = true;
+			a.atualizadoEm = agora;
+		});
+	}
+	if (!agendamento) {
+		const novo: Agendamento = {
+			id: novoIdDeAgendamento(),
+			guildId: i.guildId,
+			mensagem,
+			...lido.horario,
+			ativo: true,
+			apagarAnterior: lido.apagarAnterior,
+			proximoEnvio: lido.proximo,
+			ultimoEnvio: null,
+			ultimoErro: null,
+			autorId: i.user.id,
+			criadoEm: agora,
+			atualizadoEm: agora,
+		};
+		if (!criarAgendamento(novo)) {
+			return editar(
+				i,
+				painelEditor(
+					r,
+					ctx(i, `${icone('aviso')} O servidor já tem ${LIMITE_AGENDAMENTOS} mensagens automáticas. Apague uma em **Mensagens automáticas** para criar outra.`),
+				),
+			);
+		}
+		agendamento = novo;
+	}
+	marcarComoEnviado(i.guildId, i.user.id, semEdicao(r));
+	reprogramar();
+	return editar(i, painelAgendado(agendamento, Boolean(emEdicao)));
 }

@@ -17,7 +17,7 @@ export interface ImagemAnuncio {
 export interface BotaoLink {
 	texto: string;
 	url: string;
-	/** Emoji Unicode (🛒) ou do servidor (<:nome:id>). */
+	/** Emoji Unicode (🛒), do servidor (<:nome:id>) ou ícone do bot (:loja:). */
 	emoji?: string;
 }
 
@@ -31,16 +31,27 @@ export interface Anuncio {
 	rodape: string;
 	mostrarData: boolean;
 	botoes: BotaoLink[];
+	/** Linha divisória antes dos botões (Container e Texto simples). Ausente = sim. */
+	divisoria?: boolean;
 }
 
-/** O anúncio que alguém está montando, com as opções de envio. */
-export interface Rascunho extends Anuncio {
+/** Onde e como o anúncio é enviado. */
+export interface OpcoesEnvio {
 	canalId: string | null;
 	mencao: TipoMencao;
 	cargoId: string | null;
 	publicar: boolean;
+}
+
+/** Tudo o que é preciso para montar a mensagem. */
+export type AnuncioComEnvio = Anuncio & OpcoesEnvio;
+
+/** O anúncio que alguém está montando, com as opções de envio. */
+export interface Rascunho extends Anuncio, OpcoesEnvio {
 	/** Nome do modelo de onde o rascunho veio, para sugerir ao salvar. */
 	modelo?: string;
+	/** Presente quando o rascunho é a edição de uma mensagem automática. */
+	agendamentoId?: string;
 	atualizadoEm: number;
 }
 
@@ -63,4 +74,35 @@ export interface ExclusaoAgendada {
 	canalId: string;
 	mensagemId: string;
 	apagarEm: number;
+}
+
+export type Repeticao = 'uma_vez' | 'diario' | 'semanal';
+
+/** Quando uma mensagem automática é enviada. */
+export interface Horario {
+	repetir: Repeticao;
+	/** Minutos desde a meia-noite (18:30 → 1110). */
+	horario: number;
+	/** "AAAA-MM-DD", só quando repetir = "uma_vez". */
+	data: string | null;
+	/** Dias da semana (0 = domingo ... 6 = sábado), só quando repetir = "semanal". */
+	dias: number[];
+	/** Fuso dos horários, como "America/Sao_Paulo". */
+	fuso: string;
+}
+
+export interface Agendamento extends Horario {
+	id: string;
+	guildId: string;
+	mensagem: AnuncioComEnvio;
+	ativo: boolean;
+	/** Apaga a mensagem enviada antes quando envia de novo. */
+	apagarAnterior: boolean;
+	/** Quando será o próximo envio (ms); null se não houver mais. */
+	proximoEnvio: number | null;
+	ultimoEnvio: { em: number; canalId: string; mensagemId: string } | null;
+	ultimoErro: { em: number; motivo: string } | null;
+	autorId: string;
+	criadoEm: number;
+	atualizadoEm: number;
 }

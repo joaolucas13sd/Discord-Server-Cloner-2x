@@ -1,18 +1,12 @@
-import {
-	DiscordAPIError,
-	RESTJSONErrorCodes,
-	Routes,
-	escapeMarkdown,
-	type Client,
-	type GuildMember,
-	type Message,
-} from 'discord.js';
+import { escapeMarkdown, type Client, type GuildMember, type Message } from 'discord.js';
 import { adicionarExclusao, listarExclusoes, obterBoasVindas, removerExclusao } from '../armazenamento';
+import { trocarAtalhos } from '../emojis';
 import type { ConfigBoasVindas, ExclusaoAgendada } from '../tipos';
+import { apagarMensagem } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { ErroDeUsuario } from '../util/validacao';
 
-/** Troca {membro}, {nome}, {servidor} e {contagem} pelos valores de quem entrou. */
+/** Troca {membro}, {nome}, {servidor}, {contagem} e os ícones (:nome:) pelos valores de quem entrou. */
 export function preencherMensagem(modelo: string, member: GuildMember): string {
 	const valores: Record<string, string> = {
 		membro: member.toString(),
@@ -21,6 +15,11 @@ export function preencherMensagem(modelo: string, member: GuildMember): string {
 		servidor: escapeMarkdown(member.guild.name),
 		contagem: member.guild.memberCount.toLocaleString('pt-BR'),
 	};
+	// Os ícones primeiro: assim um nome de pessoa como ":loja:" não vira emoji
+	const comIcones = trocarAtalhos(modelo, member.guild);
+	const preenchida = comIcones.replace(/\{(\w+)\}/g, (original, chave: string) => valores[chave.toLowerCase()] ?? original);
+	if (preenchida.length <= 2000) return preenchida;
+	// Se os emojis fizerem passar do limite de 2.000 caracteres, manda sem trocar os ícones
 	return modelo.replace(/\{(\w+)\}/g, (original, chave: string) => valores[chave.toLowerCase()] ?? original).slice(0, 2000);
 }
 
@@ -67,12 +66,9 @@ function programar(client: Client, exclusao: ExclusaoAgendada) {
 
 async function apagar(client: Client, { canalId, mensagemId }: ExclusaoAgendada) {
 	try {
-		await client.rest.delete(Routes.channelMessage(canalId, mensagemId));
+		await apagarMensagem(client, canalId, mensagemId);
 	} catch (e) {
-		const jaSumiu =
-			e instanceof DiscordAPIError &&
-			[RESTJSONErrorCodes.UnknownMessage, RESTJSONErrorCodes.UnknownChannel].includes(e.code as RESTJSONErrorCodes);
-		if (!jaSumiu) console.warn('Não consegui apagar a mensagem de boas-vindas:', e instanceof Error ? e.message : e);
+		console.warn('Não consegui apagar a mensagem de boas-vindas:', e instanceof Error ? e.message : e);
 	} finally {
 		removerExclusao(mensagemId);
 	}

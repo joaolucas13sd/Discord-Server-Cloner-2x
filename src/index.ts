@@ -1,7 +1,10 @@
 import 'dotenv/config';
 import { Client, Events, GatewayCloseCodes, GatewayIntentBits, Options } from 'discord.js';
+import { iniciarAgendador, pararAgendador } from './agendamentos/agendador';
+import { FUSO, nomeDoFuso } from './agendamentos/tempo';
 import { aoEntrarMembro, retomarExclusoes } from './boas-vindas/evento';
-import { registrarComandos, tratarInteracao } from './comandos';
+import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
+import { sincronizarIcones } from './emojis';
 import { estado } from './estado';
 
 const token = process.env.DISCORD_TOKEN?.trim();
@@ -21,7 +24,8 @@ let clienteAtual: Client | undefined;
  */
 async function iniciar(comMembros: boolean): Promise<void> {
 	estado.intentMembros = comMembros;
-	const intents = [GatewayIntentBits.Guilds];
+	// GuildExpressions mantém a lista de emojis do servidor atualizada (para usar :nome: nos anúncios)
+	const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildExpressions];
 	if (comMembros) intents.push(GatewayIntentBits.GuildMembers);
 	const client = new Client({
 		intents,
@@ -47,6 +51,7 @@ async function iniciar(comMembros: boolean): Promise<void> {
 				'   Ative em https://discord.com/developers/applications → seu aplicativo → Bot → Server Members Intent.\n' +
 				'   Ligando sem ela por enquanto...',
 		);
+		pararAgendador();
 		await client.destroy();
 		await iniciar(false);
 	};
@@ -57,9 +62,19 @@ async function iniciar(comMembros: boolean): Promise<void> {
 	client.once(Events.ClientReady, async (c) => {
 		console.log(`✅ Bot online como ${c.user.tag} em ${c.guilds.cache.size} servidor(es).`);
 		retomarExclusoes(c);
+		iniciarAgendador(c);
+		console.log(`⏰ Mensagens automáticas ligadas (${nomeDoFuso(FUSO)}).`);
+		// Os ícones vão para o Discord em segundo plano; enquanto isso os painéis usam emojis comuns
+		sincronizarIcones(c.rest, c.application.id)
+			.then((r) => {
+				if (r.semPasta && !r.prontos) console.warn('⚠️ Não achei a pasta emojis/: os painéis vão usar emojis comuns.');
+				else console.log(`🎨 ${r.prontos}/${r.total} ícones prontos${r.enviados ? ` (${r.enviados} enviados agora)` : ''}.`);
+				if (r.falhas) console.warn(`⚠️ ${r.falhas} ícone(s) não puderam ser enviados; eles aparecem como emojis comuns.`);
+			})
+			.catch((e) => console.warn('⚠️ Não consegui preparar os ícones (os painéis usam emojis comuns):', e instanceof Error ? e.message : e));
 		try {
 			const { onde } = await registrarComandos(token!);
-			console.log(`✅ Comandos /anúncio e /boas_vindas registrados ${onde}.`);
+			console.log(`✅ Comandos ${nomesDosComandos()} registrados ${onde}.`);
 		} catch (e) {
 			console.error('Erro ao registrar os comandos:', e);
 		}
@@ -80,6 +95,7 @@ async function iniciar(comMembros: boolean): Promise<void> {
 for (const sinal of ['SIGINT', 'SIGTERM'] as const) {
 	process.once(sinal, async () => {
 		console.log('Desligando o bot...');
+		pararAgendador();
 		await clienteAtual?.destroy().catch(() => {});
 		process.exit(0);
 	});

@@ -1,4 +1,5 @@
 import { DiscordAPIError, RESTJSONErrorCodes, type Guild } from 'discord.js';
+import { ehIcone, emojiPorNome } from '../emojis';
 
 // ---------- Links e imagens ----------
 
@@ -46,7 +47,7 @@ export async function baixarImagem(url: string): Promise<{ dados: Buffer; extens
 // ---------- Emojis ----------
 
 const EMOJI_SERVIDOR = /^<a?:\w{2,32}:\d{17,20}>$/;
-const EMOJI_POR_NOME = /^:(\w{2,32}):$/;
+const EMOJI_POR_NOME = /^:?(\w{2,32}):?$/;
 const EMOJI_UNICODE = (() => {
 	try {
 		return new RegExp('^\\p{RGI_Emoji}$', 'v');
@@ -55,20 +56,25 @@ const EMOJI_UNICODE = (() => {
 	}
 })();
 
-/** Lê o emoji de um botão: 🛒, <:nome:id> ou :nome: (procurado no servidor). */
-export function lerEmoji(texto: string, guild: Guild): { emoji: string } | { erro: string } {
+/**
+ * Lê o emoji de um botão: 🛒, <:nome:id>, :nome: ou só o nome. Ícones do bot ficam guardados
+ * como :nome: (continuam valendo se o ícone for atualizado); os outros viram <:nome:id>.
+ * `naoAchou` indica que vale buscar os emojis do aplicativo de novo e tentar outra vez.
+ */
+export function lerEmoji(texto: string, guild: Guild): { emoji: string } | { erro: string; naoAchou?: true } {
 	const t = texto.trim();
 	if (EMOJI_SERVIDOR.test(t)) return { emoji: t };
+	if (EMOJI_UNICODE.test(t) || /^\p{Extended_Pictographic}️?$/u.test(t)) return { emoji: t };
 	const porNome = EMOJI_POR_NOME.exec(t);
 	if (porNome) {
 		const nome = porNome[1];
-		const emoji =
-			guild.emojis.cache.find((e) => e.name === nome) ??
-			guild.emojis.cache.find((e) => e.name?.toLowerCase() === nome.toLowerCase());
-		return emoji ? { emoji: emoji.toString() } : { erro: `não achei o emoji :${nome}: neste servidor` };
+		if (ehIcone(nome.toLowerCase())) return { emoji: `:${nome.toLowerCase()}:` };
+		const emoji = emojiPorNome(nome, guild);
+		return emoji
+			? { emoji }
+			: { erro: `não achei o emoji :${nome}: (veja os nomes dos ícones no botão Ícones)`, naoAchou: true };
 	}
-	if (EMOJI_UNICODE.test(t) || /^\p{Extended_Pictographic}️?$/u.test(t)) return { emoji: t };
-	return { erro: 'o emoji precisa ser um só, como 🛒, ou um do servidor (<:nome:id> ou :nome:)' };
+	return { erro: 'o emoji precisa ser um só, como 🛒, ou o nome de um ícone ou emoji, como :loja:' };
 }
 
 // ---------- Cores ----------

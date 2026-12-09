@@ -6,10 +6,11 @@ import {
 	RoleSelectMenuBuilder,
 	type Guild,
 } from 'discord.js';
+import { icone } from '../emojis';
 import type { Modelo, Rascunho } from '../tipos';
 import { LIMITE_IMAGEM_MB, corHex } from '../util/validacao';
 import { TIPOS_DE_CANAL, campo, canalDeTexto, lista, opcao, rotulo, texto, trecho } from '../util/ui';
-import { CORES, MODAL } from './base';
+import { CORES, MODAL, temDivisoria } from './base';
 
 /** O que a pessoa digitou num formulário que deu erro, para não precisar digitar de novo. */
 export type Tentativa = Record<string, string>;
@@ -19,7 +20,13 @@ export function modalTexto(r: Rascunho) {
 		.setCustomId(MODAL.texto)
 		.setTitle('Texto do anúncio')
 		.addTextDisplayComponents(
-			texto('Aceita **negrito**, *itálico*, listas, links e emojis. Uma linha começando com `-#` vira texto pequeno.'),
+			texto(
+				[
+					'Aceita **negrito**, *itálico*, listas, links e emojis. Uma linha começando com `-#` vira texto pequeno.',
+					'Uma linha só com `---` vira uma **linha divisória** (nos formatos Container e Texto simples).',
+					'Escreva `:loja:`, `:presente:`... para usar os ícones do bot (veja todos no botão **Ícones**).',
+				].join('\n'),
+			),
 		)
 		.addLabelComponents(
 			rotulo('Título', 'Opcional. Aparece em destaque no topo.').setTextInputComponent(
@@ -53,9 +60,9 @@ export function modalImagem(r: Rascunho, tentativa?: Tentativa) {
 			rotulo('Posição').setStringSelectMenuComponent(
 				lista(
 					'posicao',
-					opcao('grande', 'Imagem grande', { emoji: '🖼️', descricao: 'Ocupa a largura do anúncio', padrao: posicao === 'grande' }),
-					opcao('miniatura', 'Miniatura', { emoji: '🔳', descricao: 'Pequena, no canto direito', padrao: posicao === 'miniatura' }),
-					opcao('sem', 'Sem imagem', { emoji: '🚫', descricao: 'Tira a imagem do anúncio' }),
+					opcao('grande', 'Imagem grande', { emoji: icone('imagem'), descricao: 'Ocupa a largura do anúncio', padrao: posicao === 'grande' }),
+					opcao('miniatura', 'Miniatura', { emoji: icone('miniatura'), descricao: 'Pequena, no canto direito do texto', padrao: posicao === 'miniatura' }),
+					opcao('sem', 'Sem imagem', { emoji: icone('proibido'), descricao: 'Tira a imagem do anúncio' }),
 				).setRequired(true),
 			),
 		);
@@ -72,9 +79,9 @@ export function modalAparencia(r: Rascunho) {
 			rotulo('Cor', 'A cor da borda. Não aparece no formato Texto simples.').setStringSelectMenuComponent(
 				lista(
 					'cor',
-					opcao('sem', 'Sem cor', { emoji: '✖️', padrao: atual === 'sem' }),
-					...CORES.map((c) => opcao(c.id, c.nome, { emoji: c.emoji, descricao: corHex(c.valor), padrao: atual === c.id })),
-					opcao('personalizada', 'Personalizada', { emoji: '🎨', descricao: 'Use o código do campo abaixo', padrao: atual === 'personalizada' }),
+					opcao('sem', 'Sem cor', { emoji: icone('fechar'), descricao: 'Sem borda colorida (como nos exemplos novos)', padrao: atual === 'sem' }),
+					...CORES.map((c) => opcao(c.id, c.nome, { emoji: icone(c.icone), descricao: corHex(c.valor), padrao: atual === c.id })),
+					opcao('personalizada', 'Personalizada', { emoji: icone('aparencia'), descricao: 'Use o código do campo abaixo', padrao: atual === 'personalizada' }),
 				).setRequired(true),
 			),
 			rotulo('Cor personalizada', 'Usada quando a cor for "Personalizada". Ex: #FF8800').setTextInputComponent(
@@ -82,6 +89,9 @@ export function modalAparencia(r: Rascunho) {
 			),
 			rotulo('Rodapé', 'Opcional. Texto pequeno no fim do anúncio.').setTextInputComponent(
 				campo('rodape', { dica: 'Ex: Equipe da loja', max: 200, valor: r.rodape }),
+			),
+			rotulo('Linha antes dos botões', 'Um risco separando o texto dos botões. Não existe no Embed clássico.').setCheckboxComponent(
+				new CheckboxBuilder().setCustomId('divisoria').setDefault(temDivisoria(r)),
 			),
 			rotulo('Mostrar data e hora do envio').setCheckboxComponent(
 				new CheckboxBuilder().setCustomId('data').setDefault(r.mostrarData),
@@ -104,8 +114,8 @@ export function modalBotao(r: Rascunho, indice?: number, tentativa?: Tentativa) 
 			rotulo('Link', 'Endereço completo, começando com https://').setTextInputComponent(
 				campo('link', { dica: 'https://...', max: 512, obrigatorio: true, valor: valores.link }),
 			),
-			rotulo('Emoji', 'Opcional. Cole o emoji (🛒) ou um do servidor (<:nome:id> ou :nome:).').setTextInputComponent(
-				campo('emoji', { dica: '🛒 ou (<:nome:id> ou :nome:)', max: 100, valor: valores.emoji }),
+			rotulo('Emoji', 'Opcional. Um emoji (🛒), um ícone do bot (:loja:) ou um emoji do servidor pelo nome.').setTextInputComponent(
+				campo('emoji', { dica: '🛒 ou :loja: ou :nome_do_emoji:', max: 100, valor: valores.emoji }),
 			),
 		);
 	if (atual) {
@@ -141,10 +151,10 @@ export function modalEnvio(r: Rascunho, guild: Guild) {
 			rotulo('Menção', 'Só esta menção notifica; menções escritas no texto não avisam.').setStringSelectMenuComponent(
 				lista(
 					'mencao',
-					opcao('ninguem', 'Ninguém', { emoji: '❌', padrao: r.mencao === 'ninguem' }),
-					opcao('everyone', '@everyone', { emoji: '📢', descricao: 'Todos do servidor', padrao: r.mencao === 'everyone' }),
-					opcao('here', '@here', { emoji: '🟢', descricao: 'Só quem está online', padrao: r.mencao === 'here' }),
-					opcao('cargo', 'Um cargo', { emoji: '🏷️', descricao: 'Escolha o cargo no campo abaixo', padrao: r.mencao === 'cargo' }),
+					opcao('ninguem', 'Ninguém', { emoji: icone('sem_sino'), padrao: r.mencao === 'ninguem' }),
+					opcao('everyone', '@everyone', { emoji: icone('usuarios'), descricao: 'Todos do servidor', padrao: r.mencao === 'everyone' }),
+					opcao('here', '@here', { emoji: icone('cor_verde'), descricao: 'Só quem está online', padrao: r.mencao === 'here' }),
+					opcao('cargo', 'Um cargo', { emoji: icone('tag'), descricao: 'Escolha o cargo no campo abaixo', padrao: r.mencao === 'cargo' }),
 				).setRequired(true),
 			),
 			rotulo('Cargo', 'Usado quando a menção for "Um cargo".').setRoleSelectMenuComponent(cargos),

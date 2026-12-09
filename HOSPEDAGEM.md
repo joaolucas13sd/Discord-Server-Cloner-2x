@@ -10,11 +10,11 @@ O bot precisa ficar rodando em algum lugar o tempo todo. Escolha uma das opçõe
 
 O bot usa uns 70 MB de memória ligado, então cabe no plano de 100 MB.
 
-> **Só deixe uma cópia ligada por vez.** Duas cópias com o mesmo token respondem juntas e se atrapalham.
+> **Só deixe uma cópia ligada por vez.** Duas cópias com o mesmo token respondem juntas, se atrapalham e podem enviar as mensagens automáticas duas vezes.
 
 ## O arquivo .zip
 
-A Discloud e a Square Cloud recebem o bot como um `.zip` com o código já compilado e os arquivos de configuração delas (`discloud.config` e `squarecloud.app`). Cada uma lê o seu arquivo e ignora o da outra.
+A Discloud e a Square Cloud recebem o bot como um `.zip` com o código já compilado, a pasta de ícones (`emojis/`) e os arquivos de configuração delas (`discloud.config` e `squarecloud.app`). Cada uma lê o seu arquivo e ignora o da outra.
 
 Para gerar o zip (precisa do Node.js 18+):
 
@@ -28,6 +28,8 @@ npm run pacote -- --com-token   # bot-hospedagem-PRIVADO.zip, com o .env e o tok
 - **Sem token**: coloque `DISCORD_TOKEN` nas variáveis de ambiente da hospedagem ou num arquivo `.env`.
 
 Não coloque `node_modules` no zip: as hospedagens instalam as dependências sozinhas a partir do `package.json`.
+
+Na primeira vez que liga, o bot envia os ícones ao Discord como emojis do aplicativo (uns 30 segundos, aparece no log). Nas próximas vezes ele só confere se mudou algo.
 
 ## Discloud (grátis)
 
@@ -53,7 +55,7 @@ docker build -t bot-anuncios .
 docker run -d --name bot-anuncios --restart unless-stopped \
   -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
 ```
-O volume `bot-dados` guarda rascunhos, modelos e a configuração das boas-vindas entre atualizações.
+O volume `bot-dados` guarda rascunhos, modelos, mensagens automáticas e a configuração das boas-vindas entre atualizações.
 
 ### Com pm2
 ```bash
@@ -70,7 +72,11 @@ O token vai no arquivo `.env` (copie de `.env.example`).
 1. Gere um zip novo (`npm run pacote`) com as mudanças.
 2. Envie de novo na hospedagem (opção de atualizar ou reenviar a aplicação).
 
-A pasta `data/` (rascunhos, modelos e boas-vindas) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure o `/boas_vindas` de novo.
+A pasta `data/` (rascunhos, modelos, mensagens automáticas e boas-vindas) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo o `/boas_vindas` e as mensagens automáticas.
+
+## Fuso horário das mensagens automáticas
+
+O fuso do servidor da hospedagem não importa: o bot calcula os horários pelo horário de Brasília. Para usar outro fuso, defina `FUSO_HORARIO` (ex.: `America/Manaus`, `America/Fortaleza`, `Europe/Lisbon`) nas variáveis de ambiente da hospedagem ou no `.env`, e reinicie o bot.
 
 ## Trocar o token
 
