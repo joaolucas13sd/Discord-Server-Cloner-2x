@@ -1,6 +1,9 @@
 import {
 	ActionRowBuilder,
 	AttachmentBuilder,
+	ButtonBuilder,
+	ButtonInteraction,
+	ButtonStyle,
 	ChannelType,
 	ChatInputCommandInteraction,
 	EmbedBuilder,
@@ -15,10 +18,11 @@ import {
 	TextChannel,
 	TextInputBuilder,
 	TextInputStyle,
+	User,
 } from 'discord.js';
 
-/** Prefixo do customId do modal, usado pelo index.ts para rotear o envio. */
-export const MODAL_PREFIX = 'anuncio:';
+/** Prefixo de todos os customIds (modal e botões), usado pelo index.ts para rotear. */
+export const PREFIX = 'anuncio:';
 
 const CORES: Record<string, number> = {
 	azul: 0x5865f2,
@@ -31,18 +35,35 @@ const CORES: Record<string, number> = {
 };
 
 const LIMITE_IMAGEM = 25 * 1024 * 1024; // 25 MB
-const EXPIRA_EM = 15 * 60 * 1000; // o usuário tem 15 min para preencher o modal
+const EXPIRA_EM = 15 * 60 * 1000; // 15 min sem mexer no anúncio e ele é descartado
 
 interface AnuncioPendente {
+	autor: User;
 	canal: TextChannel | NewsChannel;
 	mencao: Role | null;
 	cor: number;
-	imagem: { url: string; nome: string } | null;
 	publicar: boolean;
+	/** Anexo do comando; é baixado na primeira prévia. */
+	imagem: { url: string; nome: string; dados?: Buffer } | null;
+	titulo: string;
+	mensagem: string;
+	timer?: NodeJS.Timeout;
 }
 
-/** Opções do comando guardadas enquanto o usuário preenche o modal. */
+/** Anúncios em andamento (entre o comando e o envio), por id. */
 const pendentes = new Map<string, AnuncioPendente>();
+
+/** Renova o prazo de expiração do anúncio a cada ação do usuário. */
+function renovar(id: string, anuncio: AnuncioPendente) {
+	if (anuncio.timer) clearTimeout(anuncio.timer);
+	anuncio.timer = setTimeout(() => pendentes.delete(id), EXPIRA_EM).unref();
+}
+
+function descartar(id: string) {
+	const anuncio = pendentes.get(id);
+	if (anuncio?.timer) clearTimeout(anuncio.timer);
+	pendentes.delete(id);
+}
 
 export const data = new SlashCommandBuilder()
 	.setName('anúncio')
@@ -75,6 +96,105 @@ export const data = new SlashCommandBuilder()
 			.setName('publicar')
 			.setDescription('Em canais de anúncios, publicar para os servidores que seguem o canal'),
 	);
+
+// ---------- Montagem de componentes ----------
+
+function montarModal(id: string, anuncio: AnuncioPendente) {
+	const titulo = new TextInputBuilder()
+		.setCustomId('titulo')
+		.setLabel('Título')
+		.setStyle(TextInputStyle.Short)
+		.setMaxLength(256)
+		.setRequired(false);
+	const mensagem = new TextInputBuilder()
+		.setCustomId('mensagem')
+		.setLabel('Mensagem')
+		.setStyle(TextInputStyle.Paragraph)
+		.setMaxLength(4000)
+		.setRequired(true);
+	// Ao editar, a janela já vem preenchida com o texto atual
+	if (anuncio.titulo) titulo.setValue(anuncio.titulo);
+	if (anuncio.mensagem) mensagem.setValue(anuncio.mensagem);
+
+	return new ModalBuilder()
+		.setCustomId(`${PREFIX}modal:${id}`)
+		.setTitle(anuncio.mensagem ? 'Editar anúncio' : 'Novo anúncio')
+		.addComponents(
+			new ActionRowBuilder<TextInputBuilder>().addComponents(titulo),
+			new ActionRowBuilder<TextInputBuilder>().addComponents(mensagem),
+		);
+}
+
+/** Embed e arquivo do anúncio, iguais na prévia e no envio final. */
+function montarAnuncio(anuncio: AnuncioPendente) {
+	const embed = new EmbedBuilder()
+		.setColor(anuncio.cor)
+		.setDescription(anuncio.mensagem)
+		.setFooter({
+			text: `Anúncio por ${anuncio.autor.displayName}`,
+			iconURL: anuncio.autor.displayAvatarURL(),
+		})
+		.setTimestamp();
+	if (anuncio.titulo) embed.setTitle(anuncio.titulo);
+
+	const files: AttachmentBuilder[] = [];
+	if (anuncio.imagem?.dados) {
+		const nome = anuncio.imagem.nome.replace(/[^\w.-]/g, '_');
+		files.push(new AttachmentBuilder(anuncio.imagem.dados, { name: nome }));
+		embed.setImage(`attachment://${nome}`);
+	}
+	return { embed, files };
+}
+
+function textoMencao(anuncio: AnuncioPendente, guildId: string) {
+	if (!anuncio.mencao) return undefined;
+	return anuncio.mencao.id === guildId ? '@everyone' : `${anuncio.mencao}`;
+}
+
+function montarPrevia(id: string, anuncio: AnuncioPendente, guildId: string) {
+	const { embed, files } = montarAnuncio(anuncio);
+	const mencao = textoMencao(anuncio, guildId);
+
+	const detalhes = [`📍 Canal: ${anuncio.canal}`];
+	if (mencao) detalhes.push(`🔔 Vai mencionar: ${mencao}`);
+	if (anuncio.publicar) detalhes.push('📢 Será publicado para os servidores seguidores');
+
+	const botoes = new ActionRowBuilder<ButtonBuilder>().addComponents(
+		new ButtonBuilder()
+			.setCustomId(`${PREFIX}enviar:${id}`)
+			.setLabel('Enviar')
+			.setEmoji('✅')
+			.setStyle(ButtonStyle.Success),
+		new ButtonBuilder()
+			.setCustomId(`${PREFIX}editar:${id}`)
+			.setLabel('Editar')
+			.setEmoji('✏️')
+			.setStyle(ButtonStyle.Secondary),
+		new ButtonBuilder()
+			.setCustomId(`${PREFIX}cancelar:${id}`)
+			.setLabel('Cancelar')
+			.setEmoji('🗑️')
+			.setStyle(ButtonStyle.Danger),
+	);
+
+	return {
+		content: `**👀 Prévia do anúncio**: só você está vendo isto.\n${detalhes.join('\n')}`,
+		embeds: [embed],
+		files,
+		attachments: [], // descarta a imagem da prévia anterior
+		components: [botoes],
+		allowedMentions: { parse: [] },
+	};
+}
+
+/** Remove a prévia e deixa só uma mensagem de texto. */
+function mensagemFinal(content: string) {
+	return { content, embeds: [], files: [], attachments: [], components: [] };
+}
+
+const EXPIRADO = '❌ Esse anúncio expirou. Use /anúncio novamente.';
+
+// ---------- Handlers ----------
 
 export async function execute(interaction: ChatInputCommandInteraction<'cached'>) {
 	const canal = interaction.options.getChannel('canal', true, [
@@ -121,82 +241,87 @@ export async function execute(interaction: ChatInputCommandInteraction<'cached'>
 	}
 
 	const id = interaction.id;
-	pendentes.set(id, {
+	const anuncio: AnuncioPendente = {
+		autor: interaction.user,
 		canal,
 		mencao,
 		cor,
-		imagem: anexo ? { url: anexo.url, nome: anexo.name } : null,
 		publicar: publicar && canal.type === ChannelType.GuildAnnouncement,
-	});
-	setTimeout(() => pendentes.delete(id), EXPIRA_EM).unref();
+		imagem: anexo ? { url: anexo.url, nome: anexo.name } : null,
+		titulo: '',
+		mensagem: '',
+	};
+	pendentes.set(id, anuncio);
+	renovar(id, anuncio);
 
-	const modal = new ModalBuilder()
-		.setCustomId(MODAL_PREFIX + id)
-		.setTitle('Novo anúncio')
-		.addComponents(
-			new ActionRowBuilder<TextInputBuilder>().addComponents(
-				new TextInputBuilder()
-					.setCustomId('titulo')
-					.setLabel('Título')
-					.setStyle(TextInputStyle.Short)
-					.setMaxLength(256)
-					.setRequired(false),
-			),
-			new ActionRowBuilder<TextInputBuilder>().addComponents(
-				new TextInputBuilder()
-					.setCustomId('mensagem')
-					.setLabel('Mensagem')
-					.setStyle(TextInputStyle.Paragraph)
-					.setMaxLength(4000)
-					.setRequired(true),
-			),
-		);
-
-	await interaction.showModal(modal);
+	await interaction.showModal(montarModal(id, anuncio));
 }
 
+/** Janela preenchida (primeira vez ou edição): mostra a prévia. */
 export async function handleModal(interaction: ModalSubmitInteraction<'cached'>) {
-	const id = interaction.customId.slice(MODAL_PREFIX.length);
+	const id = interaction.customId.split(':')[2];
 	const anuncio = pendentes.get(id);
-	pendentes.delete(id);
+	const veioDaPrevia = interaction.isFromMessage(); // edição a partir do botão "Editar"
 
 	if (!anuncio) {
-		return interaction.reply({
-			content: '❌ Esse anúncio expirou. Use /anúncio novamente.',
-			flags: MessageFlags.Ephemeral,
-		});
+		return veioDaPrevia
+			? interaction.update(mensagemFinal(EXPIRADO))
+			: interaction.reply({ content: EXPIRADO, flags: MessageFlags.Ephemeral });
 	}
 
-	await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+	if (veioDaPrevia) await interaction.deferUpdate();
+	else await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-	const titulo = interaction.fields.getTextInputValue('titulo').trim();
-	const mensagem = interaction.fields.getTextInputValue('mensagem');
+	anuncio.titulo = interaction.fields.getTextInputValue('titulo').trim();
+	anuncio.mensagem = interaction.fields.getTextInputValue('mensagem');
+	renovar(id, anuncio);
 
-	const embed = new EmbedBuilder()
-		.setColor(anuncio.cor)
-		.setDescription(mensagem)
-		.setFooter({
-			text: `Anúncio por ${interaction.user.displayName}`,
-			iconURL: interaction.user.displayAvatarURL(),
-		})
-		.setTimestamp();
-	if (titulo) embed.setTitle(titulo);
-
-	const files: AttachmentBuilder[] = [];
-	try {
-		if (anuncio.imagem) {
-			// Reenvia o arquivo: o link do anexo do comando expira depois de um tempo
+	// Baixa a imagem uma única vez: o link do anexo do comando expira depois de um tempo
+	if (anuncio.imagem && !anuncio.imagem.dados) {
+		try {
 			const res = await fetch(anuncio.imagem.url);
-			if (!res.ok) throw new Error(`Falha ao baixar a imagem (HTTP ${res.status})`);
-			const nome = anuncio.imagem.nome.replace(/[^\w.-]/g, '_');
-			files.push(new AttachmentBuilder(Buffer.from(await res.arrayBuffer()), { name: nome }));
-			embed.setImage(`attachment://${nome}`);
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			anuncio.imagem.dados = Buffer.from(await res.arrayBuffer());
+		} catch (e) {
+			console.error('Erro ao baixar imagem:', e);
+			descartar(id);
+			return interaction.editReply(
+				mensagemFinal('❌ Não consegui baixar a imagem. Use /anúncio novamente.'),
+			);
 		}
+	}
 
+	await interaction.editReply(montarPrevia(id, anuncio, interaction.guildId));
+}
+
+/** Botões da prévia: Enviar, Editar e Cancelar. */
+export async function handleButton(interaction: ButtonInteraction<'cached'>) {
+	const [, acao, id] = interaction.customId.split(':');
+	const anuncio = pendentes.get(id);
+	if (!anuncio) return interaction.update(mensagemFinal(EXPIRADO));
+
+	if (acao === 'editar') {
+		renovar(id, anuncio);
+		return interaction.showModal(montarModal(id, anuncio));
+	}
+
+	if (acao === 'cancelar') {
+		descartar(id);
+		return interaction.update(mensagemFinal('🗑️ Anúncio cancelado.'));
+	}
+
+	if (acao !== 'enviar') return;
+
+	// Tira do mapa antes de enviar para um clique duplo não mandar o anúncio duas vezes
+	descartar(id);
+	await interaction.deferUpdate();
+
+	try {
+		const { embed, files } = montarAnuncio(anuncio);
 		const mencao = anuncio.mencao;
 		const ehEveryone = mencao?.id === interaction.guildId;
 		const msg = await anuncio.canal.send({
-			content: mencao ? (ehEveryone ? '@everyone' : `${mencao}`) : undefined,
+			content: textoMencao(anuncio, interaction.guildId),
 			embeds: [embed],
 			files,
 			allowedMentions: mencao
@@ -216,11 +341,18 @@ export async function handleModal(interaction: ModalSubmitInteraction<'cached'>)
 			}
 		}
 
-		await interaction.editReply(`✅ Anúncio enviado em ${anuncio.canal}${extra}: ${msg.url}`);
+		await interaction.editReply(
+			mensagemFinal(`✅ Anúncio enviado em ${anuncio.canal}${extra}: ${msg.url}`),
+		);
 	} catch (e) {
 		console.error('Erro ao enviar anúncio:', e);
-		await interaction.editReply(
-			`❌ Não consegui enviar o anúncio: ${e instanceof Error ? e.message : String(e)}`,
-		);
+		// Devolve o anúncio para o usuário poder tentar de novo pela mesma prévia
+		pendentes.set(id, anuncio);
+		renovar(id, anuncio);
+		const previa = montarPrevia(id, anuncio, interaction.guildId);
+		await interaction.editReply({
+			...previa,
+			content: `❌ Não consegui enviar: ${e instanceof Error ? e.message : String(e)}\n\n${previa.content}`,
+		});
 	}
 }

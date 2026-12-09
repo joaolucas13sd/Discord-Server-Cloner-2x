@@ -8,7 +8,12 @@ Bot oficial do Discord (discord.js v14 + TypeScript) com o comando **`/anúncio`
 
 1. Você escolhe o canal e as opções.
 2. Abre uma janela onde você escreve o **título** (opcional) e a **mensagem** (aceita várias linhas e formatação do Discord, até 4000 caracteres).
-3. O bot envia o anúncio como um embed no canal e te mostra o link da mensagem.
+3. Aparece uma **prévia** só para você, mostrando o anúncio exatamente como vai ficar, o canal e quem será mencionado, com os botões:
+   - ✅ **Enviar**: posta o anúncio no canal e te mostra o link da mensagem
+   - ✏️ **Editar**: reabre a janela com o texto atual para você corrigir
+   - 🗑️ **Cancelar**: descarta o anúncio
+
+A prévia expira depois de 15 minutos sem uso.
 
 | Opção | Descrição |
 |---|---|

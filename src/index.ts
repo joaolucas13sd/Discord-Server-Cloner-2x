@@ -21,11 +21,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
 	try {
 		if (interaction.isChatInputCommand() && interaction.commandName === anuncio.data.name) {
 			await anuncio.execute(interaction);
-		} else if (
-			interaction.isModalSubmit() &&
-			interaction.customId.startsWith(anuncio.MODAL_PREFIX)
-		) {
+		} else if (interaction.isModalSubmit() && interaction.customId.startsWith(anuncio.PREFIX)) {
 			await anuncio.handleModal(interaction);
+		} else if (interaction.isButton() && interaction.customId.startsWith(anuncio.PREFIX)) {
+			await anuncio.handleButton(interaction);
 		}
 	} catch (e) {
 		console.error('Erro ao processar interação:', e);
