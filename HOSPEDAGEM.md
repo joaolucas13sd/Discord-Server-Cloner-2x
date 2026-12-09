@@ -1,0 +1,83 @@
+# Hospedar o bot 24 horas
+
+O bot precisa ficar rodando em algum lugar o tempo todo. Escolha uma das opções:
+
+| Opção | Preço | Memória | Bom para |
+|---|---|---|---|
+| [Discloud](https://discloud.com) | Tem plano grátis | Bots a partir de 100 MB | Começar sem pagar, tudo pelo navegador ou pelo Discord |
+| [Square Cloud](https://squarecloud.app) | Pago (plano Hobby a partir de ~R$ 10–12/mês) | Bots a partir de 256 MB | Mais folga de memória; token direto no painel |
+| VPS ou PC próprio | Varia | Sobra | Quem já tem um servidor ou um PC que fica ligado |
+
+O bot usa uns 70 MB de memória ligado, então cabe no plano de 100 MB.
+
+> **Só deixe uma cópia ligada por vez.** Duas cópias com o mesmo token respondem juntas e se atrapalham.
+
+## O arquivo .zip
+
+A Discloud e a Square Cloud recebem o bot como um `.zip` com o código já compilado e os arquivos de configuração delas (`discloud.config` e `squarecloud.app`). Cada uma lê o seu arquivo e ignora o da outra.
+
+Para gerar o zip (precisa do Node.js 18+):
+
+```bash
+npm install
+npm run pacote                  # bot-hospedagem.zip, sem o token
+npm run pacote -- --com-token   # bot-hospedagem-PRIVADO.zip, com o .env e o token
+```
+
+- **Com token** (`-PRIVADO`): é só enviar e o bot liga. **Não compartilhe esse arquivo**: quem tiver o token controla o bot.
+- **Sem token**: coloque `DISCORD_TOKEN` nas variáveis de ambiente da hospedagem ou num arquivo `.env`.
+
+Não coloque `node_modules` no zip: as hospedagens instalam as dependências sozinhas a partir do `package.json`.
+
+## Discloud (grátis)
+
+1. Entre em [discloud.com](https://discloud.com) e faça login com o Discord.
+2. Envie o `bot-hospedagem-PRIVADO.zip` pela área de envio do site ou pelo [bot da Discloud no Discord](https://docs.discloud.com/en/how-to-host-using/discord-bot). Os dois funcionam pelo celular.
+3. Pronto: em alguns segundos o bot aparece online.
+
+A configuração já vai no zip (`discloud.config`): bot, arquivo principal `lib/index.js`, 100 MB de RAM. O token vai no `.env`, que a Discloud lê da raiz do projeto. Guia oficial: [docs.discloud.com](https://docs.discloud.com/en/how-to-host/bots).
+
+## Square Cloud (paga)
+
+1. Crie a conta em [squarecloud.app](https://squarecloud.app) e assine um plano (o Hobby já serve).
+2. No painel, envie o `bot-hospedagem.zip` (sem token) ou o `-PRIVADO`.
+3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois.
+
+A configuração já vai no zip (`squarecloud.app`): `lib/index.js`, 256 MB, Node.js na versão recomendada, religar sozinho se cair. Guia oficial: [docs.squarecloud.app](https://docs.squarecloud.app/en/getting-started/quick-start).
+
+## VPS ou PC próprio
+
+### Com Docker
+```bash
+docker build -t bot-anuncios .
+docker run -d --name bot-anuncios --restart unless-stopped \
+  -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
+```
+O volume `bot-dados` guarda rascunhos, modelos e a configuração das boas-vindas entre atualizações.
+
+### Com pm2
+```bash
+npm ci
+npm run build
+npx pm2 start ecosystem.config.cjs
+npx pm2 save
+npx pm2 startup   # mostra o comando para ligar o bot junto com o sistema
+```
+O token vai no arquivo `.env` (copie de `.env.example`).
+
+## Atualizar o bot depois
+
+1. Gere um zip novo (`npm run pacote`) com as mudanças.
+2. Envie de novo na hospedagem (opção de atualizar ou reenviar a aplicação).
+
+A pasta `data/` (rascunhos, modelos e boas-vindas) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure o `/boas_vindas` de novo.
+
+## Trocar o token
+
+Se o token vazar, ou só por segurança:
+
+1. No [Developer Portal](https://discord.com/developers/applications), abra o seu aplicativo → **Bot** → **Reset Token**.
+2. Coloque o token novo na hospedagem: variável `DISCORD_TOKEN` no painel (Square Cloud) ou no arquivo `.env` (Discloud, VPS ou PC).
+3. Reinicie o bot.
+
+O token antigo para de funcionar na hora, então o bot fica desligado até você colocar o novo.

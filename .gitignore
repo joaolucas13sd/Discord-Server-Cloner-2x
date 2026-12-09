@@ -3,3 +3,6 @@ lib
 .env
 # Rascunhos, modelos e configurações salvos pelo bot
 data
+
+# Pacotes gerados por "npm run pacote" (o PRIVADO tem o token)
+*.zip

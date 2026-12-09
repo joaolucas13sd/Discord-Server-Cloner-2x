@@ -62,12 +62,16 @@ GUILD_ID=id_do_seu_servidor   # opcional: faz os comandos aparecerem na hora
 ```
 
 ```bash
+npm run build   # compila o TypeScript para a pasta lib/
 npm start
 ```
 
 Ao ligar, o bot registra os comandos sozinho. Sem `GUILD_ID`, eles podem levar alguns minutos para aparecer; se não aparecerem, reinicie o app do Discord. No Windows, também dá para dar dois cliques em `start.bat`.
 
 > Para copiar o ID do servidor: ative o *Modo desenvolvedor* em Configurações > Avançado, depois clique com o botão direito no servidor e escolha **Copiar ID**.
+
+## Hospedar 24 horas
+Para o bot ficar online o tempo todo (Discloud, Square Cloud, VPS ou PC), veja o guia **[HOSPEDAGEM.md](HOSPEDAGEM.md)**. O comando `npm run pacote` gera o `.zip` pronto para enviar.
 
 ## Quem pode usar
 - `/anúncio`: quem tem **Gerenciar mensagens**
@@ -79,7 +83,9 @@ Dá para mudar isso em Configurações do servidor > Integrações > (seu bot).
 Rascunhos, modelos, imagens enviadas e a configuração das boas-vindas ficam na pasta `data/`. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
-- `npm start`: liga o bot
-- `npm run dev`: liga e reinicia sozinho quando o código muda
+- `npm run build`: compila o código para `lib/`
+- `npm start`: liga o bot (depois do build)
+- `npm run dev`: liga direto do TypeScript e reinicia sozinho quando o código muda
+- `npm run pacote`: gera o `.zip` para a hospedagem (`-- --com-token` inclui o `.env`)
 - `npm run deploy`: só registra os comandos, sem ligar o bot
 - `npm run typecheck`: verifica os tipos do TypeScript

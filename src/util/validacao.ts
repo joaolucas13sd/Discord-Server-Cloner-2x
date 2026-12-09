@@ -2,7 +2,8 @@ import { DiscordAPIError, RESTJSONErrorCodes, type Guild } from 'discord.js';
 
 // ---------- Links e imagens ----------
 
-export const LIMITE_IMAGEM_MB = 10;
+// 8 MB deixa folga para o bot caber em hospedagens com 100 MB de RAM
+export const LIMITE_IMAGEM_MB = 8;
 const TIPOS_IMAGEM: Record<string, string> = {
 	'image/png': 'png',
 	'image/jpeg': 'jpg',
