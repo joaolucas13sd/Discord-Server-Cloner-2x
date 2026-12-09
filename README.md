@@ -41,7 +41,7 @@ O bot vem com 90 ícones minimalistas de traço branco. Ao ligar, ele os envia a
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
 - Emojis do servidor e os outros emojis do aplicativo também funcionam pelo nome: `:nome_do_emoji:`.
 
-Os ícones são brancos para combinar com o tema escuro. No tema claro, os que ficam no meio do texto quase não aparecem (nos botões aparecem nos dois temas). Se o seu servidor usa muito o tema claro, gere os ícones em cinza, que aparece nos dois temas:
+Os ícones são brancos para combinar com o tema escuro, então no tema claro quase não aparecem. Se o seu servidor usa muito o tema claro, gere os ícones em cinza, que aparece nos dois temas:
 
 ```bash
 npm install --no-save lucide-static @resvg/resvg-js
