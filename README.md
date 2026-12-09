@@ -1,38 +1,64 @@
-# Discord Server Cloner 2x
+# Bot de Anúncios para Discord
 
-*Support the project by leaving a :star:*
+Bot oficial do Discord (discord.js v14 + TypeScript) com o comando **`/anúncio`**.
 
----
+## O que o comando faz
 
-## Overview
-This project was made to make your life easier, instead of spending hours trying to make your server as beautiful as possible you can simply clone a server with this tool
+`/anúncio canal:#canal [mencionar] [cor] [imagem] [publicar]`
 
-**More information:** [Cloner Website](https://cloner-one.vercel.app/)
+1. Você escolhe o canal e as opções.
+2. Abre uma janela onde você escreve o **título** (opcional) e a **mensagem** (aceita várias linhas e formatação do Discord, até 4000 caracteres).
+3. O bot envia o anúncio como um embed no canal e te mostra o link da mensagem.
 
-## How to use
-```typescript
-$ pnpm i
-# or
-$ npm i
-# or
-$ yarn add
+| Opção | Descrição |
+|---|---|
+| `canal` | Canal de texto ou de anúncios (obrigatório) |
+| `mencionar` | Cargo a mencionar, inclusive `@everyone` |
+| `cor` | Azul (padrão), verde, amarelo, vermelho, roxo, laranja ou branco |
+| `imagem` | Imagem exibida no anúncio |
+| `publicar` | Em canais de anúncios, publica para os servidores que seguem o canal |
+
+Só membros com a permissão **Gerenciar mensagens** veem o comando. Para mencionar `@everyone` ou um cargo não mencionável, a pessoa também precisa da permissão **Mencionar @everyone**.
+
+## Como configurar
+
+### 1. Criar o bot
+1. Acesse o [Discord Developer Portal](https://discord.com/developers/applications) e clique em **New Application**.
+2. Em **General Information**, copie o **Application ID**: ele é o `CLIENT_ID`.
+3. Na aba **Bot**, clique em **Reset Token** e copie o token: ele é o `DISCORD_TOKEN`. **Não compartilhe esse token com ninguém.**
+
+### 2. Convidar o bot para o servidor
+Na aba **OAuth2 > URL Generator**:
+- Scopes: `bot` e `applications.commands`
+- Bot Permissions: `View Channels`, `Send Messages`, `Embed Links`, `Attach Files` (e `Mention Everyone` se for mencionar @everyone)
+
+Abra o link gerado e escolha o seu servidor.
+
+### 3. Configurar e rodar
+É preciso ter o [Node.js](https://nodejs.org) 18 ou mais novo.
+
+```bash
+npm install
+cp .env.example .env   # no Windows: copy .env.example .env
 ```
-**Examples with tsx**
-```typescript
-$ pnpm i -g tsx
-# or
-$ npm i -g tsx
+
+Preencha o `.env`:
+```
+DISCORD_TOKEN=seu_token
+CLIENT_ID=id_do_aplicativo
+GUILD_ID=id_do_seu_servidor   # opcional, faz o comando aparecer na hora
+```
+> Para copiar o ID do servidor: ative o *Modo desenvolvedor* em Configurações > Avançado, depois clique com o botão direito no servidor e escolha **Copiar ID**.
+
+```bash
+npm run deploy   # registra o /anúncio (só precisa rodar de novo se mudar o comando)
+npm start        # liga o bot
 ```
 
-```typescript
-$ tsx .
-```
-**You can also use [codesandbox](https://codesandbox.io/dashboard/recent) to start the cloner**
+No Windows você também pode dar dois cliques em `start.bat`, que faz tudo isso.
 
-----
-
-![image](https://github.com/joaokristani/Discord-Server-Cloner-2x/assets/136858930/f387f534-88c6-4e1f-8cc1-2d9cdd28d3ca)
-
-
-
-### Thank you for your support!
+## Scripts
+- `npm start`: inicia o bot
+- `npm run dev`: inicia e reinicia sozinho quando o código muda
+- `npm run deploy`: registra os comandos de barra
+- `npm run typecheck`: verifica os tipos do TypeScript
