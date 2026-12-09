@@ -1,6 +1,7 @@
 import { ChannelType, type Client } from 'discord.js';
+import { enviarNoCanal, publicarMensagem } from '../anuncio/envio';
 import { montarMensagem } from '../anuncio/mensagem';
-import { atualizarAgendamento, imagemExiste, listarAgendamentos, obterAgendamento } from '../armazenamento';
+import { atualizarAgendamento, imagemExiste, listarAgendamentos, obterAgendamento, videoExiste } from '../armazenamento';
 import type { Agendamento } from '../tipos';
 import { apagarMensagem } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
@@ -89,9 +90,12 @@ export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'
 		if (ag.mensagem.imagem?.arquivo && !imagemExiste(ag.mensagem.imagem.arquivo)) {
 			throw new ErroDeUsuario('a imagem sumiu; edite a mensagem e escolha a imagem de novo');
 		}
+		if (ag.mensagem.video?.arquivo && !videoExiste(ag.mensagem.video.arquivo)) {
+			throw new ErroDeUsuario('o vídeo sumiu; edite a mensagem e escolha o vídeo de novo');
+		}
 
-		const msg = await canal.send(montarMensagem(ag.mensagem, { guild }));
-		if (ag.mensagem.publicar && canal.type === ChannelType.GuildAnnouncement) await msg.crosspost().catch(() => {});
+		const msg = await enviarNoCanal(canal, montarMensagem(ag.mensagem, { guild }));
+		if (ag.mensagem.publicar && canal.type === ChannelType.GuildAnnouncement) await publicarMensagem(canal, msg.id).catch(() => {});
 		atualizarAgendamento(id, (a) => {
 			a.ultimoEnvio = { em: Date.now(), canalId: msg.channelId, mensagemId: msg.id };
 			a.ultimoErro = null;

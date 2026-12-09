@@ -114,6 +114,7 @@ export const ICONES = {
 	jogo: { padrao: '🎮', lucide: 'gamepad-2', grupo: 'outros' },
 	musica: { padrao: '🎵', lucide: 'music', grupo: 'outros' },
 	camera: { padrao: '📷', lucide: 'camera', grupo: 'outros' },
+	video: { padrao: '🎬', lucide: 'video', grupo: 'outros' },
 	local: { padrao: '📍', lucide: 'map-pin', grupo: 'outros' },
 	telefone: { padrao: '📞', lucide: 'phone', grupo: 'outros' },
 	email: { padrao: '📧', lucide: 'mail', grupo: 'outros' },

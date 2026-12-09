@@ -1,7 +1,6 @@
 import {
 	ChannelType,
 	InteractionContextType,
-	MessageFlags,
 	PermissionFlagsBits,
 	SlashCommandBuilder,
 	type ButtonInteraction,
@@ -44,6 +43,7 @@ import {
 	lerLink,
 } from '../util/validacao';
 import { CORES, FORMATOS, ID, MAX_BOTOES, MODAL, extrairAnuncio, rascunhoVazio, temConteudo, temTexto } from './base';
+import { enviarNoCanal, enviarPrevia, publicarMensagem } from './envio';
 import { montarMensagem } from './mensagem';
 import {
 	modalAparencia,
@@ -53,8 +53,10 @@ import {
 	modalImagem,
 	modalSalvarModelo,
 	modalTexto,
+	modalVideo,
 	type Tentativa,
 } from './modais';
+import { baixarVideo, dadosDoYoutube, ehLinkDoYoutube, formatarTamanho, lerYoutube, limiteDeVideo, tipoDeVideo } from './video';
 import { agendamentoEmEdicao, painelAgendado, painelEditor, painelEnviado, painelIcones, painelInicio, pendencias } from './painel';
 
 export const data = new SlashCommandBuilder()
@@ -154,6 +156,8 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 			return i.showModal(modalTexto(r));
 		case ID.imagem:
 			return i.showModal(modalImagem(r, pegarTentativa(i, 'imagem')));
+		case ID.video:
+			return i.showModal(modalVideo(r, limiteDeVideo(i), pegarTentativa(i, 'video')));
 		case ID.aparencia:
 			return i.showModal(modalAparencia(r));
 		case ID.botaoNovo:
@@ -221,6 +225,9 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 
 		case MODAL.imagem:
 			return salvarImagem(i);
+
+		case MODAL.video:
+			return salvarVideo(i);
 
 		case MODAL.aparencia: {
 			const cor = i.fields.getStringSelectValues('cor')[0];
@@ -384,14 +391,85 @@ async function salvarImagem(i: ModalSubmitInteraction<'cached'>) {
 	}
 }
 
+async function salvarVideo(i: ModalSubmitInteraction<'cached'>) {
+	const link = i.fields.getTextInputValue('link').trim();
+	const arquivo = i.fields.getUploadedFiles('arquivo')?.first();
+	let tirar = false;
+	try {
+		tirar = i.fields.getCheckbox('tirar');
+	} catch {
+		/* o campo só aparece quando já existe um vídeo */
+	}
+	const limite = limiteDeVideo(i);
+
+	const aplicar = (mudar: (r: Rascunho) => void, aviso?: string) => {
+		// Lê o rascunho de novo: ele pode ter mudado enquanto o vídeo baixava
+		const r = rascunhoAtual(i);
+		mudar(r);
+		salvarRascunho(i.guildId, i.user.id, r);
+		return editar(i, painelEditor(r, ctx(i, aviso)));
+	};
+	const avisarDownload = (tamanho?: number) =>
+		editar(
+			i,
+			painelEditor(
+				rascunhoAtual(i),
+				ctx(i, `${icone('download')} Baixando o vídeo${tamanho ? ` (${formatarTamanho(tamanho)})` : ''}… pode levar alguns segundos.`),
+			),
+		);
+
+	if (tirar) return aplicar((r) => (r.video = null), `${icone('proibido')} Vídeo removido.`);
+
+	try {
+		if (arquivo) {
+			if (!tipoDeVideo(arquivo.contentType, arquivo.name)) throw new ErroDeUsuario('o arquivo não é um vídeo MP4, MOV ou WEBM');
+			if (arquivo.size > limite) {
+				throw new ErroDeUsuario(`o vídeo tem ${formatarTamanho(arquivo.size)} e o limite de envio deste servidor é ${formatarTamanho(limite)}`);
+			}
+			await avisarDownload(arquivo.size);
+			const { arquivo: guardado, tamanho } = await baixarVideo(arquivo.url, limite);
+			return aplicar(
+				(r) => (r.video = { arquivo: guardado, nome: arquivo.name, tamanho }),
+				`${icone('sucesso')} Vídeo adicionado. Toque em **Pré-visualizar** para ver como ficou.`,
+			);
+		}
+		if (link) {
+			const url = lerLink(link);
+			if (!url) throw new ErroDeUsuario('o link precisa ser um endereço completo, começando com https://');
+			const youtube = lerYoutube(url);
+			if (youtube) {
+				const dados = await dadosDoYoutube(youtube);
+				return aplicar((r) => (r.video = { youtube: dados }), `${icone('sucesso')} Vídeo do YouTube adicionado.`);
+			}
+			if (ehLinkDoYoutube(url)) throw new ErroDeUsuario('esse link do YouTube não é de um vídeo; abra o vídeo e copie o link dele');
+			await avisarDownload();
+			const { arquivo: guardado, tamanho } = await baixarVideo(url.toString(), limite);
+			const nome = decodeURIComponent(url.pathname.split('/').pop() || 'video');
+			return aplicar(
+				(r) => (r.video = { arquivo: guardado, nome, tamanho }),
+				`${icone('sucesso')} Vídeo adicionado. Toque em **Pré-visualizar** para ver como ficou.`,
+			);
+		}
+		// Nada novo: mantém o arquivo atual; o vídeo do YouTube sai se o link foi apagado
+		return aplicar((r) => {
+			if (!r.video?.arquivo) r.video = null;
+		});
+	} catch (e) {
+		if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar vídeo:', e);
+		tentativas.set(chaveTentativa(i, 'video'), { link });
+		return editar(i, painelEditor(rascunhoAtual(i), ctx(i, `${icone('aviso')} Não consegui usar o vídeo: ${explicarErro(e)}.`)));
+	}
+}
+
 async function mostrarPrevia(i: ButtonInteraction<'cached'>, r: Rascunho) {
 	if (!temTexto(r)) return atualizar(i, painelEditor(r, ctx(i)));
 	try {
-		const m = montarMensagem(r, { previa: true, guild: i.guild });
-		await i.reply({ ...m, flags: m.flags ? FLAGS_PAINEL_NOVO : MessageFlags.Ephemeral });
+		await enviarPrevia(i, montarMensagem(r, { previa: true, guild: i.guild }));
 	} catch (e) {
 		console.error('Erro na pré-visualização:', e);
-		if (!i.replied) await atualizar(i, painelEditor(r, ctx(i, `${icone('aviso')} O Discord recusou a prévia: ${explicarErro(e)}.`)));
+		const p = painelEditor(r, ctx(i, `${icone('aviso')} O Discord recusou a prévia: ${explicarErro(e)}.`));
+		if (i.deferred) await editar(i, p);
+		else if (!i.replied) await atualizar(i, p);
 	}
 }
 
@@ -404,11 +482,11 @@ async function enviar(i: ButtonInteraction<'cached'>, r: Rascunho) {
 	try {
 		await i.deferUpdate();
 		const canal = canalDeTexto(i.guild, r.canalId)!;
-		const msg = await canal.send(montarMensagem(r, { guild: i.guild }));
+		const msg = await enviarNoCanal(canal, montarMensagem(r, { guild: i.guild }));
 
 		let publicado: boolean | null = null;
 		if (r.publicar && canal.type === ChannelType.GuildAnnouncement) {
-			publicado = await msg.crosspost().then(
+			publicado = await publicarMensagem(canal, msg.id).then(
 				() => true,
 				() => false,
 			);

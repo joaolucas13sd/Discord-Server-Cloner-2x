@@ -8,7 +8,7 @@ O bot precisa ficar rodando em algum lugar o tempo todo. Escolha uma das opçõe
 | [Square Cloud](https://squarecloud.app) | Pago (plano Hobby a partir de ~R$ 10–12/mês) | Bots a partir de 256 MB | Mais folga de memória; token direto no painel |
 | VPS ou PC próprio | Varia | Sobra | Quem já tem um servidor ou um PC que fica ligado |
 
-O bot usa uns 70 MB de memória ligado, então cabe no plano de 100 MB.
+O bot usa uns 70 MB de memória ligado, então cabe no plano de 100 MB. Vídeos não pesam na memória: o bot os envia lendo o arquivo aos poucos.
 
 > **Só deixe uma cópia ligada por vez.** Duas cópias com o mesmo token respondem juntas, se atrapalham e podem enviar as mensagens automáticas duas vezes.
 
@@ -55,7 +55,7 @@ docker build -t bot-anuncios .
 docker run -d --name bot-anuncios --restart unless-stopped \
   -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
 ```
-O volume `bot-dados` guarda rascunhos, modelos, mensagens automáticas e a configuração das boas-vindas entre atualizações.
+O volume `bot-dados` guarda rascunhos, modelos, imagens, vídeos, mensagens automáticas e a configuração das boas-vindas entre atualizações.
 
 ### Com pm2
 ```bash
@@ -72,7 +72,9 @@ O token vai no arquivo `.env` (copie de `.env.example`).
 1. Gere um zip novo (`npm run pacote`) com as mudanças.
 2. Envie de novo na hospedagem (opção de atualizar ou reenviar a aplicação).
 
-A pasta `data/` (rascunhos, modelos, mensagens automáticas e boas-vindas) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo o `/boas_vindas` e as mensagens automáticas.
+A pasta `data/` (rascunhos, modelos, imagens, vídeos, mensagens automáticas e boas-vindas) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo o `/boas_vindas` e as mensagens automáticas.
+
+Os vídeos enviados ficam em `data/videos` e ocupam espaço em disco na hospedagem. O bot apaga sozinho os que nenhum rascunho, modelo ou mensagem automática usa mais.
 
 ## Fuso horário das mensagens automáticas
 

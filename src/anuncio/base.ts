@@ -15,6 +15,7 @@ export const ID = {
 	formato: 'anu:formato',
 	texto: 'anu:texto',
 	imagem: 'anu:imagem',
+	video: 'anu:video',
 	aparencia: 'anu:aparencia',
 	botaoNovo: 'anu:botao-novo',
 	/** + ":<posição do botão>" */
@@ -31,6 +32,7 @@ export const ID = {
 export const MODAL = {
 	texto: 'anu:m:texto',
 	imagem: 'anu:m:imagem',
+	video: 'anu:m:video',
 	aparencia: 'anu:m:aparencia',
 	/** Novo botão; para editar: + ":<posição do botão>" */
 	botao: 'anu:m:botao',
@@ -65,6 +67,7 @@ export function rascunhoVazio(): Rascunho {
 		titulo: '',
 		descricao: '',
 		imagem: null,
+		video: null,
 		cor: null,
 		rodape: '',
 		mostrarData: false,
@@ -81,7 +84,7 @@ export function rascunhoVazio(): Rascunho {
 export const temTexto = (a: Anuncio) => Boolean(a.titulo || a.descricao);
 
 export const temConteudo = (a: Anuncio) =>
-	Boolean(a.titulo || a.descricao || a.imagem || a.botoes.length || a.rodape);
+	Boolean(a.titulo || a.descricao || a.imagem || a.video || a.botoes.length || a.rodape);
 
 /** Só o conteúdo, sem as opções de envio (é o que vai para um modelo). */
 export function extrairAnuncio(r: Anuncio): Anuncio {
@@ -90,6 +93,7 @@ export function extrairAnuncio(r: Anuncio): Anuncio {
 		titulo: r.titulo,
 		descricao: r.descricao,
 		imagem: r.imagem,
+		video: r.video ?? null,
 		cor: r.cor,
 		rodape: r.rodape,
 		mostrarData: r.mostrarData,

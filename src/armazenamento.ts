@@ -18,6 +18,10 @@ const PASTA = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'd
 const ARQUIVO = path.join(PASTA, 'dados.json');
 const PASTA_IMAGENS = path.join(PASTA, 'imagens');
 const NOME_IMAGEM = /^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/;
+const PASTA_VIDEOS = path.join(PASTA, 'videos');
+const NOME_VIDEO = /^[0-9a-f-]{36}\.(mp4|mov|webm)$/;
+/** Sufixo dos vídeos que ainda estão sendo baixados. */
+export const SUFIXO_PARCIAL = '.parte';
 
 export const LIMITE_MODELOS = 25;
 export const LIMITE_AGENDAMENTOS = 25;
@@ -47,6 +51,7 @@ const vazio = (): Banco => ({
 function db(): Banco {
 	if (banco) return banco;
 	fs.mkdirSync(PASTA_IMAGENS, { recursive: true });
+	fs.mkdirSync(PASTA_VIDEOS, { recursive: true });
 	try {
 		banco = { ...vazio(), ...JSON.parse(fs.readFileSync(ARQUIVO, 'utf8')) };
 	} catch (e) {
@@ -68,7 +73,7 @@ function salvar() {
 	const tmp = `${ARQUIVO}.tmp`;
 	fs.writeFileSync(tmp, JSON.stringify(banco));
 	fs.renameSync(tmp, ARQUIVO);
-	limparImagens();
+	limparArquivos();
 }
 
 const chave = (guildId: string, userId: string) => `${guildId}:${userId}`;
@@ -223,12 +228,38 @@ export function imagemExiste(nome: string): boolean {
 	}
 }
 
-/** Apaga as imagens que nenhum rascunho, modelo, anúncio enviado ou mensagem automática usa mais. */
-function limparImagens() {
+// ---------- Vídeos enviados ----------
+
+/** Um nome novo para guardar um vídeo. Salve o rascunho logo depois de terminar de gravar o arquivo. */
+export function novoVideo(extensao: string): { nome: string; caminho: string } {
+	db();
+	const nome = `${randomUUID()}.${extensao}`;
+	if (!NOME_VIDEO.test(nome)) throw new Error(`Tipo de vídeo inválido: ${extensao}`);
+	return { nome, caminho: path.join(PASTA_VIDEOS, nome) };
+}
+
+export function caminhoVideo(nome: string): string {
+	if (!NOME_VIDEO.test(nome)) throw new Error(`Nome de vídeo inválido: ${nome}`);
+	return path.join(PASTA_VIDEOS, nome);
+}
+
+export function videoExiste(nome: string): boolean {
+	try {
+		return fs.statSync(caminhoVideo(nome)).isFile();
+	} catch {
+		return false;
+	}
+}
+
+// ---------- Limpeza ----------
+
+/** Apaga as imagens e vídeos que nenhum rascunho, modelo, anúncio enviado ou mensagem automática usa mais. */
+function limparArquivos() {
 	const d = db();
-	const usadas = new Set<string>();
+	const usados = new Set<string>();
 	const marcar = (a: Anuncio | undefined) => {
-		if (a?.imagem?.arquivo) usadas.add(a.imagem.arquivo);
+		if (a?.imagem?.arquivo) usados.add(a.imagem.arquivo);
+		if (a?.video?.arquivo) usados.add(a.video.arquivo);
 	};
 	Object.values(d.rascunhos).forEach(marcar);
 	Object.values(d.enviados).forEach(marcar);
@@ -236,14 +267,20 @@ function limparImagens() {
 	d.agendamentos.forEach((a) => marcar(a.mensagem));
 
 	const agora = Date.now();
-	for (const nome of fs.readdirSync(PASTA_IMAGENS)) {
-		if (!NOME_IMAGEM.test(nome) || usadas.has(nome)) continue;
-		const arquivo = path.join(PASTA_IMAGENS, nome);
-		try {
-			// Margem de 1 minuto para não apagar uma imagem que acabou de chegar
-			if (agora - fs.statSync(arquivo).mtimeMs > 60_000) fs.unlinkSync(arquivo);
-		} catch {
-			/* ignora */
+	const limpar = (pasta: string, valido: RegExp) => {
+		for (const nome of fs.readdirSync(pasta)) {
+			const parcial = nome.endsWith(SUFIXO_PARCIAL);
+			if (!parcial && (!valido.test(nome) || usados.has(nome))) continue;
+			const arquivo = path.join(pasta, nome);
+			try {
+				// Margem para não apagar um arquivo que acabou de chegar (ou um vídeo que ainda está baixando)
+				const margem = parcial ? 60 * 60_000 : 60_000;
+				if (agora - fs.statSync(arquivo).mtimeMs > margem) fs.unlinkSync(arquivo);
+			} catch {
+				/* ignora */
+			}
 		}
-	}
+	};
+	limpar(PASTA_IMAGENS, NOME_IMAGEM);
+	limpar(PASTA_VIDEOS, NOME_VIDEO);
 }

@@ -14,6 +14,28 @@ export interface ImagemAnuncio {
 	nome?: string;
 }
 
+export interface VideoDoYoutube {
+	/** O código do vídeo (o "v=" do link). */
+	id: string;
+	/** Link para assistir, já no formato youtube.com/watch?v=... */
+	link: string;
+	/** Título do vídeo, quando deu para descobrir. */
+	titulo?: string;
+	/** Imagem de capa do vídeo. */
+	capa: string;
+}
+
+export interface VideoAnuncio {
+	/** Arquivo guardado em data/videos (enviado do aparelho ou baixado de um link direto). */
+	arquivo?: string;
+	/** Nome original do arquivo, só para mostrar no painel. */
+	nome?: string;
+	/** Tamanho do arquivo em bytes. */
+	tamanho?: number;
+	/** Vídeo do YouTube: aparece com a capa e um botão para assistir. */
+	youtube?: VideoDoYoutube;
+}
+
 export interface BotaoLink {
 	texto: string;
 	url: string;
@@ -27,6 +49,8 @@ export interface Anuncio {
 	titulo: string;
 	descricao: string;
 	imagem: ImagemAnuncio | null;
+	/** Ausente = sem vídeo (anúncios salvos antes dos vídeos). */
+	video?: VideoAnuncio | null;
 	cor: number | null;
 	rodape: string;
 	mostrarData: boolean;

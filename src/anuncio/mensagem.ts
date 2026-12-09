@@ -1,7 +1,6 @@
 import path from 'node:path';
 import {
 	ActionRowBuilder,
-	AttachmentBuilder,
 	ButtonBuilder,
 	ButtonStyle,
 	EmbedBuilder,
@@ -16,11 +15,12 @@ import {
 	type SeparatorBuilder,
 	type TextDisplayBuilder,
 } from 'discord.js';
-import { caminhoImagem } from '../armazenamento';
+import { caminhoImagem, caminhoVideo } from '../armazenamento';
 import { emojiDoBotao, icone, trocarAtalhos } from '../emojis';
 import type { AnuncioComEnvio } from '../tipos';
 import { container, separador, texto, type ItemDoContainer } from '../util/ui';
 import { temDivisoria } from './base';
+import { TIPO_DA_EXTENSAO } from './video';
 
 /** Nos formatos novos (Container e Texto simples) a mensagem toda pode ter até 4.000 caracteres. */
 export const LIMITE_TEXTO_V2 = 4000;
@@ -29,6 +29,16 @@ export const MAX_DIVISORIAS = 10;
 const LINHA_DIVISORIA = /^\s*(?:-{3,}|_{3,}|—{2,}|–{2,}|─{3,}|━{3,})\s*$/;
 
 const avisoPrevia = () => `-# ${icone('olho')} Pré-visualização · só você está vendo isto`;
+
+const TIPO_IMAGEM: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+
+/** Arquivo que vai junto com a mensagem. É lido do disco só na hora do envio, aos poucos. */
+export interface Anexo {
+	caminho: string;
+	/** Nome com que aparece no Discord (e no attachment://). */
+	nome: string;
+	tipo: string;
+}
 
 export interface MensagemPronta {
 	content?: string;
@@ -42,7 +52,8 @@ export interface MensagemPronta {
 		| MediaGalleryBuilder
 		| SeparatorBuilder
 	)[];
-	files: AttachmentBuilder[];
+	/** Envie com enviarNoCanal / enviarPrevia (envio.ts), que mandam os arquivos sem lotar a memória. */
+	arquivos: Anexo[];
 	allowedMentions: MessageMentionOptions;
 	/** Presente nos formatos Container e Texto simples. */
 	flags?: MessageFlags.IsComponentsV2;
@@ -105,16 +116,26 @@ const seCouber = (original: string, trocado: string, limite: number) => (trocado
 /** Monta o anúncio exatamente como ele vai aparecer no canal (ou na pré-visualização). */
 export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): MensagemPronta {
 	const { guild } = opcoes;
-	const files: AttachmentBuilder[] = [];
+	const arquivos: Anexo[] = [];
 	let urlImagem: string | null = null;
 	if (m.imagem?.arquivo) {
-		const nome = `imagem${path.extname(m.imagem.arquivo)}`;
-		files.push(new AttachmentBuilder(caminhoImagem(m.imagem.arquivo), { name: nome }));
+		const extensao = path.extname(m.imagem.arquivo).slice(1);
+		const nome = `imagem.${extensao}`;
+		arquivos.push({ caminho: caminhoImagem(m.imagem.arquivo), nome, tipo: TIPO_IMAGEM[extensao] ?? 'application/octet-stream' });
 		urlImagem = `attachment://${nome}`;
 	} else if (m.imagem?.url) {
 		urlImagem = m.imagem.url;
 	}
 	const miniatura = urlImagem !== null && m.imagem?.posicao === 'miniatura';
+
+	let urlVideo: string | null = null;
+	if (m.video?.arquivo) {
+		const extensao = path.extname(m.video.arquivo).slice(1);
+		const nome = `video.${extensao}`;
+		arquivos.push({ caminho: caminhoVideo(m.video.arquivo), nome, tipo: TIPO_DA_EXTENSAO[extensao] ?? 'application/octet-stream' });
+		urlVideo = `attachment://${nome}`;
+	}
+	const youtube = m.video?.youtube;
 
 	const botoes = m.botoes.length
 		? [
@@ -150,12 +171,13 @@ export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): Mensage
 		// O rodapé do embed não mostra emojis personalizados, então fica como foi escrito
 		if (m.rodape) embed.setFooter({ text: m.rodape });
 		if (m.mostrarData) embed.setTimestamp();
-		const content = [aviso, mencao].filter(Boolean).join('\n');
+		// O embed não toca vídeo: o arquivo vai junto, fora da caixa, e o link do YouTube vira o player do Discord
+		const content = [aviso, mencao, youtube?.link].filter(Boolean).join('\n');
 		return {
 			...(content ? { content } : {}),
 			embeds: [embed],
 			components: botoes,
-			files,
+			arquivos,
 			allowedMentions,
 		};
 	}
@@ -177,6 +199,17 @@ export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): Mensage
 		} else corpo.push(texto(bloco));
 	});
 	if (urlImagem && !miniatura) corpo.push(new MediaGalleryBuilder().addItems((item) => item.setURL(urlImagem!)));
+	if (urlVideo) corpo.push(new MediaGalleryBuilder().addItems((item) => item.setURL(urlVideo!)));
+	else if (youtube) {
+		// Mensagens com os componentes novos não mostram o player do YouTube: vai a capa e um botão para assistir
+		const assistir = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Assistir no YouTube').setURL(youtube.link);
+		const emoji = emojiDoBotao(':play:', guild);
+		if (emoji) assistir.setEmoji(emoji);
+		corpo.push(
+			new MediaGalleryBuilder().addItems((item) => item.setURL(youtube.capa).setDescription((youtube.titulo ?? 'Vídeo do YouTube').slice(0, 1024))),
+			new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(assistir),
+		);
+	}
 	const rodape = textoRodape(m, guild);
 	if (rodape) corpo.push(texto(`-# ${rodape}`));
 	if (botoes.length && temDivisoria(m)) corpo.push(separador());
@@ -188,5 +221,5 @@ export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): Mensage
 	if (m.formato === 'container') components.push(container(corpo, m.cor));
 	else components.push(...corpo);
 
-	return { components, files, allowedMentions, flags: MessageFlags.IsComponentsV2 };
+	return { components, arquivos, allowedMentions, flags: MessageFlags.IsComponentsV2 };
 }

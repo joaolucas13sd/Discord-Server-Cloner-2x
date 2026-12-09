@@ -1,4 +1,4 @@
-import { DiscordAPIError, RESTJSONErrorCodes, type Guild } from 'discord.js';
+import { DiscordAPIError, HTTPError, RESTJSONErrorCodes, type Guild } from 'discord.js';
 import { ehIcone, emojiPorNome } from '../emojis';
 
 // ---------- Links e imagens ----------
@@ -116,10 +116,15 @@ export function formatarDuracao(segundos: number): string {
 /** Erro com uma mensagem pronta para mostrar a quem usa o bot. */
 export class ErroDeUsuario extends Error {}
 
+const ARQUIVO_GRANDE = 'o arquivo é grande demais para o limite de envio deste servidor';
+
 /** Traduz erros comuns do Discord para uma frase curta. */
 export function explicarErro(e: unknown): string {
+	if (e instanceof HTTPError && e.status === 413) return ARQUIVO_GRANDE;
 	if (e instanceof DiscordAPIError) {
 		switch (e.code) {
+			case RESTJSONErrorCodes.RequestEntityTooLarge:
+				return ARQUIVO_GRANDE;
 			case RESTJSONErrorCodes.MissingPermissions:
 				return 'estou sem permissão nesse canal';
 			case RESTJSONErrorCodes.MissingAccess:

@@ -11,6 +11,7 @@ Abre um editor só para você, onde cada mudança fica salva no rascunho:
 | **Formato** | Container (padrão: caixa com linha divisória e os botões dentro), Embed clássico ou Texto simples |
 | **Texto** | Título e descrição (até 4.000 caracteres, com negrito, listas, links, ícones e `-#` para texto pequeno). Uma linha só com `---` vira uma linha divisória |
 | **Imagem** | Link direto ou arquivo enviado do celular/PC, como imagem grande ou miniatura |
+| **Vídeo** | Arquivo enviado do celular/PC (MP4, MOV ou WEBM), link direto de um vídeo ou link do YouTube |
 | **Aparência** | Cor (prontas ou código hex), rodapé, data/hora do envio e a linha antes dos botões |
 | **Botões de link** | Até 5 botões com texto, link e emoji (`:loja:`, `:nome_do_emoji:`, 🛒 ou `<:nome:id>`) |
 | **Canal e menção** | Canal, quem notificar (ninguém, @everyone, @here ou um cargo) e publicar para quem segue o canal |
@@ -33,9 +34,18 @@ No formato **Container** (e também no Texto simples):
 
 O Embed clássico não tem linha divisória (é uma limitação do Discord): nele o `---` aparece como texto.
 
+### Vídeos
+
+No botão **Vídeo** do editor, envie o arquivo do celular ou PC, ou cole um link:
+
+- **Arquivo ou link direto** (MP4, MOV ou WEBM): no Container e no Texto simples, o vídeo toca dentro do anúncio. No Embed clássico ele vai junto, fora da caixa.
+- **Link do YouTube**: no Container e no Texto simples, aparece a capa do vídeo com um botão **Assistir no YouTube** (o Discord não toca YouTube no formato novo). No Embed clássico, o link vai na mensagem e o Discord mostra o player.
+
+O tamanho máximo é o limite de envio do seu servidor no Discord, que aumenta com o nível de impulso; o formulário mostra quanto é. O bot guarda o vídeo na pasta `data/videos` e o envia de novo a cada anúncio, inclusive nas mensagens automáticas.
+
 ### Ícones
 
-O bot vem com 90 ícones minimalistas de traço branco. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos.
+O bot vem com 91 ícones minimalistas de traço branco. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos.
 
 - **No texto** (anúncios e boas-vindas): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** do editor mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
@@ -129,7 +139,7 @@ Para o bot ficar online o tempo todo (Discloud, Square Cloud, VPS ou PC), veja o
 Dá para mudar isso em Configurações do servidor > Integrações > (seu bot).
 
 ## Dados salvos
-Rascunhos, modelos, imagens enviadas, mensagens automáticas e a configuração das boas-vindas ficam na pasta `data/`. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Rascunhos, modelos, imagens e vídeos enviados, mensagens automáticas e a configuração das boas-vindas ficam na pasta `data/`. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

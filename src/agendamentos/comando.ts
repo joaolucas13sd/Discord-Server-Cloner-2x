@@ -1,6 +1,5 @@
 import {
 	InteractionContextType,
-	MessageFlags,
 	PermissionFlagsBits,
 	SlashCommandBuilder,
 	type ButtonInteraction,
@@ -9,6 +8,7 @@ import {
 	type StringSelectMenuInteraction,
 } from 'discord.js';
 import { rascunhoVazio, temConteudo } from '../anuncio/base';
+import { enviarPrevia } from '../anuncio/envio';
 import { montarMensagem } from '../anuncio/mensagem';
 import { painelEditor } from '../anuncio/painel';
 import { apagarAgendamento, apagarRascunho, atualizarAgendamento, obterAgendamento, obterRascunho, salvarRascunho } from '../armazenamento';
@@ -109,11 +109,12 @@ export async function tratarComponente(i: Qualquer): Promise<boolean> {
 
 		case ID_AG.previa:
 			try {
-				const m = montarMensagem(a.mensagem, { previa: true, guild: i.guild });
-				await i.reply({ ...m, flags: m.flags ? FLAGS_PAINEL_NOVO : MessageFlags.Ephemeral });
+				await enviarPrevia(i, montarMensagem(a.mensagem, { previa: true, guild: i.guild }));
 			} catch (e) {
 				console.error('Erro na prévia da mensagem automática:', e);
-				if (!i.replied) await atualizar(i, detalhe(`${icone('aviso')} O Discord recusou a prévia: ${explicarErro(e)}.`));
+				const p = detalhe(`${icone('aviso')} O Discord recusou a prévia: ${explicarErro(e)}.`);
+				if (i.deferred) await editar(i, p);
+				else if (!i.replied) await atualizar(i, p);
 			}
 			break;
 

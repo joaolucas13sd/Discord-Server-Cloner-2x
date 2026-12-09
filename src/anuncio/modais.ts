@@ -11,6 +11,7 @@ import type { Modelo, Rascunho } from '../tipos';
 import { LIMITE_IMAGEM_MB, corHex } from '../util/validacao';
 import { TIPOS_DE_CANAL, campo, canalDeTexto, lista, opcao, rotulo, texto, trecho } from '../util/ui';
 import { CORES, MODAL, temDivisoria } from './base';
+import { formatarTamanho } from './video';
 
 /** O que a pessoa digitou num formulário que deu erro, para não precisar digitar de novo. */
 export type Tentativa = Record<string, string>;
@@ -66,6 +67,40 @@ export function modalImagem(r: Rascunho, tentativa?: Tentativa) {
 				).setRequired(true),
 			),
 		);
+}
+
+export function modalVideo(r: Rascunho, limite: number, tentativa?: Tentativa) {
+	const atual = r.video;
+	const tamanho = formatarTamanho(limite);
+	const explicacao = [
+		`Envie um vídeo do seu aparelho (MP4, MOV ou WEBM, até ${tamanho}) ou cole o link de um vídeo do YouTube ou de um arquivo de vídeo.`,
+		'-# No Container e no Texto simples o vídeo toca dentro do anúncio; no Embed clássico ele fica fora da caixa.',
+		'-# Do YouTube aparece a capa com um botão para assistir (o Discord não toca o YouTube no formato novo).',
+		atual?.arquivo ? `-# Vídeo atual: ${trecho(atual.nome ?? 'arquivo enviado', 40)}. Deixe os campos vazios para mantê-lo.` : '',
+	]
+		.filter(Boolean)
+		.join('\n');
+
+	const modal = new ModalBuilder()
+		.setCustomId(MODAL.video)
+		.setTitle('Vídeo do anúncio')
+		.addTextDisplayComponents(texto(explicacao))
+		.addLabelComponents(
+			rotulo('Link do vídeo', 'Do YouTube ou um link direto para o arquivo (.mp4, .mov ou .webm).').setTextInputComponent(
+				campo('link', { dica: 'https://youtu.be/... ou https://.../video.mp4', max: 2000, valor: tentativa?.link ?? atual?.youtube?.link }),
+			),
+			rotulo('Ou envie do seu aparelho', `Opcional. Até ${tamanho}. Se enviar um arquivo, o link é ignorado.`).setFileUploadComponent(
+				new FileUploadBuilder().setCustomId('arquivo').setRequired(false).setMaxValues(1),
+			),
+		);
+	if (atual) {
+		modal.addLabelComponents(
+			rotulo('Tirar o vídeo', 'Marque para o anúncio ficar sem vídeo.').setCheckboxComponent(
+				new CheckboxBuilder().setCustomId('tirar').setDefault(false),
+			),
+		);
+	}
+	return modal;
 }
 
 export function modalAparencia(r: Rascunho) {

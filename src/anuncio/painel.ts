@@ -10,7 +10,7 @@ import {
 } from 'discord.js';
 import { ID_AG } from '../agendamentos/ids';
 import { descreverHorario, nomeDoFuso } from '../agendamentos/tempo';
-import { LIMITE_AGENDAMENTOS, LIMITE_MODELOS, imagemExiste, obterAgendamento } from '../armazenamento';
+import { LIMITE_AGENDAMENTOS, LIMITE_MODELOS, imagemExiste, obterAgendamento, videoExiste } from '../armazenamento';
 import { emojiDoBotao, emojisDoAplicativo, galeria, icone, iconesProntos } from '../emojis';
 import type { Agendamento, Modelo, Rascunho } from '../tipos';
 import { corHex } from '../util/validacao';
@@ -30,6 +30,7 @@ import {
 } from '../util/ui';
 import { CORES, FORMATOS, ID, MAX_BOTOES, temConteudo, temDivisoria, temTexto } from './base';
 import { LIMITE_TEXTO_V2, blocosDeTexto, tamanhoTextoV2 } from './mensagem';
+import { formatarTamanho } from './video';
 
 interface Contexto {
 	guild: Guild;
@@ -68,6 +69,7 @@ export function pendencias(r: Rascunho, guild: Guild, member: GuildMember): stri
 		falta.push(`encurtar o texto (no formato ${FORMATOS[r.formato].nome} cabem até 4.000 caracteres)`);
 	}
 	if (r.imagem?.arquivo && !imagemExiste(r.imagem.arquivo)) falta.push('escolher a imagem de novo');
+	if (r.video?.arquivo && !videoExiste(r.video.arquivo)) falta.push('escolher o vídeo de novo');
 
 	const cargo = r.cargoId ? guild.roles.cache.get(r.cargoId) : undefined;
 	if (r.mencao === 'cargo' && !cargo) {
@@ -84,7 +86,9 @@ export function pendencias(r: Rascunho, guild: Guild, member: GuildMember): stri
 		if (!permissoes.has(PermissionFlagsBits.ViewChannel)) semPermissao.push('Ver canal');
 		if (!permissoes.has(PermissionFlagsBits.SendMessages)) semPermissao.push('Enviar mensagens');
 		if (r.formato === 'embed' && !permissoes.has(PermissionFlagsBits.EmbedLinks)) semPermissao.push('Inserir links');
-		if (r.imagem?.arquivo && !permissoes.has(PermissionFlagsBits.AttachFiles)) semPermissao.push('Anexar arquivos');
+		if ((r.imagem?.arquivo || r.video?.arquivo) && !permissoes.has(PermissionFlagsBits.AttachFiles)) {
+			semPermissao.push('Anexar arquivos');
+		}
 		if (semPermissao.length) falta.push(`me dar permissão em ${canal}: ${semPermissao.join(', ')}`);
 
 		// @everyone, @here e cargos não mencionáveis exigem a permissão "Mencionar todos"
@@ -114,13 +118,33 @@ function resumoTexto(r: Rascunho) {
 	return `**Texto**\n${linhas.join('\n')}`;
 }
 
-function resumoImagem(r: Rascunho) {
-	if (!r.imagem) return '**Imagem**\n-# Nenhuma imagem';
-	const posicao = r.imagem.posicao === 'grande' ? 'Imagem grande' : 'Miniatura';
-	const origem = r.imagem.arquivo
-		? `arquivo ${trecho(r.imagem.nome ?? 'enviado', 40)}`
-		: `link de ${trecho(hostDe(r.imagem.url ?? ''), 40)}`;
-	return `**Imagem**\n-# ${posicao} · ${origem}`;
+function resumoMidia(r: Rascunho) {
+	const linhas: string[] = [];
+	if (!r.imagem) linhas.push('-# Imagem · nenhuma');
+	else {
+		const posicao = r.imagem.posicao === 'grande' ? 'grande' : 'miniatura';
+		const origem = r.imagem.arquivo
+			? `arquivo ${trecho(r.imagem.nome ?? 'enviado', 40)}`
+			: `link de ${trecho(hostDe(r.imagem.url ?? ''), 40)}`;
+		linhas.push(`-# Imagem · ${posicao} · ${origem}`);
+	}
+
+	const video = r.video;
+	if (!video) linhas.push('-# Vídeo · nenhum');
+	else if (video.youtube) {
+		const nome = video.youtube.titulo ? `“${trecho(video.youtube.titulo, 50)}”` : video.youtube.id;
+		linhas.push(`-# Vídeo · YouTube · ${nome}`);
+		linhas.push(
+			r.formato === 'embed'
+				? '-# No Embed clássico o link vai na mensagem e o Discord mostra o player'
+				: '-# Aparece a capa do vídeo com um botão para assistir',
+		);
+	} else {
+		const tamanho = video.tamanho ? ` · ${formatarTamanho(video.tamanho)}` : '';
+		linhas.push(`-# Vídeo · arquivo ${trecho(video.nome ?? 'enviado', 40)}${tamanho}`);
+		if (r.formato === 'embed') linhas.push('-# No Embed clássico o vídeo fica fora da caixa');
+	}
+	return `**Imagem e vídeo**\n${linhas.join('\n')}`;
 }
 
 function resumoAparencia(r: Rascunho) {
@@ -196,7 +220,11 @@ export function painelEditor(r: Rascunho, ctx: Contexto) {
 			botao(ID.texto, 'Editar texto', { estilo: ButtonStyle.Primary, emoji: icone('editar') }),
 			botao(ID.icones, 'Ícones', { emoji: icone('brilho') }),
 		),
-		secao(resumoImagem(r), botao(ID.imagem, 'Imagem', { emoji: icone('imagem') })),
+		texto(resumoMidia(r)),
+		linha(
+			botao(ID.imagem, 'Imagem', { emoji: icone('imagem') }),
+			botao(ID.video, 'Vídeo', { emoji: icone('video') }),
+		),
 		secao(resumoAparencia(r), botao(ID.aparencia, 'Aparência', { emoji: icone('aparencia') })),
 		separador(),
 		secao(
