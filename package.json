@@ -1,7 +1,7 @@
 {
 	"name": "discord-bot-anuncios",
 	"version": "1.0.0",
-	"description": "Bot do Discord para fazer anúncios com /anúncio",
+	"description": "Bot do Discord com /anúncio (editor com pré-visualização) e /boas_vindas",
 	"main": "src/index.ts",
 	"private": true,
 	"scripts": {
@@ -12,12 +12,15 @@
 	},
 	"license": "ISC",
 	"dependencies": {
-		"discord.js": "^14.16.3",
-		"dotenv": "^16.4.5"
+		"discord.js": "^14.28.1",
+		"dotenv": "^16.4.5",
+		"tsx": "^4.19.2"
 	},
 	"devDependencies": {
 		"@types/node": "^22.10.0",
-		"tsx": "^4.19.2",
 		"typescript": "^5.7.2"
+	},
+	"engines": {
+		"node": ">=18"
 	}
 }

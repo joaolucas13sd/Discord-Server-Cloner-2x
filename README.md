@@ -1,45 +1,53 @@
-# Bot de Anúncios para Discord
+# Bot de Anúncios e Boas-vindas para Discord
 
-Bot oficial do Discord (discord.js v14 + TypeScript) com o comando **`/anúncio`**.
+Bot oficial do Discord (discord.js v14 + TypeScript) com dois comandos, ambos usando painéis com o visual novo do Discord.
 
-## O que o comando faz
+## `/anúncio`
 
-`/anúncio canal:#canal [mencionar] [cor] [imagem] [publicar]`
+Abre um editor só para você, onde cada mudança fica salva no rascunho:
 
-1. Você escolhe o canal e as opções.
-2. Abre uma janela onde você escreve o **título** (opcional) e a **mensagem** (aceita várias linhas e formatação do Discord, até 4000 caracteres).
-3. Aparece uma **prévia** só para você, mostrando o anúncio exatamente como vai ficar, o canal e quem será mencionado, com os botões:
-   - ✅ **Enviar**: posta o anúncio no canal e te mostra o link da mensagem
-   - ✏️ **Editar**: reabre a janela com o texto atual para você corrigir
-   - 🗑️ **Cancelar**: descarta o anúncio
-
-A prévia expira depois de 15 minutos sem uso.
-
-| Opção | Descrição |
+| Parte do painel | O que faz |
 |---|---|
-| `canal` | Canal de texto ou de anúncios (obrigatório) |
-| `mencionar` | Cargo a mencionar, inclusive `@everyone` |
-| `cor` | Azul (padrão), verde, amarelo, vermelho, roxo, laranja ou branco |
-| `imagem` | Imagem exibida no anúncio |
-| `publicar` | Em canais de anúncios, publica para os servidores que seguem o canal |
+| **Formato** | Embed (caixa clássica), Container (visual novo, com os botões dentro) ou Texto simples |
+| **Texto** | Título e descrição (até 4.000 caracteres, com negrito, listas, links, emojis e `-#` para texto pequeno) |
+| **Imagem** | Link direto ou arquivo enviado do celular/PC, como imagem grande ou miniatura |
+| **Aparência** | Cor (prontas ou código hex), rodapé e data/hora do envio |
+| **Botões de link** | Até 5 botões com texto, link e emoji (🛒, `<:nome:id>` ou `:nome:`) |
+| **Canal e menção** | Canal, quem notificar (ninguém, @everyone, @here ou um cargo) e publicar para quem segue o canal |
+| **Pré-visualizar** | Mostra só para você o anúncio exatamente como vai ficar |
+| **Salvar modelo** | Guarda o anúncio para o servidor reutilizar depois |
+| **Enviar** | Fica liberado quando não falta nada; o painel diz o que falta |
 
-Só membros com a permissão **Gerenciar mensagens** veem o comando. Para mencionar `@everyone` ou um cargo não mencionável, a pessoa também precisa da permissão **Mencionar @everyone**.
+No início do comando aparecem o rascunho salvo e os **modelos do servidor** (até 25). Depois de enviar, dá para abrir a mensagem, **reaproveitar** o anúncio ou começar outro.
+
+Só a menção escolhida em "Canal e menção" notifica; menções escritas no texto não avisam ninguém.
+
+## `/boas_vindas`
+
+Quando alguém entra no servidor, o bot envia uma mensagem automática. No painel você escolhe:
+
+- **Mensagem**, com estas palavras trocadas na hora: `{membro}` (menciona quem entrou), `{nome}`, `{servidor}` e `{contagem}` (total de membros)
+- **Canal** onde ela aparece
+- **Apagar depois de**: nunca, 5 s, 10 s, 30 s, 1 min… ou um tempo personalizado (ex.: `45s`, `2m`, `1h`, até 24 horas)
+- **Ligar/Desligar** sem perder a configuração, e **Enviar teste** para ver funcionando
+
+Se o bot reiniciar antes da hora de apagar uma mensagem, ele apaga quando voltar. Bots que entram no servidor são ignorados.
 
 ## Como configurar
 
 ### 1. Criar o bot
 1. Acesse o [Discord Developer Portal](https://discord.com/developers/applications) e clique em **New Application**.
-2. Em **General Information**, copie o **Application ID**: ele é o `CLIENT_ID`.
-3. Na aba **Bot**, clique em **Reset Token** e copie o token: ele é o `DISCORD_TOKEN`. **Não compartilhe esse token com ninguém.**
+2. Na aba **Bot**, clique em **Reset Token** e copie o token. **Não compartilhe com ninguém.**
+3. Ainda na aba **Bot**, ative **Server Members Intent** (em *Privileged Gateway Intents*) e salve. Sem isso o `/boas_vindas` não percebe quem entra (o `/anúncio` funciona mesmo assim).
 
 ### 2. Convidar o bot para o servidor
 Na aba **OAuth2 > URL Generator**:
 - Scopes: `bot` e `applications.commands`
-- Bot Permissions: `View Channels`, `Send Messages`, `Embed Links`, `Attach Files` (e `Mention Everyone` se for mencionar @everyone)
+- Bot Permissions: `View Channels`, `Send Messages`, `Embed Links`, `Attach Files` e, se for mencionar @everyone, `Mention Everyone`
 
 Abra o link gerado e escolha o seu servidor.
 
-### 3. Configurar e rodar
+### 3. Configurar e ligar
 É preciso ter o [Node.js](https://nodejs.org) 18 ou mais novo.
 
 ```bash
@@ -50,20 +58,28 @@ cp .env.example .env   # no Windows: copy .env.example .env
 Preencha o `.env`:
 ```
 DISCORD_TOKEN=seu_token
-CLIENT_ID=id_do_aplicativo
-GUILD_ID=id_do_seu_servidor   # opcional, faz o comando aparecer na hora
+GUILD_ID=id_do_seu_servidor   # opcional: faz os comandos aparecerem na hora
 ```
-> Para copiar o ID do servidor: ative o *Modo desenvolvedor* em Configurações > Avançado, depois clique com o botão direito no servidor e escolha **Copiar ID**.
 
 ```bash
-npm run deploy   # registra o /anúncio (só precisa rodar de novo se mudar o comando)
-npm start        # liga o bot
+npm start
 ```
 
-No Windows você também pode dar dois cliques em `start.bat`, que faz tudo isso.
+Ao ligar, o bot registra os comandos sozinho. Sem `GUILD_ID`, eles podem levar alguns minutos para aparecer; se não aparecerem, reinicie o app do Discord. No Windows, também dá para dar dois cliques em `start.bat`.
+
+> Para copiar o ID do servidor: ative o *Modo desenvolvedor* em Configurações > Avançado, depois clique com o botão direito no servidor e escolha **Copiar ID**.
+
+## Quem pode usar
+- `/anúncio`: quem tem **Gerenciar mensagens**
+- `/boas_vindas`: quem tem **Gerenciar servidor**
+
+Dá para mudar isso em Configurações do servidor > Integrações > (seu bot).
+
+## Dados salvos
+Rascunhos, modelos, imagens enviadas e a configuração das boas-vindas ficam na pasta `data/`. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
-- `npm start`: inicia o bot
-- `npm run dev`: inicia e reinicia sozinho quando o código muda
-- `npm run deploy`: registra os comandos de barra
+- `npm start`: liga o bot
+- `npm run dev`: liga e reinicia sozinho quando o código muda
+- `npm run deploy`: só registra os comandos, sem ligar o bot
 - `npm run typecheck`: verifica os tipos do TypeScript

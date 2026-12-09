@@ -1,3 +1,5 @@
 node_modules
 lib
 .env
+# Rascunhos, modelos e configurações salvos pelo bot
+data

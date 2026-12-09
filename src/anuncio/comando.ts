@@ -1,0 +1,376 @@
+import {
+	ChannelType,
+	InteractionContextType,
+	MessageFlags,
+	PermissionFlagsBits,
+	SlashCommandBuilder,
+	type ButtonInteraction,
+	type ChatInputCommandInteraction,
+	type ModalSubmitInteraction,
+	type StringSelectMenuInteraction,
+} from 'discord.js';
+import {
+	apagarModelo,
+	apagarRascunho,
+	guardarImagem,
+	listarModelos,
+	marcarComoEnviado,
+	obterEnviado,
+	obterRascunho,
+	salvarModelo,
+	salvarRascunho,
+} from '../armazenamento';
+import type { Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
+import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, trecho, type Painel } from '../util/ui';
+import {
+	ErroDeUsuario,
+	LIMITE_IMAGEM_MB,
+	baixarImagem,
+	ehAnexoDoDiscord,
+	ehLinkDeImagem,
+	explicarErro,
+	lerCorHex,
+	lerEmoji,
+	lerLink,
+} from '../util/validacao';
+import { CORES, FORMATOS, ID, MAX_BOTOES, MODAL, extrairAnuncio, rascunhoVazio, temConteudo, temTexto } from './base';
+import { montarMensagem } from './mensagem';
+import {
+	modalAparencia,
+	modalApagarModelo,
+	modalBotao,
+	modalEnvio,
+	modalImagem,
+	modalSalvarModelo,
+	modalTexto,
+	type Tentativa,
+} from './modais';
+import { painelEditor, painelEnviado, painelInicio, pendencias } from './painel';
+
+export const data = new SlashCommandBuilder()
+	.setName('anúncio')
+	.setDescription('Cria, pré-visualiza e envia um anúncio')
+	.setContexts(InteractionContextType.Guild)
+	.setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages);
+
+type Componente = ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'>;
+type Qualquer = Componente | ModalSubmitInteraction<'cached'>;
+
+const rascunhoAtual = (i: Qualquer) => obterRascunho(i.guildId, i.user.id) ?? rascunhoVazio();
+const ctx = (i: Qualquer, aviso?: string) => ({ guild: i.guild, member: i.member, aviso });
+const inicio = (i: Qualquer, aviso?: string) =>
+	painelInicio({ rascunho: obterRascunho(i.guildId, i.user.id), modelos: listarModelos(i.guildId), aviso });
+
+const atualizar = (i: Componente, p: Painel) => i.update({ ...p, flags: FLAGS_PAINEL });
+const editar = (i: Qualquer, p: Painel) => i.editReply({ ...p, flags: FLAGS_PAINEL });
+
+/** O que a pessoa digitou em um formulário que deu erro (para preencher na próxima vez). */
+const tentativas = new Map<string, Tentativa>();
+const chaveTentativa = (i: Qualquer, formulario: string) => `${i.guildId}:${i.user.id}:${formulario}`;
+function pegarTentativa(i: Qualquer, formulario: string) {
+	const t = tentativas.get(chaveTentativa(i, formulario));
+	tentativas.delete(chaveTentativa(i, formulario));
+	return t;
+}
+
+/** Evita enviar o mesmo anúncio duas vezes com um clique duplo. */
+const enviando = new Set<string>();
+
+export async function executar(i: ChatInputCommandInteraction<'cached'>) {
+	const rascunho = obterRascunho(i.guildId, i.user.id);
+	const modelos = listarModelos(i.guildId);
+	// Sem rascunho e sem modelos não há o que escolher no início: abre direto o editor
+	const p =
+		(!rascunho || !temConteudo(rascunho)) && modelos.length === 0
+			? painelEditor(rascunho ?? rascunhoVazio(), { guild: i.guild, member: i.member })
+			: painelInicio({ rascunho, modelos });
+	await i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
+}
+
+/** Trata botões, menus e formulários do /anúncio. Devolve false se a interação não for daqui. */
+export async function tratarComponente(i: Qualquer): Promise<boolean> {
+	if (!i.customId.startsWith('anu:')) return false;
+	if (i.isButton()) await tratarBotao(i);
+	else if (i.isStringSelectMenu()) await tratarLista(i);
+	else if (i.isModalSubmit()) await tratarModal(i);
+	return true;
+}
+
+async function tratarBotao(i: ButtonInteraction<'cached'>) {
+	const r = rascunhoAtual(i);
+
+	if (i.customId.startsWith(`${ID.botaoEditar}:`)) {
+		const indice = Number(i.customId.split(':')[2]);
+		if (!r.botoes[indice]) return atualizar(i, painelEditor(r, ctx(i)));
+		return i.showModal(modalBotao(r, indice, pegarTentativa(i, `botao:${indice}`)));
+	}
+
+	switch (i.customId) {
+		case ID.voltar:
+			return atualizar(i, inicio(i));
+		case ID.novo:
+			apagarRascunho(i.guildId, i.user.id);
+			return atualizar(i, painelEditor(rascunhoVazio(), ctx(i)));
+		case ID.continuar:
+			return atualizar(i, painelEditor(r, ctx(i)));
+		case ID.descartar:
+			apagarRascunho(i.guildId, i.user.id);
+			return atualizar(i, painelEditor(rascunhoVazio(), ctx(i, '🗑️ Rascunho descartado. Começando do zero.')));
+		case ID.reaproveitar: {
+			const enviado = obterEnviado(i.guildId, i.user.id);
+			if (!enviado) return atualizar(i, inicio(i, '⚠️ Não encontrei o último anúncio enviado.'));
+			const copia = structuredClone(enviado);
+			salvarRascunho(i.guildId, i.user.id, copia);
+			return atualizar(i, painelEditor(copia, ctx(i, '♻️ Anúncio carregado. Mude o que quiser e envie de novo.')));
+		}
+		case ID.apagarModelo: {
+			const modelos = listarModelos(i.guildId);
+			if (!modelos.length) return atualizar(i, inicio(i));
+			return i.showModal(modalApagarModelo(modelos));
+		}
+		case ID.texto:
+			return i.showModal(modalTexto(r));
+		case ID.imagem:
+			return i.showModal(modalImagem(r, pegarTentativa(i, 'imagem')));
+		case ID.aparencia:
+			return i.showModal(modalAparencia(r));
+		case ID.botaoNovo:
+			if (r.botoes.length >= MAX_BOTOES) return atualizar(i, painelEditor(r, ctx(i)));
+			return i.showModal(modalBotao(r, undefined, pegarTentativa(i, 'botao')));
+		case ID.envio:
+			return i.showModal(modalEnvio(r, i.guild));
+		case ID.salvarModelo:
+			return i.showModal(modalSalvarModelo(r));
+		case ID.previa:
+			return mostrarPrevia(i, r);
+		case ID.enviar:
+			return enviar(i, r);
+	}
+}
+
+async function tratarLista(i: StringSelectMenuInteraction<'cached'>) {
+	const valor = i.values[0];
+	if (i.customId === ID.formato) {
+		const r = rascunhoAtual(i);
+		if (valor in FORMATOS) {
+			r.formato = valor as Formato;
+			salvarRascunho(i.guildId, i.user.id, r);
+		}
+		return atualizar(i, painelEditor(r, ctx(i)));
+	}
+	if (i.customId === ID.usarModelo) {
+		const modelo = listarModelos(i.guildId).find((m) => m.nome === valor);
+		if (!modelo) return atualizar(i, inicio(i, '⚠️ Esse modelo não existe mais.'));
+		const r: Rascunho = { ...rascunhoVazio(), ...extrairAnuncio(modelo.anuncio), modelo: modelo.nome };
+		salvarRascunho(i.guildId, i.user.id, r);
+		return atualizar(i, painelEditor(r, ctx(i, `📄 Modelo “${trecho(modelo.nome)}” carregado.`)));
+	}
+}
+
+async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
+	if (!i.isFromMessage()) return;
+	await i.deferUpdate();
+	const [, , formulario, extra] = i.customId.split(':');
+	const r = rascunhoAtual(i);
+	const salvarEMostrar = (aviso?: string) => {
+		salvarRascunho(i.guildId, i.user.id, r);
+		return editar(i, painelEditor(r, ctx(i, aviso)));
+	};
+
+	switch (`anu:m:${formulario}`) {
+		case MODAL.texto:
+			r.titulo = i.fields.getTextInputValue('titulo').trim();
+			r.descricao = i.fields.getTextInputValue('descricao').trim();
+			return salvarEMostrar();
+
+		case MODAL.imagem:
+			return salvarImagem(i);
+
+		case MODAL.aparencia: {
+			const cor = i.fields.getStringSelectValues('cor')[0];
+			let aviso: string | undefined;
+			if (cor === 'sem') r.cor = null;
+			else if (cor === 'personalizada') {
+				const valor = lerCorHex(i.fields.getTextInputValue('hex'));
+				if (valor === null) aviso = '⚠️ Cor personalizada inválida: use um código como #FF8800. A cor não mudou.';
+				else r.cor = valor;
+			} else {
+				r.cor = CORES.find((c) => c.id === cor)?.valor ?? r.cor;
+			}
+			r.rodape = i.fields.getTextInputValue('rodape').trim();
+			r.mostrarData = i.fields.getCheckbox('data');
+			return salvarEMostrar(aviso);
+		}
+
+		case MODAL.botao: {
+			const indice = extra === undefined ? undefined : Number(extra);
+			const existe = indice !== undefined && r.botoes[indice] !== undefined;
+			if (existe && i.fields.getCheckbox('remover')) {
+				r.botoes.splice(indice!, 1);
+				return salvarEMostrar('🗑️ Botão removido.');
+			}
+			const digitado = {
+				texto: i.fields.getTextInputValue('texto').trim(),
+				link: i.fields.getTextInputValue('link').trim(),
+				emoji: i.fields.getTextInputValue('emoji').trim(),
+			};
+			let erro: string | undefined;
+			let emoji: string | undefined;
+			if (!digitado.texto) erro = 'escreva o texto do botão';
+			else if (!lerLink(digitado.link)) erro = 'o link precisa ser um endereço completo, começando com https://';
+			else if (digitado.emoji) {
+				const lido = lerEmoji(digitado.emoji, i.guild);
+				if ('erro' in lido) erro = lido.erro;
+				else emoji = lido.emoji;
+			}
+			if (!erro && !existe && r.botoes.length >= MAX_BOTOES) erro = `o anúncio já tem ${MAX_BOTOES} botões`;
+			if (erro) {
+				tentativas.set(chaveTentativa(i, existe ? `botao:${indice}` : 'botao'), digitado);
+				return editar(
+					i,
+					painelEditor(r, ctx(i, `⚠️ Botão não salvo: ${erro}. Toque nele de novo: o que você escreveu foi guardado.`)),
+				);
+			}
+			const novo = { texto: digitado.texto, url: digitado.link, ...(emoji ? { emoji } : {}) };
+			if (existe) r.botoes[indice!] = novo;
+			else r.botoes.push(novo);
+			return salvarEMostrar();
+		}
+
+		case MODAL.envio: {
+			const canal = i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first();
+			const mencao = i.fields.getStringSelectValues('mencao')[0] as TipoMencao;
+			const cargo = i.fields.getSelectedRoles('cargo')?.first();
+			r.canalId = canal?.id ?? null;
+			r.mencao = ['ninguem', 'everyone', 'here', 'cargo'].includes(mencao) ? mencao : 'ninguem';
+			r.cargoId = cargo?.id ?? null;
+			r.publicar = i.fields.getCheckbox('publicar');
+			const naoEhAnuncios =
+				r.publicar && canal && canal.type !== ChannelType.GuildAnnouncement
+					? 'ℹ️ "Publicar para quem segue o canal" só funciona em canais de anúncios.'
+					: undefined;
+			return salvarEMostrar(naoEhAnuncios);
+		}
+
+		case MODAL.salvarModelo: {
+			const nome = i.fields.getTextInputValue('nome').replace(/\s+/g, ' ').trim();
+			if (!nome) return editar(i, painelEditor(r, ctx(i, '⚠️ Dê um nome para o modelo.')));
+			const resultado = salvarModelo(i.guildId, {
+				nome,
+				anuncio: extrairAnuncio(r),
+				autorId: i.user.id,
+				atualizadoEm: Date.now(),
+			});
+			if (resultado === 'limite') {
+				return editar(
+					i,
+					painelEditor(r, ctx(i, '⚠️ O servidor já tem 25 modelos. Apague um no início do /anúncio para salvar outro.')),
+				);
+			}
+			r.modelo = nome;
+			return salvarEMostrar(
+				resultado === 'criado'
+					? `🔖 Modelo “${trecho(nome)}” salvo. Ele aparece no início do /anúncio.`
+					: `🔖 Modelo “${trecho(nome)}” atualizado.`,
+			);
+		}
+
+		case MODAL.apagarModelo: {
+			const nome = i.fields.getStringSelectValues('modelo')[0];
+			const apagou = apagarModelo(i.guildId, nome);
+			return editar(i, inicio(i, apagou ? `🗑️ Modelo “${trecho(nome)}” apagado.` : '⚠️ Esse modelo já tinha sido apagado.'));
+		}
+	}
+}
+
+async function salvarImagem(i: ModalSubmitInteraction<'cached'>) {
+	const posicao = i.fields.getStringSelectValues('posicao')[0];
+	const link = i.fields.getTextInputValue('link').trim();
+	const arquivo = i.fields.getUploadedFiles('arquivo')?.first();
+
+	const aplicar = (mudar: (r: Rascunho) => void, aviso?: string) => {
+		// Lê o rascunho de novo: ele pode ter mudado enquanto a imagem baixava
+		const r = rascunhoAtual(i);
+		mudar(r);
+		salvarRascunho(i.guildId, i.user.id, r);
+		return editar(i, painelEditor(r, ctx(i, aviso)));
+	};
+
+	if (posicao === 'sem') return aplicar((r) => (r.imagem = null), '🚫 Imagem removida.');
+	const pos: PosicaoImagem = posicao === 'miniatura' ? 'miniatura' : 'grande';
+
+	try {
+		if (arquivo) {
+			if (arquivo.size > LIMITE_IMAGEM_MB * 1024 * 1024) {
+				throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
+			}
+			const { dados, extensao } = await baixarImagem(arquivo.url);
+			return aplicar((r) => {
+				r.imagem = { posicao: pos, arquivo: guardarImagem(dados, extensao), nome: arquivo.name };
+			});
+		}
+		if (link) {
+			const url = lerLink(link);
+			if (!url) throw new ErroDeUsuario('o link precisa ser um endereço completo, começando com https://');
+			if (ehAnexoDoDiscord(url)) {
+				// Links de anexos do Discord expiram: baixa e guarda a imagem
+				const { dados, extensao } = await baixarImagem(url.toString());
+				const nome = decodeURIComponent(url.pathname.split('/').pop() ?? 'imagem');
+				return aplicar((r) => {
+					r.imagem = { posicao: pos, arquivo: guardarImagem(dados, extensao), nome };
+				});
+			}
+			if (!ehLinkDeImagem(url)) {
+				throw new ErroDeUsuario('use um link direto que termine em .png, .jpg, .gif ou .webp, ou envie o arquivo');
+			}
+			return aplicar((r) => (r.imagem = { posicao: pos, url: link }));
+		}
+		// Nada novo: mantém o arquivo atual (só muda a posição) ou tira a imagem de link
+		return aplicar((r) => {
+			r.imagem = r.imagem?.arquivo ? { ...r.imagem, posicao: pos } : null;
+		});
+	} catch (e) {
+		if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar imagem:', e);
+		tentativas.set(chaveTentativa(i, 'imagem'), { link });
+		return editar(i, painelEditor(rascunhoAtual(i), ctx(i, `⚠️ Não consegui usar a imagem: ${explicarErro(e)}.`)));
+	}
+}
+
+async function mostrarPrevia(i: ButtonInteraction<'cached'>, r: Rascunho) {
+	if (!temTexto(r)) return atualizar(i, painelEditor(r, ctx(i)));
+	try {
+		const m = montarMensagem(r, { previa: true });
+		await i.reply({ ...m, flags: m.flags ? FLAGS_PAINEL_NOVO : MessageFlags.Ephemeral });
+	} catch (e) {
+		console.error('Erro na pré-visualização:', e);
+		if (!i.replied) await atualizar(i, painelEditor(r, ctx(i, `⚠️ O Discord recusou a prévia: ${explicarErro(e)}.`)));
+	}
+}
+
+async function enviar(i: ButtonInteraction<'cached'>, r: Rascunho) {
+	const chave = `${i.guildId}:${i.user.id}`;
+	if (enviando.has(chave)) return i.deferUpdate();
+	if (pendencias(r, i.guild, i.member).length) return atualizar(i, painelEditor(r, ctx(i)));
+
+	enviando.add(chave);
+	try {
+		await i.deferUpdate();
+		const canal = canalDeTexto(i.guild, r.canalId)!;
+		const msg = await canal.send(montarMensagem(r));
+
+		let publicado: boolean | null = null;
+		if (r.publicar && canal.type === ChannelType.GuildAnnouncement) {
+			publicado = await msg.crosspost().then(
+				() => true,
+				() => false,
+			);
+		}
+		marcarComoEnviado(i.guildId, i.user.id, r);
+		await editar(i, painelEnviado({ url: msg.url, canalId: canal.id, publicado }));
+	} catch (e) {
+		console.error('Erro ao enviar anúncio:', e);
+		await editar(i, painelEditor(r, ctx(i, `⚠️ Não consegui enviar: ${explicarErro(e)}.`)));
+	} finally {
+		enviando.delete(chave);
+	}
+}

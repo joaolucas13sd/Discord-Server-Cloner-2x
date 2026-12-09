@@ -6,6 +6,5 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 if not exist "node_modules" call npm install
-call npm run deploy
 call npm start
 pause
