@@ -10,6 +10,7 @@ import * as customizar from './customizar/comando';
 import * as dm from './dm/comando';
 import { icone } from './emojis';
 import * as estoque from './estoque/comando';
+import * as produtos from './loja/painel';
 import * as painel from './painel/comando';
 import { funcoesLiberadas, painelSemPermissao, podeUsar, type Funcao } from './permissoes';
 import * as antiraid from './protecao/antiraid';
@@ -32,6 +33,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	sorteios,
 	sorteioDiario,
 	estoque,
+	produtos,
 	automacoes,
 	lock,
 	feedbacks,
@@ -58,6 +60,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	srtd: ['sorteios'],
 	est: ['estoque'],
 	estlog: ['estoque'],
+	prod: ['produtos'],
 	auto: ['automaticas', 'automacoes'],
 	lock: ['automacoes'],
 	fb: ['automacoes'],

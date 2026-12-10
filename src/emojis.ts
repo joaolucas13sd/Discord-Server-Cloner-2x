@@ -93,6 +93,11 @@ export const ICONES = {
 	microfone: { padrao: '🎙️', lucide: 'mic' },
 	microfone_off: { padrao: '🎙️', lucide: 'mic-off' },
 	fone_off: { padrao: '🎧', lucide: 'headphone-off' },
+	// Itens das contas (Produtos)
+	traje: { padrao: '👕', lucide: 'shirt' },
+	picareta: { padrao: '⛏️', lucide: 'pickaxe' },
+	planador: { padrao: '🪂', lucide: 'plane' },
+	espadas: { padrao: '⚔️', lucide: 'swords' },
 	varinha: { padrao: '🪄', lucide: 'wand-sparkles' },
 
 	// Loja e vendas

@@ -204,6 +204,43 @@ export interface Sorteio {
 	diario?: boolean;
 }
 
+/** Produtos: um tipo de post automático da loja (Jogos ou Contas). */
+export interface ConfigPostagem {
+	ativo: boolean;
+	canalId: string | null;
+	/** Produtos da loja acompanhados. */
+	produtos: string[];
+	/** Se alguém já escolheu os produtos (senão uso a sugestão ao abrir). */
+	escolheuProdutos: boolean;
+	cor: number;
+	/** Cargo marcado em cada post. */
+	cargoId: string | null;
+	ultimoErro: { em: number; motivo: string } | null;
+	/** Os últimos posts, do mais novo para o mais antigo. */
+	historico: { em: number; nome: string; url: string }[];
+}
+
+/** Produtos: posts automáticos com os jogos novos e as contas novas no estoque da loja. */
+export interface ConfigProdutos {
+	jogos: ConfigPostagem;
+	contas: ConfigPostagem;
+}
+
+/** Uma conta acompanhada: o estoque visto por último e o post dela que está à venda no canal. */
+export interface ContaVista {
+	qtd: number;
+	post?: { canalId: string; mensagemId: string; qtd: number };
+}
+
+/** O que já vi na loja, para postar só o que é novo (null = ainda sem a primeira olhada). */
+export interface VistosDaLoja {
+	/** Jogos já conhecidos (ids de produto ou de variação). */
+	jogos: string[] | null;
+	contas: Record<string, ContaVista> | null;
+	/** Tipos que precisam de uma nova olhada sem postar (ao ligar, a loja não respondeu). */
+	refazer?: ('jogos' | 'contas')[];
+}
+
 /** Call: o bot fica conectado numa call do servidor (só presença, sem áudio). */
 export interface ConfigCall {
 	ativo: boolean;

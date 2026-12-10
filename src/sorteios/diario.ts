@@ -423,7 +423,8 @@ export async function sortearDoDia(guild: Guild, { agora = Date.now(), sorteador
 		let catalogo: Catalogo | null = null;
 		if (lojaConfigurada()) {
 			// Se a loja não responder, sorteio com o que ficou guardado
-			catalogo = await buscarCatalogo().catch((e) => {
+			// Com o estoque exato dos produtos escolhidos, para preferir o que tem estoque
+			catalogo = await buscarCatalogo({ atualizar: true, conferir: c.produtos.map((p) => p.id) }).catch((e) => {
 				console.warn('Sorteio diário: não consegui consultar a loja, uso os produtos guardados:', e instanceof Error ? e.message : e);
 				return null;
 			});

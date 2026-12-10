@@ -23,6 +23,7 @@ import { aoMudarVoz, entrarNasCalls, pararCall } from './customizar/call';
 import { iniciarStatus, pararStatus } from './customizar/comando';
 import { sincronizarIcones } from './emojis';
 import { estado } from './estado';
+import { iniciarProdutos, pararProdutos } from './loja/produtos';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
 import { aoMensagemModeracao } from './protecao/moderacao';
@@ -87,6 +88,7 @@ function pararRelogios() {
 	pararLock();
 	pararStatus();
 	pararCall();
+	pararProdutos();
 }
 
 async function iniciar(p: Privilegiadas): Promise<void> {
@@ -151,6 +153,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarSorteioDiario(c);
 		iniciarLock(c);
 		iniciarStatus(c);
+		iniciarProdutos(c);
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
 		// Os ícones vão para o Discord em segundo plano; enquanto isso os painéis usam emojis comuns
 		sincronizarIcones(c.rest, c.application.id)

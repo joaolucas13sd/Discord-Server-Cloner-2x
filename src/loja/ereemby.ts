@@ -1,8 +1,14 @@
+import { resumirDescricao, type ResumoDaDescricao } from './descricao';
+
 /**
  * Leitura da loja na Ereemby (API v2): dados da loja, categorias, produtos e variações.
  *
  * Só leitura, com a chave EREEMBY_API_KEY do .env. Nunca lê o estoque: as linhas de estoque são
  * as contas e códigos entregues aos clientes. A quantidade disponível vem do próprio produto.
+ *
+ * As variações (com descrições enormes) não são baixadas inteiras a cada consulta: guardo uma
+ * cópia e peço só as que mudaram desde a última vez. A cada hora, e para os produtos que
+ * precisam do estoque exato (as contas acompanhadas), elas vêm inteiras.
  */
 
 const BASE = 'https://api.ereemby.app/api/v2';
@@ -10,7 +16,11 @@ const TEMPO_LIMITE = 15_000;
 /** Por quanto tempo reaproveito o catálogo (vários painéis e o monitor usam o mesmo). */
 const VALIDADE_CATALOGO = 90_000;
 const VALIDADE_LOJA = 60 * 60_000;
-const MAX_PAGINAS = 20;
+/** De quanto em quanto tempo as variações vêm inteiras (pega as apagadas e o estoque de todas). */
+const COMPLETO_A_CADA = 60 * 60_000;
+/** Itens por página: poucos, para cada página (com as descrições) ocupar pouca memória. */
+const POR_PAGINA = 50;
+const MAX_PAGINAS = 60;
 
 export type TipoDeErro = 'sem_chave' | 'chave' | 'limite' | 'fora';
 
@@ -59,7 +69,8 @@ export interface Produto {
 	id: string;
 	name: string;
 	url: string;
-	description: string | null;
+	/** O que interessa da descrição (ela mesma não fica guardada). */
+	resumo: ResumoDaDescricao | null;
 	category_id: string | null;
 	/** Preço em centavos. */
 	unit_amount: number;
@@ -72,6 +83,7 @@ export interface Produto {
 	delivery: Entrega | null;
 	images: Imagem[] | null;
 	created_at: string;
+	updated_at?: string;
 }
 
 export interface Variante {
@@ -87,7 +99,10 @@ export interface Variante {
 	delivery: Entrega | null;
 	image: string | null;
 	position: number | null;
+	/** O que interessa da descrição da variação, quando ela tem uma. */
+	resumo: ResumoDaDescricao | null;
 	created_at: string;
+	updated_at?: string;
 }
 
 export interface Catalogo {
@@ -120,13 +135,13 @@ async function pedir<T>(rota: string, params: Record<string, string | number> = 
 	return (await r.json()) as T;
 }
 
-/** Junta todas as páginas de uma lista (100 itens por página). */
-async function todasAsPaginas<T>(rota: string, params: Record<string, string | number> = {}): Promise<T[]> {
-	const itens: T[] = [];
+/** Junta todas as páginas de uma lista, já trocando cada item pela versão guardada (sem a descrição). */
+async function todasAsPaginas<T, R>(rota: string, params: Record<string, string | number>, guardar: (item: T) => R): Promise<R[]> {
+	const itens: R[] = [];
 	let cursor: string | undefined;
 	for (let n = 0; n < MAX_PAGINAS; n++) {
-		const pagina = await pedir<{ items?: T[]; next_cursor?: string | null }>(rota, { page_size: 100, ...params, ...(cursor ? { cursor } : {}) });
-		itens.push(...(pagina.items ?? []));
+		const pagina = await pedir<{ items?: T[]; next_cursor?: string | null }>(rota, { page_size: POR_PAGINA, ...params, ...(cursor ? { cursor } : {}) });
+		for (const item of pagina.items ?? []) itens.push(guardar(item));
 		cursor = pagina.next_cursor ?? undefined;
 		if (!cursor || !pagina.items?.length) break;
 	}
@@ -152,17 +167,70 @@ function lembrar<T>(validade: number, buscar: () => Promise<T>) {
 	obter.esquecer = () => {
 		valor = undefined;
 	};
+	/** O que já foi buscado (mesmo vencido), sem pedir de novo. */
+	obter.agora = (): T | undefined => valor?.dados;
 	return obter;
 }
 
 export const buscarLoja = lembrar(VALIDADE_LOJA, () => pedir<Loja>('/store'));
 
-export const buscarCatalogo = lembrar(VALIDADE_CATALOGO, async (): Promise<Catalogo> => {
-	const [produtos, variantes, arvore] = await Promise.all([
-		todasAsPaginas<Produto>('/products'),
-		todasAsPaginas<Variante>('/variants'),
+// ---------- Catálogo ----------
+
+type ComDescricao<T> = Omit<T, 'resumo'> & { description?: string | null };
+
+function guardarProduto({ description, ...p }: ComDescricao<Produto>): Produto {
+	return { ...p, resumo: resumirDescricao(description) };
+}
+
+function guardarVariante({ description, ...v }: ComDescricao<Variante>): Variante {
+	return { ...v, resumo: resumirDescricao(description) };
+}
+
+/** A cópia das variações e até quando ela vale. */
+interface Espelho {
+	variantes: Map<string, Variante>;
+	/** A mudança mais recente já lida (updated_at): a próxima consulta pede só o que veio depois. */
+	marca: string | null;
+	completoEm: number;
+}
+
+let espelho: Espelho | null = null;
+let catalogo: Catalogo | undefined;
+let fila: Promise<unknown> = Promise.resolve();
+
+const maisRecente = (lista: { updated_at?: string }[], atual: string | null) =>
+	lista.reduce<string | null>((m, v) => (v.updated_at && (!m || Date.parse(v.updated_at) > Date.parse(m)) ? v.updated_at : m), atual);
+
+/** A marca menos 1 segundo: a Ereemby guarda o horário das mudanças por segundo. */
+const umSegundoAntes = (iso: string) => new Date(Date.parse(iso) - 1000).toISOString();
+
+async function sincronizar(conferir: Set<string>): Promise<Catalogo> {
+	const [produtos, arvore] = await Promise.all([
+		todasAsPaginas('/products', {}, guardarProduto),
 		pedir<{ items?: Categoria[] }>('/categories').then((r) => r.items ?? []),
 	]);
+	let novo: Espelho;
+	if (!espelho || Date.now() - espelho.completoEm >= COMPLETO_A_CADA) {
+		const lista = await todasAsPaginas('/variants', {}, guardarVariante);
+		novo = { variantes: new Map(lista.map((v) => [v.id, v])), marca: maisRecente(lista, null), completoEm: Date.now() };
+	} else {
+		const params: Record<string, string> = espelho.marca ? { updated_after: umSegundoAntes(espelho.marca), order_by: 'updated_at' } : {};
+		const mudaram = await todasAsPaginas('/variants', params, guardarVariante);
+		const variantes = new Map(espelho.variantes);
+		for (const v of mudaram) variantes.set(v.id, v);
+		novo = { variantes, marca: maisRecente(mudaram, espelho.marca), completoEm: espelho.completoEm };
+		// O estoque muda sem mexer no updated_at: esses produtos vêm inteiros (e saem as variações apagadas)
+		const comVariacoes = new Set(produtos.filter((p) => p.has_variants).map((p) => p.id));
+		for (const id of conferir) {
+			if (!comVariacoes.has(id)) continue;
+			const delas = await todasAsPaginas('/variants', { product: id }, guardarVariante);
+			for (const [vid, v] of variantes) if (v.product_id === id) variantes.delete(vid);
+			for (const v of delas) variantes.set(v.id, v);
+		}
+	}
+	espelho = novo;
+
+	const variantes = [...novo.variantes.values()];
 	const porProduto = new Map<string, Variante[]>();
 	for (const v of variantes) {
 		const lista = porProduto.get(v.product_id) ?? [];
@@ -180,12 +248,34 @@ export const buscarCatalogo = lembrar(VALIDADE_CATALOGO, async (): Promise<Catal
 	};
 	percorrer(arvore);
 	return { produtos, variantes, porProduto, categorias, buscadoEm: Date.now() };
-});
+}
+
+/**
+ * Os produtos e variações da loja. Reaproveita o último catálogo por 90 segundos, a não ser com
+ * `atualizar`. Os produtos em `conferir` vêm com o estoque exato de cada variação.
+ */
+export function buscarCatalogo({ atualizar = false, conferir = [] }: { atualizar?: boolean; conferir?: Iterable<string> } = {}): Promise<Catalogo> {
+	const fresco = () => !atualizar && catalogo && Date.now() - catalogo.buscadoEm < VALIDADE_CATALOGO;
+	if (fresco()) return Promise.resolve(catalogo!);
+	const ids = new Set(conferir);
+	// Uma consulta por vez: quem chega durante uma consulta espera e, sem pressa, usa o resultado dela
+	const vez = fila.then(async () => {
+		if (fresco()) return catalogo!;
+		catalogo = await sincronizar(ids);
+		return catalogo;
+	});
+	fila = vez.catch(() => undefined);
+	return vez;
+}
+
+/** O último catálogo buscado (mesmo vencido), sem pedir de novo. */
+buscarCatalogo.agora = (): Catalogo | undefined => catalogo;
 
 /** Esquece o que foi buscado (ex.: depois de trocar a chave). */
 export function esquecerLoja() {
 	buscarLoja.esquecer();
-	buscarCatalogo.esquecer();
+	catalogo = undefined;
+	espelho = null;
 }
 
 // ---------- Formatação ----------
@@ -193,7 +283,7 @@ export function esquecerLoja() {
 /** 1599 → "R$ 15,99". */
 export function formatarPreco(centavos: number, moeda = 'BRL'): string {
 	try {
-		return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(centavos / 100).replace(/ /g, ' ');
+		return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(centavos / 100).replace(/\u00a0/g, ' ');
 	} catch {
 		return `${moeda} ${(centavos / 100).toFixed(2)}`;
 	}
@@ -202,26 +292,3 @@ export function formatarPreco(centavos: number, moeda = 'BRL'): string {
 /** Quantas unidades estão à venda, ou null quando a loja não controla o estoque desse item. */
 export const disponivel = (item: { available_quantity: number | null; inventory_tracked: boolean }) =>
 	item.inventory_tracked ? Math.max(0, item.available_quantity ?? 0) : null;
-
-const ENTIDADES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-
-/** A descrição da loja (HTML) como texto simples, uma ideia por linha. */
-export function textoDaDescricao(html: string | null): string {
-	if (!html) return '';
-	return html
-		.replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
-		.replace(/<br\s*\/?>/gi, '\n')
-		.replace(/<\/(p|div|li|h\d|tr|section|article)>/gi, '\n')
-		.replace(/<[^>]+>/g, '')
-		.replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (m, e: string) => {
-			if (e[0] === '#') {
-				const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
-				return Number.isFinite(n) ? String.fromCodePoint(n) : m;
-			}
-			return ENTIDADES[e.toLowerCase()] ?? m;
-		})
-		.split('\n')
-		.map((l) => l.replace(/[ \t]+/g, ' ').trim())
-		.filter(Boolean)
-		.join('\n');
-}

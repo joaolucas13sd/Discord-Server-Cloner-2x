@@ -18,6 +18,7 @@ import { FUSO, nomeDoFuso } from '../agendamentos/tempo';
 import { listarAgendamentos, listarSorteios, obterBoasVindas, obterConfig } from '../armazenamento';
 import { icone } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
+import { resumoProdutos } from '../loja/produtos';
 import { estado, portalDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { podeMudarCargos, podeUsar, type Funcao } from '../permissoes';
@@ -69,6 +70,7 @@ export const DESTINOS = {
 	dm: ['dm'],
 	sorteios: ['sorteios'],
 	estoque: ['estoque'],
+	produtos: ['produtos'],
 	protecao: ['protecao'],
 	customizar: ['customizar'],
 	icones: null,
@@ -102,6 +104,7 @@ function resumo(guild: Guild): string[] {
 				: 'nenhum acontecendo'
 		}`,
 		`${icone('estoque')} **Pedir estoque** · ${resumoEstoque(guild)}`,
+		`${icone('sacola')} **Produtos** · ${resumoProdutos(guild)}`,
 	];
 }
 
@@ -142,6 +145,7 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 			linha(
 				botao(ir('sorteios'), 'Sorteios', { estilo: ButtonStyle.Success, emoji: icone('sorteio'), desativado: bloqueado('sorteios') }),
 				botao(ir('estoque'), 'Pedir estoque', { estilo: ButtonStyle.Success, emoji: icone('estoque'), desativado: bloqueado('estoque') }),
+				botao(ir('produtos'), 'Produtos', { estilo: ButtonStyle.Success, emoji: icone('sacola'), desativado: bloqueado('produtos') }),
 				botao(ir('dm'), 'Enviar DM', { estilo: ButtonStyle.Primary, emoji: icone('email'), desativado: bloqueado('dm') }),
 			),
 			linha(
@@ -233,7 +237,7 @@ export function modalCargo(tipo: TipoCargo, guild: Guild) {
 	if (atual && guild.roles.cache.has(atual)) cargos.setDefaultRoles(atual);
 	const explicacao =
 		tipo === 'admin'
-			? 'Quem tiver este cargo consegue usar todas as funções do bot (anúncios, automações, DM, sorteios, pedidos de estoque, boas-vindas e configurações), mesmo sem as permissões do Discord.\n-# Trocar os cargos continua pedindo a permissão **Gerenciar cargos**.'
+			? 'Quem tiver este cargo consegue usar todas as funções do bot (anúncios, automações, DM, sorteios, pedidos de estoque, produtos, boas-vindas e configurações), mesmo sem as permissões do Discord.\n-# Trocar os cargos continua pedindo a permissão **Gerenciar cargos**.'
 			: 'Eu dou este cargo automaticamente a todo mundo que entrar no servidor.\n-# Ele precisa ficar abaixo do meu cargo, e eu preciso da permissão **Gerenciar cargos**.';
 	const modal = new ModalBuilder()
 		.setCustomId(`${MODAL_CFG.cargo}:${tipo}`)
