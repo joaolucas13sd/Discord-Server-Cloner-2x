@@ -18,7 +18,20 @@ import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { COR_CONTAS, COR_JOGOS, mensagemDaConta, mensagemDoJogo, type DadosDoPost } from './cartoes';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo } from './ereemby';
-import { acharItem, analisarConta, codigoDoItem, imagemDoJogo, itensDaLoja, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
+import { ID_LOJA } from './ids';
+import {
+	acharItem,
+	analisarConta,
+	codigoDoItem,
+	imagemDoJogo,
+	itensDaLoja,
+	nomeDaConta,
+	semImagens,
+	siglaDaLoja,
+	temEstoque,
+	temImagens,
+	type ItemDaLoja,
+} from './itens';
 
 /**
  * Produtos: posts automáticos da loja na Ereemby. Jogos: cada jogo novo na loja (com estoque)
@@ -184,8 +197,8 @@ async function postarConta(canal: TextChannel | NewsChannel, item: ItemDaLoja, c
 	try {
 		msg = await canal.send(mensagemDaConta(item, conta, codigo, 'venda', d));
 	} catch (e) {
-		if (!conta.imagens.length || !recusado(e)) throw e;
-		msg = await canal.send(mensagemDaConta(item, { ...conta, imagens: [] }, codigo, 'venda', d));
+		if (!temImagens(conta) || !recusado(e)) throw e;
+		msg = await canal.send(mensagemDaConta(item, semImagens(conta), codigo, 'venda', d));
 	}
 	return { postado: { em: Date.now(), nome: conta.nome, url: msg.url }, mensagemId: msg.id };
 }
@@ -208,21 +221,24 @@ async function mudarPost(guild: Guild, post: Post, conteudo: ReturnType<typeof m
 }
 
 /** A conta saiu da loja: o botão Comprar do post vira "Indisponível" (o resto do post fica como está). */
-async function marcarIndisponivel(guild: Guild, post: Post) {
+async function marcarIndisponivel(guild: Guild, post: Post, itemId: string) {
 	const canal = canalDeTexto(guild, post.canalId);
 	if (!canal) return;
 	try {
 		const msg = await canal.messages.fetch(post.mensagemId);
 		const json = msg.components.map((c) => c.toJSON());
 		const botoes = json.find((c) => c.type === ComponentType.ActionRow);
-		const principal = botoes?.type === ComponentType.ActionRow ? botoes.components[0] : undefined;
-		if (principal?.type !== ComponentType.Button || !('custom_id' in principal)) return;
-		Object.assign(principal as APIButtonComponentWithCustomId, {
+		if (botoes?.type !== ComponentType.ActionRow || botoes.components[0]?.type !== ComponentType.Button) return;
+		// O Comprar (link para o site, ou botão nos posts mais antigos) vira um botão desativado
+		const indisponivel: APIButtonComponentWithCustomId = {
+			type: ComponentType.Button,
+			custom_id: `${ID_LOJA.comprar}:${itemId}`,
 			label: 'Indisponível',
 			style: ButtonStyle.Danger,
 			disabled: true,
 			emoji: parseEmoji(icone('cadeado')) ?? undefined,
-		});
+		};
+		botoes.components[0] = indisponivel;
 		await msg.edit({ components: json, allowedMentions: { parse: [] } });
 	} catch {
 		// O post pode ter sido apagado
@@ -316,7 +332,7 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 			const estado = item.qtd === 0 ? 'vendido' : 'venda';
 			let r = await mudarPost(guild, vista.post, mensagemDaConta(item, conta, codigo(item), estado, d));
 			// Sem as imagens, se foram elas que o Discord recusou. Recusado de novo, desiste: senão tentaria a cada olhada
-			if (r === 'recusado' && conta.imagens.length) r = await mudarPost(guild, vista.post, mensagemDaConta(item, { ...conta, imagens: [] }, codigo(item), estado, d));
+			if (r === 'recusado' && temImagens(conta)) r = await mudarPost(guild, vista.post, mensagemDaConta(item, semImagens(conta), codigo(item), estado, d));
 			if (r === 'sumiu' || (r !== 'erro' && item.qtd === 0)) delete vista.post;
 			else if (r !== 'erro') vista.post.qtd = item.qtd;
 		}
@@ -325,7 +341,7 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 	for (const [id, vista] of Object.entries(contas)) {
 		if (acompanhadas.has(id)) continue;
 		// Saiu da loja (apagada ou desativada): o post vira "Indisponível". Se só saiu da lista, o post fica como está.
-		if (vista.post && !acharItem(cat, id)) await marcarIndisponivel(guild, vista.post);
+		if (vista.post && !acharItem(cat, id)) await marcarIndisponivel(guild, vista.post, id);
 		delete contas[id];
 	}
 	return { postados, erro };

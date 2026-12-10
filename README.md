@@ -163,14 +163,14 @@ Se o cliente não aceita mensagens na DM, a equipe fica sabendo e o pedido conti
 Posts automáticos da sua loja na Ereemby. Na primeira vez, o dono do bot toca em **Conectar loja** e cola a chave da API da loja (veja [Como configurar](#3-configurar-e-ligar)). Depois, **Produtos** tem duas opções:
 
 - **Jogos**: cada jogo novo que entra na loja, com estoque, vira um post no canal escolhido, com a capa do jogo (da Steam, quando é um jogo da Steam), as unidades, o tipo de entrega e o link para comprar.
-- **Contas**: cada conta nova no estoque vira um post com as informações da conta, as fotos (quando a descrição da conta tem), um código de identificação, o botão **Comprar**, o preço, as abas do vestiário (trajes, picaretas, gestos…) e o link da loja. Quando chega mais uma unidade da mesma conta, o post antigo sai e um novo aparece no fim do canal. Quando vende, o post é atualizado; quando acaba, o botão muda para **Vendido**. Se a conta sair da loja, o botão muda para **Indisponível**.
+- **Contas**: cada conta nova no estoque vira um post com as informações da conta, o banner dela (a mesma imagem do site; se a conta não tiver imagem no site, aparecem os itens do vestiário), um código de identificação, o botão **Comprar**, o preço, as abas do vestiário (trajes, picaretas, gestos…) e **Ver na loja**, que abre a página inicial da loja. Quando chega mais uma unidade da mesma conta, o post antigo sai e um novo aparece no fim do canal. Quando vende, o post é atualizado; quando acaba, o botão muda para **Vendido**. Se a conta sair da loja, o botão muda para **Indisponível**.
 
 Em cada opção você escolhe o **canal dos posts**, os **produtos acompanhados** (o bot sugere os da loja que parecem jogos ou contas), a **cor da barra** e um **cargo para marcar** em cada post. **Prévia** mostra um post de exemplo só para você, e **Postar agora** posta um item na hora, fora da vez.
 
 - O bot olha a loja a cada 2 minutos. O que já estava à venda quando você ligou não vira post, só o que entrar depois.
 - No máximo 5 posts de cada tipo por vez; o resto sai nas próximas olhadas, para não lotar o canal.
 - Nas Contas, só os itens com controle de estoque contam (é assim que o bot vê uma conta nova entrando).
-- O bot só lê a loja: nunca abre o estoque (as contas e códigos que os clientes recebem) e não vende nada sozinho. **Comprar** mostra o preço e leva para a página da loja.
+- O bot só lê a loja: nunca abre o estoque (as contas e códigos que os clientes recebem) e não vende nada sozinho. **Comprar** abre direto a página da conta no site. Por ser um botão de link, o Discord mostra ele em cinza, com uma setinha (não dá para deixar botões de link verdes).
 - Se algo impedir os posts (canal apagado, bot sem permissão, loja fora do ar), o motivo aparece no painel.
 
 ## Automações

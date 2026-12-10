@@ -175,12 +175,18 @@ export interface DadoDaConta {
 export interface Conta {
 	nome: string;
 	dados: DadoDaConta[];
-	/** Imagens da grade do post: os primeiros itens do vestiário, ou as fotos do produto. */
+	/** O banner da conta, o mesmo do site: a imagem da variação ou a primeira do produto. */
+	banner: string | null;
+	/** Sem banner, a grade do post: os primeiros itens do vestiário, ou as fotos do produto. */
 	imagens: string[];
 	abas: AbaDaConta[];
 	/** Link de um rastreador da conta (Tracker.gg, OP.GG...), se a descrição tiver. */
 	rastreador: Rastreador | null;
 }
+
+/** A conta sem nenhuma imagem: para quando o Discord recusa o post com elas. */
+export const semImagens = (c: Conta): Conta => ({ ...c, banner: null, imagens: [] });
+export const temImagens = (c: Conta) => !!c.banner || c.imagens.length > 0;
 
 /** O ícone de cada aba do vestiário (ou de cada número da conta), pelo nome. */
 export function iconeDoDado(nome: string): NomeIcone {
@@ -242,10 +248,9 @@ export function analisarConta(i: ItemDaLoja, categoria?: string | null): Conta {
 
 	const comImagem = abas.find((a) => a.itens.some((x) => x.imagem));
 	const fotos = [i.variante?.image, ...[...(i.produto.images ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((x) => x.url)];
-	const imagens = comImagem
-		? comImagem.itens.flatMap((x) => (x.imagem ? [x.imagem] : [])).slice(0, 10)
-		: [...new Set(fotos.filter((u): u is string => !!u && /^https:\/\//.test(u)))].slice(0, 4);
-	return { nome: nomeDaConta(i), dados, imagens, abas, rastreador: i.resumo?.rastreador ?? null };
+	const validas = [...new Set(fotos.filter((u): u is string => !!u && /^https:\/\//.test(u)))];
+	const imagens = comImagem ? comImagem.itens.flatMap((x) => (x.imagem ? [x.imagem] : [])).slice(0, 10) : validas.slice(0, 4);
+	return { nome: nomeDaConta(i), dados, banner: validas[0] ?? null, imagens, abas, rastreador: i.resumo?.rastreador ?? null };
 }
 
 // ---------- Código de identificação ----------
