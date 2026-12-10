@@ -163,9 +163,14 @@ Dá para fechar ou abrir à mão a qualquer momento (vale até o próximo horár
 Nos canais escolhidos (até 5, de texto, anúncios ou fórum), o bot:
 
 - **reage** a cada feedback com os emojis que os administradores escolherem (até 5);
-- **analisa o texto**: se o feedback parece negativo ("péssimo", "golpe", "não recomendo", "nota 2/10", 😡…), manda uma mensagem na DM de quem tem o Cargo de Administrador (ou do dono, se não houver cargo) com os botões **Apagar feedback** e **Manter**.
+- **analisa o texto**: se o feedback parece negativo ("péssimo", "golpe", "não recomendo", "0/10", 😡…), manda na DM a **Possível Avaliação Negativa**:
+  - informações do autor (tag, ID e perfil) e o texto do feedback;
+  - **Avaliação** (a nota, se a pessoa deu: "0/10", "nota 2", "1 estrela", ★★☆☆☆), **Tempo de Espera** ("2 dias", "demorou muito"), **Palavras-chave** e **Categorias** (Atendimento, Entrega, Produto, Preço / Pagamento, Golpe / Fraude, Reembolso);
+  - os botões **Apagar Mensagem**, **Não é Negativa** e **Ir para o Canal**. Quando alguém decide, o **Status da Mensagem** aparece na DM de todo mundo que recebeu o alerta.
 
-A análise entende frases como "não demorou" e "nada a reclamar", que não são negativas. Precisa da intent **Message Content** (veja a configuração).
+Quem recebe: o dono do servidor e quem tem o Cargo de Administrador (até 10 pessoas), ou as pessoas escolhidas em **Destinatários**. O botão **Testar alerta** manda um exemplo na sua DM, para ver como fica e conferir se a sua DM está aberta.
+
+A análise entende frases como "não demorou" e "nada a reclamar", que não são negativas. **Precisa da Message Content Intent** (veja a configuração): sem ela, o bot só reage aos feedbacks e o painel principal avisa que falta ativar.
 
 ### Invite Tracker
 Num canal escolhido, o bot avisa quem convidou cada pessoa que entra: *"@membro1 convidou @membro2 e agora tem 5 convites"*. A mensagem é personalizável, com `{convidou}`, `{convidou_nome}`, `{membro}`, `{membro_nome}`, `{convites}`, `{convites_texto}`, `{codigo}`, `{servidor}` e `{contagem}`. Também há mensagens próprias para quando a pessoa entra pelo link personalizado do servidor e para quando não dá para saber quem convidou.

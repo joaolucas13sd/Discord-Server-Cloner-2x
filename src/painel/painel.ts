@@ -18,7 +18,7 @@ import { FUSO, nomeDoFuso } from '../agendamentos/tempo';
 import { listarAgendamentos, listarSorteios, obterBoasVindas, obterConfig } from '../armazenamento';
 import { icone } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
-import { estado } from '../estado';
+import { estado, portalDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { podeMudarCargos, podeUsar, type Funcao } from '../permissoes';
 import {
@@ -105,6 +105,18 @@ function resumo(guild: Guild): string[] {
 	];
 }
 
+/** Aviso no painel principal quando falta ativar intents privilegiadas no Developer Portal. */
+function avisoDeIntents(appId: string): string | null {
+	const faltam = [
+		!estado.intentMembros && { nome: 'Server Members Intent', para: 'boas-vindas, Cargo de Membro, entradas/saídas e Invite Tracker' },
+		!estado.intentConteudo && { nome: 'Message Content Intent', para: 'alertas de feedback negativo, anti-invite e self-bot' },
+	].filter((f) => f !== false);
+	if (!faltam.length) return null;
+	const nomes = faltam.map((f) => `**${f.nome}**`).join(' e ');
+	const parados = faltam.map((f) => f.para).join(', ');
+	return `${icone('aviso')} Falta ativar ${nomes} no [Developer Portal](${portalDoBot(appId)}) → Bot → Save Changes, e me reiniciar. Sem ${faltam.length > 1 ? 'elas' : 'ela'}, ${parados} ficam parados.`;
+}
+
 /** O painel de controle: banner, saudação, um resumo e um botão para cada função. */
 export function painelPrincipal(member: GuildMember, permissoes: Permissoes, aviso?: string): PainelComArquivos {
 	const guild = member.guild;
@@ -114,6 +126,8 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 	const topo = [`## ${saudacao()}, ${escapeMarkdown(member.displayName)}!`, '-# Aqui você gerencia o bot de um jeito simples e rápido.'];
 	if (aviso) topo.push(aviso);
 	itens.push(texto(topo.join('\n')), separador(), texto(resumo(guild).join('\n')));
+	const intents = avisoDeIntents(member.client.user.id);
+	if (intents) itens.push(texto(`-# ${intents}`));
 
 	const bloqueado = (d: Destino) => !podeAbrir(member, d, permissoes);
 	const nomeDoBot = escapeMarkdown(guild.members.me?.displayName ?? member.client.user.username);

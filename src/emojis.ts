@@ -70,6 +70,7 @@ export const ICONES = {
 	automacao: { padrao: '🤖', lucide: 'bot' },
 	cadeado_aberto: { padrao: '🔓', lucide: 'lock-open' },
 	feedback: { padrao: '💭', lucide: 'message-square-heart' },
+	feedback_negativo: { padrao: '🚨', lucide: 'message-square-warning' },
 	convite: { padrao: '📨', lucide: 'mail-plus' },
 	moderacao: { padrao: '🔨', lucide: 'gavel' },
 	raid: { padrao: '🛡️', lucide: 'shield-alert' },

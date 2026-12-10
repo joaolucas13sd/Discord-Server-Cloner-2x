@@ -236,6 +236,25 @@ export interface ConfigFeedbacks {
 	emojis: string[];
 	/** Aviso na DM dos administradores quando um feedback parece negativo. */
 	alertarNegativos: boolean;
+	/** Quem recebe os alertas na DM. Vazio = o dono do servidor e quem tem o Cargo de Administrador. */
+	destinatarios: string[];
+}
+
+/** Um alerta de feedback negativo ("Possível Avaliação Negativa") enviado na DM. */
+export interface AlertaFeedback {
+	/** Canal e mensagem do feedback. */
+	canal: string;
+	mensagem: string;
+	autor: { id: string; tag: string; avatar: string };
+	conteudo: string;
+	/** Quando o feedback foi enviado e quando eu mandei o alerta (ms). */
+	enviadaEm: number;
+	detectadoEm: number;
+	analise: { avaliacao: string | null; espera: string | null; palavras: string[]; categorias: string[] };
+	/** O alerta na DM de cada pessoa: [canal da DM, mensagem]. */
+	copias: [string, string][];
+	/** O que foi decidido, por quem e quando. */
+	status?: { acao: 'apagada' | 'mantida'; por: string; em: number };
 }
 
 export interface RecompensaConvite {

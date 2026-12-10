@@ -1,23 +1,28 @@
 import {
+	ButtonBuilder,
 	ButtonStyle,
 	ChannelSelectMenuBuilder,
 	ChannelType,
 	MessageFlags,
 	ModalBuilder,
 	PermissionFlagsBits,
+	Routes,
 	SectionBuilder,
 	ThumbnailBuilder,
+	UserSelectMenuBuilder,
 	escapeMarkdown,
 	type ButtonInteraction,
+	type Client,
 	type Guild,
 	type Message,
 	type ModalSubmitInteraction,
+	type User,
 } from 'discord.js';
 import { lerModulo, obterConfig, salvarModulo, verModulo } from '../armazenamento';
 import { emojiDoBotao, icone, recarregarEmojisDoApp } from '../emojis';
-import { estado } from '../estado';
+import { estado, portalDoBot } from '../estado';
 import { ehAdminDoBot } from '../permissoes';
-import type { ConfigFeedbacks } from '../tipos';
+import type { AlertaFeedback, ConfigFeedbacks } from '../tipos';
 import { apagarMensagem } from '../util/discord';
 import {
 	botao,
@@ -37,17 +42,25 @@ import {
 	type Painel,
 } from '../util/ui';
 import { explicarErro, lerEmoji } from '../util/validacao';
+import { analisarFeedback, type AnaliseFeedback } from './feedbacks-analise';
 import { ID_AUTO } from './ids';
+
+export { analisarFeedback } from './feedbacks-analise';
 
 /**
  * Monitorar feedbacks: reajo a todo feedback com os emojis escolhidos e, quando um parece negativo,
- * pergunto na DM dos administradores se devo apagar.
+ * aviso na DM dos administradores ("Possível Avaliação Negativa"), com botões para apagar.
  */
 
 const MODULO = 'feedbacks';
+/** Alertas enviados, para atualizar a DM de todo mundo quando alguém decidir. */
+const MODULO_ALERTAS = 'feedbacks_alertas';
+const MAX_ALERTAS = 100;
 const MAX_CANAIS = 5;
 const MAX_EMOJIS = 5;
+const MAX_DESTINATARIOS = 10;
 const TIPOS_FEEDBACK = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum] as const;
+const COR_ALERTA = 0xff4500;
 
 const ID = {
 	inicio: 'fb:inicio',
@@ -55,82 +68,19 @@ const ID = {
 	canais: 'fb:canais',
 	emojis: 'fb:emojis',
 	alertas: 'fb:alertas',
+	destinatarios: 'fb:destinatarios',
+	testar: 'fb:testar',
 } as const;
-const MODAL = { canais: 'fb:m:canais', emojis: 'fb:m:emojis' } as const;
-/** Botões da DM dos administradores: + ":<servidor>:<canal>:<mensagem>". Funcionam fora do servidor. */
+const MODAL = { canais: 'fb:m:canais', emojis: 'fb:m:emojis', destinatarios: 'fb:m:destinatarios' } as const;
+/**
+ * Botões da DM: + ":<servidor>:<canal>:<mensagem>" (ou ":<servidor>:teste:<canal>" no alerta de
+ * teste). Funcionam fora do servidor.
+ */
 export const ID_FEEDBACK_DM = { apagar: 'fbdm:apagar', manter: 'fbdm:manter' } as const;
 
-const padrao = (): ConfigFeedbacks => ({ ativo: false, canais: [], emojis: [':coracao:', ':estrela:'], alertarNegativos: true });
+const padrao = (): ConfigFeedbacks => ({ ativo: false, canais: [], emojis: [':coracao:', ':estrela:'], alertarNegativos: true, destinatarios: [] });
 const ler = (guildId: string) => lerModulo(guildId, MODULO, padrao);
 const salvar = (guildId: string, c: ConfigFeedbacks) => salvarModulo(guildId, MODULO, c);
-
-// ---------- Análise do texto ----------
-
-const normalizar = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
-/** Frases que parecem negativas, mas não são ("não demorou", "nada ruim"...). */
-const NEUTRAS = [
-	/\bnao (e|eh|foi|era|achei|ficou|esta|ta) (nada )?(ruim|pessim\w*|demorad\w*|lent\w*|golpe|fake|car\w*|dificil)\b/g,
-	/\bnada (ruim|demorad\w*|de errado|a reclamar)\b/g,
-	/\b(sem|nenhum|nenhuma|zero) (problemas?|defeitos?|reclamac\w*|demora|atraso)\b/g,
-	/\bnao (demorou|demora|travou|trava|atrasou|deu problema)\b/g,
-	/\bnao tenho (do que|nada a|nada pra|nada para) reclamar\b/g,
-	/\bnunca (tive|deu|teve) problema\w*\b/g,
-];
-
-const NEGATIVAS: [RegExp, number][] = [
-	[/\bnao (recomendo|indico|comprem|compre|confiem|confio|voltarei|volto|gostei|curti)\b/g, 3],
-	[/\b(golpe\w*|golpista\w*|scam|fraude\w*|estelionat\w*|ladra\w*|roub\w*|engan\w*|mentir\w*|falsificad\w*)\b/g, 3],
-	[/\b(pessim\w*|horrivel|horriveis|horroros\w*|lixo|porcaria|merda|bosta|nojent\w*|odiei|detestei|ridicul\w*|vergonh\w*|decepc\w*|decepcion\w*|arrepend\w*|ruim|ruins|pior|piores)\b/g, 2],
-	[/\b(nao|nunca) (chegou|recebi|entregaram|entregou|funciona\w*|resolve\w*|resolveram|responde\w*|respondeu|atende\w*|atendeu)\b/g, 2],
-	[/\b(reembolso|estorno|procon|reclame aqui|chargeback|devolucao)\b/g, 2],
-	[/\bnunca mais\b/g, 2],
-	[/\b(demorou|demora|demorando|atrasou) (muito|demais|horas|dias|semanas)\b/g, 2],
-	[/(?:^|\s)(?:nota\s*)?[0-4]\s*\/\s*10\b/g, 3],
-	[/(?:^|\s)(?:nota\s*)?[0-2]\s*\/\s*5\b/g, 3],
-	[/\bnota\s*[0-4]\b/g, 3],
-	[/\b(0|zero|1|uma|2|duas) estrelas?\b/g, 3],
-	[/\b(fraco|fraca|lento|lenta|caro|cara|demorad\w*|atrasad\w*|descaso|desrespeit\w*|furada|bugad\w*|travand\w*|quebrad\w*|defeito\w*|problema\w*|reclama\w*)\b/g, 1],
-];
-
-const POSITIVAS: [RegExp, number][] = [
-	[/\b(otim\w*|excelente\w*|perfeit\w*|maravilh\w*|incrive\w*|sensaciona\w*|espetacula\w*|impecave\w*|top|show|amei|adorei|recomendo|indico|confiave\w*|satisfeit\w*|parabens|agradec\w*|obrigad\w*|rapid\w*|eficiente\w*|atencios\w*|honest\w*)\b/g, 2],
-	[/\b(muito|super|bem|mt) (bom|boa|rapido|rapida|atencioso|atenciosa|facil|legal)\b/g, 2],
-	[/\b(bom|boa|gostei|legal|tranquilo|certinho|chegou|funcionou|recebi)\b/g, 1],
-	[/(?:^|\s)(?:nota\s*)?(10|[7-9])\s*\/\s*10\b/g, 3],
-	[/(?:^|\s)(?:nota\s*)?[45]\s*\/\s*5\b/g, 3],
-	[/\bnota\s*(10|[7-9])\b/g, 3],
-	[/\b(4|quatro|5|cinco) estrelas\b/g, 3],
-];
-
-const EMOJIS_NEGATIVOS = /😡|🤬|😠|👎|💩|😤|😞|😒|🙄|😢|😭|🤮|🤡|😑|😖|😩|💔/gu;
-const EMOJIS_POSITIVOS = /❤|😍|🥰|👍|🔥|😁|😊|🤩|💯|🙏|👏|💖|💜|💙|💚|😎|✅|🥳|😄|😃/gu;
-
-/** Dá pontos para o que parece negativo e para o que parece positivo. Negativo = mais pontos negativos (e pelo menos 2). */
-export function analisarFeedback(original: string): { negativo: boolean; motivos: string[] } {
-	let t = normalizar(original);
-	for (const r of NEUTRAS) t = t.replace(r, ' ');
-	let negativos = 0;
-	let positivos = 0;
-	const motivos: string[] = [];
-	for (const [r, peso] of NEGATIVAS) {
-		const achados = t.match(r);
-		if (!achados) continue;
-		negativos += peso * Math.min(achados.length, 2);
-		motivos.push(...achados.slice(0, 2).map((a) => a.trim()));
-		// Tira o trecho para "não recomendo" não contar também como "recomendo"
-		t = t.replace(r, ' ');
-	}
-	for (const [r, peso] of POSITIVAS) positivos += peso * Math.min(t.match(r)?.length ?? 0, 2);
-	const estrelas = original.match(/⭐|★|🌟/gu)?.length ?? 0;
-	if (estrelas >= 1 && estrelas <= 2) {
-		negativos += 3;
-		motivos.push(`${estrelas} ${estrelas === 1 ? 'estrela' : 'estrelas'}`);
-	} else if (estrelas >= 4) positivos += 3;
-	negativos += Math.min(original.match(EMOJIS_NEGATIVOS)?.length ?? 0, 3);
-	positivos += Math.min(original.match(EMOJIS_POSITIVOS)?.length ?? 0, 3);
-	return { negativo: negativos >= 2 && negativos > positivos, motivos: [...new Set(motivos)].slice(0, 4) };
-}
 
 // ---------- Mensagens nos canais de feedback ----------
 
@@ -161,106 +111,217 @@ export async function aoMensagemFeedback(m: Message) {
 	if (!c.alertarNegativos || !estado.intentConteudo || !m.content.trim()) return;
 	const analise = analisarFeedback(m.content);
 	if (!analise.negativo) return;
-	console.log(`Feedback negativo de ${m.author.tag} em "${m.guild.name}" (${analise.motivos.join(', ')}). Avisando os administradores.`);
-	await alertarAdministradores(m, analise.motivos);
+	console.log(`Feedback negativo de ${m.author.tag} em "${m.guild.name}" (${analise.motivos.join(', ')}). Avisando na DM.`);
+	await alertarAdministradores(m, c, analise);
 }
 
-/** Quem recebe os alertas: quem tem o Cargo de Administrador (até 10), ou o dono do servidor. */
-const destinatarios = new Map<string, { em: number; ids: string[] }>();
-const VALIDADE_DESTINATARIOS = 10 * 60_000;
-const MAX_DESTINATARIOS = 10;
+// ---------- Alerta na DM ----------
 
-async function quemRecebe(guild: Guild): Promise<string[]> {
-	const guardado = destinatarios.get(guild.id);
+/** Quem recebe por padrão: o dono do servidor e quem tem o Cargo de Administrador (até 10 pessoas). */
+const destinatariosPadrao = new Map<string, { em: number; ids: string[] }>();
+const VALIDADE_DESTINATARIOS = 10 * 60_000;
+
+async function quemRecebe(guild: Guild, c: Readonly<ConfigFeedbacks>): Promise<string[]> {
+	if (c.destinatarios?.length) return c.destinatarios.slice(0, MAX_DESTINATARIOS);
+	const guardado = destinatariosPadrao.get(guild.id);
 	if (guardado && Date.now() - guardado.em < VALIDADE_DESTINATARIOS) return guardado.ids;
-	let ids: string[] = [];
+	const ids = new Set([guild.ownerId]);
 	const cargo = obterConfig(guild.id).cargoAdmin;
 	const role = cargo ? guild.roles.cache.get(cargo) : undefined;
 	if (role) {
 		// Buscar todos os membros pesa em servidores enormes: aí uso só quem já está na memória
 		const membros = estado.intentMembros && guild.memberCount <= 10_000 ? await guild.members.fetch().catch(() => null) : null;
 		const comCargo = membros ? membros.filter((m) => m.roles.cache.has(role.id)) : role.members;
-		ids = [...comCargo.filter((m) => !m.user.bot).keys()].slice(0, MAX_DESTINATARIOS);
+		for (const id of comCargo.filter((m) => !m.user.bot).keys()) ids.add(id);
 	}
-	if (!ids.length) ids = [guild.ownerId];
-	destinatarios.set(guild.id, { em: Date.now(), ids });
-	return ids;
+	const lista = [...ids].slice(0, MAX_DESTINATARIOS);
+	destinatariosPadrao.set(guild.id, { em: Date.now(), ids: lista });
+	return lista;
 }
 
-function alerta(m: Message<true>, motivos: string[]) {
-	const conteudo = m.content.length > 1500 ? `${m.content.slice(0, 1499)}…` : m.content;
-	const citacao = conteudo
-		.split('\n')
-		.map((l) => `> ${l}`)
-		.join('\n');
-	const topo = [`## ${icone('aviso')} Feedback negativo`, `Um feedback em **${escapeMarkdown(m.guild.name)}** parece negativo. Quer que eu apague?`].join('\n');
-	const icon = m.guild.iconURL({ size: 256 });
-	const sufixo = `${m.guildId}:${m.channelId}:${m.id}`;
+type Alertas = Record<string, AlertaFeedback>;
+const lerAlertas = (guildId: string) => lerModulo<Alertas>(guildId, MODULO_ALERTAS, () => ({}));
+
+/** Guarda o alerta (os 100 mais recentes de cada servidor). */
+function guardarAlerta(guildId: string, a: AlertaFeedback) {
+	const todos = lerAlertas(guildId);
+	todos[a.mensagem] = a;
+	const ids = Object.keys(todos).sort((x, y) => todos[x].detectadoEm - todos[y].detectadoEm);
+	for (const id of ids.slice(0, Math.max(0, ids.length - MAX_ALERTAS))) delete todos[id];
+	salvarModulo(guildId, MODULO_ALERTAS, todos);
+}
+
+const link = (guildId: string, canalId: string, mensagemId?: string) => `https://discord.com/channels/${guildId}/${canalId}${mensagemId ? `/${mensagemId}` : ''}`;
+/** Valor dentro de `código` (sem crases, que quebrariam a formatação). */
+const codigo = (valor: string) => `\`${valor.replace(/`/g, 'ˋ').replace(/\s+/g, ' ').trim() || '-'}\``;
+/** O feedback num bloco de código, com os emojis do servidor como :nome:. */
+function blocoDeCodigo(conteudo: string): string {
+	const limpo = conteudo.replace(/<a?:(\w{1,32}):\d{17,20}>/g, ':$1:').replace(/```/g, '`​`​`');
+	return `\`\`\`\n${limpo}\n\`\`\``;
+}
+const MAX_CONTEUDO = 1500;
+
+function novoAlerta(autor: User, canal: string, mensagem: string, conteudo: string, enviadaEm: number, analise: AnaliseFeedback): AlertaFeedback {
+	return {
+		canal,
+		mensagem,
+		autor: { id: autor.id, tag: autor.tag, avatar: autor.displayAvatarURL({ size: 256 }) },
+		conteudo: conteudo.length > MAX_CONTEUDO ? `${conteudo.slice(0, MAX_CONTEUDO - 1)}…` : conteudo,
+		enviadaEm,
+		detectadoEm: Date.now(),
+		analise: { avaliacao: analise.avaliacao, espera: analise.espera, palavras: analise.motivos, categorias: analise.categorias },
+		copias: [],
+	};
+}
+
+const EXEMPLO_DE_TESTE = 'Demorou 2 dias pra entregar e o suporte não respondeu. Péssimo, não recomendo! 0/10';
+
+function alertaDeTeste(autor: User, canal: string, status?: AlertaFeedback['status']): AlertaFeedback {
+	return { ...novoAlerta(autor, canal, '0', EXEMPLO_DE_TESTE, Date.now(), analisarFeedback(EXEMPLO_DE_TESTE)), status };
+}
+
+/** "Possível Avaliação Negativa": o alerta que vai na DM, no estilo do monitor de avaliações. */
+export function cartaoDoAlerta(a: AlertaFeedback, guildId: string, servidor: string, { teste = false } = {}) {
+	const apagada = a.status?.acao === 'apagada';
+	const topo = [
+		`**${icone('feedback_negativo')} Possível Avaliação Negativa${teste ? ' (teste)' : ''}**`,
+		`${icone('aviso')} Uma avaliação potencialmente negativa foi detectada no canal monitorado <#${a.canal}> de **${escapeMarkdown(servidor)}**.`,
+	].join('\n');
+	const { avaliacao, espera, palavras, categorias } = a.analise;
+	const itens: ItemDoContainer[] = [
+		a.autor.avatar ? new SectionBuilder().addTextDisplayComponents(texto(topo)).setThumbnailAccessory(new ThumbnailBuilder().setURL(a.autor.avatar)) : texto(topo),
+		texto([`${icone('usuarios')} **• Informações do Autor**`, `**Tag:** ${codigo(a.autor.tag)}`, `**ID:** ${codigo(a.autor.id)}`, `**Perfil:** <@${a.autor.id}>`].join('\n')),
+		texto(`${icone('regras')} **• Conteúdo da Mensagem**\n${blocoDeCodigo(a.conteudo)}`),
+		texto(`${icone('trofeu')} **• Avaliação**\n${codigo(avaliacao ?? 'Não especificada')}`),
+		texto(`${icone('agendar')} **• Tempo de Espera**\n${codigo(espera ?? 'Não mencionado')}`),
+		texto(`${icone('importante')} **• Palavras-chave Detectadas**\n${codigo(palavras.length ? palavras.join(', ') : 'Nenhuma')}`),
+		texto(`${icone('ticket')} **• Categorias Detectadas**\n${codigo(categorias.length ? categorias.join(', ') : 'Nenhuma categoria específica detectada')}`),
+	];
+	if (a.status) {
+		const como = apagada ? '**apagada**' : 'marcada como **não negativa**';
+		const linhas = [`${icone('diamante')} **Status da Mensagem**`, `Mensagem ${como} por: <@${a.status.por}>`, `Data: <t:${Math.floor(a.status.em / 1000)}:R>`];
+		if (teste) linhas.push('-# Isso foi só um teste: nenhuma mensagem foi apagada.');
+		itens.push(texto(linhas.join('\n')));
+	}
+	const s = Math.floor(a.detectadoEm / 1000);
+	itens.push(texto(`-# ${icone('feedback')} Sistema de Monitoramento de Avaliações • Use os botões abaixo para agir | <t:${s}:d> <t:${s}:t>`));
+	const sufixo = teste ? `${guildId}:teste:${a.canal}` : `${guildId}:${a.canal}:${a.mensagem}`;
 	return {
 		components: [
-			container(
-				[
-					icon ? new SectionBuilder().addTextDisplayComponents(texto(topo)).setThumbnailAccessory(new ThumbnailBuilder().setURL(icon)) : texto(topo),
-					separador(),
-					texto(citacao),
-					texto(
-						`-# por ${m.author} (\`${m.author.username}\`) em <#${m.channelId}> · <t:${Math.floor(m.createdTimestamp / 1000)}:R> · [Ver mensagem](${m.url})${
-							motivos.length ? `\n-# Parece negativo por: ${motivos.map((x) => `“${trecho(x, 30)}”`).join(', ')}` : ''
-						}`,
-					),
-					separador(),
-					linha(
-						botao(`${ID_FEEDBACK_DM.apagar}:${sufixo}`, 'Apagar feedback', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
-						botao(`${ID_FEEDBACK_DM.manter}:${sufixo}`, 'Manter', { emoji: icone('check') }),
-					),
-				],
-				0xed4245,
+			container(itens, COR_ALERTA),
+			linha(
+				botao(`${ID_FEEDBACK_DM.apagar}:${sufixo}`, 'Apagar Mensagem', { estilo: ButtonStyle.Danger, emoji: icone('lixeira'), desativado: apagada }),
+				botao(`${ID_FEEDBACK_DM.manter}:${sufixo}`, 'Não é Negativa', { estilo: ButtonStyle.Success, emoji: icone('check'), desativado: !!a.status }),
+				new ButtonBuilder()
+					.setStyle(ButtonStyle.Link)
+					.setLabel('Ir para o Canal')
+					.setURL(apagada || teste ? link(guildId, a.canal) : link(guildId, a.canal, a.mensagem)),
 			),
 		],
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { parse: [] as [] },
 	};
 }
+type Cartao = ReturnType<typeof cartaoDoAlerta>;
 
-async function alertarAdministradores(m: Message<true>, motivos: string[]) {
-	const mensagem = alerta(m, motivos);
-	let enviados = 0;
-	for (const id of await quemRecebe(m.guild)) {
+async function alertarAdministradores(m: Message<true>, c: Readonly<ConfigFeedbacks>, analise: AnaliseFeedback) {
+	const a = novoAlerta(m.author, m.channelId, m.id, m.content, m.createdTimestamp, analise);
+	const cartao = cartaoDoAlerta(a, m.guildId, m.guild.name);
+	for (const id of await quemRecebe(m.guild, c)) {
 		const usuario = await m.client.users.fetch(id).catch(() => null);
-		if (await usuario?.send(mensagem).then(() => true, () => false)) enviados++;
+		const enviada = await usuario?.send(cartao).catch(() => null);
+		if (enviada) a.copias.push([enviada.channelId, enviada.id]);
 	}
-	if (!enviados) avisarUmaVez(`${m.guildId}:dm`, `Não consegui avisar nenhum administrador de "${m.guild.name}" sobre um feedback negativo (DMs fechadas?).`);
+	if (!a.copias.length) {
+		avisarUmaVez(`${m.guildId}:dm`, `Não consegui avisar ninguém de "${m.guild.name}" sobre um feedback negativo (DMs fechadas?).`);
+		return;
+	}
+	guardarAlerta(m.guildId, a);
 }
 
-/** Botões "Apagar feedback" e "Manter" da DM. Quem clica precisa continuar sendo administrador do servidor. */
+/** Atualiza o alerta na DM das outras pessoas que o receberam. */
+async function atualizarCopias(client: Client, a: AlertaFeedback, cartao: Cartao, exceto: string) {
+	const body = { components: cartao.components.map((c) => c.toJSON()), flags: cartao.flags, allowed_mentions: { parse: [] } };
+	for (const [canal, mensagem] of a.copias) {
+		if (mensagem !== exceto) await client.rest.patch(Routes.channelMessage(canal, mensagem), { body }).catch(() => {});
+	}
+}
+
+/**
+ * Botões "Apagar Mensagem" e "Não é Negativa" da DM. Decide quem é administrador do servidor ou
+ * foi escolhido para receber os alertas.
+ */
 export async function tratarBotaoDm(i: ButtonInteraction): Promise<boolean> {
 	if (!i.customId.startsWith('fbdm:')) return false;
 	const [, acao, guildId, canalId, mensagemId] = i.customId.split(':');
-	const resultado = (linhas: string[], cor: number | null) =>
-		i.update({ components: [container([texto(linhas.join('\n'))], cor)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+	if (acao !== 'apagar' && acao !== 'manter') return true;
+	const status = (): NonNullable<AlertaFeedback['status']> => ({ acao: acao === 'apagar' ? 'apagada' : 'mantida', por: i.user.id, em: Date.now() });
 	const guild = i.client.guilds.cache.get(guildId);
 	if (!guild) {
-		await resultado([`${icone('aviso')} Não estou mais nesse servidor.`], null);
+		await i.update({ components: [container([texto(`${icone('aviso')} Não estou mais nesse servidor.`)])], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
 		return true;
 	}
+	if (canalId === 'teste') {
+		await i.update(cartaoDoAlerta(alertaDeTeste(i.user, mensagemId, status()), guildId, guild.name, { teste: true }));
+		return true;
+	}
+	const c = verModulo<ConfigFeedbacks>(guildId, MODULO);
 	const membro = await guild.members.fetch(i.user.id).catch(() => null);
-	if (!membro || !ehAdminDoBot(membro)) {
+	if (!(membro && ehAdminDoBot(membro)) && !c?.destinatarios?.includes(i.user.id)) {
 		await i.reply({ content: `${icone('cadeado')} Só administradores de **${escapeMarkdown(guild.name)}** podem decidir.`, flags: MessageFlags.Ephemeral });
 		return true;
 	}
+	const a = lerAlertas(guildId)[mensagemId];
+	if (!a) return decidirAlertaAntigo(i, acao, guild, canalId, mensagemId);
+	if (acao === 'manter' && a.status?.acao === 'apagada') {
+		await i.update(cartaoDoAlerta(a, guildId, guild.name));
+		await i.followUp({ content: `${icone('info')} Essa mensagem já foi apagada por <@${a.status.por}>.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+		return true;
+	}
+	await i.deferUpdate();
+	if (acao === 'apagar') {
+		try {
+			await apagarMensagem(i.client, canalId, mensagemId);
+		} catch (e) {
+			await i.followUp({ content: `${icone('aviso')} Não consegui apagar: ${explicarErro(e)}.`, flags: MessageFlags.Ephemeral });
+			return true;
+		}
+		console.log(`Feedback ${mensagemId} apagado por ${i.user.tag} em "${guild.name}".`);
+	}
+	a.status = status();
+	guardarAlerta(guildId, a);
+	const cartao = cartaoDoAlerta(a, guildId, guild.name);
+	await i.editReply(cartao);
+	await atualizarCopias(i.client, a, cartao, i.message.id);
+	return true;
+}
+
+/** Alertas de antes desta versão (ou já esquecidos): só o alerta clicado muda. */
+async function decidirAlertaAntigo(i: ButtonInteraction, acao: 'apagar' | 'manter', guild: Guild, canalId: string, mensagemId: string) {
+	const resultado = (linhas: string[], cor: number) =>
+		i.update({ components: [container([texto(linhas.join('\n'))], cor)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
 	const quando = `<t:${Math.floor(Date.now() / 1000)}:R>`;
 	if (acao === 'manter') {
-		await resultado([`### ${icone('check')} Feedback mantido`, `-# em **${escapeMarkdown(guild.name)}** · por você ${quando} · [Ver mensagem](https://discord.com/channels/${guildId}/${canalId}/${mensagemId})`], 0x57f287);
+		await resultado([`### ${icone('check')} Mensagem marcada como não negativa`, `-# em **${escapeMarkdown(guild.name)}** · por você ${quando} · [Ver mensagem](${link(guild.id, canalId, mensagemId)})`], 0x57f287);
 		return true;
 	}
 	try {
 		await apagarMensagem(i.client, canalId, mensagemId);
 		console.log(`Feedback ${mensagemId} apagado por ${i.user.tag} em "${guild.name}".`);
-		await resultado([`### ${icone('lixeira')} Feedback apagado`, `-# em **${escapeMarkdown(guild.name)}** · por você ${quando}`], 0x80848e);
+		await resultado([`### ${icone('lixeira')} Mensagem apagada`, `-# em **${escapeMarkdown(guild.name)}** · por você ${quando}`], 0x80848e);
 	} catch (e) {
 		await i.reply({ content: `${icone('aviso')} Não consegui apagar: ${explicarErro(e)}.`, flags: MessageFlags.Ephemeral });
 	}
 	return true;
+}
+
+/** Manda um alerta de exemplo na DM de quem pediu, para ver como fica e conferir se a DM está aberta. */
+async function enviarTeste(i: Componente, c: ConfigFeedbacks): Promise<boolean> {
+	const canal = c.canais.find((id) => i.guild.channels.cache.has(id)) ?? i.channelId;
+	return i.user.send(cartaoDoAlerta(alertaDeTeste(i.user, canal), i.guildId, i.guild.name, { teste: true })).then(
+		() => true,
+		() => false,
+	);
 }
 
 // ---------- Painel ----------
@@ -289,12 +350,17 @@ function faltaNosCanais(guild: Guild, c: ConfigFeedbacks): string[] {
 
 const mostrarEmojis = (c: ConfigFeedbacks, guild: Guild) => c.emojis.map((e) => emojiDoBotao(e, guild) ?? '❔').join(' ') || 'nenhum';
 
+/** Quem recebe os alertas, para mostrar no painel. */
+function mostrarDestinatarios(guild: Guild, c: ConfigFeedbacks): string {
+	if (c.destinatarios.length) return c.destinatarios.map((id) => `<@${id}>`).join(', ');
+	const cargo = obterConfig(guild.id).cargoAdmin;
+	return cargo && guild.roles.cache.has(cargo) ? `o dono do servidor e quem tem o cargo <@&${cargo}>` : 'o dono do servidor';
+}
+
 export function painelFeedbacks(guild: Guild, aviso?: string): Painel {
 	const c = ler(guild.id);
-	const topo = [`## ${icone('feedback')} Monitorar feedbacks`, '-# Reajo a todo feedback e aviso os administradores na DM quando um parece negativo.'];
+	const topo = [`## ${icone('feedback')} Monitorar feedbacks`, '-# Reajo a todo feedback e, quando um parece negativo, aviso na DM com botões para apagar.'];
 	if (aviso) topo.push(aviso);
-	const cargo = obterConfig(guild.id).cargoAdmin;
-	const quem = cargo && guild.roles.cache.has(cargo) ? `quem tem o cargo <@&${cargo}>` : 'o dono do servidor (escolha um Cargo de Administrador em Configurações)';
 	const pronto = c.canais.length > 0;
 	const itens: ItemDoContainer[] = [
 		texto(topo.join('\n')),
@@ -308,16 +374,39 @@ export function painelFeedbacks(guild: Guild, aviso?: string): Painel {
 		secao(`**Canais de feedback**\n-# ${c.canais.length ? c.canais.map((id) => `<#${id}>`).join(', ') : 'nenhum — escolha antes de ligar'}`, botao(ID.canais, 'Canais', { emoji: icone('canal') })),
 		secao(`**Reações automáticas**\n-# ${mostrarEmojis(c, guild)}`, botao(ID.emojis, 'Emojis', { emoji: icone('emoji') })),
 		secao(
-			`**Alertar feedbacks negativos**\n-# ${c.alertarNegativos ? `Sim: pergunto na DM de ${quem} se devo apagar.` : 'Não'}`,
+			`**Alertar feedbacks negativos**\n-# ${c.alertarNegativos ? 'Sim: mando a "Possível Avaliação Negativa" na DM, com botões para apagar.' : 'Não'}`,
 			botao(ID.alertas, c.alertarNegativos ? 'Desligar alertas' : 'Ligar alertas', { emoji: icone(c.alertarNegativos ? 'sem_sino' : 'sino') }),
 		),
+		secao(`**Quem recebe os alertas**\n-# ${mostrarDestinatarios(guild, c)}`, botao(ID.destinatarios, 'Destinatários', { emoji: icone('usuarios') })),
 	];
 	const alertas = faltaNosCanais(guild, c).map((f) => `${icone('aviso')} Falta permissão ${f}`);
 	if (c.alertarNegativos && !estado.intentConteudo) {
-		alertas.push(`${icone('aviso')} Para eu ler o texto dos feedbacks, ative **Message Content Intent** no Developer Portal (seu aplicativo → Bot) e me reinicie. Sem ela, só as reações funcionam.`);
+		alertas.push(
+			`${icone('aviso')} Hoje eu **não consigo ler o texto** dos feedbacks: ative **Message Content Intent** no [Developer Portal](${portalDoBot(guild.client.user.id)}) → Bot → Save Changes e me reinicie. Sem ela, só as reações funcionam.`,
+		);
 	}
 	if (alertas.length) itens.push(separador(), texto(alertas.map((a) => `-# ${a}`).join('\n')));
-	return painel(container(itens), linha(botao(ID_AUTO.inicio, 'Voltar', { emoji: icone('voltar') })));
+	return painel(
+		container(itens),
+		linha(botao(ID_AUTO.inicio, 'Voltar', { emoji: icone('voltar') }), botao(ID.testar, 'Testar alerta', { emoji: icone('teste') })),
+	);
+}
+
+function modalDestinatarios(c: ConfigFeedbacks) {
+	const menu = new UserSelectMenuBuilder()
+		.setCustomId('pessoas')
+		.setMinValues(0)
+		.setMaxValues(MAX_DESTINATARIOS)
+		.setRequired(false)
+		.setPlaceholder('Escolha quem recebe os alertas');
+	if (c.destinatarios.length) menu.setDefaultUsers(c.destinatarios);
+	return new ModalBuilder()
+		.setCustomId(MODAL.destinatarios)
+		.setTitle('Quem recebe os alertas')
+		.addTextDisplayComponents(
+			texto('Mando a "Possível Avaliação Negativa" na DM dessas pessoas, e elas podem apagar o feedback pelos botões.\n-# Deixe vazio para mandar ao dono do servidor e a quem tem o Cargo de Administrador.'),
+		)
+		.addLabelComponents(rotulo('Pessoas', `Até ${MAX_DESTINATARIOS}.`).setUserSelectMenuComponent(menu));
 }
 
 function modalCanais(guild: Guild, c: ConfigFeedbacks) {
@@ -376,6 +465,22 @@ async function tratarPainel(i: Componente) {
 		case ID.emojis:
 			if (!i.isButton()) return;
 			return i.showModal(modalEmojis(c));
+		case ID.destinatarios:
+			if (!i.isButton()) return;
+			return i.showModal(modalDestinatarios(c));
+		case ID.testar: {
+			await i.deferUpdate();
+			const foi = await enviarTeste(i, c);
+			return mostrar(
+				i,
+				painelFeedbacks(
+					i.guild,
+					foi
+						? `${icone('email')} Mandei um alerta de teste na sua DM. Os botões dele não apagam nada.`
+						: `${icone('aviso')} Não consegui te mandar DM. Libere as mensagens diretas deste servidor (toque no nome do servidor → Configurações de privacidade → Mensagens diretas) e tente de novo.`,
+				),
+			);
+		}
 	}
 }
 
@@ -387,6 +492,17 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		if (!c.canais.length) c.ativo = false;
 		salvar(i.guildId, c);
 		return mostrar(i, painelFeedbacks(i.guild, c.canais.length ? undefined : `${icone('info')} Sem canais, o monitor fica desligado.`));
+	}
+	if (i.customId === MODAL.destinatarios) {
+		const pessoas = i.fields.getSelectedUsers('pessoas', false);
+		c.destinatarios = [...(pessoas?.filter((u) => !u.bot).keys() ?? [])].slice(0, MAX_DESTINATARIOS);
+		salvar(i.guildId, c);
+		destinatariosPadrao.delete(i.guildId);
+		const ignorados = (pessoas?.size ?? 0) - c.destinatarios.length;
+		return mostrar(
+			i,
+			painelFeedbacks(i.guild, `${icone('usuarios')} ${c.destinatarios.length ? 'Destinatários salvos.' : 'Volto a mandar para o dono e o Cargo de Administrador.'}${ignorados > 0 ? ' Bots não recebem alertas.' : ''}`),
+		);
 	}
 	if (i.customId === MODAL.emojis) {
 		await i.deferUpdate();
