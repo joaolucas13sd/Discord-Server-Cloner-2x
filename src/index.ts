@@ -19,6 +19,7 @@ import { aoMensagemFeedback } from './automacoes/feedbacks';
 import { iniciarLock, pararLock } from './automacoes/lock';
 import { retomarExclusoes } from './boas-vindas/evento';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
+import { aoMudarVoz, entrarNasCalls, pararCall } from './customizar/call';
 import { iniciarStatus, pararStatus } from './customizar/comando';
 import { sincronizarIcones } from './emojis';
 import { estado } from './estado';
@@ -78,13 +79,14 @@ function avisarIntents(p: Privilegiadas) {
 /** Cliente ligado agora (para desligar direito quando a hospedagem reiniciar o bot). */
 let clienteAtual: Client | undefined;
 
-/** Para os relógios do bot (mensagens automáticas, sorteios, sorteio diário, Lock-Unlock e status). */
+/** Para os relógios do bot (mensagens automáticas, sorteios, sorteio diário, Lock-Unlock, status e call). */
 function pararRelogios() {
 	pararAgendador();
 	pararSorteador();
 	pararSorteioDiario();
 	pararLock();
 	pararStatus();
+	pararCall();
 }
 
 async function iniciar(p: Privilegiadas): Promise<void> {
@@ -100,6 +102,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		GatewayIntentBits.GuildInvites,
 		// Registro de auditoria: Sistema Anti-Raid
 		GatewayIntentBits.GuildModeration,
+		// Estado de voz: saber se o bot continua na call escolhida
+		GatewayIntentBits.GuildVoiceStates,
 	];
 	if (p.membros) intents.push(GatewayIntentBits.GuildMembers);
 	if (p.conteudo) intents.push(GatewayIntentBits.MessageContent);
@@ -114,7 +118,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 			MessageManager: 0,
 			ReactionManager: 0,
 			PresenceManager: 0,
-			VoiceStateManager: 0,
+			// Só o estado de voz do próprio bot (para a call); o dos membros não é guardado
+			VoiceStateManager: { maxSize: 0, keepOverLimit: (v) => v.id === v.client.user.id },
 			GuildBanManager: 0,
 			// Servidores com registro de saídas guardam todos os membros (até 5.000) para o aviso sair completo
 			GuildMemberManager: { maxSize: 200, keepOverLimit: (m) => m.id === m.client.user.id || acompanhaSaidas(m.guild) },
@@ -140,6 +145,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	client.once(Events.ClientReady, async (c) => {
 		console.log(`✅ Bot online como ${c.user.tag} em ${c.guilds.cache.size} servidor(es).`);
 		retomarExclusoes(c);
+		void entrarNasCalls(c);
 		iniciarAgendador(c);
 		iniciarSorteador(c);
 		iniciarSorteioDiario(c);
@@ -179,6 +185,11 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		}
 	});
 	client.on(Events.InviteCreate, aoCriarConvite);
+	// Call: volta se for desconectado e entra de novo quando a conexão com o Discord recomeça do zero
+	client.on(Events.VoiceStateUpdate, aoMudarVoz);
+	client.on(Events.ShardReady, (shardId) => {
+		if (client.isReady()) void entrarNasCalls(client, shardId);
+	});
 	client.on(Events.GuildAuditLogEntryCreate, (entrada, guild) =>
 		void aoRegistroDeAuditoria(entrada, guild).catch((e) => console.error('Erro no Anti-Raid:', e)),
 	);

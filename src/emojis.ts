@@ -89,6 +89,10 @@ export const ICONES = {
 	ampulheta: { padrao: '⏳', lucide: 'hourglass' },
 	ligar: { padrao: '🔌', lucide: 'power' },
 	castigo: { padrao: '🔇', lucide: 'shield-ban' },
+	call: { padrao: '🔊', lucide: 'volume-2' },
+	microfone: { padrao: '🎙️', lucide: 'mic' },
+	microfone_off: { padrao: '🎙️', lucide: 'mic-off' },
+	fone_off: { padrao: '🎧', lucide: 'headphone-off' },
 	varinha: { padrao: '🪄', lucide: 'wand-sparkles' },
 
 	// Loja e vendas

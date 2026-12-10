@@ -204,6 +204,18 @@ export interface Sorteio {
 	diario?: boolean;
 }
 
+/** Call: o bot fica conectado numa call do servidor (só presença, sem áudio). */
+export interface ConfigCall {
+	ativo: boolean;
+	canalId: string | null;
+	/** Aparece com o microfone desligado. */
+	mutado: boolean;
+	/** Aparece com o áudio desligado (não ouve a call). */
+	surdo: boolean;
+	/** Por que não consegui entrar ou ficar na call. */
+	ultimoErro: { em: number; motivo: string } | null;
+}
+
 /** Um campo (variação) de um produto da loja que pode ser sorteado, como "Com Pin". */
 export interface CampoSorteavel {
 	id: string;

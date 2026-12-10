@@ -35,10 +35,11 @@ import {
 	type Painel,
 } from '../util/ui';
 import { ErroDeUsuario, LIMITE_IMAGEM_MB, baixarImagem, explicarErro, lerLink } from '../util/validacao';
+import { callAtual, lerCall, painelCall, tratarCall } from './call';
 
 /**
- * Customizar: nome, foto e banner do bot neste servidor, e os dois status (que se revezam).
- * Os status valem para o bot inteiro; nome, foto e banner só para este servidor.
+ * Customizar: nome, foto e banner do bot neste servidor, os dois status (que se revezam) e a
+ * call onde ele fica conectado. Os status valem para o bot inteiro; o resto só para este servidor.
  */
 
 const MODULO = 'customizar';
@@ -102,6 +103,12 @@ export function pararStatus() {
 	cliente = undefined;
 }
 
+function descreverCall(guild: Guild) {
+	const atual = callAtual(guild);
+	if (atual) return `conectado em <#${atual}>`;
+	return lerCall(guild.id).ativo ? 'entrando…' : 'fora da call';
+}
+
 const descreverStatus = (s: StatusDoBot | null) => (s ? `${TIPOS[s.tipo].prefixo ? `${TIPOS[s.tipo].prefixo} ` : ''}**${escapeMarkdown(trecho(s.texto, 80))}**` : 'não definido');
 
 // ---------- Painel ----------
@@ -117,6 +124,7 @@ export function painelCustomizar(guild: Guild, aviso?: string): Painel {
 		`${icone('imagem')} **Banner:** ${eu.banner ? 'personalizado neste servidor' : 'o padrão do bot'}`,
 		`${icone('status')} **Status 1:** ${descreverStatus(c.status[0] ?? null)}`,
 		`${icone('status')} **Status 2:** ${descreverStatus(c.status[1] ?? null)}`,
+		`${icone('call')} **Call:** ${descreverCall(guild)}`,
 		'-# Nickname, avatar e banner mudam só neste servidor. Com os dois status definidos, eles se revezam a cada 30 segundos.',
 	];
 	const alertas: string[] = [];
@@ -134,6 +142,7 @@ export function painelCustomizar(guild: Guild, aviso?: string): Painel {
 				opcao('banner', 'Alterar Banner', { emoji: icone('imagem'), descricao: 'O banner do perfil do bot neste servidor' }),
 				opcao('status1', 'Alterar Status 1', { emoji: icone('status'), descricao: 'A atividade que aparece no perfil do bot' }),
 				opcao('status2', 'Alterar Status 2', { emoji: icone('status'), descricao: 'Se reveza com o Status 1' }),
+				opcao('call', 'Call do bot', { emoji: icone('call'), descricao: 'Deixar o bot conectado numa call, 24 horas' }),
 			).setPlaceholder('Selecione o que deseja personalizar'),
 		),
 		linha(botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
@@ -208,6 +217,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 
 async function tratarPainel(i: Componente) {
 	if (i.customId === ID.inicio) return mostrar(i, painelCustomizar(i.guild));
+	if (i.customId.startsWith('cust:call')) return tratarCall(i);
 	if (i.customId !== ID.escolher || !i.isStringSelectMenu()) return;
 	const c = ler();
 	switch (i.values[0]) {
@@ -221,6 +231,8 @@ async function tratarPainel(i: Componente) {
 			return i.showModal(modalStatus(1, c.status[0] ?? null));
 		case 'status2':
 			return i.showModal(modalStatus(2, c.status[1] ?? null));
+		case 'call':
+			return mostrar(i, painelCall(i.guild));
 	}
 }
 
