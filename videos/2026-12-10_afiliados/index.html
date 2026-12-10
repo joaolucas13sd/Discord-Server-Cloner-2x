@@ -9,146 +9,143 @@
 @font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
 @font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
 @font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-600.woff2") format("woff2"); font-weight: 600; font-display: block; }
-/* versão clara (pedido do cliente: fundo branco como a referência, com as cores do site no lugar do roxo) */
-:root { --r: #FF422A; --ink: #15161A; --soft: #6B6E78; --bg: #F6F6F8; --head: "Montserrat", system-ui, sans-serif; }
+/* v3: linguagem dos 4 anúncios de referência (Emporium, Aurora, Blox Realm, Mega Buxx) com as cores do site:
+   fundo claro com manchas suaves, frase centralizada palavra por palavra, palavra-chave em pílula ou sublinhada,
+   símbolo gigante apagado atrás, onda da cor da marca enchendo a tela, ícones "disco branco", logo com arco. */
+:root { --r: #FF422A; --ink: #18191D; --bg: #F7F7F8; --head: "Montserrat", system-ui, sans-serif; }
 * { box-sizing: border-box; }
-html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #F6F6F8; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #F7F7F8; }
 #main { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--head); }
 .full { position: absolute; inset: 0; }
-#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 900px; }
-.blob { position: absolute; border-radius: 50%; filter: blur(90px); }
+#punch { position: absolute; inset: 0; transform-origin: 540px 960px; }
+.blob { position: absolute; border-radius: 50%; filter: blur(110px); }
+.glyph { position: absolute; left: 0; width: 1080px; text-align: center; font: 900 1100px/1 var(--head); color: rgba(255,66,42,.06); letter-spacing: -40px; }
 .w { display: inline-block; filter: blur(var(--b, 0px)); }
-.ph { position: absolute; left: 0; width: 1080px; text-align: center; white-space: pre; }
-.sm { font: 700 58px/70px var(--head); color: var(--ink); letter-spacing: -1px; }
-.bg { font: 900 104px/118px var(--head); color: var(--ink); letter-spacing: -3px; }
-.r { color: var(--r); }
-.pill { display: inline-block; background: var(--r); color: #fff; border-radius: 30px; padding: 6px 30px 10px; box-shadow: 0 14px 40px rgba(255,66,42,.35); }
-/* ícones (discos claros) */
-.ic { position: absolute; width: 260px; height: 260px; margin: -130px 0 0 -130px; filter: drop-shadow(14px 22px 26px rgba(40,44,60,.22)) blur(var(--b, 0px)); }
-.ic img { width: 100%; height: 100%; object-fit: contain; }
-/* comunidade */
-.av { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; text-align: center; font: 900 50px/120px var(--head); color: #fff;
-  box-shadow: 0 0 0 8px #fff, 0 18px 30px rgba(40,44,60,.18); filter: blur(var(--b, 0px)); }
-#links { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
-/* celular com o site real */
-#pst { position: absolute; inset: 0; perspective: 2200px; perspective-origin: 540px 1300px; }
-.phone { position: absolute; left: 303px; top: 890px; width: 474px; height: 1014px; border-radius: 74px; padding: 16px;
+.t { position: absolute; left: 0; width: 1080px; text-align: center; white-space: pre; font: 700 60px/76px var(--head); letter-spacing: -1px; color: var(--ink); }
+.k { color: var(--r); font-weight: 800; }
+.pd { display: inline-block; background: var(--ink); color: #fff; border-radius: 22px; padding: 2px 24px 6px; font-weight: 800; }
+.po { display: inline-block; background: var(--r); color: #fff; border-radius: 22px; padding: 2px 24px 6px; font-weight: 800; box-shadow: 0 12px 30px rgba(255,66,42,.3); }
+.ul { display: inline-block; color: var(--r); font-weight: 800; background: linear-gradient(var(--r), var(--r)) 0 100% / var(--u, 0%) 6px no-repeat; padding-bottom: 6px; }
+.ic { position: absolute; width: 300px; height: 300px; margin: -150px 0 0 -150px; filter: blur(var(--b, 0px)); }
+.ic img { width: 100%; height: 100%; }
+.ic.s { width: 220px; height: 220px; margin: -110px 0 0 -110px; }
+/* onda da cor da marca (enche a tela) e o branco voltando em arco */
+#flood { position: absolute; inset: 0; background: var(--r); clip-path: circle(var(--fr, 0px) at 540px var(--fy, 2400px)); }
+#rev { position: absolute; inset: 0; background: var(--bg); clip-path: circle(var(--rr, 0px) at 540px 2700px); }
+.tw { position: absolute; left: 0; width: 1080px; text-align: center; white-space: pre; color: #fff; }
+/* celular realista com a tela da gravação */
+#pst { position: absolute; inset: 0; perspective: 2200px; perspective-origin: 540px 1400px; }
+.phone { position: absolute; left: 350px; top: 1010px; width: 380px; height: 812px; border-radius: 60px; padding: 13px;
   background: linear-gradient(145deg, #3A3D45 0%, #16171B 40%, #0E0F12 60%, #2C2F36 100%);
-  box-shadow: 0 0 0 2px #4A4E57 inset, 0 0 0 5px #0B0C0E inset, 0 60px 110px rgba(40,44,60,.38), 0 18px 40px rgba(40,44,60,.25); filter: blur(var(--b, 0px)); }
-.phone::before, .phone::after { content: ""; position: absolute; right: -7px; width: 7px; border-radius: 0 4px 4px 0; background: linear-gradient(90deg, #2A2C32, #4B4F58); }
-.phone::before { top: 230px; height: 120px; } .phone::after { top: 380px; height: 70px; }
-.scrn { position: relative; width: 442px; height: 982px; border-radius: 58px; overflow: hidden; background: #0b0b0d; }
-.scrn img { position: absolute; left: 0; top: 0; width: 442px; height: 982px; }
-.cam { position: absolute; left: 207px; top: 10px; width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #2B3A55, #050507 60%); box-shadow: 0 0 0 3px #000; }
-.glare { position: absolute; inset: 0; border-radius: 58px; background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 28%, rgba(255,255,255,0) 70%, rgba(255,255,255,.05) 100%); pointer-events: none; }
-.hl { position: absolute; border-radius: 14px; border: 4px solid var(--r); box-shadow: 0 0 24px rgba(255,66,42,.8); }
-/* seleção em volta do 20% e cursor */
-#sel { position: absolute; left: 330px; top: 520px; width: 420px; height: 250px; border: 4px solid var(--r); }
-#sel i { position: absolute; width: 22px; height: 22px; background: #fff; border: 4px solid var(--r); }
-#cur { position: absolute; left: 0; top: 0; width: 64px; height: 84px; filter: drop-shadow(0 8px 10px rgba(0,0,0,.25)); transform-origin: 6px 6px; }
-/* passos */
-.step { position: absolute; left: 70px; width: 940px; height: 150px; border-radius: 75px; background: #fff; box-shadow: 0 20px 50px rgba(40,44,60,.12), 0 0 0 2px rgba(0,0,0,.04);
-  color: var(--ink); white-space: nowrap; filter: blur(var(--b, 0px)); }
-.step img { position: absolute; left: 14px; top: 14px; width: 122px; height: 122px; }
-.step .n { position: absolute; left: 166px; top: 30px; font: 800 26px/30px var(--head); letter-spacing: 3px; color: var(--r); }
-.step span { position: absolute; left: 166px; top: 64px; font: 900 48px/58px var(--head); letter-spacing: -1px; }
-.stepOn { position: absolute; inset: 0; border-radius: 75px; background: var(--r); opacity: 0; }
-/* servidor desenhado (genérico) */
-#srv { position: absolute; left: 60px; top: 640px; width: 960px; height: 860px; border-radius: 44px; overflow: hidden; background: #17181D;
-  box-shadow: 0 50px 110px rgba(40,44,60,.35); filter: blur(var(--b, 0px)); }
-#side { position: absolute; left: 0; top: 0; width: 330px; height: 100%; background: #111216; }
-#sname { position: absolute; left: 0; top: 0; width: 330px; height: 110px; padding: 38px 24px; font: 900 31px/36px var(--head); white-space: nowrap; color: #fff; border-bottom: 2px solid rgba(255,255,255,.06); }
-.ch { position: absolute; left: 18px; width: 294px; height: 76px; border-radius: 18px; padding-left: 22px; font: 800 36px/76px var(--head); color: rgba(255,255,255,.55); }
+  box-shadow: 0 0 0 2px #4A4E57 inset, 0 0 0 4px #0B0C0E inset, 0 50px 90px rgba(40,44,60,.3), 0 14px 30px rgba(40,44,60,.2); filter: blur(var(--b, 0px)); }
+.phone::before, .phone::after { content: ""; position: absolute; right: -6px; width: 6px; border-radius: 0 4px 4px 0; background: linear-gradient(90deg, #2A2C32, #4B4F58); }
+.phone::before { top: 180px; height: 96px; } .phone::after { top: 300px; height: 56px; }
+.scrn { position: relative; width: 354px; height: 786px; border-radius: 47px; overflow: hidden; background: #0b0b0d; }
+.scrn img { position: absolute; left: 0; top: 0; width: 354px; height: 786px; }
+.cam { position: absolute; left: 165px; top: 8px; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #2B3A55, #050507 60%); box-shadow: 0 0 0 3px #000; }
+.glare { position: absolute; inset: 0; border-radius: 47px; background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 28%, rgba(255,255,255,0) 70%, rgba(255,255,255,.05) 100%); }
+.hl { position: absolute; border-radius: 12px; border: 4px solid var(--r); box-shadow: 0 0 22px rgba(255,66,42,.8); }
+/* contador */
+#cnt { position: absolute; left: 0; top: 640px; width: 1080px; text-align: center; font: 900 220px/220px var(--head); letter-spacing: -8px; color: var(--r); }
+/* pílulas dos passos (estilo das pílulas pequenas das referências) */
+.step { position: absolute; left: 150px; width: 780px; height: 128px; border-radius: 64px; background: #fff; box-shadow: 0 18px 40px rgba(40,44,60,.10), 0 0 0 2px rgba(0,0,0,.04); filter: blur(var(--b, 0px)); }
+.step img { position: absolute; left: 6px; top: 6px; width: 116px; height: 116px; }
+.step .n { position: absolute; left: 140px; top: 24px; font: 800 24px/28px var(--head); letter-spacing: 3px; color: var(--r); }
+.step span { position: absolute; left: 140px; top: 54px; font: 800 42px/52px var(--head); letter-spacing: -1px; white-space: nowrap; }
+.stepOn { position: absolute; inset: 0; border-radius: 64px; background: var(--r); opacity: 0; }
+.step .ok { position: absolute; right: 22px; top: 34px; width: 60px; height: 60px; border-radius: 50%; background: #fff; color: var(--r); font: 900 40px/60px var(--head); text-align: center; opacity: 0; }
+#cur { position: absolute; left: 0; top: 0; width: 56px; height: 74px; filter: drop-shadow(0 8px 10px rgba(0,0,0,.25)); }
+/* servidor desenhado */
+#srv { position: absolute; left: 110px; top: 760px; width: 860px; height: 760px; border-radius: 40px; overflow: hidden; background: #17181D; box-shadow: 0 50px 100px rgba(40,44,60,.3); filter: blur(var(--b, 0px)); }
+#side { position: absolute; left: 0; top: 0; width: 290px; height: 100%; background: #111216; }
+#sname { position: absolute; left: 0; top: 0; width: 290px; height: 100px; padding: 34px 22px; font: 900 27px/32px var(--head); white-space: nowrap; color: #fff; border-bottom: 2px solid rgba(255,255,255,.06); }
+.ch { position: absolute; left: 14px; width: 262px; height: 70px; border-radius: 16px; padding-left: 20px; font: 800 32px/70px var(--head); color: rgba(255,255,255,.55); }
 #chPin { background: rgba(255,66,42,.2); color: #fff; box-shadow: 0 0 0 3px var(--r) inset; }
-#chat { position: absolute; left: 330px; top: 0; right: 0; height: 100%; color: #fff; }
-#chtitle { position: absolute; left: 0; top: 0; right: 0; height: 110px; padding: 36px 30px; font: 900 36px/40px var(--head); border-bottom: 2px solid rgba(255,255,255,.06); }
-#msg { position: absolute; left: 26px; top: 150px; width: 580px; }
-#msg .pf { position: absolute; left: 0; top: 0; width: 84px; height: 84px; border-radius: 50%; background: linear-gradient(140deg, #FF422A, #FF8A3D); }
-#msg .nm { position: absolute; left: 104px; top: 2px; font: 900 34px/40px var(--head); }
-#msg .tx { position: absolute; left: 104px; top: 50px; width: 476px; font: 700 32px/42px var(--head); color: rgba(255,255,255,.9); }
-#msg .lk { display: inline-block; margin-top: 12px; padding: 6px 18px; border-radius: 16px; background: rgba(255,66,42,.2); color: #FF7A5C; font: 800 32px/42px var(--head); }
-#pin { position: absolute; left: 540px; top: 120px; font-size: 64px; }
-#box { position: absolute; left: 24px; bottom: 28px; width: 580px; height: 96px; border-radius: 24px; background: #23252C; padding: 0 26px; font: 700 32px/96px var(--head); color: rgba(255,255,255,.85); white-space: nowrap; overflow: hidden; }
-#caret { display: inline-block; width: 4px; height: 40px; background: #fff; vertical-align: middle; margin-left: 4px; }
-/* fim: disco com coroa + arco, nome e pílula */
-#crown { position: absolute; left: 400px; top: 700px; width: 280px; height: 280px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FFFFFF, #E9EBEF); box-shadow: 18px 26px 40px rgba(40,44,60,.22); }
-#crown svg { position: absolute; left: 60px; top: 70px; width: 160px; height: 140px; }
-#arc { position: absolute; left: 360px; top: 660px; width: 360px; height: 360px; }
-#endw { position: absolute; left: 0; top: 1040px; width: 1080px; text-align: center; font: 900 118px/140px var(--head); letter-spacing: -4px; white-space: pre; }
-#endp { position: absolute; left: 110px; top: 1230px; width: 860px; height: 120px; border-radius: 60px; text-align: center; font: 800 50px/120px var(--head); color: #fff; white-space: nowrap;
-  background: linear-gradient(180deg, #FF7A5C, #FF422A 55%, #E2321B); box-shadow: 0 20px 50px rgba(255,66,42,.35); }
-#endp span { display: inline-block; }
-#wflash { position: absolute; inset: 0; background: #FF422A; opacity: 0; }
+#chat { position: absolute; left: 290px; top: 0; right: 0; height: 100%; color: #fff; }
+#chtitle { position: absolute; left: 0; top: 0; right: 0; height: 100px; padding: 32px 26px; font: 900 32px/36px var(--head); border-bottom: 2px solid rgba(255,255,255,.06); }
+#msg { position: absolute; left: 22px; top: 130px; width: 530px; }
+#msg .pf { position: absolute; left: 0; top: 0; width: 76px; height: 76px; border-radius: 50%; background: linear-gradient(140deg, #FF422A, #FF8A3D); }
+#msg .nm { position: absolute; left: 94px; top: 0; font: 900 30px/36px var(--head); }
+#msg .tx { position: absolute; left: 94px; top: 44px; width: 430px; font: 700 29px/38px var(--head); color: rgba(255,255,255,.9); }
+#msg .lk { display: inline-block; margin-top: 10px; padding: 4px 16px; border-radius: 14px; background: rgba(255,66,42,.2); color: #FF7A5C; font: 800 29px/38px var(--head); }
+#pin { position: absolute; left: 480px; top: 104px; font-size: 56px; }
+#box { position: absolute; left: 20px; bottom: 24px; width: 530px; height: 86px; border-radius: 22px; background: #23252C; padding: 0 22px; font: 700 29px/86px var(--head); color: rgba(255,255,255,.85); white-space: nowrap; overflow: hidden; }
+#caret { display: inline-block; width: 4px; height: 36px; background: #fff; vertical-align: middle; margin-left: 4px; }
+/* fim */
+#logo { position: absolute; left: 400px; top: 700px; width: 280px; height: 280px; border-radius: 50%; background: var(--r); box-shadow: 0 30px 70px rgba(255,66,42,.35); }
+#logo svg { position: absolute; left: 60px; top: 66px; width: 160px; height: 140px; }
+#arc { position: absolute; left: 330px; top: 630px; width: 420px; height: 420px; }
+#endw { position: absolute; left: 0; top: 1050px; width: 1080px; text-align: center; font: 900 96px/116px var(--head); letter-spacing: -3px; white-space: pre; }
+#ends { position: absolute; left: 0; top: 1180px; width: 1080px; text-align: center; font: 700 40px/50px var(--head); color: #6B6E78; }
 </style>
 </head>
 <body>
 <div id="main">
- <div id="shake"><div id="punch">
-  <div class="blob" id="bl1" style="left:-200px;top:-150px;width:760px;height:760px;background:rgba(255,66,42,.16)"></div>
-  <div class="blob" id="bl2" style="left:560px;top:1000px;width:700px;height:700px;background:rgba(255,138,61,.16)"></div>
-  <div class="blob" id="bl3" style="left:600px;top:200px;width:420px;height:420px;background:rgba(255,66,42,.10)"></div>
-  <!-- A: comunidade -->
-  <svg id="links" viewBox="0 0 1080 1920"></svg>
-  <div id="avs" class="full"></div>
-  <!-- B/C: celular com o site real -->
+ <div id="punch">
+  <div class="blob" id="bl1" style="left:-260px;top:-200px;width:820px;height:820px;background:rgba(255,66,42,.12)"></div>
+  <div class="blob" id="bl2" style="left:540px;top:1180px;width:760px;height:760px;background:rgba(255,138,61,.12)"></div>
+  <div class="glyph" id="gQ" style="top:380px">?</div>
+  <div class="glyph" id="gP" style="top:420px">%</div>
+  <!-- 1: comunidade -->
+  <div class="ic" id="iG" style="left:540px;top:560px"><img src="../../maquina/icones/png/groups.png"></div>
+  <div class="ic" id="iD" style="left:540px;top:560px"><img src="../../maquina/icones/png/attach_money.png"></div>
+  <div id="t1" class="t" style="top:800px">Você tem uma <span class="pd">comunidade?</span></div>
+  <div id="t2" class="t" style="top:800px">e quer ganhar <span class="ul" id="u2">dinheiro</span> com ela?</div>
+  <!-- 3: 20% -->
+  <div id="t4" class="t" style="top:540px">você ganha</div>
+  <div id="cnt"></div>
+  <div id="t4b" class="t" style="top:880px">de cada <span class="ul" id="u4">venda</span></div>
+  <div class="ic s" id="iH" style="left:150px;top:1180px"><img src="../../maquina/icones/png/handshake.png"></div>
+  <div class="ic s" id="iC" style="left:930px;top:1180px"><img src="../../maquina/icones/png/shopping_cart.png"></div>
   <div id="pst">
-    <div class="phone" id="phA"><div class="scrn" id="scA"><img id="imA" src="assets/scr/a1_full.jpg">
-      <div class="hl" id="hlA" style="left:310px;top:48px;width:100px;height:56px"></div>
-      <div class="hl" id="hlA2" style="left:14px;top:196px;width:330px;height:34px"></div><div class="cam"></div><div class="glare"></div></div></div>
-    <div class="phone" id="phB"><div class="scrn" id="scB"><img id="imB" src="assets/scr/a3_full.jpg">
-      <div class="hl" id="hlB1" style="left:15px;top:386px;width:412px;height:130px"></div>
-      <div class="hl" id="hlB2" style="left:15px;top:523px;width:412px;height:130px"></div><div class="cam"></div><div class="glare"></div></div></div>
+    <div class="phone" id="phA"><div class="scrn"><img src="assets/scr/a1_full.jpg">
+      <div class="hl" id="hlA" style="left:250px;top:38px;width:82px;height:46px"></div>
+      <div class="hl" id="hlA2" style="left:10px;top:158px;width:270px;height:28px"></div><div class="cam"></div><div class="glare"></div></div></div>
+    <div class="phone" id="phB"><div class="scrn"><img src="assets/scr/a3_full.jpg">
+      <div class="hl" id="hlB1" style="left:12px;top:310px;width:332px;height:105px"></div>
+      <div class="hl" id="hlB2" style="left:12px;top:420px;width:332px;height:105px"></div><div class="cam"></div><div class="glare"></div></div></div>
   </div>
-  <div class="step" id="st1" style="top:400px"><div class="stepOn" id="so1"></div><img src="assets/ic/email.png"><div class="n" id="sn1">PASSO 1</div><span id="sx1">Entre na sua conta</span></div>
-  <div class="step" id="st2" style="top:580px"><div class="stepOn" id="so2"></div><img src="assets/ic/certificado.png"><div class="n" id="sn2">PASSO 2</div><span id="sx2">Vire afiliado</span></div>
-  <div class="step" id="st3" style="top:760px"><div class="stepOn" id="so3"></div><img src="assets/ic/link.png"><div class="n" id="sn3">PASSO 3</div><span id="sx3">Escolha o código do link</span></div>
-  <!-- D: servidor -->
+  <!-- 4: passos -->
+  <div id="t5" class="t" style="top:300px">É <span class="po">simples:</span></div>
+  <div class="step" id="st1" style="top:450px"><div class="stepOn" id="so1"></div><img src="../../maquina/icones/png/mail.png"><div class="n" id="sn1">PASSO 1</div><span id="sx1">Entre na sua conta</span><div class="ok" id="ok1">✓</div></div>
+  <div class="step" id="st2" style="top:604px"><div class="stepOn" id="so2"></div><img src="../../maquina/icones/png/verified_user.png"><div class="n" id="sn2">PASSO 2</div><span id="sx2">Vire afiliado</span><div class="ok" id="ok2">✓</div></div>
+  <div class="step" id="st3" style="top:758px"><div class="stepOn" id="so3"></div><img src="../../maquina/icones/png/add_link.png"><div class="n" id="sn3">PASSO 3</div><span id="sx3">Escolha o código do link</span><div class="ok" id="ok3">✓</div></div>
+  <!-- 5: servidor -->
+  <div id="t7" class="t" style="top:430px">Depois, fixa o link</div>
+  <div id="t7b" class="t" style="top:520px"><span class="ul" id="u7">no topo do servidor</span></div>
+  <div id="t7c" class="t" style="top:430px">com um <span class="pd">texto curto</span></div>
+  <div class="ic s" id="iDc" style="left:540px;top:250px"><img src="../../maquina/icones/png/discord.png"></div>
+  <div class="ic s" id="iCh" style="left:930px;top:1560px"><img src="../../maquina/icones/png/chat.png"></div>
+  <div class="ic s" id="iCa" style="left:150px;top:1560px"><img src="../../maquina/icones/png/campaign.png"></div>
   <div id="srv">
     <div id="side"><div id="sname">Sua comunidade</div>
-      <div class="ch" id="chPin" style="top:150px">📌 ofertas</div>
-      <div class="ch" id="ch1" style="top:150px"># geral</div>
-      <div class="ch" id="ch2" style="top:236px"># memes</div>
-      <div class="ch" id="ch3" style="top:322px"># clipes</div>
-      <div class="ch" id="ch4" style="top:408px"># avisos</div></div>
+      <div class="ch" id="chPin" style="top:130px">📌 ofertas</div>
+      <div class="ch" id="ch1" style="top:130px"># geral</div>
+      <div class="ch" id="ch2" style="top:210px"># memes</div>
+      <div class="ch" id="ch3" style="top:290px"># clipes</div>
+      <div class="ch" id="ch4" style="top:370px"># avisos</div></div>
     <div id="chat"><div id="chtitle"># ofertas</div>
       <div id="msg"><div class="pf"></div><div class="nm">Você</div>
         <div class="tx">🔥 Nitro, streamings e jogos mais baratos? Compra pelo meu link:<br><span class="lk">🔗 seu link de afiliado</span></div></div>
       <div id="pin">📌</div>
       <div id="box"><span id="typed"></span><span id="caret"></span></div></div>
   </div>
-  <!-- frases (a narração escrita, estilo da referência) -->
-  <div id="p1a" class="ph sm" style="top:330px">Você tem uma</div>
-  <div id="p1b" class="ph bg" style="top:420px"><span class="pill">comunidade</span></div>
-  <div id="p2a" class="ph sm" style="top:330px">e quer ganhar</div>
-  <div id="p2b" class="ph bg" style="top:420px"><span class="pill">dinheiro</span></div>
-  <div id="p2c" class="ph sm" style="top:572px">com ela?</div>
-  <div id="p3a" class="ph sm" style="top:330px">Na</div>
-  <div id="p3b" class="ph bg" style="top:410px">Rei Dos <span class="r">Nitros</span></div>
-  <div id="p4a" class="ph sm" style="top:330px">você ganha</div>
-  <div id="p4b" class="ph" style="top:500px;font:900 250px/250px var(--head);letter-spacing:-10px;color:var(--r)">20%</div>
-  <div id="p4c" class="ph sm" style="top:770px">de cada venda</div>
-  <div id="sel"><i style="left:-13px;top:-13px"></i><i style="right:-13px;top:-13px"></i><i style="left:-13px;bottom:-13px"></i><i style="right:-13px;bottom:-13px"></i></div>
-  <div id="p5" class="ph bg" style="top:232px">É <span class="pill">simples:</span></div>
-  <div id="p7a" class="ph sm" style="top:250px">Depois, fixa o link</div>
-  <div id="p7b" class="ph bg" style="top:330px;font-size:78px;line-height:96px"><span class="pill">no topo do servidor</span></div>
-  <div id="p7c" class="ph sm" style="top:480px">com um texto curto</div>
-  <div id="p8" class="ph sm" style="top:380px">E saca no <span class="pill">Pix</span></div>
-  <!-- ícones -->
-  <div class="ic" id="iA"><img src="assets/ic/aperto.png"></div>
-  <div class="ic" id="iC"><img src="assets/ic/carrinho.png"></div>
-  <div class="ic" id="iL"><img src="assets/ic/link.png"></div>
-  <div class="ic" id="iM"><img src="assets/ic/monitor.png"></div>
-  <div class="ic" id="iI"><img src="assets/ic/instagram.png"></div>
+  <!-- ondas -->
+  <div id="flood"></div>
+  <div id="t3" class="tw" style="top:760px;font:600 58px/70px var(--head)">Na</div>
+  <div id="t3b" class="tw" style="top:850px;font:900 100px/120px var(--head);letter-spacing:-3px">Rei Dos Nitros</div>
+  <div id="t8" class="tw" style="top:880px;font:700 64px/80px var(--head)">E saca no <b>Pix</b></div>
+  <div class="ic s" id="iPx" style="left:540px;top:660px"><img src="../../maquina/icones/png/pix.png"></div>
   <!-- fim -->
   <div id="end" class="full">
-    <svg id="arc" viewBox="0 0 360 360"><circle id="arcc" cx="180" cy="180" r="170" fill="none" stroke="#FF422A" stroke-width="8" stroke-linecap="round" stroke-dasharray="1068" stroke-dashoffset="1068" transform="rotate(-90 180 180)"/></svg>
-    <div id="crown"><svg viewBox="0 0 160 140"><path d="M10 120 L24 30 L58 72 L80 10 L102 72 L136 30 L150 120 Z" fill="#FF422A" stroke="#D42A14" stroke-width="6" stroke-linejoin="round"/><rect x="10" y="112" width="140" height="18" rx="6" fill="#D42A14"/></svg></div>
-    <div id="endw">Rei Dos <span class="r">Nitros</span></div>
-    <div id="endp"><span>20%</span> <span>por</span> <span>venda</span> <span>·</span> <span>saque</span> <span>no</span> <span>Pix</span></div>
+    <svg id="arc" viewBox="0 0 420 420"><circle id="arcc" cx="210" cy="210" r="196" fill="none" stroke="#FF422A" stroke-width="6" stroke-linecap="round" stroke-dasharray="1232" stroke-dashoffset="1232"/><circle id="arcd" cx="210" cy="14" r="9" fill="#FF422A"/></svg>
+    <div id="logo"><svg viewBox="0 0 160 140"><path d="M10 120 L24 30 L58 72 L80 10 L102 72 L136 30 L150 120 Z" fill="#fff"/><rect x="10" y="112" width="140" height="18" rx="6" fill="#fff"/></svg></div>
+    <div id="endw">Rei Dos <span class="k">Nitros</span></div>
+    <div id="ends">Ganhe 20% de cada venda</div>
   </div>
-  <svg id="cur" viewBox="0 0 64 84"><path d="M6 4 L6 66 L22 52 L33 78 L44 73 L33 48 L54 48 Z" fill="#15161A" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>
- </div></div>
- <div id="wflash"></div>
+  <div id="rev"></div>
+  <svg id="cur" viewBox="0 0 64 84"><path d="M6 4 L6 66 L22 52 L33 78 L44 73 L33 48 L54 48 Z" fill="#18191D" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>
+ </div>
 </div>
 <script src="../../comofunciona/runtime/vendor/gsap.min.js"></script>
 <script src="../../comofunciona/runtime/motion.js"></script>
@@ -158,112 +155,107 @@ const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock
 /* A NARRAÇÃO manda (audio/vo.mp3, voz Fernanda). V(t) = quadro do filme em que a voz diz o segundo t do arquivo. */
 const V = t => Math.round(30 * (t + LEAD));
 const $ = s => document.querySelector(s);
-const AVS = [[540, 1000, 'L', '#FF422A'], [300, 1060, 'D', '#FF8A3D'], [780, 1060, 'G', '#15161A'], [200, 1260, 'M', '#FFB199'], [880, 1260, 'R', '#FF6A4E'],
-  [300, 1460, 'B', '#15161A'], [780, 1460, 'K', '#FF8A3D'], [540, 1540, 'A', '#FF422A']];
-$('#avs').innerHTML = AVS.map(([x, y, l, c], i) => `<div class="av" id="av${i}" style="left:${x}px;top:${y}px;background:${c}">${l}</div>`).join('');
-$('#links').innerHTML = AVS.map(([x, y], i) => `<line id="ln${i}" x1="540" y1="1270" x2="${x}" y2="${y}" stroke="#FF422A" stroke-width="5" stroke-linecap="round" stroke-dasharray="400" stroke-dashoffset="400" opacity=".55"/>`).join('');
+const N = Math.round(DUR * 30);
 const MSG = '🔥 Nitro, streamings e jogos mais baratos…';
 
 function build() {
-  const words = (sel, T, o = {}) => {
+  // palavra por palavra (entra desfocada, como nas referências); pílulas e sublinhados entram inteiros
+  const words = (sel, T) => {
     const el = $(sel), parts = [];
-    // a pílula entra inteira (uma unidade); o resto, palavra por palavra
-    el.childNodes.forEach(nd => { if (nd.nodeType === 1 && /pill/.test(nd.className)) parts.push([nd.textContent, nd.className]); else nd.textContent.split(/\s+/).filter(Boolean).forEach(w => parts.push([w, nd.nodeType === 1 ? nd.className : ''])); });
-    el.innerHTML = parts.map(([w, c]) => `<span class="w ${c}">${w}</span>`).join(' ');
-    const from = o.pop ? { scale: .3, opacity: 0, blur: 8 } : { y: 40, opacity: 0, blur: 8 };
-    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: V(T[Math.min(k, T.length - 1)]) - 1, frames: 8, ease: o.pop ? 'snapSettle' : 'softLand', from }));
+    el.childNodes.forEach(nd => { if (nd.nodeType === 1) parts.push([nd.textContent, nd.className, nd.id]); else nd.textContent.split(/\s+/).filter(Boolean).forEach(w => parts.push([w, '', ''])); });
+    el.innerHTML = parts.map(([w, c, id]) => `<span class="w ${c}"${id ? ` id="${id}"` : ''}>${w}</span>`).join(' ');
+    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: V(T[Math.min(k, T.length - 1)]) - 1, frames: 8, ease: 'softLand', from: { y: 26, opacity: 0, blur: 12 } }));
   };
-  const away = (sels, f) => sels.forEach(s => M.exit(s, { at: f - 2, frames: 6, ease: 'accelExit', to: { y: -80, opacity: 0, blur: 10 }, hide: true }));
-  const icon = (s, a, b, x, y, rot) => { gsap.set(s, { left: x, top: y }); M.enter(s, { at: V(a) - 1, frames: 11, ease: 'snapSettle', from: { scale: 0, rotation: rot, opacity: 0 } });
-    M.kf(s + ' img', 'y', [[0, 0], [V(a) + 10, 0], [V(b), -16, 'softInOut']]); M.exit(s, { at: V(b) - 2, frames: 7, ease: 'accelExit', to: { scale: .2, opacity: 0 }, hide: true }); };
+  const away = (sels, f) => sels.forEach(s => M.exit(s, { at: f - 2, frames: 6, ease: 'accelExit', to: { y: -50, opacity: 0, blur: 12 }, hide: true }));
+  const icon = (s, a, b) => { M.enter(s, { at: V(a) - 1, frames: 11, ease: 'snapSettle', from: { scale: 0, rotation: -30, opacity: 0 } });
+    M.kf(s + ' img', 'y', [[0, 0], [V(a) + 10, 0], [V(b), -14, 'softInOut']]); M.exit(s, { at: V(b) - 2, frames: 7, ease: 'accelExit', to: { scale: .3, opacity: 0, blur: 8 }, hide: true }); };
+  const under = (id, t) => M.kf('#' + id, '--u', [[0, 0], [V(t) + 2, 0], [V(t) + 10, 100, 'softLand']], { fmt: v => v + '%' });
 
-  /* fundo: as manchas de luz andam devagar */
-  M.kf('#bl1', 'x', [[0, 0], [Math.round(DUR * 30), 220, 'softInOut']]); M.kf('#bl1', 'y', [[0, 0], [Math.round(DUR * 30), 380, 'softInOut']]);
-  M.kf('#bl2', 'x', [[0, 0], [Math.round(DUR * 30), -360, 'softInOut']]); M.kf('#bl3', 'y', [[0, 0], [Math.round(DUR * 30), 900, 'softInOut']]);
+  /* fundo vivo */
+  M.kf('#bl1', 'x', [[0, 0], [N, 240, 'softInOut']]); M.kf('#bl1', 'y', [[0, 0], [N, 420, 'softInOut']]); M.kf('#bl2', 'x', [[0, 0], [N, -380, 'softInOut']]);
 
-  /* ===== A (0–3,3 s): "Você tem uma comunidade e quer ganhar dinheiro com ela?" ===== */
-  words('#p1a', [0, 0.32, 0.48]); words('#p1b', [0.64], { pop: true }); away(['#p1a', '#p1b'], V(1.32));
-  words('#p2a', [1.32, 1.44, 1.68]); words('#p2b', [2.0], { pop: true }); words('#p2c', [2.4, 2.64]); away(['#p2a', '#p2b', '#p2c'], V(3.36));
-  AVS.forEach((_, i) => { M.enter('#av' + i, { at: V(0.15) + 3 * i, frames: 10, ease: 'snapSettle', from: { scale: 0, opacity: 0 } });
-    M.kf('#av' + i, 'y', [[0, 0], [V(1.2), 0], [V(3.36), (i % 2 ? -14 : 14), 'softInOut']]);
-    M.kf('#ln' + i, 'strokeDashoffset', [[0, 400], [V(0.64) + 2 * i, 400], [V(0.64) + 2 * i + 10, 0, 'softLand']]);
-    M.exit('#av' + i, { at: V(3.36) - 3, frames: 7, ease: 'accelExit', to: { scale: 0, opacity: 0 }, hide: true }); });
-  M.hide('#links', V(3.36));
-  icon('#iA', 2.0, 3.36, 540, 1270, -40);          // aperto de mão com moedas: "dinheiro"
+  /* ===== 1 (0–3,3 s): "Você tem uma comunidade e quer ganhar dinheiro com ela?" ===== */
+  words('#t1', [0, 0.32, 0.48, 0.64]); away(['#t1'], V(1.32));
+  words('#t2', [1.32, 1.44, 1.68, 2.0, 2.4, 2.64]); under('u2', 2.0); away(['#t2'], V(3.36));
+  icon('#iG', 0.4, 2.0); icon('#iD', 2.0, 3.36);
+  M.hide('#gQ', 0); M.enter('#gQ', { at: V(1.32), frames: 14, ease: 'softLand', from: { scale: 1.3, opacity: 0 } }); M.hide('#gQ', V(3.36));
 
-  /* ===== B (3,4–7,2 s): "Na Rei Dos Nitros, você ganha 20% de cada venda." ===== */
-  words('#p3a', [3.36]); words('#p3b', [3.52, 3.76, 3.92], { pop: true }); away(['#p3a', '#p3b'], V(4.37));
-  words('#p4a', [4.37, 4.64]); M.enter('#p4b', { at: V(5.04) - 1, frames: 12, ease: 'snapSettle', from: { scale: 3, opacity: 0, blur: 14 } }); words('#p4c', [5.84, 6.16, 6.4]);
-  away(['#p4a'], V(5.04) + 1); away(['#p4b', '#p4c'], V(7.2));   // "você ganha" sai quando o 20% cai (sem chamada pequena em cima do título)
-  M.hide('#sel', 0); M.show('#sel', V(5.3), V(7.2) - 2); M.kf('#sel', 'scaleX', [[0, .6], [V(5.3), .6], [V(5.3) + 7, 1, 'softLand']]);
-  // celular com a tela real "ganhe 20%": entra de baixo em 3D
-  M.hide('#phA', 0); M.show('#phA', V(3.36), V(7.2) + 8);
-  M.kf('#phA', 'y', [[0, 900], [V(3.36), 900], [V(3.36) + 14, 0, 'snapSettle'], [V(7.2), 0], [V(7.2) + 8, 900, 'accelExit']]);
-  M.kf('#phA', 'rotationX', [[0, 26], [V(3.36), 26], [V(3.36) + 16, 10, 'softLand'], [V(7.2), 7, 'cruise']]);
-  M.kf('#phA', 'rotationY', [[0, -18], [V(3.36) + 16, -10, 'softLand'], [V(7.2), 8, 'softInOut']]);
-  M.enter('#hlA', { at: V(5.04), frames: 8, ease: 'softLand', from: { scale: 1.3, opacity: 0 } }); M.hide('#hlA2', 0); M.enter('#hlA2', { at: V(6.4), frames: 8, ease: 'softLand', from: { scale: 1.2, opacity: 0 } });
-  icon('#iC', 6.4, 7.2, 900, 1250, 30);           // carrinho: "venda"
+  /* ===== 2 (3,4 s): a onda laranja sobe — "Na Rei Dos Nitros," ===== */
+  M.kf('#flood', '--fr', [[0, 0], [V(3.36) - 4, 0], [V(3.36) + 9, 2900, 'softInOut'], [V(17.2) - 4, 2900], [V(17.2) - 4, 0], [V(17.2) + 9, 2900, 'softInOut'], [V(18.15), 2900], [V(18.15) + 10, 140, 'softInOut']], { fmt: v => v + 'px' });
+  M.kf('#flood', '--fy', [[0, 2400], [V(18.15), 2400], [V(18.15) + 10, 840, 'softInOut']], { fmt: v => v + 'px' });
+  M.hide('#flood', 0); M.show('#flood', V(3.36) - 4, V(4.37) + 12); M.show('#flood', V(17.2) - 4, V(18.15) + 11);
+  words('#t3', [3.36]); words('#t3b', [3.52, 3.76, 3.92]); away(['#t3', '#t3b'], V(4.37));
+  // o branco volta subindo em arco (como na Emporium)
+  M.kf('#rev', '--rr', [[0, 0], [V(4.37) - 2, 0], [V(4.37) + 12, 3100, 'softInOut']], { fmt: v => v + 'px' });
+  M.hide('#rev', 0); M.show('#rev', V(4.37) - 2, V(4.37) + 12);
 
-  /* ===== C (7,2–12,6 s): "É simples: entra na sua conta, vira afiliado e escolhe o código do seu link." ===== */
-  M.enter('#p5', { at: V(7.2) - 1, frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, blur: 10 } }); away(['#p5'], V(12.64));
-  const ST = [8.32, 9.64, 10.72];
-  ST.forEach((t, i) => { const n = i + 1;
-    M.enter('#st' + n, { at: V(t) - 6, frames: 10, ease: 'snapSettle', from: { x: 900, opacity: 0, blur: 10 } });
+  /* ===== 3 (4,4–7,2 s): "você ganha 20% de cada venda" — o número sobe até 20% e o celular mostra a tela real ===== */
+  words('#t4', [4.37, 4.64]); away(['#t4'], V(5.04) - 4);   // sai quando o número sobe (sem chamada pequena em cima do título)
+  M.count('#cnt', { at: V(5.04) - 6, from: 0, to: 20, frames: 10, round: true, format: v => v + '%' });
+  M.hide('#cnt', 0); M.enter('#cnt', { at: V(5.04) - 6, frames: 8, ease: 'softLand', from: { scale: .7, opacity: 0, blur: 10 } }); away(['#cnt'], V(7.2));
+  M.hide('#gP', 0); M.enter('#gP', { at: V(5.04) - 6, frames: 14, ease: 'softLand', from: { scale: 1.3, opacity: 0 } }); M.hide('#gP', V(7.2));
+  words('#t4b', [5.84, 6.16, 6.4]); under('u4', 6.4); away(['#t4b'], V(7.2));
+  icon('#iH', 5.04, 7.2); icon('#iC', 6.4, 7.2);
+  M.hide('#phA', 0); M.show('#phA', V(4.37) + 4, V(7.2) + 8);
+  M.kf('#phA', 'y', [[0, 900], [V(4.37) + 4, 900], [V(4.37) + 18, 0, 'snapSettle'], [V(7.2), 0], [V(7.2) + 8, 900, 'accelExit']]);
+  M.kf('#phA', 'rotationX', [[0, 24], [V(4.37) + 4, 24], [V(4.37) + 20, 8, 'softLand'], [V(7.2), 6, 'cruise']]);
+  M.kf('#phA', 'rotationY', [[0, -14], [V(4.37) + 20, -6, 'softLand'], [V(7.2), 6, 'softInOut']]);
+  M.hide('#hlA', 0); M.enter('#hlA', { at: V(5.04), frames: 8, ease: 'softLand', from: { scale: 1.3, opacity: 0 } });
+  M.hide('#hlA2', 0); M.enter('#hlA2', { at: V(6.4), frames: 8, ease: 'softLand', from: { scale: 1.2, opacity: 0 } });
+
+  /* ===== 4 (7,2–12,6 s): "É simples: entra na sua conta, vira afiliado e escolhe o código do seu link." ===== */
+  words('#t5', [7.2, 7.48]); away(['#t5'], V(12.64));
+  [8.32, 9.64, 10.72].forEach((t, i) => { const n = i + 1;
+    M.enter('#st' + n, { at: V(t) - 6, frames: 10, ease: 'snapSettle', from: { y: 60, opacity: 0, blur: 10, scale: .9 } });
     M.kf('#so' + n, 'opacity', [[0, 0], [V(t) + 2, 0], [V(t) + 7, 1, 'softLand']]);
-    M.kf('#sx' + n, 'color', [[0, '#15161A'], [V(t) + 2, '#15161A'], [V(t) + 7, '#FFFFFF']]);
-    M.kf('#sn' + n, 'color', [[0, '#FF422A'], [V(t) + 2, '#FF422A'], [V(t) + 7, '#FFFFFF']]); });
+    M.kf('#sx' + n, 'color', [[0, '#18191D'], [V(t) + 2, '#18191D'], [V(t) + 7, '#FFFFFF']]);
+    M.kf('#sn' + n, 'color', [[0, '#FF422A'], [V(t) + 2, '#FF422A'], [V(t) + 7, '#FFFFFF']]);
+    M.enter('#ok' + n, { at: V(t) + 4, frames: 9, ease: 'snapSettle', from: { scale: 0, opacity: 0, rotation: -60 } }); });
   away(['#st1', '#st2', '#st3'], V(12.64));
-  // celular com a tela real "Como vender" embaixo, rolando para cada passo
   M.hide('#phB', 0); M.show('#phB', V(7.2), V(12.64) + 8);
-  M.kf('#phB', 'y', [[0, 900], [V(7.2), 900], [V(7.2) + 14, 30, 'snapSettle'], [V(12.64), 30], [V(12.64) + 8, 900, 'accelExit']]);
-  M.kf('#phB', 'rotationX', [[0, 26], [V(7.2), 26], [V(7.2) + 16, 10, 'softLand'], [V(12.6), 7, 'cruise']]);
-  M.kf('#phB', 'rotationY', [[0, 14], [V(7.2) + 16, 8, 'softLand'], [V(12.6), -8, 'softInOut']]);
-  M.enter('#hlB1', { at: V(8.32) + 4, frames: 8, ease: 'softLand', from: { opacity: 0 } }); M.hide('#hlB1', V(9.64));
-  M.enter('#hlB2', { at: V(9.64), frames: 8, ease: 'softLand', from: { opacity: 0 } });
+  M.kf('#phB', 'y', [[0, 900], [V(7.2), 900], [V(7.2) + 14, 0, 'snapSettle'], [V(12.64), 0], [V(12.64) + 8, 900, 'accelExit']]);
+  M.kf('#phB', 'rotationX', [[0, 24], [V(7.2), 24], [V(7.2) + 16, 8, 'softLand'], [V(12.6), 6, 'cruise']]);
+  M.kf('#phB', 'rotationY', [[0, 12], [V(7.2) + 16, 6, 'softLand'], [V(12.6), -6, 'softInOut']]);
+  M.hide('#hlB1', 0); M.enter('#hlB1', { at: V(8.32) + 4, frames: 8, ease: 'softLand', from: { opacity: 0 } }); M.hide('#hlB1', V(9.64));
+  M.hide('#hlB2', 0); M.enter('#hlB2', { at: V(9.64), frames: 8, ease: 'softLand', from: { opacity: 0 } });
 
-  /* ===== D (12,6–17,1 s): "Depois, fixa o link num canal no topo do servidor, com um texto curto." ===== */
-  words('#p7a', [12.64, 13.4, 13.64, 13.76]); words('#p7b', [14.84], { pop: true }); words('#p7c', [15.84, 15.96, 16.08, 16.52]);
-  away(['#p7a', '#p7b', '#p7c'], V(17.2));
-  const S = V(12.64);
-  M.enter('#srv', { at: S, frames: 12, ease: 'snapSettle', from: { y: 900, opacity: 0, blur: 12 } });
+  /* ===== 5 (12,6–17,1 s): "Depois, fixa o link num canal no topo do servidor, com um texto curto." ===== */
+  words('#t7', [12.64, 13.4, 13.64, 13.76]); words('#t7b', [14.84]); under('u7', 14.84); away(['#t7', '#t7b'], V(15.84));
+  words('#t7c', [15.84, 15.96, 16.08]); away(['#t7c'], V(17.2));
+  icon('#iDc', 12.64, 15.7); icon('#iCa', 16.08, 17.1); icon('#iCh', 16.4, 17.1);
+  M.enter('#srv', { at: V(12.64), frames: 12, ease: 'snapSettle', from: { y: 700, opacity: 0, blur: 12 } });
   M.hide('#chPin', 0); M.show('#chPin', V(13.4));
-  M.kf('#chPin', 'y', [[0, 344], [V(14.84), 344], [V(14.84) + 10, 0, 'snapSettle']]);
-  ['#ch1', '#ch2', '#ch3', '#ch4'].forEach(c => M.kf(c, 'y', [[0, 0], [V(14.84), 0], [V(14.84) + 10, 86, 'snapSettle']]));
+  M.kf('#chPin', 'y', [[0, 320], [V(14.84), 320], [V(14.84) + 10, 0, 'snapSettle']]);
+  ['#ch1', '#ch2', '#ch3', '#ch4'].forEach(c => M.kf(c, 'y', [[0, 0], [V(14.84), 0], [V(14.84) + 10, 80, 'snapSettle']]));
   M.kf('#ch4', 'opacity', [[0, 1], [V(13.4), 1], [V(13.4) + 6, 0]]);
   const T0 = V(14.95), T1 = V(15.95), typed = $('#typed'), chars = [...MSG];
   chars.forEach(ch => { const sp = document.createElement('span'); sp.textContent = ch; typed.appendChild(sp); });
   [...typed.children].forEach((sp, k) => { M.hide(sp, 0); M.show(sp, T0 + Math.round((T1 - T0) * k / chars.length), V(16.08)); });
   M.kf('#caret', 'opacity', [[0, 1], [V(16.08), 1], [V(16.08), 0]]);
-  M.enter('#msg', { at: V(16.08), frames: 9, ease: 'snapSettle', from: { y: 120, opacity: 0, scale: .9 } });
+  M.enter('#msg', { at: V(16.08), frames: 9, ease: 'snapSettle', from: { y: 110, opacity: 0, scale: .9 } });
   M.enter('#pin', { at: V(16.52), frames: 9, ease: 'snapSettle', from: { scale: 3, opacity: 0, rotation: -40 } });
-  M.exit('#srv', { at: V(17.2) - 2, frames: 7, ease: 'accelExit', to: { y: 600, opacity: 0, blur: 12 }, hide: true });
-  icon('#iL', 13.76, 15.2, 930, 640, -30);        // link
-  icon('#iI', 15.24, 17.1, 150, 1500, 30);        // rede social / comunidade
-  icon('#iM', 16.08, 17.1, 930, 1500, -30);       // texto curto
+  M.exit('#srv', { at: V(17.2) - 6, frames: 8, ease: 'accelExit', to: { y: 300, opacity: 0, blur: 12 }, hide: true });
 
-  /* ===== cursor: seleciona o 20%, clica nos três passos e no canal ===== */
-  const CUR = [[V(4.6), 1000, 1500], [V(5.2), 760, 780, 'softLand'], [V(5.3), 760, 780], [V(6.9), 760, 780], [V(8.32), 930, 478, 'softInOut'], [V(9.64), 930, 658, 'softInOut'],
-    [V(10.72), 930, 838, 'softInOut'], [V(12.4), 930, 838], [V(13.0), 1000, 1500, 'softInOut'], [V(14.4), 1000, 1500], [V(14.84), 300, 1060, 'softInOut'], [V(15.6), 300, 1060], [V(16.4), 1000, 1500, 'softInOut']];
-  M.hide('#cur', 0); M.show('#cur', V(4.6), V(16.4));
-  M.kf('#cur', 'x', [[0, 1000]].concat(CUR.map(([f, x, , e]) => [f, x, e])));
-  M.kf('#cur', 'y', [[0, 1500]].concat(CUR.map(([f, , y, e]) => [f, y, e])));
-  const clk = [[0, 1]]; [V(5.3), V(8.32), V(9.64), V(10.72), V(14.84)].forEach(f => clk.push([f, 1], [f + 2, .78, 'cruise'], [f + 6, 1, 'softLand'])); M.kf('#cur', 'scale', clk);
+  /* cursor: clica nos três passos e arrasta o canal para o topo */
+  const CUR = [[V(7.8), 1000, 1500], [V(8.32), 840, 500, 'softInOut'], [V(9.64), 840, 654, 'softInOut'], [V(10.72), 840, 808, 'softInOut'], [V(12.3), 840, 808],
+    [V(12.9), 1000, 1500, 'softInOut'], [V(14.3), 260, 1150, 'softInOut'], [V(14.84), 260, 1150], [V(14.84) + 10, 260, 900, 'snapSettle'], [V(15.8), 260, 900], [V(16.6), 1000, 1600, 'softInOut']];
+  M.hide('#cur', 0); M.show('#cur', V(7.8), V(16.6));
+  M.kf('#cur', 'x', [[0, 1000]].concat(CUR.map(([f, x, , e]) => [f, x, e]))); M.kf('#cur', 'y', [[0, 1500]].concat(CUR.map(([f, , y, e]) => [f, y, e])));
+  const clk = [[0, 1]]; [V(8.32), V(9.64), V(10.72), V(14.84)].forEach(f => clk.push([f, 1], [f + 2, .8, 'cruise'], [f + 6, 1, 'softLand'])); M.kf('#cur', 'scale', clk);
 
-  /* ===== E (17,2 s): "E saca no Pix." — coroa com arco, nome e pílula ===== */
-  const L = V(17.2) - 1;
-  words('#p8', [17.2, 17.36, 17.68, 17.96]);
+  /* ===== 6 (17,2 s): a onda volta — "E saca no Pix." — e se fecha no logo ===== */
+  words('#t8', [17.2, 17.36, 17.68, 17.96]); away(['#t8'], V(18.15));
+  icon('#iPx', 17.96, 18.15);
+  const L = V(18.15);
   M.hide('#end', 0); M.show('#end', L);
-  M.enter('#crown', { at: L, frames: 12, ease: 'snapSettle', from: { scale: 0, rotation: -60 } });
-  M.kf('#arcc', 'strokeDashoffset', [[0, 1068], [L + 4, 1068], [L + 22, 0, 'softLand']]);
-  M.kf('#arc', 'rotation', [[0, -40], [L + 4, -40], [Math.round(DUR * 30), 40, 'softInOut']]);
-  M.enter('#endw', { at: L + 6, frames: 10, ease: 'snapSettle', from: { y: 60, opacity: 0, blur: 10 } });
-  M.enter('#endp', { at: V(17.96) - 1, frames: 10, ease: 'snapSettle', from: { scale: 2, opacity: 0, blur: 8 } });
-  M.kf('#end', 'scale', [[0, 1], [V(18.2), 1], [Math.round(DUR * 30) - 1, .96, 'softInOut']]);
+  M.hide('#logo', 0); M.show('#logo', L + 10);
+  M.kf('#arcc', 'strokeDashoffset', [[0, 1232], [L + 8, 1232], [L + 30, 320, 'softLand']]);
+  M.kf('#arc', 'rotation', [[0, -90], [L + 8, -90], [N, 150, 'cruise']]);
+  M.enter('#endw', { at: L + 10, frames: 10, ease: 'softLand', from: { y: 40, opacity: 0, blur: 12 } });
+  M.enter('#ends', { at: L + 16, frames: 10, ease: 'softLand', from: { y: 30, opacity: 0, blur: 10 } });
 
-  /* golpes */
-  const HITS = [V(0.64), V(2.0), V(3.36), V(5.04), V(7.2), V(8.32), V(9.64), V(10.72), V(12.64), V(14.84), V(16.08), L];
-  const pk = [[0, 1]]; HITS.forEach(f => pk.push([f, 1], [f + 1, 1.025, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk);
-  M.kf('#wflash', 'opacity', [[0, 0], [L, 0], [L, .25], [L + 6, 0, 'softLand']]);
+  const HITS = [V(0.64), V(2.0), V(3.36), V(4.37), V(5.04), V(7.2), V(8.32), V(9.64), V(10.72), V(12.64), V(14.84), V(16.08), V(17.2), L];
+  const pk = [[0, 1]]; HITS.forEach(f => pk.push([f, 1], [f + 1, 1.02, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk);
   HITS.forEach(f => M.mark(f, 'cut', 'golpe'));
 }
 window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });

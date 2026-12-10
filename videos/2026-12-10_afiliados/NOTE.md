@@ -1,5 +1,26 @@
 # NOTE: "Ganhe dinheiro com a sua comunidade" (programa de afiliados)
 
+**Versão 3 (10/12), a pedido do cliente:** recriado com os ícones novos (`maquina/icones/png/`), "replicando ao máximo o estilo" dos 4 anúncios de referência (Emporium Bux, Aurora Store, Blox Realm, Mega Buxx), com as cores do site.
+- **Do estilo deles:**
+  - fundo claro com manchas suaves;
+  - frase no centro, palavra por palavra entrando desfocada;
+  - palavra-chave em pílula escura ("comunidade?", "texto curto"), em pílula laranja ("simples:") ou sublinhada em laranja ("dinheiro", "venda", "no topo do servidor"), como na Mega Buxx;
+  - "?" e "%" gigantes e apagados atrás do texto (Mega Buxx);
+  - a cor da marca enche a tela em onda ("Na Rei Dos Nitros", "E saca no Pix") e o branco volta subindo em arco (Emporium);
+  - número subindo até 20%;
+  - pílulas pequenas com ícone e check que o cursor clica;
+  - logo com arco girando em volta e uma linha embaixo (Emporium/Aurora).
+- **Ícones:** grupo, cifrão, aperto de mão, carrinho, e-mail, escudo, link, Discord, megafone, chat e Pix.
+- **Celular:** o mesmo realista da v2, com as marcações medidas no quadro inteiro.
+- **No fim,** a onda laranja se fecha no círculo do logo.
+- **Gates da v3:**
+  - G0 PASS (19,80 s, 594 quadros, áudio), G2 PASS, G3 PASS (repouso 0,77 s, último plano 6%), G5 PASS;
+  - o lint acusou C7 ("você ganha" pequeno em cima do "20%") e V2 ("Programa de afiliados · 20% por venda" em formato rótulo · valor); os dois foram corrigidos: o "você ganha" sai quando o número sobe, e a linha final virou "Ganhe 20% de cada venda";
+  - ritmo: 29 planos, um a cada 0,68 s; movimento 1,7/255.
+
+---
+_Abaixo, as versões anteriores._
+
 **Versão 2 (10/12), a pedido do cliente:** fundo branco no estilo do vídeo de referência da Aurora Store, com o roxo trocado pelo `#FF422A` do site e os ícones claros enviados pelo cliente.
 - A narração é a mesma.
 - A narração escrita aparece no centro, frase por frase, com a palavra-chave numa pílula laranja (em vez de legenda embaixo).
