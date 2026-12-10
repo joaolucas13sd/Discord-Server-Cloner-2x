@@ -420,6 +420,11 @@ function limparArquivos() {
 	Object.values(d.enviados).forEach(marcar);
 	Object.values(d.modelos).flat().forEach((m) => marcar(m.anuncio));
 	d.agendamentos.forEach((a) => marcar(a.mensagem));
+	// O banner enviado para as Atualizações do site (/painel → Produtos)
+	for (const modulos of Object.values(d.modulos)) {
+		const banner = (modulos?.atualizacoes as { banner?: { arquivo?: unknown } | null } | undefined)?.banner;
+		if (typeof banner?.arquivo === 'string') usados.add(banner.arquivo);
+	}
 
 	const agora = Date.now();
 	const limpar = (pasta: string, valido: RegExp) => {

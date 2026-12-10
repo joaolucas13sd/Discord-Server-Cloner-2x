@@ -1,6 +1,6 @@
 # Bot do Discord com Painel de Controle
 
-Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, sorteios (inclusive um sorteio diário com produtos da loja), posts automáticos dos produtos da loja, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
+Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, sorteios (inclusive um sorteio diário com produtos da loja), posts automáticos dos produtos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
 
 | Comando | O que faz |
 |---|---|
@@ -21,7 +21,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Boas-vindas** | O painel do `/boas_vindas` |
 | **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
-| **Produtos** | Posts automáticos da loja: jogos novos e contas novas no estoque |
+| **Produtos** | Posts automáticos da loja (jogos novos e contas novas no estoque) e das atualizações do site |
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
 | **Configurações** | Cargos (Administrador e Membro) e canais (Boas-vindas, Entradas e Saídas) |
@@ -173,6 +173,27 @@ Em cada opção você escolhe o **canal dos posts**, os **produtos acompanhados*
 - O bot só lê a loja: nunca abre o estoque (as contas e códigos que os clientes recebem) e não vende nada sozinho. **Comprar** abre direto a página da conta no site. Por ser um botão de link, o Discord mostra ele em cinza, com uma setinha (não dá para deixar botões de link verdes).
 - Se algo impedir os posts (canal apagado, bot sem permissão, loja fora do ar), o motivo aparece no painel.
 
+### Atualizações do site
+
+Cada atualização nova da página **Novidades** do seu site vira uma mensagem no canal escolhido, no estilo de change-log: o título **Novas Atualizações**, a atualização em negrito com cada detalhe em destaque, o resumo, o banner e o botão **Conferir Atualização**, que leva direto para onde a atualização aconteceu no site:
+
+- atualização de um produto (`PROD:Nome do produto` na lista) → a página do produto;
+- `CATP:Nome do produto` → a página da categoria desse produto;
+- `JOGOS` → a página dos Jogos Steam;
+- um caminho (`/natal`, `/roleta`…) ou um link → esse endereço;
+- sem link, ou com um produto que não existe na loja → a própria atualização na página Novidades.
+
+As atualizações vêm da lista `RN_NOVIDADES` do tema do site (o arquivo da página Novidades, como `assets/rn-novidades2.js`), a mesma que a página mostra. Para o bot ler essa lista, o dono do bot toca em **Produtos → Atualizações do site → Conectar tema** e cola o token do tema (veja [Como configurar](#3-configurar-e-ligar)). A loja também precisa estar conectada: é dela que vêm o endereço do site e os produtos dos links.
+
+No painel você escolhe o **canal**, o **banner** (um link ou uma imagem enviada do aparelho; sem banner, vai a imagem do produto da atualização, quando ela leva a um produto), a **cor da barra** e um **cargo para marcar**. **Prévia** mostra a atualização mais nova só para você e **Postar agora** manda na hora qualquer uma das 25 mais novas.
+
+- O bot olha a página Novidades a cada 3 minutos. As atualizações que já estavam lá quando você ligou não viram mensagem, só as que você adicionar depois.
+- No máximo 3 posts por vez, da mais antiga para a mais nova; o resto sai nas próximas olhadas.
+- Se aparecerem mais de 10 atualizações desconhecidas de uma vez (por exemplo, quando a lista inteira é trocada), o bot entende que não são novidades: elas ficam como vistas, sem post, e o painel avisa. Use **Postar agora** se quiser mandar alguma.
+- A cada 30 minutos o bot confere qual arquivo a página Novidades usa. Se o tema ganhar uma versão nova do arquivo (como `rn-novidades3.js`), ele passa a ler a nova sozinho.
+- O bot só **lê** o tema: nunca muda nada no site.
+- Se algo impedir os posts (tema ou loja desconectados, canal apagado, bot sem permissão, site fora do ar), o motivo aparece no painel.
+
 ## Automações
 
 **Automações** abre um menu com quatro opções:
@@ -248,7 +269,7 @@ Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de audito
 
 ## Ícones
 
-O bot vem com 134 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+O bot vem com 135 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
 
 - **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
@@ -299,6 +320,7 @@ DISCORD_TOKEN=seu_token
 GUILD_ID=id_do_seu_servidor      # opcional: faz os comandos aparecerem na hora
 FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
 EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo painel)
+EREEMBY_THEME_TOKEN=seu_token    # opcional: token do tema do site, para as Atualizações do site (dá para colar pelo painel)
 ```
 
 **Chave da loja (Ereemby):** os Produtos e o Sorteio diário leem a sua loja pela API da Ereemby. No painel da sua loja na Ereemby, na página de API, crie uma chave **v2** com a permissão **`products:read`** (só essa basta). Depois, conecte de um destes jeitos:
@@ -307,6 +329,13 @@ EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo 
 - **Pelo `.env`**: coloque a chave em `EREEMBY_API_KEY` e reinicie o bot. A chave do `.env` vale mais que a do painel.
 
 Sem a chave, o resto do bot funciona normalmente e essas duas opções explicam o que falta. Trate a chave como o token: não compartilhe, não envie para o GitHub nem mostre em prints. Se ela vazar, apague-a na Ereemby, crie outra e conecte de novo.
+
+**Token do tema (Atualizações do site):** na Ereemby, abra **Templates**, toque nos **3 pontinhos** ao lado do botão **Publicar** do tema da loja → **Editar localmente** → **Gerar token**. O token é o código que vem depois de `ereemby login`. Conecte de um destes jeitos:
+
+- **Pelo Discord**: no `/painel`, toque em **Produtos → Atualizações do site → Conectar tema** e cole o token (pode colar o comando `ereemby login ...` inteiro). Só o **dono do bot** consegue. O bot confere o token na Ereemby antes de guardar e mostra quantas atualizações achou. Para trocar ou desconectar, use o botão **Token do tema** no mesmo lugar.
+- **Pelo `.env`**: coloque o token em `EREEMBY_THEME_TOKEN` e reinicie o bot. O token do `.env` vale mais que o do painel.
+
+O bot usa o token só para ler a página Novidades, mas a Ereemby deixa esse token editar o tema. Guarde-o com o mesmo cuidado da chave: não compartilhe nem mostre em prints. Se ele vazar, gere um novo na Ereemby e troque no bot.
 
 ```bash
 npm run build   # compila o TypeScript para a pasta lib/
@@ -329,12 +358,12 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário) e pedidos de estoque | **Gerenciar mensagens** |
 | Boas-vindas, Lock-Unlock, feedbacks, Invite Tracker, Produtos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
-| Conectar a loja (a chave vale para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja e o tema do site (a chave e o token valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
-O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios, pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos; o botão **Notificar reestoque** só funciona para a equipe.
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios, pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos e das Atualizações do site; o botão **Notificar reestoque** só funciona para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, pedidos de estoque, os produtos que já viraram post, a chave da loja colada no painel, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, pedidos de estoque, os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja e o token do tema colados no painel, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

@@ -134,6 +134,7 @@ export const ICONES = {
 	info: { padrao: 'ℹ️', lucide: 'info', grupo: 'destaque' },
 	check: { padrao: '✔️', lucide: 'check', grupo: 'destaque' },
 	notificar: { padrao: '🔔', lucide: 'bell-ring', grupo: 'destaque' },
+	novidades: { padrao: '📰', lucide: 'newspaper', grupo: 'destaque' },
 	importante: { padrao: '❗', lucide: 'circle-alert', grupo: 'destaque' },
 
 	// Comunidade e suporte

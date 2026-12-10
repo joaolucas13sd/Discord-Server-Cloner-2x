@@ -1,9 +1,10 @@
 import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, type MediaGalleryItemBuilder } from 'discord.js';
 import { icone } from '../emojis';
-import { botao, container, linha, texto, trecho, type ItemDoContainer } from '../util/ui';
+import { botao, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { formatarPreco } from './ereemby';
 import { ID_LOJA } from './ids';
 import { iconeDoDado, type AbaDaConta, type Conta, type ItemDaLoja } from './itens';
+import { dataPorExtenso, type Novidade } from './novidades';
 
 /**
  * Os posts dos produtos: o do jogo novo (estilo vitrine: título com link, capa grande e rodapé)
@@ -12,6 +13,8 @@ import { iconeDoDado, type AbaDaConta, type Conta, type ItemDaLoja } from './ite
 
 export const COR_JOGOS = 0x895cf5;
 export const COR_CONTAS = 0xe0262e;
+/** Laranja, como os botões do site. */
+export const COR_ATUALIZACOES = 0xf59e0b;
 
 export interface DadosDoPost {
 	/** Nome da loja. */
@@ -143,6 +146,53 @@ export function mensagemDeCompra(item: ItemDaLoja, nome: string, loja: string, c
 		flags: PRIVADA,
 		allowedMentions: { parse: [] as never[] },
 	};
+}
+
+// ---------- Atualizações do site ----------
+
+/** A imagem grande do post: um link, ou um arquivo guardado no bot (enviado junto, como attachment://). */
+export interface BannerDoPost {
+	url: string;
+	arquivo?: { caminho: string; nome: string };
+}
+
+/** Uma linha em destaque (código): sem quebras de linha e sem crases, que fechariam o destaque. */
+function emCodigo(valor: string, max = 500) {
+	const limpo = valor.replace(/\s+/g, ' ').replace(/`/g, "'").trim();
+	return limpo ? `\`${limpo.length > max ? `${limpo.slice(0, max - 1)}…` : limpo}\`` : '';
+}
+
+/** Espaço do texto do post (o Discord aceita 4000 caracteres por mensagem). */
+const LIMITE_DO_TEXTO = 3600;
+
+/**
+ * O post de uma atualização do site, no estilo dos change-logs: título, a atualização em negrito
+ * com cada detalhe em destaque, o resumo, o banner e o botão Conferir Atualização (que leva para
+ * onde a atualização aconteceu no site).
+ */
+export function mensagemDaNovidade(n: Novidade, endereco: string, banner: BannerDoPost | null, d: Pick<DadosDoPost, 'cor' | 'cargoId'>) {
+	const topo = [`## ${icone('brilho')} Novas Atualizações ${icone('brilho')}`];
+	const sobre = [n.tag ? trecho(n.tag, 40) : null, n.data ? dataPorExtenso(n.data) : null].filter((x): x is string => !!x);
+	if (sobre.length) topo.push(`-# ${sobre.join(' · ')}`);
+	const resumo = n.resumo ? trecho(n.resumo, 700) : '';
+	const corpo = [`**• ${trecho(n.titulo, 200)}**`];
+	let tamanho = topo.join('\n').length + corpo[0].length + resumo.length;
+	for (const [k, item] of n.itens.entries()) {
+		const destaque = emCodigo(item);
+		if (!destaque) continue;
+		if (tamanho + destaque.length + 1 > LIMITE_DO_TEXTO) {
+			corpo.push(`-# e mais ${n.itens.length - k} no site`);
+			break;
+		}
+		corpo.push(destaque);
+		tamanho += destaque.length + 1;
+	}
+	const partes = [topo.join('\n'), corpo.join('\n')];
+	if (resumo) partes.push(resumo);
+	const itens: ItemDoContainer[] = [texto(partes.join('\n\n'))];
+	if (banner) itens.push(galeria([banner.url], trecho(n.titulo, 200)));
+	itens.push(separador(), linha(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(endereco).setLabel('Conferir Atualização')));
+	return { ...comCargo([container(itens, d.cor)], d.cargoId), files: banner?.arquivo ? [{ attachment: banner.arquivo.caminho, name: banner.arquivo.nome }] : [] };
 }
 
 /** Resposta de um botão de post que não vale mais. */

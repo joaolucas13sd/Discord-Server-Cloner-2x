@@ -33,3 +33,29 @@ export const ID_LOJA = {
 	/** + ":<item>:<aba>" */
 	aba: 'loja:aba',
 } as const;
+
+/** Módulo das Atualizações do site (em data/, por servidor). */
+export const MODULO_ATUALIZACOES = 'atualizacoes';
+
+/** customIds do painel de Atualizações do site ("atu:"): mesma permissão dos Produtos. */
+export const ID_ATU = {
+	abrir: 'atu:abrir',
+	/** Volta para o painel de Produtos. */
+	voltar: 'atu:voltar',
+	ligar: 'atu:ligar',
+	canal: 'atu:canal',
+	cargo: 'atu:cargo',
+	cor: 'atu:cor',
+	banner: 'atu:banner',
+	previa: 'atu:previa',
+	/** Menu "Postar agora". */
+	postar: 'atu:postar',
+	/** Conectar o tema (ou trocar o token): só o dono do bot. */
+	tema: 'atu:tema',
+} as const;
+
+export const MODAL_ATU = {
+	cor: 'atu:m:cor',
+	banner: 'atu:m:banner',
+	tema: 'atu:m:tema',
+} as const;

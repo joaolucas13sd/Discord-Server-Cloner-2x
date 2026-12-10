@@ -66,6 +66,8 @@ export interface Loja {
 export interface Categoria {
 	id: string;
 	name: string;
+	/** Endereço da página da categoria no site. */
+	url?: string | null;
 	subcategories?: Categoria[];
 }
 
@@ -126,6 +128,8 @@ export interface Catalogo {
 	porProduto: Map<string, Variante[]>;
 	/** Nome de cada categoria (com as subcategorias). */
 	categorias: Map<string, string>;
+	/** Endereço da página de cada categoria no site. */
+	paginasDasCategorias: Map<string, string>;
 	buscadoEm: number;
 }
 
@@ -262,15 +266,17 @@ async function sincronizar(conferir: Set<string>): Promise<Catalogo> {
 	}
 	for (const lista of porProduto.values()) lista.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 	const categorias = new Map<string, string>();
+	const paginasDasCategorias = new Map<string, string>();
 	const percorrer = (lista: Categoria[], pai?: string) => {
 		for (const c of lista) {
 			const nome = c.name.trim();
 			categorias.set(c.id, pai ? `${pai} › ${nome}` : nome);
+			if (typeof c.url === 'string' && /^https?:\/\//i.test(c.url)) paginasDasCategorias.set(c.id, c.url);
 			if (c.subcategories?.length) percorrer(c.subcategories, nome);
 		}
 	};
 	percorrer(arvore);
-	return { produtos, variantes, porProduto, categorias, buscadoEm: Date.now() };
+	return { produtos, variantes, porProduto, categorias, paginasDasCategorias, buscadoEm: Date.now() };
 }
 
 /**

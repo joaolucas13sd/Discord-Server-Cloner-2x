@@ -241,6 +241,27 @@ export interface VistosDaLoja {
 	refazer?: ('jogos' | 'contas')[];
 }
 
+/**
+ * Atualizações do site: cada novidade nova da página Novidades do site (a lista do tema) vira
+ * uma mensagem no canal, com o botão Conferir Atualização.
+ */
+export interface ConfigAtualizacoes {
+	ativo: boolean;
+	canalId: string | null;
+	cor: number;
+	/** Cargo marcado em cada post. */
+	cargoId: string | null;
+	/** Imagem grande dos posts. Sem ela, vai a imagem do produto da atualização (quando ela leva a um produto). */
+	banner: { url?: string; arquivo?: string; nome?: string } | null;
+	/** Novidades já conhecidas (ids). null = ainda sem a primeira olhada depois de ligar. */
+	vistas: string[] | null;
+	ultimoErro: { em: number; motivo: string } | null;
+	/** Quando apareceram atualizações demais de uma vez (a lista do site foi trocada): marquei como vistas sem postar. */
+	pulou: { em: number; quantas: number } | null;
+	/** Os últimos posts, do mais novo para o mais antigo. */
+	historico: { em: number; nome: string; url: string }[];
+}
+
 /** Call: o bot fica conectado numa call do servidor (só presença, sem áudio). */
 export interface ConfigCall {
 	ativo: boolean;

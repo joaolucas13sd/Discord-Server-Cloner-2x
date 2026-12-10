@@ -50,7 +50,8 @@ import {
 	type Catalogo,
 	type Produto,
 } from './ereemby';
-import { ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
+import { situacaoDasAtualizacoes } from './atualizacoes';
+import { ID_ATU, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
 import {
 	INTERVALO_PRODUTOS,
@@ -111,7 +112,7 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 	const c = lerProdutos(guild.id);
 	const conectada = lojaConfigurada();
 	const loja = buscarLoja.agora()?.name.trim();
-	const topo = [`## ${icone('sacola')} Produtos`, `-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: jogos novos e contas novas no estoque.`];
+	const topo = [`## ${icone('sacola')} Produtos`, `-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: jogos novos, contas novas no estoque e as atualizações do site.`];
 	if (aviso) topo.push(aviso);
 	const itens: ItemDoContainer[] = [texto(topo.join('\n')), separador()];
 	for (const tipo of TIPOS_DE_POST) {
@@ -123,6 +124,13 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 			),
 		);
 	}
+	// As atualizações vêm do tema do site (outro token): o painel delas abre mesmo sem a loja conectada
+	itens.push(
+		secao(
+			`${icone('novidades')} **Atualizações do site** · ${situacaoDasAtualizacoes(guild)}\n-# Cada atualização nova da página Novidades do site vira um post com **Conferir Atualização**.`,
+			botao(ID_ATU.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita') }),
+		),
+	);
 	if (!conectada) itens.push(texto(`${icone('loja')} **A loja ainda não está conectada.** O dono do bot toca em **Conectar loja** e cola a chave da API v2 da Ereemby.`));
 	const botoes = [botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })];
 	// Com a chave no .env, ela vale mais que a do painel: trocar por aqui não mudaria nada
@@ -139,7 +147,7 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 // ---------- Jogos e Contas ----------
 
 /** Aviso quando o cargo escolhido não pode ser marcado no canal dos posts. */
-function avisoDoCargo(guild: Guild, cfg: ConfigPostagem): string | null {
+export function avisoDoCargo(guild: Guild, cfg: Pick<ConfigPostagem, 'cargoId' | 'canalId'>): string | null {
 	if (!cfg.cargoId) return null;
 	const cargo = guild.roles.cache.get(cfg.cargoId);
 	if (!cargo) return `${icone('aviso')} O cargo escolhido foi apagado: escolha outro ou deixe vazio.`;

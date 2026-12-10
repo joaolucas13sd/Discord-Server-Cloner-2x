@@ -18,7 +18,7 @@ import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { COR_CONTAS, COR_JOGOS, mensagemDaConta, mensagemDoJogo, type DadosDoPost } from './cartoes';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo } from './ereemby';
-import { ID_LOJA } from './ids';
+import { ID_LOJA, MODULO_ATUALIZACOES } from './ids';
 import {
 	acharItem,
 	analisarConta,
@@ -175,7 +175,7 @@ export const contaDoItem = (item: ItemDaLoja, cat: Catalogo) => analisarConta(it
 type Postado = ConfigPostagem['historico'][number];
 
 /** O Discord recusou o conteúdo do post (ex.: uma imagem com endereço que ele não aceita). */
-const recusado = (e: unknown) => e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.InvalidFormBodyOrContentType;
+export const recusado = (e: unknown) => e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.InvalidFormBodyOrContentType;
 
 async function postarJogo(canal: TextChannel | NewsChannel, item: ItemDaLoja, d: DadosDoPost): Promise<Postado> {
 	const capa = await imagemDoJogo(item);
@@ -532,5 +532,7 @@ export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Pro
 export function resumoProdutos(guild: Guild): string {
 	const c = verModulo<ConfigProdutos>(guild.id, MODULO_PRODUTOS);
 	const ligados = [c?.jogos?.ativo && 'Jogos', c?.contas?.ativo && 'Contas'].filter((x): x is string => !!x);
-	return ligados.length ? `posts de ${ligados.join(' e ')} ligados` : 'desligados';
+	const atualizacoes = !!verModulo<{ ativo?: boolean }>(guild.id, MODULO_ATUALIZACOES)?.ativo;
+	if (!ligados.length) return atualizacoes ? 'atualizações do site ligadas' : 'desligados';
+	return `posts de ${ligados.join(' e ')}${atualizacoes ? ' e atualizações do site' : ''} ligados`;
 }

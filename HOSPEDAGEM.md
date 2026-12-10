@@ -29,6 +29,10 @@ Os Produtos e o Sorteio diário leem a sua loja na Ereemby. Crie uma chave **v2*
 
 Se preferir, coloque a chave em `EREEMBY_API_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. A chave do `.env` vale mais que a do painel.
 
+### Token do tema (Atualizações do site)
+
+As Atualizações do site leem a página Novidades do tema da sua loja. Na Ereemby, abra **Templates** → **3 pontinhos** ao lado de **Publicar** → **Editar localmente** → **Gerar token** e, com o bot ligado, cole o token no Discord: `/painel` → **Produtos** → **Atualizações do site** → **Conectar tema** (só o dono do bot). Ou coloque o token em `EREEMBY_THEME_TOKEN`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. O bot só lê o tema, mas o token permite editar o tema: não compartilhe.
+
 ## O arquivo .zip
 
 A Discloud e a Square Cloud recebem o bot como um `.zip` com o código já compilado, a pasta de ícones (`emojis/`), o banner do painel (`assets/`) e os arquivos de configuração delas (`discloud.config` e `squarecloud.app`). Cada uma lê o seu arquivo e ignora o da outra.
@@ -44,7 +48,7 @@ npm run pacote -- --com-token   # bot-hospedagem-PRIVADO.zip, com o .env e o tok
 - **Com token** (`-PRIVADO`): é só enviar e o bot liga. **Não compartilhe esse arquivo**: quem tiver o token controla o bot.
 - **Sem token**: coloque `DISCORD_TOKEN` nas variáveis de ambiente da hospedagem ou num arquivo `.env`.
 
-O zip sem token não leva nenhuma chave. O `-PRIVADO` leva o `.env` como ele estiver, com a chave da loja se você colocou ela lá. O mais simples é deixar a chave fora do zip e conectar a loja pelo `/painel` depois que o bot ligar (veja [Chave da loja](#chave-da-loja-produtos-e-sorteio-diário)).
+O zip sem token não leva nenhuma chave. O `-PRIVADO` leva o `.env` como ele estiver, com a chave da loja e o token do tema se você colocou eles lá. O mais simples é deixar a chave fora do zip e conectar a loja pelo `/painel` depois que o bot ligar (veja [Chave da loja](#chave-da-loja-produtos-e-sorteio-diário)).
 
 Não coloque `node_modules` no zip: as hospedagens instalam as dependências sozinhas a partir do `package.json`.
 
@@ -62,7 +66,7 @@ A configuração já vai no zip (`discloud.config`): bot, arquivo principal `lib
 
 1. Crie a conta em [squarecloud.app](https://squarecloud.app) e assine um plano (o Hobby já serve).
 2. No painel, envie o `bot-hospedagem.zip` (sem token) ou o `-PRIVADO`.
-3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois. A chave da loja também pode ir por ali (`EREEMBY_API_KEY`), ou pelo `/painel`.
+3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois. A chave da loja e o token do tema também podem ir por ali (`EREEMBY_API_KEY` e `EREEMBY_THEME_TOKEN`), ou pelo `/painel`.
 
 A configuração já vai no zip (`squarecloud.app`): `lib/index.js`, 256 MB, Node.js na versão recomendada, religar sozinho se cair. Guia oficial: [docs.squarecloud.app](https://docs.squarecloud.app/en/getting-started/quick-start).
 
@@ -74,7 +78,7 @@ docker build -t bot-anuncios .
 docker run -d --name bot-anuncios --restart unless-stopped \
   -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
 ```
-Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave` ou conecte pelo `/painel`. O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, produtos já postados, a chave colada no painel, convites e proteção) entre atualizações.
+Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave`, e para o token do tema, `-e EREEMBY_THEME_TOKEN=seu_token` (ou conecte os dois pelo `/painel`). O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, produtos e atualizações já postados, a chave e o token colados no painel, convites e proteção) entre atualizações.
 
 ### Com pm2
 ```bash
@@ -91,7 +95,7 @@ O token vai no arquivo `.env` (copie de `.env.example`).
 1. Gere um zip novo (`npm run pacote`) com as mudanças.
 2. Envie de novo na hospedagem (opção de atualizar ou reenviar a aplicação).
 
-A pasta `data/` (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, produtos já postados, a chave da loja colada no painel, convites e proteção) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo pelo `/painel` (inclusive o **Conectar loja**). Antes de atualizar, evite deixar sorteios acontecendo: se os dados forem apagados, eles se perdem.
+A pasta `data/` (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, produtos e atualizações já postados, a chave da loja e o token do tema colados no painel, convites e proteção) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo pelo `/painel` (inclusive o **Conectar loja** e o **Conectar tema**). Antes de atualizar, evite deixar sorteios acontecendo: se os dados forem apagados, eles se perdem.
 
 Os vídeos enviados ficam em `data/videos` e ocupam espaço em disco na hospedagem. O bot apaga sozinho os que nenhum rascunho, modelo ou mensagem automática usa mais.
 
