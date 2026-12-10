@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Streaming barato</title>
+<meta name="viewport" content="width=1080, height=1920">
+<link rel="stylesheet" href="../../comofunciona/runtime/fonts.css">
+<style>
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+:root { --g: #FF422A; --r: #FFFFFF; --head: "Montserrat", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#main { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(120% 80% at 50% 38%, #0f1d17 0%, #07090d 55%, #030405 100%); color: #fff; font-family: "Inter", system-ui, sans-serif; }
+#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 960px; }
+.full { position: absolute; inset: 0; }
+#grid { position: absolute; left: -20%; top: 40%; width: 140%; height: 90%; transform-origin: 50% 0; transform: perspective(900px) rotateX(62deg);
+  background-image: linear-gradient(rgba(255,66,42,.16) 2px, transparent 2px), linear-gradient(90deg, rgba(255,66,42,.16) 2px, transparent 2px); background-size: 110px 110px;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+#glow { position: absolute; left: -10%; top: 10%; width: 120%; height: 60%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,66,42,.28), rgba(255,66,42,0)); }
+#glowR { position: absolute; left: -10%; top: 10%; width: 120%; height: 60%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,59,82,.35), rgba(255,59,82,0)); opacity: 0; }
+/* palco 3D: cartões dos produtos com perspectiva e profundidade */
+#stage { position: absolute; inset: 0; perspective: 1800px; perspective-origin: 540px 760px; }
+.bgc { position: absolute; width: 420px; height: 236px; border-radius: 26px; overflow: hidden; opacity: .35; filter: blur(3px); transform-style: preserve-3d; }
+.bgc img { width: 100%; height: 100%; object-fit: cover; }
+.card { position: absolute; left: 110px; top: 470px; width: 860px; height: 484px; transform-style: preserve-3d; }
+.card .face { position: absolute; inset: 0; border-radius: 40px; overflow: hidden; backface-visibility: hidden; box-shadow: 0 60px 120px rgba(0,0,0,.7), 0 0 120px rgba(255,66,42,.18); }
+.card .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .back { transform: rotateY(180deg); background: #050607; display: flex; align-items: center; justify-content: center; border: 3px solid rgba(255,66,42,.5); }
+.card .back img { width: 330px; height: 330px; border-radius: 40px; }
+.shine { position: absolute; top: -30%; left: 0; width: 220px; height: 160%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.35), rgba(255,255,255,0)); filter: blur(8px); rotate: 14deg; transform: translateX(-500px); }
+/* preço: "de" riscado e "por" em verde */
+.price { position: absolute; left: 0; top: 1010px; width: 1080px; height: 330px; text-align: center; }
+.de { position: absolute; left: 0; width: 1080px; top: 272px; font: 700 64px/80px "Inter", sans-serif; color: #9aa0a6; }
+.de span { position: relative; } .de i { position: absolute; left: -8px; right: -8px; top: 44%; height: 8px; border-radius: 4px; background: var(--r); transform-origin: 0 50%; }
+.por { position: absolute; left: 0; width: 1080px; top: 0; font: 800 210px/220px var(--head); color: var(--g); letter-spacing: -4px; text-shadow: 0 0 60px rgba(255,66,42,.45); }
+.por small { font-size: 96px; letter-spacing: 0; vertical-align: 52%; margin-right: 10px; }
+#hookp { position: absolute; left: 0; top: 1050px; width: 1080px; text-align: center; font: 800 190px/200px var(--head); color: var(--r); text-shadow: 0 0 60px rgba(255,66,42,.6); }
+/* legenda palavra por palavra */
+#caps { position: absolute; left: 40px; width: 1000px; top: 1560px; height: 200px; text-align: center; }
+.grp { position: absolute; left: 0; top: 0; width: 1000px; text-align: center; font: 800 92px/104px var(--head); white-space: nowrap; }
+.wd { display: inline-block; margin: 0 12px; color: #fff; -webkit-text-stroke: 3px #000; paint-order: stroke fill; text-shadow: 0 6px 18px rgba(0,0,0,.8); }
+/* fim */
+#end { position: absolute; inset: 0; background: #030405; }
+.head { position: absolute; left: 0; width: 1080px; text-align: center; font-family: var(--head); font-weight: 800; white-space: pre; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; } #gflash { position: absolute; inset: 0; background: #b8ffd4; opacity: 0; mix-blend-mode: screen; }
+</style>
+</head>
+<body>
+<div id="main">
+ <div id="shake"><div id="punch">
+  <div id="grid"></div><div id="glow"></div><div id="glowR"></div>
+  <div id="stage"></div>
+  <div id="hookp">R$ 51,90</div>
+  <div id="prices"></div>
+  <section id="end">
+    <div style="position:absolute;left:-15%;top:18%;width:130%;height:60%;border-radius:50%;background:radial-gradient(closest-side, rgba(255,66,42,.32), rgba(255,66,42,0))"></div>
+    <div id="lock" class="full" style="transform-origin:540px 820px">
+      <img id="logo" src="assets/logo.jpg" style="position:absolute;left:330px;top:520px;width:420px;height:420px;border-radius:56px;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 140px rgba(255,66,42,.35)">
+      <div id="lname" class="head" style="top:990px;font-size:124px;line-height:140px">Rei Dos Nitros</div>
+      <div id="bio" style="position:absolute;left:290px;top:1180px;width:500px;height:124px;border-radius:62px;background:linear-gradient(180deg,#FF7A5C,#FF422A 55%,#D42A14);color:#fff;font:800 66px/124px var(--head);text-align:center;box-shadow:0 0 70px rgba(255,66,42,.5)">Link na bio</div>
+    </div>
+  </section>
+  <div id="caps"></div>
+ </div></div>
+ <div id="gflash"></div><div id="flash"></div>
+</div>
+<script src="../../comofunciona/runtime/vendor/gsap.min.js"></script>
+<script src="../../comofunciona/runtime/motion.js"></script>
+<script>
+/* ==== DADOS DO VÍDEO (o molde da máquina muda só este bloco) ==== */
+const LEAD = 0.25;                                       // a narração começa em 0,25 s
+const DUR = 20.3;
+const CAPS = [{"w": "ainda", "start": 0.0}, {"w": "paga", "start": 0.28}, {"w": "50", "start": 0.6}, {"w": "reais", "start": 1.08}, {"w": "de", "start": 1.62}, {"w": "Netflix?", "start": 1.76}, {"w": "Olha", "start": 2.68}, {"w": "isso!", "start": 2.9}, {"w": "Na", "start": 3.8}, {"w": "rei", "start": 3.94}, {"w": "dos", "start": 4.1}, {"w": "nitros,", "start": 4.2}, {"w": "a", "start": 4.8}, {"w": "Netflix", "start": 4.82}, {"w": "sai", "start": 5.16}, {"w": "por", "start": 5.46}, {"w": "R$ 7,99.", "start": 5.64}, {"w": "Disney,", "start": 7.04}, {"w": "R$ 7,99.", "start": 7.68}, {"w": "HBO", "start": 9.12}, {"w": "Max,", "start": 9.4}, {"w": "R$ 8,99.", "start": 10.18}, {"w": "Prime", "start": 11.42}, {"w": "Video,", "start": 11.64}, {"w": "R$ 5,99.", "start": 12.38}, {"w": "E", "start": 13.7}, {"w": "o", "start": 13.8}, {"w": "combo", "start": 13.86}, {"w": "assinaturas,", "start": 14.04}, {"w": "R$ 35,99.", "start": 14.92}, {"w": "Entra", "start": 16.86}, {"w": "na", "start": 17.16}, {"w": "rei", "start": 17.26}, {"w": "dos", "start": 17.46}, {"w": "nitros,", "start": 17.52}, {"w": "o", "start": 18.2}, {"w": "link", "start": 18.26}, {"w": "está", "start": 18.4}, {"w": "na", "start": 18.58}, {"w": "bio.", "start": 18.66}];                                  // palavras da narração com tempo (audio/caps.json)
+const FIX = { 'ainda': 'Ainda', 'rei': 'Rei', 'dos': 'Dos', 'nitros,': 'Nitros,', 'está': 'tá' };
+const HOT = /R\$|Netflix|Disney|HBO|Max|Prime|Video|combo|assinaturas|Rei|Dos|Nitros|50/;   // palavras em verde
+// cenas de produto: imagem, entra na palavra (s), preço "de" e "por" (catálogo real), segundo em que o preço é dito
+const P = [
+  { id: 'netflix', at: 3.80, de: '51,90', por: '7,99', pt: 5.64 },
+  { id: 'disney', at: 7.04, de: '49,90', por: '7,99', pt: 7.68 },
+  { id: 'hbo', at: 9.12, de: '44,90', por: '8,99', pt: 10.18 },
+  { id: 'prime', at: 11.42, de: '29,90', por: '5,99', pt: 12.38 },
+  { id: 'combo', at: 13.70, de: '279,99', por: '35,99', pt: 14.92 },
+];
+const T_END = 17.26;                                     // "Rei" (Dos Nitros): logo
+const T_BIO = 18.26;                                     // "link": pílula
+/* ================================================================ */
+const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
+const V = t => Math.round(30 * (t + LEAD)), $ = s => document.querySelector(s), px = v => v + 'px';
+// fundo 3D: cartões dos produtos flutuando em profundidade
+const BG = [[60, 180, -900], [640, 260, -1200], [80, 1300, -1000], [660, 1220, -1400], [360, 60, -1600], [400, 1480, -1700]];
+$('#stage').innerHTML = BG.map(([x, y, z], i) => `<div class="bgc" id="bg${i}" style="left:${x}px;top:${y}px"><img src="assets/${P[i % P.length].id}.png"></div>`).join('') +
+  P.map(p => `<div class="card" id="c_${p.id}"><div class="face"><img src="assets/${p.id}.png"><div class="shine" id="sh_${p.id}"></div></div>` +
+    (p.id === 'netflix' ? `<div class="face back"><img src="assets/logo.jpg"></div>` : '') + `</div>`).join('');
+$('#prices').innerHTML = P.map(p => `<div class="price" id="pr_${p.id}"><div class="por" id="po_${p.id}"><small>R$</small>${p.por}</div><div class="de" id="de_${p.id}"><span>antes R$ ${p.de}<i id="st_${p.id}"></i></span></div></div>`).join('');
+// legenda: grupos de até 3 palavras, quebrando na pontuação
+const groups = []; let g = [];
+CAPS.forEach((w, i) => { g.push(w); if (/[?!.,]$/.test(w.w) || g.length === 3 || i === CAPS.length - 1) { groups.push(g); g = []; } });
+$('#caps').innerHTML = groups.map((gr, i) => `<div class="grp" id="g${i}">` + gr.map((w, j) => `<span class="wd" id="w${i}_${j}">${FIX[w.w] || w.w}</span>`).join('') + `</div>`).join('');
+
+function build() {
+  // fundo vivo
+  BG.forEach(([x, y, z], i) => { M.kf('#bg' + i, 'z', [[0, z], [V(DUR), z + 500]], { ease: 'cruise' }); M.kf('#bg' + i, 'rotationY', [[0, (i % 2 ? 1 : -1) * 25], [V(DUR), (i % 2 ? -1 : 1) * 25]], { ease: 'cruise' }); M.kf('#bg' + i, 'y', [[0, 0], [V(DUR), (i % 2 ? -1 : 1) * 120]], { ease: 'cruise' }); });
+  M.kf('#grid', 'backgroundPositionY', [[0, 0], [V(DUR), 1100]], { ease: 'cruise', fmt: px });
+  // GANCHO: Netflix a R$ 51,90 em vermelho, tremendo; em "Olha isso!" o cartão vira e mostra a Rei Dos Nitros
+  const N = '#c_netflix';
+  M.kf(N, 'rotationY', [[0, -55], [V(0), -55], [V(0) + 14, -12, 'softLand'], [V(2.68), -6, 'cruise'], [V(2.68) + 12, 180, 'softInOut'], [V(3.80), 180], [V(3.80) + 12, 360, 'softInOut'], [V(7.04) - 1, 368, 'cruise'], [V(7.04) + 8, 430, 'accelExit']]);
+  M.kf(N, 'z', [[0, -900], [V(0), -900], [V(0) + 14, 0, 'softLand'], [V(7.04), 0], [V(7.04) + 8, -600, 'accelExit']]);
+  M.kf(N, 'x', [[0, 0], [V(7.04), 0], [V(7.04) + 8, -1300, 'accelExit']]);
+  M.hide(N, V(7.04) + 8);
+  M.enter('#hookp', { at: V(0.6), frames: 9, ease: 'softLand', from: { scale: 2.2, blur: 10 } });
+  M.kf('#hookp', 'x', [[0, 0], [V(1.08), 0], [V(1.08) + 1, 14], [V(1.08) + 2, -12], [V(1.08) + 3, 9], [V(1.08) + 4, -5], [V(1.08) + 5, 0]]);
+  M.exit('#hookp', { at: V(2.68), frames: 8, ease: 'accelExit', to: { y: 160, scale: .6, blur: 12 }, hide: true });
+  M.kf('#glowR', 'opacity', [[0, 0], [V(0.6), 0], [V(0.6) + 6, 1, 'softLand'], [V(2.68), 1], [V(2.68) + 10, 0, 'softInOut']]);
+  M.kf('#glow', 'opacity', [[0, .5], [V(2.68), .5], [V(2.68) + 10, 1, 'softInOut']]);
+  // PRODUTOS: cada cartão entra girando em 3D na palavra; o preço "de" aparece e é riscado, o "por" bate em verde quando é dito
+  P.forEach((p, i) => {
+    const C = '#c_' + p.id, a = V(p.at), nx = P[i + 1] ? V(P[i + 1].at) : V(T_END) - 2, pt = V(p.pt);
+    if (i > 0) {
+      M.kf(C, 'rotationY', [[0, 70], [a, 70], [a + 12, 0, 'softLand'], [nx - 1, -8, 'cruise'], [nx + 8, -70, 'accelExit']]);
+      M.kf(C, 'z', [[0, -700], [a, -700], [a + 12, 0, 'softLand'], [nx, 0], [nx + 8, -600, 'accelExit']]);
+      M.kf(C, 'x', [[0, 900], [a, 900], [a + 12, 0, 'softLand'], [nx, 0], [nx + 8, -1300, 'accelExit']]);
+      M.show(C, a); M.hide(C, nx + 8);
+    }
+    M.kf('#sh_' + p.id, 'x', [[0, -500], [pt, -500], [pt + 12, 1100, 'softInOut']]);
+    const D0 = i === 0 ? V(4.8) : a + 4;
+    M.enter('#de_' + p.id, { at: D0, frames: 8, ease: 'softLand', from: { y: 40, opacity: 0 } });
+    M.kf('#st_' + p.id, 'scaleX', [[0, 0], [pt - 6, 0], [pt, 1, 'softLand']]);
+    M.enter('#po_' + p.id, { at: pt, frames: 10, ease: 'snapSettle', from: { scale: 2.4, blur: 12 } });
+    M.show('#pr_' + p.id, D0); M.hide('#pr_' + p.id, nx);
+  });
+  // FIM: logo em "Rei", "Link na bio" em "link"
+  const E = V(T_END) - 1;
+  M.show('#end', E); M.hide('#end', 0); M.show('#end', E);
+  M.enter('#logo', { at: E, frames: 12, ease: 'snapSettle', from: { scale: 3.2, blur: 14 } });
+  M.words('#lname', { at: E + 4, mech: 'rise', dist: 60, frames: 10, gaps: [4, 4] });
+  M.enter('#bio', { at: V(T_BIO), frames: 10, ease: 'snapSettle', from: { scale: 2, blur: 8 } });
+  M.kf('#lock', 'scale', [[0, 1], [V(T_BIO) + 10, 1], [V(DUR) - 2, 1.04, 'cruise']]);
+  // LEGENDA palavra por palavra: o grupo aparece na 1ª palavra; cada palavra pula e acende verde quando é dita
+  groups.forEach((gr, i) => {
+    const a = V(gr[0].start) - 1, b = groups[i + 1] ? V(groups[i + 1][0].start) - 1 : (i === groups.length - 1 ? V(DUR) : 0);
+    M.show('#g' + i, a); M.hide('#g' + i, Math.min(b, i === groups.length - 1 ? V(DUR) : b));
+    gr.forEach((w, j) => {
+      const f = V(w.start) - 1, hot = HOT.test(FIX[w.w] || w.w);
+      M.enter('#w' + i + '_' + j, { at: f, frames: 6, ease: 'softLand', from: { scale: 1.5, y: 20 } });
+      M.kf('#w' + i + '_' + j, 'color', [[0, '#ffffff'], [f, hot ? '#FF422A' : '#ffffff'], [f + 6, hot ? '#FF422A' : '#ffffff'], [f + 7, hot ? '#FF422A' : '#ffffff']]);
+    });
+  });
+  // batidas visuais nos preços e nos cortes
+  const hits = P.map(p => V(p.pt)).concat([V(2.68), E]);
+  const pk = [[0, 1]]; hits.sort((a, b) => a - b).forEach(f => pk.push([f, 1], [f + 1, f === E ? 1.06 : 1.03, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk);
+  const gf = [[0, 0]]; P.forEach(p => gf.push([V(p.pt), 0], [V(p.pt), .18], [V(p.pt) + 5, 0, 'softLand'])); M.kf('#gflash', 'opacity', gf);
+  M.kf('#flash', 'opacity', [[0, 0], [E, 0], [E, .9], [E + 6, 0, 'softLand']]);
+}
+window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });
+</script>
+</body>
+</html>

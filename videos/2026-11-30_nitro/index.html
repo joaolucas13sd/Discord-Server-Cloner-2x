@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Nitro barato</title>
+<meta name="viewport" content="width=1080, height=1920">
+<link rel="stylesheet" href="../../comofunciona/runtime/fonts.css">
+<style>
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+/* identidade nova: #FF422A, branco e preto; Montserrat */
+:root { --r: #FF422A; --w: #FFFFFF; --k: #000000; --head: "Montserrat", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#main { position: absolute; inset: 0; overflow: hidden; background: var(--k); color: var(--w); font-family: var(--head); }
+.full { position: absolute; inset: 0; }
+#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 900px; }
+#glow { position: absolute; left: -380px; top: 1080px; width: 1840px; height: 1300px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,66,42,.85), rgba(255,66,42,.38) 38%, rgba(255,66,42,.08) 70%, rgba(255,66,42,0)); filter: blur(30px); }
+#glow2 { position: absolute; left: -500px; top: -520px; width: 1300px; height: 1100px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,120,80,.22), rgba(255,66,42,0)); }
+#rays { position: absolute; left: -200px; top: 900px; width: 1480px; height: 1100px; opacity: .5;
+  background: repeating-conic-gradient(from 180deg at 50% 100%, rgba(255,90,60,0) 0deg 6deg, rgba(255,90,60,.10) 6deg 7deg); filter: blur(6px);
+  -webkit-mask: radial-gradient(closest-side at 50% 100%, #000 30%, transparent 100%); mask: radial-gradient(closest-side at 50% 100%, #000 30%, transparent 100%); }
+.w { display: inline-block; filter: blur(var(--b, 0px)); }
+.head { position: absolute; left: 0; width: 1080px; text-align: center; font-weight: 900; white-space: pre; letter-spacing: -2px; }
+.r { color: var(--r); }
+/* gancho: a capa do Nitro girando no espaço */
+#cardstage { position: absolute; inset: 0; perspective: 1800px; perspective-origin: 540px 1080px; }
+#card { position: absolute; left: 120px; top: 870px; width: 840px; height: 473px; border-radius: 36px; overflow: hidden; transform-style: preserve-3d;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.12), 0 50px 120px rgba(0,0,0,.8), 0 0 140px rgba(255,66,42,.35); filter: blur(var(--b, 0px)); }
+#card img { width: 100%; height: 100%; object-fit: cover; }
+#old { position: absolute; left: 0; top: 410px; width: 1080px; text-align: center; font: 900 200px/1 var(--head); letter-spacing: -6px; }
+#oldt { display: inline-block; }
+#strike { position: absolute; left: 150px; top: 505px; width: 780px; height: 22px; border-radius: 11px; background: var(--r); box-shadow: 0 0 40px rgba(255,66,42,.8); transform-origin: 0 50%; }
+/* janela 3D com a página real */
+#stage { position: absolute; inset: 0; perspective: 2300px; perspective-origin: 540px 820px; }
+#enter { position: absolute; left: 100px; top: 220px; width: 880px; height: 1180px; transform-style: preserve-3d; transform-origin: 440px 590px; }
+#tilt { position: absolute; inset: 0; transform-style: preserve-3d; }
+#win { position: absolute; inset: 0; border-radius: 48px; overflow: hidden; background: #0b0b0d; filter: blur(var(--b, 0px)) brightness(var(--l, 1));
+  box-shadow: 0 0 0 2px rgba(255,255,255,.09), 0 60px 140px rgba(0,0,0,.85), 0 30px 160px rgba(255,66,42,.32); }
+.scr { position: absolute; left: 0; top: 0; width: 864px; height: 1640px; transform-origin: 0 0; }
+.scr > img { position: absolute; left: 0; top: 0; width: 864px; height: 1640px; }
+.hl { position: absolute; border-radius: 22px; border: 6px solid var(--r); box-shadow: 0 0 40px rgba(255,66,42,.85), inset 0 0 30px rgba(255,66,42,.22); }
+/* preço herói */
+#hero { position: absolute; left: 0; top: 560px; width: 1080px; text-align: center; }
+#heroP { font: 900 236px/1 var(--head); letter-spacing: -8px; text-shadow: 0 0 80px rgba(255,66,42,.7), 0 14px 40px rgba(0,0,0,.8); }
+#heroS { margin-top: 18px; font: 800 64px/1 var(--head); color: rgba(255,255,255,.7); }
+#heroS s { text-decoration-color: var(--r); text-decoration-thickness: 7px; }
+#mes { position: absolute; left: 0; top: 600px; width: 1080px; text-align: center; }
+#mesA { font: 800 80px/1 var(--head); color: rgba(255,255,255,.85); }
+#mesP { margin-top: 10px; font: 900 250px/1 var(--head); letter-spacing: -8px; color: var(--r); text-shadow: 0 0 80px rgba(255,66,42,.6), 0 14px 40px rgba(0,0,0,.8); }
+#mesB { margin-top: 6px; font: 800 80px/1 var(--head); }
+#dim { position: absolute; inset: 0; background: radial-gradient(90% 60% at 50% 45%, rgba(0,0,0,.55), rgba(0,0,0,.82)); opacity: 0; }
+.emo { position: absolute; width: 250px; height: 250px; margin: -125px 0 0 -125px; filter: drop-shadow(0 26px 30px rgba(0,0,0,.6)) blur(var(--b, 0px)); }
+.emo img { width: 100%; height: 100%; object-fit: contain; }
+.cap { position: absolute; left: 40px; top: 1530px; width: 1000px; text-align: center; font: 900 88px/104px var(--head); letter-spacing: -1px; white-space: nowrap;
+  text-shadow: 0 6px 24px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); }
+.cap span, #pill span { display: inline-block; }
+.cap .r { text-shadow: 0 0 26px rgba(255,66,42,.65), 0 6px 24px rgba(0,0,0,.85); }
+#endw { position: absolute; left: 0; top: 780px; width: 1080px; text-align: center; font: 900 128px/150px var(--head); letter-spacing: -4px; white-space: pre; }
+#pill { position: absolute; left: 150px; top: 1150px; width: 780px; height: 132px; border-radius: 66px; text-align: center; font: 800 60px/132px var(--head); color: #fff; white-space: nowrap;
+  background: linear-gradient(180deg, #FF7A5C 0%, #FF422A 55%, #D42A14 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.25) inset, 0 20px 70px rgba(255,66,42,.6); }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; } #rflash { position: absolute; inset: 0; background: #FF6A4E; opacity: 0; mix-blend-mode: screen; }
+.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.6) 100%); }
+</style>
+</head>
+<body>
+<div id="main">
+ <div id="shake"><div id="punch">
+  <div id="glow2"></div><div id="rays"></div><div id="glow"></div>
+  <!-- gancho -->
+  <div id="hk1" class="head" style="top:240px;font-size:92px;line-height:110px">Ainda paga</div>
+  <div id="old"><span id="oldt">R$ 24,99</span></div>
+  <div id="strike"></div>
+  <div id="hk2" class="head" style="top:640px;font-size:84px;line-height:100px">por mês no <span class="r">Nitro?</span></div>
+  <div id="cardstage"><div id="card"><img src="assets/nitro.png"></div></div>
+  <!-- página real -->
+  <div id="stage"><div id="enter"><div id="tilt"><div id="win">
+    <div class="scr" id="sc"><img src="assets/scr/p3_opcao.jpg">
+      <div class="hl" id="h_opc" style="left:24px;top:444px;width:402px;height:222px"></div>
+      <div class="hl" id="h_preco" style="left:20px;top:14px;width:690px;height:104px"></div>
+      <div class="hl" id="h_pix" style="left:424px;top:1174px;width:412px;height:112px"></div>
+    </div>
+  </div></div></div></div>
+  <div id="dim"></div>
+  <div id="hero"><div id="heroP">R$ 17,99</div><div id="heroS">3 meses · antes <s>R$ 74,97</s></div></div>
+  <div id="mes"><div id="mesA">menos de</div><div id="mesP">R$ 6</div><div id="mesB">por mês</div></div>
+  <div id="emos" class="full"></div>
+  <div id="caps" class="full"></div>
+  <div id="end" class="full">
+    <div id="endw">Rei Dos <span class="r">Nitros</span></div>
+    <div id="pill"><span>Nitro</span> <span>3</span> <span>meses</span> <span>·</span> <span>R$</span> <span>17,99</span></div>
+  </div>
+  <div class="vig"></div>
+ </div></div>
+ <div id="rflash"></div><div id="flash"></div>
+</div>
+<script src="../../comofunciona/runtime/vendor/gsap.min.js"></script>
+<script src="../../comofunciona/runtime/motion.js"></script>
+<script>
+const LEAD = 0.3, DUR = 14.3;
+const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
+/* A NARRAÇÃO manda (audio/vo.mp3, voz João Pedro): V(t) = quadro do filme em que a voz diz o segundo t do arquivo */
+const V = t => Math.round(30 * (t + LEAD));
+const $ = s => document.querySelector(s);
+const CAPS = /*CAPS*/[{"w": "Ainda", "s": 0.0}, {"w": "paga", "s": 0.26}, {"w": "25", "s": 0.58}, {"w": "reais", "s": 1.28}, {"w": "por", "s": 1.6}, {"w": "mês", "s": 1.86}, {"w": "no", "s": 2.14}, {"w": "Nitro?", "s": 2.3}, {"w": "Na", "s": 3.2}, {"w": "Rei", "s": 3.38}, {"w": "Dos", "s": 3.58}, {"w": "Nitros,", "s": 3.68}, {"w": "3", "s": 4.24}, {"w": "meses", "s": 4.48}, {"w": "saem", "s": 4.82}, {"w": "por", "s": 5.18}, {"w": "R$ 17,99.", "s": 5.32}, {"w": "É", "s": 7.12}, {"w": "menos", "s": 7.24}, {"w": "de", "s": 7.44}, {"w": "6", "s": 7.64}, {"w": "reais", "s": 7.98}, {"w": "por", "s": 8.26}, {"w": "mês,", "s": 8.48}, {"w": "com", "s": 9.12}, {"w": "ativação", "s": 9.24}, {"w": "inclusa", "s": 9.7}, {"w": "e", "s": 10.22}, {"w": "pagamento", "s": 10.32}, {"w": "no", "s": 10.76}, {"w": "Pix.", "s": 10.9}, {"w": "Rei", "s": 11.7}, {"w": "Dos", "s": 11.98}, {"w": "Nitros.", "s": 12.08}];
+/* emojis: [nome, entra, sai, x, y, giro] */
+const EMO = [['moedas', 7.24, 9.0, 160, 1200, 10], ['check', 9.24, 10.7, 900, 330, -10], ['dinheiro', 10.90, 11.6, 170, 1180, 12]];
+$('#emos').innerHTML = EMO.map(([n], i) => `<div class="emo" id="e${i}"><img src="../../sneakpeek/assets/emoji/${n}.png"></div>`).join('');
+/* legenda: grupos de até 3 palavras; some no gancho (o texto grande já é a fala), no preço gigante e no fim */
+const OFF = [[0, 3.15], [5.25, 9.05], [11.6, 99]];
+const isOff = s => OFF.some(([a, b]) => s >= a && s < b);
+const HOT = /\d|R\$|Pix|Nitro\b|ativação/i;
+const groups = []; let g = [];
+CAPS.forEach((w, i) => {
+  if (isOff(w.s)) { if (g.length) groups.push(g); g = []; return; }
+  g.push(w); if (/[?!.,:]$/.test(w.w) || g.length === 3 || i === CAPS.length - 1) { groups.push(g); g = []; }
+});
+if (g.length) groups.push(g);
+$('#caps').innerHTML = groups.map((gr, j) => `<div class="cap" id="c${j}">` + gr.map(w => { const t = w.w.replace(/[,.:?]$/, ''); return `<span${HOT.test(t) ? ' class="r"' : ''}>${t}</span>`; }).join(' ') + `</div>`).join('');
+
+function build() {
+  const ws = (sel, T, o) => {
+    const el = $(sel), parts = [];
+    el.childNodes.forEach(nd => nd.textContent.split(/\s+/).filter(Boolean).forEach(w => parts.push([w, nd.nodeType === 1 ? nd.className : ''])));
+    el.innerHTML = parts.map(([w, c]) => `<span class="w ${c}">${w}</span>`).join(' ');
+    const from = o.mech === 'shrink' ? { scale: o.dist || 2, opacity: 0, blur: 10 } : { y: o.dist || 60, opacity: 0, blur: 8 };
+    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: V(T[Math.min(k, T.length - 1)]) - 1, frames: o.frames || 9, ease: o.mech === 'shrink' ? 'snapSettle' : 'softLand', from }));
+  };
+  const on = (s, px, py) => ({ s, x: Math.min(0, Math.max(880 - 864 * s, 440 - px * s)), y: Math.min(0, Math.max(1180 - 1640 * s, 590 - py * s)) });
+  const hl = (id, f, off) => { M.enter('#' + id, { at: f, frames: 8, ease: 'softLand', from: { scale: 1.2, opacity: 0 } }); if (off) M.hide('#' + id, off); };
+
+  /* ===== GANCHO: "Ainda paga 25 reais por mês no Nitro?" ===== */
+  ws('#hk1', [0.0, 0.26], { mech: 'rise', dist: 50 });
+  M.enter('#oldt', { at: V(0.58) - 1, frames: 12, ease: 'snapSettle', from: { scale: 3.2, opacity: 0, blur: 16 } });
+  ws('#hk2', [1.60, 1.86, 2.14, 2.30], { mech: 'rise', dist: 50 });
+  M.hide('#strike', 0); M.show('#strike', V(2.30));
+  M.kf('#strike', 'scaleX', [[0, 0], [V(2.30), 0], [V(2.30) + 6, 1, 'softLand']]);
+  // a capa gira no espaço e para de frente em "Nitro"
+  M.enter('#card', { at: 0, frames: 14, ease: 'snapSettle', from: { y: 500, opacity: 0, blur: 12 } });
+  M.kf('#card', 'rotationY', [[0, -60], [V(2.3), 8, 'softLand'], [V(3.2), -4, 'softInOut']]);
+  M.kf('#card', 'rotationX', [[0, 18], [V(2.3), 6, 'softLand'], [V(3.2), 4, 'softInOut']]);
+  // corte: o gancho sobe e some; a página entra de baixo
+  const C1 = V(3.20) - 2;
+  ['#hk1', '#old', '#strike', '#hk2'].forEach(h => M.exit(h, { at: C1, frames: 8, ease: 'accelExit', to: { y: -200, opacity: 0 }, hide: true }));
+  M.exit('#card', { at: C1, frames: 8, ease: 'accelExit', to: { scale: 1.6, blur: 16, opacity: 0 }, hide: true });
+
+  /* ===== PÁGINA: "Na Rei Dos Nitros, 3 meses saem por 17,99." ===== */
+  M.hide('#enter', 0); M.show('#enter', C1 + 2, V(11.70) - 1 + 9);
+  M.kf('#enter', 'y', [[0, 700], [C1 + 2, 700], [C1 + 14, 0, 'snapSettle']]);
+  M.kf('#enter', 'rotationY', [[0, -28], [C1 + 2, -28], [C1 + 18, -6, 'softLand'], [V(7.0), 6, 'softInOut'], [V(9.1), -6, 'softInOut'], [V(11.6), 5, 'softInOut']]);
+  M.kf('#enter', 'rotationX', [[0, 22], [C1 + 2, 22], [C1 + 18, 4, 'softLand'], [V(9.1), -3, 'softInOut'], [V(11.6), 3, 'softInOut']]);
+  M.kf('#win', '--b', [[0, 14], [C1 + 2, 14], [C1 + 12, 0, 'softLand'], [V(5.32) - 1, 0], [V(5.32) + 6, 10, 'softLand'], [V(9.12) - 2, 10], [V(9.12) + 6, 0, 'softLand']], { fmt: v => v + 'px' });
+  M.kf('#win', '--l', [[0, 1], [V(5.32) - 1, 1], [V(5.32) + 6, .5, 'softLand'], [V(9.12) - 2, .5], [V(9.12) + 6, 1, 'softLand']]);
+  const cam = [[C1 + 2, on(1.15, 432, 560)], [V(4.24), on(1.25, 230, 555), 'softInOut'], [V(5.2), on(1.35, 300, 330), 'softInOut'], [V(5.32) + 6, on(1.3, 330, 200), 'softInOut'],
+    [V(9.12) - 2, on(1.3, 330, 200)], [V(9.24) + 4, on(1.45, 230, 555), 'softInOut'], [V(10.6), on(1.5, 230, 640), 'cruise'], [V(10.9), on(1.45, 630, 1230), 'softInOut'], [V(11.7), on(1.52, 630, 1230), 'cruise']];
+  ['x', 'y', 'scale'].forEach(p => M.kf('#sc', p, [[0, cam[0][1][p === 'scale' ? 's' : p]]].concat(cam.map(([f, c, e]) => [f, c[p === 'scale' ? 's' : p], e]))));
+  hl('h_opc', V(4.24), V(5.32)); hl('h_preco', V(5.0));
+  M.hide('#h_preco', V(9.12)); hl('h_opc', V(9.24));   // a mesma opção volta a acender em "ativação"
+  hl('h_pix', V(10.90));
+
+  /* ===== PREÇO HERÓI: "17,99" cai gigante; "menos de 6 reais por mês" ===== */
+  M.kf('#dim', 'opacity', [[0, 0], [V(5.32) - 1, 0], [V(5.32) + 6, 1, 'softLand'], [V(9.12) - 2, 1], [V(9.12) + 6, 0, 'softLand']]);
+  M.enter('#heroP', { at: V(5.32) - 1, frames: 12, ease: 'snapSettle', from: { scale: 3.5, opacity: 0, blur: 18 } });
+  M.enter('#heroS', { at: V(5.84) + 2, frames: 10, ease: 'softLand', from: { y: 40, opacity: 0 } });
+  M.exit('#hero', { at: V(7.12) - 2, frames: 8, ease: 'accelExit', to: { y: -260, scale: .7, opacity: 0, blur: 12 }, hide: true });
+  M.enter('#mesA', { at: V(7.24) - 1, frames: 9, ease: 'softLand', from: { y: 50, opacity: 0 } });
+  M.enter('#mesP', { at: V(7.64) - 1, frames: 12, ease: 'snapSettle', from: { scale: 3.2, opacity: 0, blur: 16 } });
+  M.enter('#mesB', { at: V(8.26) - 1, frames: 9, ease: 'softLand', from: { y: 50, opacity: 0 } });
+  M.exit('#mes', { at: V(9.12) - 2, frames: 8, ease: 'accelExit', to: { y: -260, scale: .7, opacity: 0, blur: 12 }, hide: true });
+
+  /* emojis */
+  EMO.forEach(([n, a, b, x, y, rot], i) => {
+    const el = '#e' + i; gsap.set(el, { left: x, top: y }); const fa = V(a), fb = V(b);
+    M.enter(el, { at: fa - 1, frames: 10, ease: 'snapSettle', from: { scale: 2.8, rotation: rot * 3, blur: 10, opacity: 0 } });
+    M.kf(el + ' img', 'y', [[0, 0], [fa + 10, 0], [fb, -14, 'softInOut']]);
+    M.exit(el, { at: fb - 2, frames: 7, ease: 'accelExit', to: { scale: .3, opacity: 0 }, hide: true });
+  });
+
+  /* legenda */
+  groups.forEach((gr, j) => {
+    const a = V(gr[0].s) - 1, nx = groups[j + 1] ? V(groups[j + 1][0].s) - 1 : 1e9, last = gr[gr.length - 1].s;
+    const off = OFF.find(([x]) => x > last); const cap = Math.min(nx, V(last) + 24, off ? V(off[0]) : 1e9);
+    document.querySelectorAll('#c' + j + ' span').forEach((sp, k) => M.enter(sp, { at: V(gr[k].s) - 1, frames: 6, ease: 'softLand', from: { scale: 1.18, y: 18, opacity: 0, blur: 6 } }));
+    M.show('#c' + j, a, cap);
+  });
+
+  /* ===== FIM: "Rei Dos Nitros." ===== */
+  const L = V(11.70) - 1;
+  M.kf('#enter', 'scale', [[0, 1], [L, 1], [L + 9, .16, 'accelExit']]);
+  M.hide('#end', 0); M.show('#end', L);
+  ws('#endw', [11.70, 11.98, 12.08], { mech: 'shrink', dist: 2.6, frames: 11 });
+  M.enter('#pill', { at: V(12.6), frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, blur: 8 } });
+  M.kf('#end', 'scale', [[0, 1], [V(12.9), 1], [Math.round(DUR * 30) - 1, .96, 'softInOut']]);
+
+  /* luz e golpes */
+  const gl = [[0, .75]]; for (let f = 30; f < DUR * 30; f += 60) gl.push([f, f % 120 ? .95 : .75, 'softInOut']); M.kf('#glow', 'opacity', gl);
+  M.kf('#glow', 'scale', [[0, 1], [V(5.32), 1], [V(5.32) + 3, 1.2, 'softLand'], [V(5.32) + 40, 1, 'softInOut'], [L, 1], [L + 3, 1.25, 'softLand'], [L + 40, 1.05, 'softInOut']]);
+  M.drift('#rays', { prop: 'rotation', from: -6, to: 6, start: 0, end: Math.round(DUR * 30) });
+  const HITS = [V(0.58), V(2.30), C1 + 2, V(5.32), V(7.64), V(9.12), V(10.90), L];
+  const pk = [[0, 1]]; HITS.forEach(f => pk.push([f, 1], [f + 1, 1.04, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk);
+  M.kf('#rflash', 'opacity', [[0, 0], [V(5.32), 0], [V(5.32), .4], [V(5.32) + 6, 0, 'softLand'], [L, 0], [L, .5], [L + 7, 0, 'softLand']]);
+  HITS.forEach(f => M.mark(f, 'cut', 'golpe'));
+}
+window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });
+</script>
+</body>
+</html>

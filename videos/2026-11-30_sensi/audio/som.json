@@ -1,0 +1,6 @@
+{"dur": 15.8, "musica": "funk2.mp3", "fim": 29,
+ "ev": [["whoosh.mp3", 0, -8, 0, "atempo=0.9", 0.05], ["glitch.mp3", 2, -7, 0, "atrim=0:0.3,afade=t=out:st=0.22:d=0.08", 0], ["slam.mp3", 5, -6, 0, "", 0.055],
+        ["whoosh.mp3", 10, -7, 0, "atempo=1.1", 0.055], ["slam.mp3", 10, -6, 0, "", 0.055], ["pop.mp3", 12, -7, -0.5, "", 0.015], ["pop.mp3", 13, -7, 0, "", 0.015], ["pop.mp3", 14, -7, 0.5, "", 0.015],
+        ["whoosh.mp3", 16.15, -8, 0, "areverse,atempo=1.6", 0], ["slam.mp3", 17, -4, 0, "", 0.055], ["kaching.mp3", 17.3, -8, 0.2, "atrim=0:0.6,afade=t=out:st=0.5:d=0.1", 0.025],
+        ["whoosh.mp3", 23, -8, 0, "atempo=1.2", 0.055], ["tap.mp3", 26, -6, 0, "", 0.01],
+        ["whoosh.mp3", 28.15, -6, 0, "areverse,atempo=1.7", 0], ["impact_logo.mp3", 29, -1, 0, "", 0.165], ["pop.mp3", 31, -7, 0, "", 0.015]]}
