@@ -1,5 +1,18 @@
 # NOTE: "Ganhe dinheiro com a sua comunidade" (programa de afiliados)
 
+**Versão 2 (10/12), a pedido do cliente:** fundo branco no estilo do vídeo de referência da Aurora Store, com o roxo trocado pelo `#FF422A` do site e os ícones claros enviados pelo cliente.
+- A narração é a mesma.
+- A narração escrita aparece no centro, frase por frase, com a palavra-chave numa pílula laranja (em vez de legenda embaixo).
+- Os 3 passos viram pílulas com ícone que o cursor clica.
+- Os celulares em 3D mostram as telas reais.
+- O fim mostra a coroa num disco, com um arco desenhado em volta.
+- Ícones recortados do fundo (`assets/ic/`): aperto de mão, carrinho, e-mail, certificado, link, Instagram e monitor. A leva com marca d'água "VectorStock" ficou de fora.
+- No celular da tela "Como vender", a parte de baixo ("Onde divulgar") fica coberta, como o cliente pediu antes.
+- Gates da v2: G0 PASS (19,80 s, 594 quadros, áudio), G2 PASS, G3 PASS (repouso 0,57 s, último plano 12%), G5 PASS (o lint acusou C7, "você ganha" pequeno em cima do "20%"; corrigido: o "você ganha" sai quando o 20% cai). Ritmo: 24 planos, um a cada 0,83 s. Movimento 1,3/255.
+
+---
+_Abaixo, a versão 1 (fundo escuro):_
+
 `final.mp4`: 1080×1920, 30 fps, **19,8 s** (limite: 20 s), narrado. Fonte: `index.html`; som: `cd audio && python3 mix.py`.
 
 ## Roteiro (pedido do cliente) — voz Fernanda (ElevenLabs eleven_v4, 279 créditos, 18,3 s)
