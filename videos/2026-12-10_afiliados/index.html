@@ -32,22 +32,27 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; backgro
 #links { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
 /* celular com o site real */
 #pst { position: absolute; inset: 0; perspective: 2200px; perspective-origin: 540px 1300px; }
-.phone { position: absolute; left: 305px; top: 900px; width: 470px; height: 960px; border-radius: 66px; background: #111216; padding: 14px;
-  box-shadow: 0 0 0 3px #2B2D33, 0 50px 100px rgba(40,44,60,.35); filter: blur(var(--b, 0px)); }
-.scrn { position: relative; width: 442px; height: 932px; border-radius: 52px; overflow: hidden; background: #0b0b0d; }
-.scrn img { position: absolute; left: 0; top: 0; width: 442px; }
+.phone { position: absolute; left: 303px; top: 890px; width: 474px; height: 1014px; border-radius: 74px; padding: 16px;
+  background: linear-gradient(145deg, #3A3D45 0%, #16171B 40%, #0E0F12 60%, #2C2F36 100%);
+  box-shadow: 0 0 0 2px #4A4E57 inset, 0 0 0 5px #0B0C0E inset, 0 60px 110px rgba(40,44,60,.38), 0 18px 40px rgba(40,44,60,.25); filter: blur(var(--b, 0px)); }
+.phone::before, .phone::after { content: ""; position: absolute; right: -7px; width: 7px; border-radius: 0 4px 4px 0; background: linear-gradient(90deg, #2A2C32, #4B4F58); }
+.phone::before { top: 230px; height: 120px; } .phone::after { top: 380px; height: 70px; }
+.scrn { position: relative; width: 442px; height: 982px; border-radius: 58px; overflow: hidden; background: #0b0b0d; }
+.scrn img { position: absolute; left: 0; top: 0; width: 442px; height: 982px; }
+.cam { position: absolute; left: 207px; top: 10px; width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #2B3A55, #050507 60%); box-shadow: 0 0 0 3px #000; }
+.glare { position: absolute; inset: 0; border-radius: 58px; background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 28%, rgba(255,255,255,0) 70%, rgba(255,255,255,.05) 100%); pointer-events: none; }
 .hl { position: absolute; border-radius: 14px; border: 4px solid var(--r); box-shadow: 0 0 24px rgba(255,66,42,.8); }
 /* seleção em volta do 20% e cursor */
 #sel { position: absolute; left: 330px; top: 520px; width: 420px; height: 250px; border: 4px solid var(--r); }
 #sel i { position: absolute; width: 22px; height: 22px; background: #fff; border: 4px solid var(--r); }
 #cur { position: absolute; left: 0; top: 0; width: 64px; height: 84px; filter: drop-shadow(0 8px 10px rgba(0,0,0,.25)); transform-origin: 6px 6px; }
 /* passos */
-.step { position: absolute; left: 60px; width: 960px; height: 150px; border-radius: 75px; background: #fff; box-shadow: 0 20px 50px rgba(40,44,60,.12), 0 0 0 2px rgba(0,0,0,.04);
-  font: 800 46px/150px var(--head); padding-left: 190px; color: var(--ink); white-space: nowrap; filter: blur(var(--b, 0px)); }
-.step .n { position: absolute; left: 150px; top: 20px; font: 900 28px/28px var(--head); color: var(--r); }
-.step img { position: absolute; left: 14px; top: -4px; width: 158px; height: 158px; }
+.step { position: absolute; left: 70px; width: 940px; height: 150px; border-radius: 75px; background: #fff; box-shadow: 0 20px 50px rgba(40,44,60,.12), 0 0 0 2px rgba(0,0,0,.04);
+  color: var(--ink); white-space: nowrap; filter: blur(var(--b, 0px)); }
+.step img { position: absolute; left: 14px; top: 14px; width: 122px; height: 122px; }
+.step .n { position: absolute; left: 166px; top: 30px; font: 800 26px/30px var(--head); letter-spacing: 3px; color: var(--r); }
+.step span { position: absolute; left: 166px; top: 64px; font: 900 48px/58px var(--head); letter-spacing: -1px; }
 .stepOn { position: absolute; inset: 0; border-radius: 75px; background: var(--r); opacity: 0; }
-.step span { position: relative; }
 /* servidor desenhado (genérico) */
 #srv { position: absolute; left: 60px; top: 640px; width: 960px; height: 860px; border-radius: 44px; overflow: hidden; background: #17181D;
   box-shadow: 0 50px 110px rgba(40,44,60,.35); filter: blur(var(--b, 0px)); }
@@ -87,16 +92,16 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; backgro
   <div id="avs" class="full"></div>
   <!-- B/C: celular com o site real -->
   <div id="pst">
-    <div class="phone" id="phA"><div class="scrn" id="scA"><img id="imA" src="assets/scr/a1_indique.jpg">
-      <div class="hl" id="hlA" style="left:306px;top:14px;width:108px;height:50px"></div></div></div>
-    <div class="phone" id="phB"><div class="scrn" id="scB"><img id="imB" src="assets/scr/a3_comovender.jpg">
-      <div class="hl" id="hlB1" style="left:14px;top:308px;width:414px;height:142px"></div>
-      <div class="hl" id="hlB2" style="left:14px;top:458px;width:414px;height:142px"></div>
-      <div style="position:absolute;left:0;top:470px;width:100%;bottom:0;background:linear-gradient(rgba(11,11,13,0),#0b0b0d 70px)"></div></div></div>
+    <div class="phone" id="phA"><div class="scrn" id="scA"><img id="imA" src="assets/scr/a1_full.jpg">
+      <div class="hl" id="hlA" style="left:310px;top:48px;width:100px;height:56px"></div>
+      <div class="hl" id="hlA2" style="left:14px;top:196px;width:330px;height:34px"></div><div class="cam"></div><div class="glare"></div></div></div>
+    <div class="phone" id="phB"><div class="scrn" id="scB"><img id="imB" src="assets/scr/a3_full.jpg">
+      <div class="hl" id="hlB1" style="left:15px;top:386px;width:412px;height:130px"></div>
+      <div class="hl" id="hlB2" style="left:15px;top:523px;width:412px;height:130px"></div><div class="cam"></div><div class="glare"></div></div></div>
   </div>
-  <div class="step" id="st1" style="top:360px"><div class="stepOn" id="so1"></div><img src="assets/ic/email.png"><div class="n" id="sn1">PASSO 1</div><span id="sx1">Entre na sua conta</span></div>
-  <div class="step" id="st2" style="top:540px"><div class="stepOn" id="so2"></div><img src="assets/ic/certificado.png"><div class="n" id="sn2">PASSO 2</div><span id="sx2">Vire afiliado</span></div>
-  <div class="step" id="st3" style="top:720px"><div class="stepOn" id="so3"></div><img src="assets/ic/link.png"><div class="n" id="sn3">PASSO 3</div><span id="sx3">Escolha o código do link</span></div>
+  <div class="step" id="st1" style="top:400px"><div class="stepOn" id="so1"></div><img src="assets/ic/email.png"><div class="n" id="sn1">PASSO 1</div><span id="sx1">Entre na sua conta</span></div>
+  <div class="step" id="st2" style="top:580px"><div class="stepOn" id="so2"></div><img src="assets/ic/certificado.png"><div class="n" id="sn2">PASSO 2</div><span id="sx2">Vire afiliado</span></div>
+  <div class="step" id="st3" style="top:760px"><div class="stepOn" id="so3"></div><img src="assets/ic/link.png"><div class="n" id="sn3">PASSO 3</div><span id="sx3">Escolha o código do link</span></div>
   <!-- D: servidor -->
   <div id="srv">
     <div id="side"><div id="sname">Sua comunidade</div>
@@ -123,7 +128,7 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; backgro
   <div id="p4b" class="ph" style="top:500px;font:900 250px/250px var(--head);letter-spacing:-10px;color:var(--r)">20%</div>
   <div id="p4c" class="ph sm" style="top:770px">de cada venda</div>
   <div id="sel"><i style="left:-13px;top:-13px"></i><i style="right:-13px;top:-13px"></i><i style="left:-13px;bottom:-13px"></i><i style="right:-13px;bottom:-13px"></i></div>
-  <div id="p5" class="ph bg" style="top:190px">É <span class="pill">simples:</span></div>
+  <div id="p5" class="ph bg" style="top:232px">É <span class="pill">simples:</span></div>
   <div id="p7a" class="ph sm" style="top:250px">Depois, fixa o link</div>
   <div id="p7b" class="ph bg" style="top:330px;font-size:78px;line-height:96px"><span class="pill">no topo do servidor</span></div>
   <div id="p7c" class="ph sm" style="top:480px">com um texto curto</div>
@@ -194,9 +199,9 @@ function build() {
   // celular com a tela real "ganhe 20%": entra de baixo em 3D
   M.hide('#phA', 0); M.show('#phA', V(3.36), V(7.2) + 8);
   M.kf('#phA', 'y', [[0, 900], [V(3.36), 900], [V(3.36) + 14, 0, 'snapSettle'], [V(7.2), 0], [V(7.2) + 8, 900, 'accelExit']]);
-  M.kf('#phA', 'rotationX', [[0, 34], [V(3.36), 34], [V(3.36) + 16, 22, 'softLand'], [V(7.2), 18, 'cruise']]);
+  M.kf('#phA', 'rotationX', [[0, 26], [V(3.36), 26], [V(3.36) + 16, 10, 'softLand'], [V(7.2), 7, 'cruise']]);
   M.kf('#phA', 'rotationY', [[0, -18], [V(3.36) + 16, -10, 'softLand'], [V(7.2), 8, 'softInOut']]);
-  M.enter('#hlA', { at: V(5.04), frames: 8, ease: 'softLand', from: { scale: 1.3, opacity: 0 } });
+  M.enter('#hlA', { at: V(5.04), frames: 8, ease: 'softLand', from: { scale: 1.3, opacity: 0 } }); M.hide('#hlA2', 0); M.enter('#hlA2', { at: V(6.4), frames: 8, ease: 'softLand', from: { scale: 1.2, opacity: 0 } });
   icon('#iC', 6.4, 7.2, 900, 1250, 30);           // carrinho: "venda"
 
   /* ===== C (7,2–12,6 s): "É simples: entra na sua conta, vira afiliado e escolhe o código do seu link." ===== */
@@ -210,11 +215,9 @@ function build() {
   away(['#st1', '#st2', '#st3'], V(12.64));
   // celular com a tela real "Como vender" embaixo, rolando para cada passo
   M.hide('#phB', 0); M.show('#phB', V(7.2), V(12.64) + 8);
-  M.kf('#phB', 'y', [[0, 900], [V(7.2), 900], [V(7.2) + 14, 60, 'snapSettle'], [V(12.64), 60], [V(12.64) + 8, 900, 'accelExit']]);
-  M.kf('#phB', 'rotationX', [[0, 34], [V(7.2), 34], [V(7.2) + 16, 24, 'softLand'], [V(12.6), 18, 'cruise']]);
+  M.kf('#phB', 'y', [[0, 900], [V(7.2), 900], [V(7.2) + 14, 30, 'snapSettle'], [V(12.64), 30], [V(12.64) + 8, 900, 'accelExit']]);
+  M.kf('#phB', 'rotationX', [[0, 26], [V(7.2), 26], [V(7.2) + 16, 10, 'softLand'], [V(12.6), 7, 'cruise']]);
   M.kf('#phB', 'rotationY', [[0, 14], [V(7.2) + 16, 8, 'softLand'], [V(12.6), -8, 'softInOut']]);
-  M.kf('#imB', 'y', [[0, -40], [V(8.0), -40], [V(8.32) + 8, -160, 'softInOut']]);
-  M.kf('#hlB1', 'y', [[0, -40], [V(8.0), -40], [V(8.32) + 8, -160, 'softInOut']]); M.kf('#hlB2', 'y', [[0, -40], [V(8.0), -40], [V(8.32) + 8, -160, 'softInOut']]);
   M.enter('#hlB1', { at: V(8.32) + 4, frames: 8, ease: 'softLand', from: { opacity: 0 } }); M.hide('#hlB1', V(9.64));
   M.enter('#hlB2', { at: V(9.64), frames: 8, ease: 'softLand', from: { opacity: 0 } });
 
@@ -239,8 +242,8 @@ function build() {
   icon('#iM', 16.08, 17.1, 930, 1500, -30);       // texto curto
 
   /* ===== cursor: seleciona o 20%, clica nos três passos e no canal ===== */
-  const CUR = [[V(4.6), 1000, 1500], [V(5.2), 760, 780, 'softLand'], [V(5.3), 760, 780], [V(6.9), 760, 780], [V(8.32), 760, 440, 'softInOut'], [V(9.64), 760, 620, 'softInOut'],
-    [V(10.72), 760, 800, 'softInOut'], [V(12.4), 760, 800], [V(13.0), 1000, 1500, 'softInOut'], [V(14.4), 1000, 1500], [V(14.84), 300, 1060, 'softInOut'], [V(15.6), 300, 1060], [V(16.4), 1000, 1500, 'softInOut']];
+  const CUR = [[V(4.6), 1000, 1500], [V(5.2), 760, 780, 'softLand'], [V(5.3), 760, 780], [V(6.9), 760, 780], [V(8.32), 930, 478, 'softInOut'], [V(9.64), 930, 658, 'softInOut'],
+    [V(10.72), 930, 838, 'softInOut'], [V(12.4), 930, 838], [V(13.0), 1000, 1500, 'softInOut'], [V(14.4), 1000, 1500], [V(14.84), 300, 1060, 'softInOut'], [V(15.6), 300, 1060], [V(16.4), 1000, 1500, 'softInOut']];
   M.hide('#cur', 0); M.show('#cur', V(4.6), V(16.4));
   M.kf('#cur', 'x', [[0, 1000]].concat(CUR.map(([f, x, , e]) => [f, x, e])));
   M.kf('#cur', 'y', [[0, 1500]].concat(CUR.map(([f, , y, e]) => [f, y, e])));

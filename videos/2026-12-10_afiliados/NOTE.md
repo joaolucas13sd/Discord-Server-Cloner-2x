@@ -10,6 +10,11 @@
 - No celular da tela "Como vender", a parte de baixo ("Onde divulgar") fica coberta, como o cliente pediu antes.
 - Gates da v2: G0 PASS (19,80 s, 594 quadros, áudio), G2 PASS, G3 PASS (repouso 0,57 s, último plano 12%), G5 PASS (o lint acusou C7, "você ganha" pequeno em cima do "20%"; corrigido: o "você ganha" sai quando o 20% cai). Ritmo: 24 planos, um a cada 0,83 s. Movimento 1,3/255.
 
+**Ajustes da v2 (feedback do cliente: "melhore o posicionamento das palavras; o celular deve ser mais realista; a marcação está incorreta"):**
+- **Celular:** usa o quadro inteiro da gravação (barra de status 17:51 e barra de navegação reais do Android), num aparelho com câmera furada, botões laterais, borda metálica e reflexo, com menos inclinação. O título "Onde divulgar" no pé da tela está borrado.
+- **Marcação:** a tela não rola mais por baixo das caixas (era isso que as deslocava). As caixas foram medidas de novo no quadro inteiro: "20%", "O saque é pelo Pix", passo 1 e passo 2.
+- **Pílulas dos passos:** ícone de 122 px com respiro, "PASSO N" e o título alinhados à direita do ícone; o cursor clica no fim da pílula, sem cobrir o texto.
+
 ---
 _Abaixo, a versão 1 (fundo escuro):_
 

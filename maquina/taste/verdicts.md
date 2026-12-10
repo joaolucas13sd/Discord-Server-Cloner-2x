@@ -66,3 +66,7 @@ Ten 30 s vertical explainer/promo films (and one 16:9 numbers reel). Common mech
 - "esses vídeos não precisam ter músicas tão animadas e o limite deles são de 35 segundos" → trilha calma nas histórias, até 35 s.
 - "você não pode deixar os vídeos lentos assim, o possível cliente vai assistir até o final" → calma é a MÚSICA, não o ritmo: algo novo a cada ~1 s, abre no meio da dor, callback no fim. A versão a 80 BPM com frases paradas foi rejeitada.
 - Das 4 narrativas novas, escolheu a D ("O último sem spoiler").
+
+## 10/12: afiliados
+- Pediu a versão clara no estilo da referência Aurora (fundo branco, laranja do site no lugar do roxo, ícones claros).
+- "melhore o posicionamento das palavras; esse celular deve ser mais realista, e a marcação está incorreta" + print de um celular real → mostrar a tela inteira com barra de status e navegação num aparelho realista; caixa de destaque nunca pode escorregar (sem rolar a imagem por baixo dela); rótulos e títulos alinhados com respiro do ícone.
