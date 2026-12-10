@@ -124,11 +124,11 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 			),
 		);
 	}
-	// As atualizações vêm do tema do site (outro token): o painel delas abre mesmo sem a loja conectada
+	// As atualizações também dependem da loja: o endereço do site e o link de cada produto vêm dela
 	itens.push(
 		secao(
 			`${icone('novidades')} **Atualizações do site** · ${situacaoDasAtualizacoes(guild)}\n-# Cada atualização nova da página Novidades do site vira um post com **Conferir Atualização**.`,
-			botao(ID_ATU.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita') }),
+			botao(ID_ATU.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
 		),
 	);
 	if (!conectada) itens.push(texto(`${icone('loja')} **A loja ainda não está conectada.** O dono do bot toca em **Conectar loja** e cola a chave da API v2 da Ereemby.`));
