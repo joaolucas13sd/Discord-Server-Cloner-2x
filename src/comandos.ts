@@ -9,6 +9,7 @@ import * as boasVindas from './boas-vindas/comando';
 import * as customizar from './customizar/comando';
 import * as dm from './dm/comando';
 import { icone } from './emojis';
+import * as estoque from './estoque/comando';
 import * as painel from './painel/comando';
 import { funcoesLiberadas, painelSemPermissao, podeUsar, type Funcao } from './permissoes';
 import * as antiraid from './protecao/antiraid';
@@ -28,6 +29,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	boasVindas,
 	dm,
 	sorteios,
+	estoque,
 	automacoes,
 	lock,
 	feedbacks,
@@ -41,7 +43,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 /**
  * A permissão de cada painel, pelo começo do customId. Basta poder usar uma das funções.
  * "painel" vale para quem pode usar qualquer função; o que não está aqui (como os botões
- * públicos dos sorteios) qualquer pessoa usa.
+ * públicos dos sorteios e do pedido de estoque) qualquer pessoa usa.
  */
 const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	painel: 'qualquer',
@@ -51,6 +53,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	bv: ['boas_vindas'],
 	dm: ['dm'],
 	srt: ['sorteios'],
+	est: ['estoque'],
+	estlog: ['estoque'],
 	auto: ['automaticas', 'automacoes'],
 	lock: ['automacoes'],
 	fb: ['automacoes'],

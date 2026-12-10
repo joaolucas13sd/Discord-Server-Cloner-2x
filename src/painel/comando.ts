@@ -6,6 +6,7 @@ import { painelAutomacoes } from '../automacoes/hub';
 import { configAtual, painelBoasVindas } from '../boas-vindas/comando';
 import { painelCustomizar } from '../customizar/comando';
 import { abrirFormulario } from '../dm/comando';
+import { painelEstoque } from '../estoque/comando';
 import { icone } from '../emojis';
 import { problemaDoCargoDeMembro, explicarProblemaDoCargo } from '../membros/cargo';
 import { carregarMembros } from '../membros/eventos';
@@ -82,6 +83,8 @@ async function tratarPainel(i: Componente) {
 			return abrirFormulario(i);
 		case 'sorteios':
 			return trocar(painelSorteios(i.guild));
+		case 'estoque':
+			return trocar(painelEstoque(i.guild));
 		case 'protecao':
 			return trocar(painelProtecao(i.guild));
 		case 'customizar':

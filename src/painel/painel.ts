@@ -17,6 +17,7 @@ import {
 import { FUSO, nomeDoFuso } from '../agendamentos/tempo';
 import { listarAgendamentos, listarSorteios, obterBoasVindas, obterConfig } from '../armazenamento';
 import { icone } from '../emojis';
+import { resumoEstoque } from '../estoque/comando';
 import { estado } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { podeMudarCargos, podeUsar, type Funcao } from '../permissoes';
@@ -67,6 +68,7 @@ export const DESTINOS = {
 	boas_vindas: ['boas_vindas'],
 	dm: ['dm'],
 	sorteios: ['sorteios'],
+	estoque: ['estoque'],
 	protecao: ['protecao'],
 	customizar: ['customizar'],
 	icones: null,
@@ -96,9 +98,10 @@ function resumo(guild: Guild): string[] {
 		}`,
 		`${icone('sorteio')} **Sorteios** · ${
 			sorteios.length
-				? `${sorteios.length} ${sorteios.length === 1 ? 'acontecendo' : 'acontecendo'} · o próximo termina ${proximo(sorteios.map((s) => s.terminaEm!))}`
+				? `${sorteios.length} acontecendo · o próximo termina ${proximo(sorteios.map((s) => s.terminaEm!))}`
 				: 'nenhum acontecendo'
 		}`,
+		`${icone('estoque')} **Pedir estoque** · ${resumoEstoque(guild)}`,
 	];
 }
 
@@ -124,10 +127,11 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 			),
 			linha(
 				botao(ir('sorteios'), 'Sorteios', { estilo: ButtonStyle.Success, emoji: icone('sorteio'), desativado: bloqueado('sorteios') }),
+				botao(ir('estoque'), 'Pedir estoque', { estilo: ButtonStyle.Success, emoji: icone('estoque'), desativado: bloqueado('estoque') }),
 				botao(ir('dm'), 'Enviar DM', { estilo: ButtonStyle.Primary, emoji: icone('email'), desativado: bloqueado('dm') }),
-				botao(ir('customizar'), 'Customizar', { estilo: ButtonStyle.Primary, emoji: icone('customizar'), desativado: bloqueado('customizar') }),
 			),
 			linha(
+				botao(ir('customizar'), 'Customizar', { estilo: ButtonStyle.Primary, emoji: icone('customizar'), desativado: bloqueado('customizar') }),
 				botao(ir('configuracoes'), 'Configurações', { emoji: icone('configuracoes'), desativado: bloqueado('configuracoes') }),
 				botao(ir('protecao'), 'Proteção', { emoji: icone('escudo'), desativado: bloqueado('protecao') }),
 				botao(ir('icones'), 'Ícones', { emoji: icone('brilho') }),
@@ -215,7 +219,7 @@ export function modalCargo(tipo: TipoCargo, guild: Guild) {
 	if (atual && guild.roles.cache.has(atual)) cargos.setDefaultRoles(atual);
 	const explicacao =
 		tipo === 'admin'
-			? 'Quem tiver este cargo consegue usar todas as funções do bot (anúncios, automações, DM, sorteios, boas-vindas e configurações), mesmo sem as permissões do Discord.\n-# Trocar os cargos continua pedindo a permissão **Gerenciar cargos**.'
+			? 'Quem tiver este cargo consegue usar todas as funções do bot (anúncios, automações, DM, sorteios, pedidos de estoque, boas-vindas e configurações), mesmo sem as permissões do Discord.\n-# Trocar os cargos continua pedindo a permissão **Gerenciar cargos**.'
 			: 'Eu dou este cargo automaticamente a todo mundo que entrar no servidor.\n-# Ele precisa ficar abaixo do meu cargo, e eu preciso da permissão **Gerenciar cargos**.';
 	const modal = new ModalBuilder()
 		.setCustomId(`${MODAL_CFG.cargo}:${tipo}`)

@@ -104,6 +104,9 @@ export const ICONES = {
 	entrega: { padrao: '🚚', lucide: 'truck', grupo: 'loja' },
 	diamante: { padrao: '💎', lucide: 'gem', grupo: 'loja' },
 	coroa: { padrao: '👑', lucide: 'crown', grupo: 'loja' },
+	estoque: { padrao: '🗃️', lucide: 'archive', grupo: 'loja' },
+	pedido: { padrao: '📝', lucide: 'package-plus', grupo: 'loja' },
+	reestoque: { padrao: '📦', lucide: 'package-check', grupo: 'loja' },
 
 	// Avisos e destaque
 	anuncio: { padrao: '📢', lucide: 'megaphone', grupo: 'destaque' },
@@ -120,6 +123,8 @@ export const ICONES = {
 	aviso: { padrao: '⚠️', lucide: 'triangle-alert', grupo: 'destaque' },
 	info: { padrao: 'ℹ️', lucide: 'info', grupo: 'destaque' },
 	check: { padrao: '✔️', lucide: 'check', grupo: 'destaque' },
+	notificar: { padrao: '🔔', lucide: 'bell-ring', grupo: 'destaque' },
+	importante: { padrao: '❗', lucide: 'circle-alert', grupo: 'destaque' },
 
 	// Comunidade e suporte
 	usuario: { padrao: '👤', lucide: 'user', grupo: 'comunidade' },
@@ -149,6 +154,7 @@ export const ICONES = {
 	arquivo: { padrao: '📄', lucide: 'file', grupo: 'outros' },
 	seta: { padrao: '➡️', lucide: 'chevron-right', grupo: 'outros' },
 	seta_direita: { padrao: '➡️', lucide: 'arrow-right', grupo: 'outros' },
+	setas: { padrao: '⏩', lucide: 'chevrons-right', grupo: 'outros' },
 	ponto: { padrao: '▫️', ponto: '#FFFFFF', grupo: 'outros' },
 
 	// Bolinhas (cores do anúncio e status)

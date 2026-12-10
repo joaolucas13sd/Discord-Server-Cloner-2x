@@ -20,6 +20,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Automações** | Mensagens automáticas, Lock-Unlock, Monitorar feedbacks e Invite Tracker |
 | **Boas-vindas** | O painel do `/boas_vindas` |
 | **Sorteios** | Criar e gerenciar sorteios |
+| **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner e status do bot |
 | **Configurações** | Cargos (Administrador e Membro) e canais (Boas-vindas, Entradas e Saídas) |
@@ -132,6 +133,20 @@ Quando o tempo acaba, o bot sorteia (quem tem 2 entradas tem o dobro de chance),
 
 Quem saiu do servidor ou perdeu o cargo exigido não pode ganhar. Se o bot estiver desligado na hora do fim, ele encerra o sorteio quando voltar. Até 25 sorteios em andamento ou em configuração por servidor.
 
+## Pedir estoque
+
+Os clientes pedem produtos que ainda não estão na loja, e a equipe avisa cada um na DM quando o produto chega.
+
+1. **Canal de logs**: o canal (de preferência só da equipe) onde cada pedido chega.
+2. **Enviar mensagem**: escolha o canal onde fica a mensagem **Solicitar Produtos para Estoque**, com as seções *Como funciona?*, *O que incluir* e *Atenção* e o botão **Solicitar Produto**. **Prévia** mostra a mensagem antes de enviar.
+3. Quem clica no botão preenche um formulário: **Nome do Produto** (obrigatório), **Descrição** (até 1.000 caracteres) e **Link de Referência**. O cliente recebe a confirmação só para ele.
+4. O pedido chega no canal de logs com o cliente, o produto, a descrição, o link, a data e o botão **Notificar reestoque**.
+5. Quando o produto chegar, alguém da equipe toca em **Notificar reestoque**, escreve um recado e um link do produto se quiser (os dois são opcionais) e o bot manda o aviso **Chegou no estoque!** na DM do cliente. O log fica verde, mostra quem avisou e o botão é desativado para ninguém avisar duas vezes.
+
+Em **Personalizar** dá para mudar o título, a descrição, o texto do botão, a cor da barra e a espera entre pedidos da mesma pessoa (padrão: 3 minutos; 0 = sem espera). Se a mensagem já estiver no canal, o bot atualiza ela sozinho. O painel mostra quantos pedidos chegaram, quantos aguardam reestoque e quantos clientes já foram avisados. O bot guarda os últimos 500 pedidos de cada servidor.
+
+Se o cliente não aceita mensagens na DM, a equipe fica sabendo e o pedido continua aguardando, para tentar de novo depois.
+
 ## Automações
 
 **Automações** abre um menu com quatro opções:
@@ -201,7 +216,7 @@ Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de audito
 
 ## Ícones
 
-O bot vem com 119 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+O bot vem com 125 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
 
 - **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
@@ -271,14 +286,14 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 
 | Função | Quem pode |
 |---|---|
-| Anúncios, mensagens automáticas, DM e sorteios | **Gerenciar mensagens** |
+| Anúncios, mensagens automáticas, DM, sorteios e pedidos de estoque | **Gerenciar mensagens** |
 | Boas-vindas, Lock-Unlock, feedbacks, Invite Tracker, Customizar e Configurações | **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
 
-O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios.
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios e pedir produtos pela mensagem de estoque; o botão **Notificar reestoque** só funciona para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, pedidos de estoque, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

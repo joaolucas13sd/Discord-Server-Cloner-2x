@@ -323,3 +323,45 @@ export interface ConfigCustomizar {
 	status: (StatusDoBot | null)[];
 	presenca: 'online' | 'idle' | 'dnd';
 }
+
+// ---------- Pedir estoque ----------
+
+export interface MensagemDePedidos {
+	canalId: string;
+	mensagemId: string;
+	/** Quando foi enviada (a data do rodapé continua a mesma quando a mensagem é atualizada). */
+	enviadaEm: number;
+}
+
+export interface ConfigEstoque {
+	/** Canal onde chegam os pedidos dos clientes. */
+	canalLogs: string | null;
+	/** A última mensagem enviada com o botão de pedir (é atualizada quando a aparência muda). */
+	mensagem: MensagemDePedidos | null;
+	titulo: string;
+	descricao: string;
+	botao: string;
+	/** Minutos entre um pedido e outro da mesma pessoa (0 = sem espera). */
+	cooldown: number;
+	/** Cor da barra da mensagem (null = sem cor). */
+	cor: number | null;
+	/** Pedidos recebidos e clientes avisados desde o começo. */
+	total: number;
+	avisados: number;
+}
+
+export interface PedidoEstoque {
+	id: string;
+	userId: string;
+	/** Nome de usuário na hora do pedido (aparece no log). */
+	usuario: string;
+	produto: string;
+	descricao: string;
+	link: string | null;
+	criadoEm: number;
+	/** Mensagem do pedido no canal de logs. */
+	logCanalId: string;
+	logMensagemId: string | null;
+	avisadoEm: number | null;
+	avisadoPor: string | null;
+}
