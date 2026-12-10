@@ -25,6 +25,7 @@ import { estado } from './estado';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
 import { aoMensagemModeracao } from './protecao/moderacao';
+import { iniciarSorteioDiario, pararSorteioDiario } from './sorteios/diario';
 import { iniciarSorteador, pararSorteador } from './sorteios/sorteador';
 
 const token = process.env.DISCORD_TOKEN?.trim();
@@ -77,10 +78,11 @@ function avisarIntents(p: Privilegiadas) {
 /** Cliente ligado agora (para desligar direito quando a hospedagem reiniciar o bot). */
 let clienteAtual: Client | undefined;
 
-/** Para os relógios do bot (mensagens automáticas, sorteios, Lock-Unlock e status). */
+/** Para os relógios do bot (mensagens automáticas, sorteios, sorteio diário, Lock-Unlock e status). */
 function pararRelogios() {
 	pararAgendador();
 	pararSorteador();
+	pararSorteioDiario();
 	pararLock();
 	pararStatus();
 }
@@ -140,9 +142,10 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		retomarExclusoes(c);
 		iniciarAgendador(c);
 		iniciarSorteador(c);
+		iniciarSorteioDiario(c);
 		iniciarLock(c);
 		iniciarStatus(c);
-		console.log(`⏰ Mensagens automáticas, sorteios e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
+		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
 		// Os ícones vão para o Discord em segundo plano; enquanto isso os painéis usam emojis comuns
 		sincronizarIcones(c.rest, c.application.id)
 			.then((r) => {

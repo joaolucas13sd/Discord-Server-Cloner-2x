@@ -196,6 +196,75 @@ export interface Sorteio {
 	criadoEm: number;
 	enviadoEm: number | null;
 	encerradoEm: number | null;
+	/** Imagem grande na mensagem (ex.: a capa do jogo sorteado). */
+	imagem?: string | null;
+	/** Botão "Ver na loja" na mensagem. */
+	link?: string | null;
+	/** Feito pelo sorteio diário. */
+	diario?: boolean;
+}
+
+/** Um campo (variação) de um produto da loja que pode ser sorteado, como "Com Pin". */
+export interface CampoSorteavel {
+	id: string;
+	nome: string;
+}
+
+/** Um produto da loja que pode sair no sorteio diário, com os campos que podem ser sorteados. */
+export interface ProdutoSorteavel {
+	id: string;
+	nome: string;
+	/** Todos os campos do produto, inclusive os que a loja criar depois. */
+	todos: boolean;
+	/** Os campos escolhidos (com "todos", os que a loja tinha da última vez que olhei). */
+	campos: CampoSorteavel[];
+}
+
+/** Um sorteio diário que já saiu. */
+export interface SorteioDoDia {
+	em: number;
+	rodada: number;
+	produto: string;
+	premio: string;
+	sorteioId: string;
+	/** O campo sorteado estava sem estoque na loja. */
+	semEstoque?: true;
+}
+
+/** Sorteio diário: todo dia, um produto da loja (cada um uma vez por rodada, com um campo aleatório). */
+export interface ConfigSorteioDiario {
+	ativo: boolean;
+	canalId: string | null;
+	/** Horário de começar, em minutos depois da meia-noite (fuso do bot). */
+	horario: number;
+	duracao: DuracaoSorteio;
+	vencedores: number;
+	/** Vazio = todo mundo pode participar. */
+	cargosPermitidos: string[];
+	produtos: ProdutoSorteavel[];
+	/** Já escolheu os produtos (ou recebeu a sugestão): não sugere de novo. */
+	escolheuProdutos: boolean;
+	/** Modelos da mensagem: {premio}, {produto}, {campo}, {preco} e {link} são trocados. */
+	titulo: string;
+	descricao: string;
+	/** O que chega na DM de quem ganhar. Vazio = nada. */
+	mensagemPremio: string;
+	/** No fim de cada rodada, pergunta na DM se continua com os mesmos produtos. */
+	perguntar: boolean;
+	/** Quem ligou o sorteio diário: recebe a pergunta e os avisos. */
+	responsavel: string | null;
+	/** Parado até escolherem os novos produtos. */
+	pausado: boolean;
+	/** O que já saiu nesta rodada: produtos (ou os campos, quando há um produto só). */
+	sorteados: string[];
+	/** Campos que já saíram de cada produto, para variar entre as rodadas. */
+	camposUsados: Record<string, string[]>;
+	rodada: number;
+	/** Dia (AAAA-MM-DD, no fuso do bot) do último sorteio. */
+	ultimoDia: string | null;
+	/** Por que o último sorteio não saiu (some quando um sai). */
+	ultimoErro: { em: number; motivo: string } | null;
+	historico: SorteioDoDia[];
 }
 
 export interface EstatisticasSorteios {

@@ -30,7 +30,8 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { ID_SRT, MODAL_SRT } from './ids';
+import { lerDiario, proximoSorteio } from './diario';
+import { ID_SRT, ID_SRTD, MODAL_SRT } from './ids';
 import { COR_SORTEIO, linkDoSorteio, totalDeEntradas, totalDeParticipantes } from './mensagem';
 import { UNIDADES, descreverDuracao } from './tempo';
 
@@ -64,11 +65,19 @@ export function painelSorteios(guild: Guild, aviso?: string): Painel {
 	];
 	const proximo = ativos.filter((s) => s.terminaEm).sort((a, b) => a.terminaEm! - b.terminaEm!)[0];
 	if (proximo) linhas.push(`-# ${icone('ampulheta')} O próximo termina <t:${segundos(proximo.terminaEm!)}:R>: “${trecho(proximo.titulo, 50)}”`);
+	const diario = lerDiario(guild.id);
+	const situacaoDiario = !diario.ativo
+		? 'desligado'
+		: diario.pausado
+			? 'pausado, esperando os novos produtos'
+			: `ligado · próximo <t:${segundos(proximoSorteio(diario))}:R>`;
+	linhas.push(`${icone('calendario')} Sorteio diário: ${situacaoDiario}`);
 	return painel(
 		container([texto(topo.join('\n')), separador(), texto(linhas.join('\n'))], COR_SORTEIO),
 		linha(
 			botao(ID_SRT.criar, 'Realizar sorteio', { estilo: ButtonStyle.Success, emoji: icone('mais') }),
 			botao(ID_SRT.gerenciar, 'Gerenciar sorteios', { emoji: icone('regras') }),
+			botao(ID_SRTD.inicio, 'Sorteio diário', { estilo: ButtonStyle.Primary, emoji: icone('calendario') }),
 		),
 		linha(voltarPainel()),
 	);

@@ -16,6 +16,7 @@ import * as antiraid from './protecao/antiraid';
 import * as protecao from './protecao/hub';
 import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
+import * as sorteioDiario from './sorteios/diario-painel';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 
 /** Todos os comandos de barra do bot. */
@@ -29,6 +30,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	boasVindas,
 	dm,
 	sorteios,
+	sorteioDiario,
 	estoque,
 	automacoes,
 	lock,
@@ -53,6 +55,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	bv: ['boas_vindas'],
 	dm: ['dm'],
 	srt: ['sorteios'],
+	srtd: ['sorteios'],
 	est: ['estoque'],
 	estlog: ['estoque'],
 	auto: ['automaticas', 'automacoes'],
@@ -99,6 +102,11 @@ export async function tratarInteracao(i: Interaction) {
 		// Os botões "Apagar feedback" e "Manter" chegam na DM dos administradores, fora do servidor
 		if (i.isButton() && i.customId.startsWith('fbdm:')) {
 			await feedbacks.tratarBotaoDm(i);
+			return;
+		}
+		// A pergunta do fim da rodada do sorteio diário também chega na DM
+		if ((i.isButton() || i.isStringSelectMenu()) && i.customId.startsWith('srtdm:')) {
+			await sorteioDiario.tratarDm(i);
 			return;
 		}
 		if (!i.inCachedGuild()) return;

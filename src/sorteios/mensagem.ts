@@ -1,4 +1,14 @@
-import { ButtonStyle, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type Guild } from 'discord.js';
+import {
+	ButtonBuilder,
+	ButtonStyle,
+	MediaGalleryBuilder,
+	MediaGalleryItemBuilder,
+	MessageFlags,
+	SectionBuilder,
+	ThumbnailBuilder,
+	escapeMarkdown,
+	type Guild,
+} from 'discord.js';
 import { blocosDeTexto } from '../anuncio/mensagem';
 import { icone, trocarAtalhos } from '../emojis';
 import type { Sorteio } from '../tipos';
@@ -31,6 +41,7 @@ export function mensagemDoSorteio(s: Sorteio, guild: Guild) {
 	const topo = [`## ${icone('sorteio')} ${trocarAtalhos(s.titulo, guild)}`];
 	if (blocos[0]) topo.push(blocos[0]);
 	const itens: ItemDoContainer[] = [texto(topo.join('\n'))];
+	if (s.imagem) itens.push(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(s.imagem)));
 	for (const bloco of blocos.slice(1)) itens.push(separador(), texto(bloco));
 
 	const info: string[] = [];
@@ -54,17 +65,21 @@ export function mensagemDoSorteio(s: Sorteio, guild: Guild) {
 	}
 
 	itens.push(separador());
+	const naLoja = s.link ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(s.link).setLabel('Ver na loja').setEmoji(icone('loja'))] : [];
 	if (ativo) {
 		itens.push(
 			linha(
 				botao(`${ID_PUBLICO.participar}:${s.id}`, 'Participar', { estilo: ButtonStyle.Success, emoji: icone('sorteio') }),
 				botao(`${ID_PUBLICO.sair}:${s.id}`, 'Sair', { emoji: icone('saida') }),
+				...naLoja,
 			),
 		);
 	} else {
-		itens.push(linha(botao(`${ID_PUBLICO.participar}:${s.id}`, encerrado ? 'Sorteio encerrado' : 'Sorteio cancelado', { emoji: icone('sorteio'), desativado: true })));
+		itens.push(
+			linha(botao(`${ID_PUBLICO.participar}:${s.id}`, encerrado ? 'Sorteio encerrado' : 'Sorteio cancelado', { emoji: icone('sorteio'), desativado: true }), ...naLoja),
+		);
 	}
-	itens.push(texto(`-# Sorteio criado por <@${s.autorId}> · ID \`${s.id}\``));
+	itens.push(texto(s.diario ? `-# ${icone('calendario')} Sorteio diário automático · ID \`${s.id}\`` : `-# Sorteio criado por <@${s.autorId}> · ID \`${s.id}\``));
 
 	return {
 		components: [container(itens, ativo ? COR_SORTEIO : encerrado ? COR_ENCERRADO : COR_CANCELADO)],
