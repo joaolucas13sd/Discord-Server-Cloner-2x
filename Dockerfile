@@ -16,9 +16,10 @@ ENV NODE_ENV=production
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/lib ./lib
-# Ícones que o bot envia ao Discord como emojis do aplicativo
+# Ícones que o bot envia ao Discord como emojis do aplicativo, e o banner do /painel
 COPY emojis ./emojis
-# Rascunhos, modelos, mensagens automáticas e boas-vindas: use um volume para não perder ao atualizar
+COPY assets ./assets
+# Tudo o que o bot salva (configurações, sorteios, mensagens automáticas...): use um volume para não perder ao atualizar
 RUN mkdir -p /app/data && chown node:node /app/data
 VOLUME /app/data
 USER node

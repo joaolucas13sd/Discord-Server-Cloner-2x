@@ -1,6 +1,47 @@
-# Bot de Anúncios e Boas-vindas para Discord
+# Bot do Discord com Painel de Controle
 
-Bot oficial do Discord (discord.js v14 + TypeScript) com três comandos, todos com painéis no visual novo do Discord e ícones minimalistas próprios.
+Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, sorteios, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
+
+| Comando | O que faz |
+|---|---|
+| `/painel` | Abre o painel de controle, com um botão para cada função |
+| `/anúncio` | Editor de anúncios com pré-visualização e agendamento |
+| `/mensagens_automáticas` | Lista e gerencia os anúncios agendados |
+| `/boas_vindas` | Mensagem automática para quem entra |
+| `/dm user:@pessoa` | Envia uma mensagem no privado de alguém do servidor |
+
+## `/painel`
+
+O painel de controle aparece só para quem chamou. No topo ficam um banner e um resumo do servidor; embaixo, um botão para cada função:
+
+| Botão | O que abre |
+|---|---|
+| **Anúncios** | O editor do `/anúncio` |
+| **Automações** | Mensagens automáticas, Lock-Unlock, Monitorar feedbacks e Invite Tracker |
+| **Boas-vindas** | O painel do `/boas_vindas` |
+| **Sorteios** | Criar e gerenciar sorteios |
+| **Enviar DM** | O formulário do `/dm` |
+| **Customizar** | Nickname, avatar, banner e status do bot |
+| **Configurações** | Cargos (Administrador e Membro) e canais (Boas-vindas, Entradas e Saídas) |
+| **Proteção** | Moderação e Sistema Anti-Raid |
+| **Ícones** | A lista de ícones do bot para usar nos textos |
+
+Os botões das funções que a pessoa não pode usar aparecem desativados. O rodapé mostra o nome do bot e a versão.
+
+## Configurações
+
+### Cargos
+- **Cargo de Administrador**: quem tem esse cargo usa todas as funções do bot, mesmo sem as permissões do Discord (a Proteção é a exceção, veja abaixo). Só o dono do servidor e quem tem a permissão **Administrador** escolhem esse cargo.
+- **Cargo de Membro**: o bot dá esse cargo automaticamente a todo mundo que entra (menos bots). Se o servidor pede para aceitar as regras, o cargo vem depois que a pessoa aceita. O cargo precisa ficar abaixo do cargo do bot, e o bot recusa cargos com permissões de moderação.
+
+Trocar os cargos pede a permissão **Gerenciar cargos** do Discord. O Cargo de Administrador sozinho não basta, senão quem tem esse cargo poderia dá-lo para todo mundo.
+
+### Canais
+- **Boas-vindas**: onde a mensagem de boas-vindas aparece. Escolher o canal já liga as boas-vindas; o texto fica no botão **Boas-vindas** do painel.
+- **Entradas**: um aviso verde a cada pessoa que entra, com quando a conta foi criada e quantos membros o servidor tem agora.
+- **Saídas**: um aviso vermelho a cada pessoa que sai, com quando ela entrou, quanto tempo ficou, os cargos que tinha e quantos membros sobraram.
+
+Para o aviso de saída mostrar a data de entrada e os cargos de quem entrou antes de o bot ligar, o bot guarda os membros na memória. Isso vale para servidores com até 5.000 membros; nos maiores, essas duas informações aparecem só para quem entrou depois que o bot ligou.
 
 ## `/anúncio`
 
@@ -13,7 +54,7 @@ Abre um editor só para você, onde cada mudança fica salva no rascunho:
 | **Imagem** | Link direto ou arquivo enviado do celular/PC, como imagem grande ou miniatura |
 | **Vídeo** | Arquivo enviado do celular/PC (MP4, MOV ou WEBM), link direto de um vídeo ou link do YouTube |
 | **Aparência** | Cor (prontas ou código hex), rodapé, data/hora do envio e a linha antes dos botões |
-| **Botões de link** | Até 5 botões com texto, link e emoji (`:loja:`, `:nome_do_emoji:`, 🛒 ou `<:nome:id>`) |
+| **Botões de link** | Até 5 botões com texto, link e emoji (`:loja:`, `:nome_do_emoji:` ou `<:nome:id>`) |
 | **Canal e menção** | Canal, quem notificar (ninguém, @everyone, @here ou um cargo) e publicar para quem segue o canal |
 | **Ícones** | Mostra todos os ícones do bot e o nome de cada um, para usar no texto e nos botões |
 | **Pré-visualizar** | Mostra só para você o anúncio exatamente como vai ficar |
@@ -43,25 +84,6 @@ No botão **Vídeo** do editor, envie o arquivo do celular ou PC, ou cole um lin
 
 O tamanho máximo é o limite de envio do seu servidor no Discord, que aumenta com o nível de impulso; o formulário mostra quanto é. O bot guarda o vídeo na pasta `data/videos` e o envia de novo a cada anúncio, inclusive nas mensagens automáticas.
 
-### Ícones
-
-O bot vem com 91 ícones minimalistas de traço branco. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos.
-
-- **No texto** (anúncios e boas-vindas): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** do editor mostra todos os nomes.
-- **Nos botões**: no campo Emoji, escreva `:loja:`.
-- Emojis do servidor e os outros emojis do aplicativo também funcionam pelo nome: `:nome_do_emoji:`.
-
-Os ícones são brancos para combinar com o tema escuro, então no tema claro quase não aparecem. Se o seu servidor usa muito o tema claro, gere os ícones em cinza, que aparece nos dois temas:
-
-```bash
-npm install --no-save lucide-static @resvg/resvg-js
-COR_ICONES=#80848E npm run icones
-```
-
-No Windows (PowerShell): `$env:COR_ICONES="#80848E"; npm run icones`. Depois reinicie o bot: ele envia os ícones novos e apaga os antigos.
-
-Para trocar um ícone específico, coloque na pasta `emojis/` uma imagem com o mesmo nome (como `emojis/loja.png`; PNG, GIF animado ou WebP, quadrada e com até 256 KB) e reinicie o bot.
-
 ## `/mensagens_automáticas`
 
 Anúncios que o bot envia sozinho no dia e horário que você escolher.
@@ -73,7 +95,7 @@ Anúncios que o bot envia sozinho no dia e horário que você escolher.
 - **Data** (só para "uma vez"): `25/12`, `25/12/2026`, `hoje` ou `amanhã`
 - **Apagar a mensagem anterior**: a cada envio, o bot apaga a mensagem que mandou da última vez, para o canal não acumular cópias
 
-**Para gerenciar:** use `/mensagens_automáticas` ou o botão **Gerenciar** no início do `/anúncio`. A lista mostra cada mensagem com o próximo envio. Abrindo uma, dá para editar a mensagem ou o horário, ver a prévia, pausar e retomar, enviar agora ou apagar.
+**Para gerenciar:** use `/mensagens_automáticas`, o botão **Gerenciar** no início do `/anúncio` ou **Automações → Mensagens automáticas** no painel. Abrindo uma mensagem, dá para editar a mensagem ou o horário, ver a prévia, pausar e retomar, enviar agora ou apagar.
 
 - Até 25 mensagens automáticas por servidor.
 - Os horários seguem o horário de Brasília. Para outro fuso, defina `FUSO_HORARIO` no `.env` ou na hospedagem (ex.: `America/Manaus`, `Europe/Lisbon`).
@@ -91,19 +113,130 @@ Quando alguém entra no servidor, o bot envia uma mensagem automática. No paine
 
 Se o bot reiniciar antes da hora de apagar uma mensagem, ele apaga quando voltar. Bots que entram no servidor são ignorados.
 
+## `/dm`
+
+`/dm user:@pessoa` abre um formulário com título (opcional), mensagem (até 3.000 caracteres, com `---` e ícones) e a opção de mostrar quem enviou. A mensagem chega no privado da pessoa numa caixa com o nome e o ícone do servidor. Pelo painel, o botão **Enviar DM** abre o mesmo formulário com um campo para escolher a pessoa.
+
+Se a pessoa não aceita mensagens na DM, o bot avisa e guarda o que foi escrito para tentar de novo.
+
+## Sorteios
+
+No painel, **Sorteios** mostra quantos sorteios estão ativos, quantos já foram realizados e o total de participações.
+
+1. **Realizar sorteio** abre um formulário: título, descrição (até 1.000 caracteres), quantos vencedores (1 a 50) e a duração em segundos, minutos, horas, dias ou meses (de 10 segundos a 12 meses).
+2. Depois escolha o **canal**, os **cargos que podem participar** (vazio = todo mundo) e os **cargos com 2 entradas**.
+3. Opcional: **Prêmio na DM**. O texto vai automaticamente para a DM de quem ganhar. Marque **Um prêmio diferente para cada vencedor** para entregar códigos diferentes, um por linha.
+4. **Enviar sorteio**: a mensagem aparece no canal com os botões **Participar** e **Sair**, o número de participantes e o horário do fim.
+
+Quando o tempo acaba, o bot sorteia (quem tem 2 entradas tem o dobro de chance), avisa no canal mencionando só os ganhadores e entrega os prêmios na DM. **Gerenciar sorteios** mostra cada sorteio, com as opções de encerrar agora, cancelar, sortear outro ganhador, reenviar prêmios que não chegaram e apagar do histórico.
+
+Quem saiu do servidor ou perdeu o cargo exigido não pode ganhar. Se o bot estiver desligado na hora do fim, ele encerra o sorteio quando voltar. Até 25 sorteios em andamento ou em configuração por servidor.
+
+## Automações
+
+**Automações** abre um menu com quatro opções:
+
+### Mensagens automáticas
+O mesmo do `/mensagens_automáticas`.
+
+### Lock-Unlock
+Fecha um canal para todo mundo num horário e abre em outro, todos os dias (ex.: fecha às 22:00 e abre às 11:00). Ao fechar, o bot tira "Enviar mensagens" de @everyone. Ao abrir, a permissão volta exatamente como estava. Ele pode mandar um aviso no canal ao fechar e ao abrir.
+
+Dá para fechar ou abrir à mão a qualquer momento (vale até o próximo horário), pausar e apagar. Até 10 horários por servidor. O bot precisa da permissão **Gerenciar permissões** no canal.
+
+### Monitorar feedbacks
+Nos canais escolhidos (até 5, de texto, anúncios ou fórum), o bot:
+
+- **reage** a cada feedback com os emojis que os administradores escolherem (até 5);
+- **analisa o texto**: se o feedback parece negativo ("péssimo", "golpe", "não recomendo", "nota 2/10", 😡…), manda uma mensagem na DM de quem tem o Cargo de Administrador (ou do dono, se não houver cargo) com os botões **Apagar feedback** e **Manter**.
+
+A análise entende frases como "não demorou" e "nada a reclamar", que não são negativas. Precisa da intent **Message Content** (veja a configuração).
+
+### Invite Tracker
+Num canal escolhido, o bot avisa quem convidou cada pessoa que entra: *"@membro1 convidou @membro2 e agora tem 5 convites"*. A mensagem é personalizável, com `{convidou}`, `{convidou_nome}`, `{membro}`, `{membro_nome}`, `{convites}`, `{convites_texto}`, `{codigo}`, `{servidor}` e `{contagem}`. Também há mensagens próprias para quando a pessoa entra pelo link personalizado do servidor e para quando não dá para saber quem convidou.
+
+- **Recompensas**: ao chegar numa quantidade de convites, a pessoa recebe na DM a mensagem que os administradores escreveram (até 10 recompensas).
+- Quem sai do servidor desconta o convite de quem convidou; se voltar, conta de novo.
+- O painel mostra o ranking de quem mais convidou.
+
+O bot precisa da permissão **Gerenciar servidor** para ver os convites.
+
+## Proteção
+
+Só o dono do servidor e quem tem a permissão **Administrador** do Discord mexem aqui: o Anti-Raid existe para segurar até staff comprometido, então o Cargo de Administrador do bot não basta.
+
+### Moderação
+Três módulos, com um canal de logs em comum. Cada um tem a sua punição: só apagar a mensagem, castigo (de 1 minuto a 28 dias), expulsar ou banir.
+
+- **Self-bot imagem + link**: pega contas que mandam várias imagens ou links em canais diferentes em poucos segundos (o padrão é 4 em 12 s, ou 3 se os arquivos se chamarem `IMG_...` ou `Untitled`, como nos golpes). Apaga tudo o que a conta mandou nesse tempo.
+- **Anti-invite**: apaga convites de outros servidores do Discord. Convites do próprio servidor são liberados, assim como até 10 cargos escolhidos.
+- **Canal armadilha**: quem mandar qualquer coisa nos canais escolhidos (até 5) é punido. Bots de spam costumam escrever em todos os canais.
+
+Administradores e quem tem **Gerenciar mensagens** nunca são punidos pelo self-bot e pelo anti-invite. No canal armadilha, só administradores ficam de fora.
+
+### Sistema Anti-Raid
+Segura quem tenta destruir o servidor (normalmente uma conta de staff hackeada):
+
+| Proteção | Padrão |
+|---|---|
+| Exclusão de cargos | mais de 2 por minuto ou 3 por hora |
+| Exclusão de canais | mais de 2 por minuto ou 4 por hora |
+| Banimentos em massa | mais de 3 por minuto ou 4 por hora |
+| Expulsões em massa | mais de 3 por minuto ou 3 por hora |
+| Cargos sensíveis | desfaz cargos com permissões perigosas dados por quem não é imune |
+| Adição de bots | expulsa bots adicionados por quem não tem um cargo de **Perm. Bots** |
+
+Os limites mudam no menu **Configurar Proteções Individuais**. Quem passa do limite recebe a punição escolhida: remover todos os cargos, expulsar ou banir. Também no painel:
+
+- **Proteção URL**: se alguém trocar o link personalizado do servidor, o bot pune e tenta voltar ao link antigo.
+- **Cargos Imunes**: quem tem esses cargos nunca é punido. O dono do servidor também nunca é.
+- **Canal de Logs**: cada ação do Anti-Raid fica registrada.
+
+Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de auditoria**, e o cargo dele deve ficar **no topo da lista de cargos**: o bot não consegue punir quem tem um cargo acima do dele.
+
+## Customizar
+
+- **Nickname, Avatar e Banner**: mudam só neste servidor (o perfil global do bot continua igual). Avatar e banner aceitam arquivo enviado ou link; dá para voltar ao padrão.
+- **Status 1 e Status 2**: a atividade do perfil (Jogando, Assistindo, Ouvindo, Competindo ou um texto personalizado). Com os dois definidos, eles se revezam a cada 30 segundos. Use `{membros}` e `{servidores}` para mostrar números que se atualizam sozinhos. O status vale em todos os servidores do bot.
+
+## Ícones
+
+O bot vem com 119 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+
+- **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
+- **Nos botões**: no campo Emoji, escreva `:loja:`.
+- Emojis do servidor e os outros emojis do aplicativo também funcionam pelo nome: `:nome_do_emoji:`.
+
+Os ícones são brancos para combinar com o tema escuro, então no tema claro quase não aparecem. Se o seu servidor usa muito o tema claro, gere os ícones em cinza, que aparece nos dois temas:
+
+```bash
+npm install --no-save lucide-static @resvg/resvg-js
+COR_ICONES=#80848E npm run icones
+```
+
+No Windows (PowerShell): `$env:COR_ICONES="#80848E"; npm run icones`. Depois reinicie o bot: ele envia os ícones novos e apaga os antigos.
+
+Para trocar um ícone específico, coloque na pasta `emojis/` uma imagem com o mesmo nome (como `emojis/loja.png`; PNG, GIF animado ou WebP, quadrada e com até 256 KB) e reinicie o bot. Para trocar o banner do `/painel`, substitua `assets/painel.png` (o ideal é 1200×400) ou gere outro com `npm run banner`.
+
 ## Como configurar
 
 ### 1. Criar o bot
 1. Acesse o [Discord Developer Portal](https://discord.com/developers/applications) e clique em **New Application**.
 2. Na aba **Bot**, clique em **Reset Token** e copie o token. **Não compartilhe com ninguém.**
-3. Ainda na aba **Bot**, ative **Server Members Intent** (em *Privileged Gateway Intents*) e salve. Sem isso o `/boas_vindas` não percebe quem entra (o resto funciona mesmo assim).
+3. Ainda na aba **Bot**, em *Privileged Gateway Intents*, ative e salve:
+   - **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída, Invite Tracker.
+   - **Message Content Intent**: anti-invite, self-bot e a análise dos feedbacks.
+
+   Sem elas, o bot liga mesmo assim e avisa no log o que fica parado.
 
 ### 2. Convidar o bot para o servidor
 Na aba **OAuth2 > URL Generator**:
 - Scopes: `bot` e `applications.commands`
-- Bot Permissions: `View Channels`, `Send Messages`, `Embed Links`, `Attach Files`, `Use External Emojis` e, se for mencionar @everyone, `Mention Everyone`
+- Bot Permissions: **Administrator** (recomendado: o Anti-Raid, o Lock-Unlock, os cargos e os registros precisam de muitas permissões)
 
-Abra o link gerado e escolha o seu servidor.
+Abra o link gerado e escolha o seu servidor. Depois, em Configurações do servidor → Cargos, arraste o cargo do bot para o topo da lista.
+
+> Prefere não dar Administrador? O mínimo é: Ver canais, Enviar mensagens, Inserir links, Anexar arquivos, Usar emojis externos, Adicionar reações, Gerenciar mensagens, Gerenciar cargos, Gerenciar canais, Gerenciar servidor, Ver registro de auditoria, Expulsar, Banir, Castigar membros, Mudar apelido e, para mencionar @everyone, Mencionar todos.
 
 ### 3. Configurar e ligar
 É preciso ter o [Node.js](https://nodejs.org) 18 ou mais novo.
@@ -117,7 +250,7 @@ Preencha o `.env`:
 ```
 DISCORD_TOKEN=seu_token
 GUILD_ID=id_do_seu_servidor      # opcional: faz os comandos aparecerem na hora
-FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso das mensagens automáticas
+FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
 ```
 
 ```bash
@@ -133,13 +266,19 @@ Ao ligar, o bot registra os comandos sozinho. Sem `GUILD_ID`, eles podem levar a
 Para o bot ficar online o tempo todo (Discloud, Square Cloud, VPS ou PC), veja o guia **[HOSPEDAGEM.md](HOSPEDAGEM.md)**. O comando `npm run pacote` gera o `.zip` pronto para enviar.
 
 ## Quem pode usar
-- `/anúncio` e `/mensagens_automáticas`: quem tem **Gerenciar mensagens**
-- `/boas_vindas`: quem tem **Gerenciar servidor**
 
-Dá para mudar isso em Configurações do servidor > Integrações > (seu bot).
+O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador funciona em tudo):
+
+| Função | Quem pode |
+|---|---|
+| Anúncios, mensagens automáticas, DM e sorteios | **Gerenciar mensagens** |
+| Boas-vindas, Lock-Unlock, feedbacks, Invite Tracker, Customizar e Configurações | **Gerenciar servidor** |
+| Proteção | Só o dono e quem tem **Administrador** |
+
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios.
 
 ## Dados salvos
-Rascunhos, modelos, imagens e vídeos enviados, mensagens automáticas e a configuração das boas-vindas ficam na pasta `data/`. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`
@@ -149,6 +288,7 @@ Rascunhos, modelos, imagens e vídeos enviados, mensagens automáticas e a confi
 - `npm run deploy`: só registra os comandos, sem ligar o bot
 - `npm run typecheck`: verifica os tipos do TypeScript
 - `npm run icones`: gera de novo os ícones da pasta `emojis/` (veja [Ícones](#ícones))
+- `npm run banner`: gera de novo o banner do `/painel` (`assets/painel.png`)
 
 ## Créditos
-Ícones da [Lucide](https://lucide.dev), sob a licença ISC; alguns vêm do Feather, sob a licença MIT. Os textos das licenças estão em [`emojis/LICENSE-lucide.txt`](emojis/LICENSE-lucide.txt).
+Ícones da [Lucide](https://lucide.dev), sob a licença ISC; alguns vêm do Feather, sob a licença MIT. Os textos das licenças estão em [`emojis/LICENSE-lucide.txt`](emojis/LICENSE-lucide.txt). O banner usa a fonte [Inter](https://rsms.me/inter), sob a licença SIL Open Font.

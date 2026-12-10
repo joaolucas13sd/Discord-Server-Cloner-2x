@@ -1,6 +1,5 @@
 import {
 	InteractionContextType,
-	PermissionFlagsBits,
 	SlashCommandBuilder,
 	type ButtonInteraction,
 	type ChatInputCommandInteraction,
@@ -13,8 +12,9 @@ import { montarMensagem } from '../anuncio/mensagem';
 import { painelEditor } from '../anuncio/painel';
 import { apagarAgendamento, apagarRascunho, atualizarAgendamento, obterAgendamento, obterRascunho, salvarRascunho } from '../armazenamento';
 import { icone } from '../emojis';
+import type { Funcao } from '../permissoes';
 import type { Rascunho } from '../tipos';
-import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, type Painel } from '../util/ui';
+import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { enviarAgendamento, reprogramar } from './agendador';
 import { ID_AG, MODAL_AG } from './ids';
@@ -25,8 +25,10 @@ import { proximoEnvio } from './tempo';
 export const data = new SlashCommandBuilder()
 	.setName('mensagens_automáticas')
 	.setDescription('Vê e gerencia os anúncios que o bot envia sozinho no horário marcado')
-	.setContexts(InteractionContextType.Guild)
-	.setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages);
+	.setContexts(InteractionContextType.Guild);
+
+/** Quem pode usar: Gerenciar mensagens ou o Cargo de Administrador do bot (conferido ao usar). */
+export const funcao: Funcao = 'automaticas';
 
 type Qualquer = ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'> | ModalSubmitInteraction<'cached'>;
 
@@ -41,7 +43,7 @@ const chaveTentativa = (i: Qualquer, id: string) => `${i.guildId}:${i.user.id}:h
 const segundos = (ms: number) => Math.floor(ms / 1000);
 
 /** Trata botões, menus e formulários das mensagens automáticas. Devolve false se a interação não for daqui. */
-export async function tratarComponente(i: Qualquer): Promise<boolean> {
+export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('ag:')) return false;
 	if (i.isModalSubmit()) {
 		await tratarModal(i);

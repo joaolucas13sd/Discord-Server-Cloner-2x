@@ -1,10 +1,11 @@
 import {
 	ChannelType,
 	InteractionContextType,
-	PermissionFlagsBits,
 	SlashCommandBuilder,
 	type ButtonInteraction,
 	type ChatInputCommandInteraction,
+	type Guild,
+	type GuildMember,
 	type ModalSubmitInteraction,
 	type StringSelectMenuInteraction,
 } from 'discord.js';
@@ -29,8 +30,9 @@ import {
 	salvarRascunho,
 } from '../armazenamento';
 import { icone, recarregarEmojisDoApp } from '../emojis';
+import type { Funcao } from '../permissoes';
 import type { Agendamento, AnuncioComEnvio, Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
-import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, trecho, type Painel } from '../util/ui';
+import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, trecho, type Interacao, type Painel } from '../util/ui';
 import {
 	ErroDeUsuario,
 	LIMITE_IMAGEM_MB,
@@ -62,8 +64,10 @@ import { agendamentoEmEdicao, painelAgendado, painelEditor, painelEnviado, paine
 export const data = new SlashCommandBuilder()
 	.setName('anúncio')
 	.setDescription('Cria, pré-visualiza e envia um anúncio')
-	.setContexts(InteractionContextType.Guild)
-	.setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages);
+	.setContexts(InteractionContextType.Guild);
+
+/** Quem pode usar: Gerenciar mensagens ou o Cargo de Administrador do bot (conferido ao usar). */
+export const funcao: Funcao = 'anuncios';
 
 type Componente = ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'>;
 type Qualquer = Componente | ModalSubmitInteraction<'cached'>;
@@ -100,19 +104,22 @@ function semEdicao(r: Rascunho): Rascunho {
 	return copia;
 }
 
-export async function executar(i: ChatInputCommandInteraction<'cached'>) {
-	const rascunho = obterRascunho(i.guildId, i.user.id);
-	const modelos = listarModelos(i.guildId);
+/** A primeira tela do /anúncio (também aberta pelo botão Anúncios do /painel). */
+export function telaInicial(guild: Guild, member: GuildMember): Painel {
+	const rascunho = obterRascunho(guild.id, member.id);
+	const modelos = listarModelos(guild.id);
 	// Sem rascunho e sem modelos não há o que escolher no início: abre direto o editor
-	const p =
-		(!rascunho || !temConteudo(rascunho)) && modelos.length === 0
-			? painelEditor(rascunho ?? rascunhoVazio(), { guild: i.guild, member: i.member })
-			: painelInicio({ rascunho, modelos, agendamentos: listarAgendamentos(i.guildId).length });
-	await i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
+	return (!rascunho || !temConteudo(rascunho)) && modelos.length === 0
+		? painelEditor(rascunho ?? rascunhoVazio(), { guild, member })
+		: painelInicio({ rascunho, modelos, agendamentos: listarAgendamentos(guild.id).length });
+}
+
+export async function executar(i: ChatInputCommandInteraction<'cached'>) {
+	await i.reply({ ...telaInicial(i.guild, i.member), flags: FLAGS_PAINEL_NOVO });
 }
 
 /** Trata botões, menus e formulários do /anúncio. Devolve false se a interação não for daqui. */
-export async function tratarComponente(i: Qualquer): Promise<boolean> {
+export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('anu:')) return false;
 	if (i.isButton()) await tratarBotao(i);
 	else if (i.isStringSelectMenu()) await tratarLista(i);

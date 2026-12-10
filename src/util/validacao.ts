@@ -74,7 +74,7 @@ export function lerEmoji(texto: string, guild: Guild): { emoji: string } | { err
 			? { emoji }
 			: { erro: `não achei o emoji :${nome}: (veja os nomes dos ícones no botão Ícones)`, naoAchou: true };
 	}
-	return { erro: 'o emoji precisa ser um só, como 🛒, ou o nome de um ícone ou emoji, como :loja:' };
+	return { erro: 'o emoji precisa ser um só, como :loja: (um ícone do bot), o nome de um emoji do servidor ou um emoji comum' };
 }
 
 // ---------- Cores ----------
@@ -131,6 +131,8 @@ export function explicarErro(e: unknown): string {
 				return 'não consigo acessar esse canal';
 			case RESTJSONErrorCodes.UnknownChannel:
 				return 'o canal não existe mais';
+			case RESTJSONErrorCodes.CannotSendMessagesToThisUser:
+				return 'a pessoa não aceita mensagens na DM (ou não está em nenhum servidor comigo)';
 			case RESTJSONErrorCodes.InvalidFormBodyOrContentType: {
 				const detalhes = e.message.split('\n').slice(1).join('; ').slice(0, 300);
 				return `o Discord recusou o conteúdo${detalhes ? ` (${detalhes})` : ''}`;

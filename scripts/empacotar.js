@@ -25,7 +25,7 @@ if (comToken && !fs.existsSync(path.join(raiz, '.env'))) {
 }
 
 // A Discloud e a Square Cloud instalam as dependências sozinhas a partir do package.json
-const itens = ['package.json', 'package-lock.json', 'discloud.config', 'squarecloud.app', 'lib', 'emojis', comToken ? '.env' : '.env.example'];
+const itens = ['package.json', 'package-lock.json', 'discloud.config', 'squarecloud.app', 'lib', 'emojis', 'assets', comToken ? '.env' : '.env.example'];
 
 function listarArquivos(relativo) {
 	const absoluto = path.join(raiz, relativo);

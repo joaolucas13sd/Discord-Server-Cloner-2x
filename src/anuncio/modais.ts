@@ -149,8 +149,8 @@ export function modalBotao(r: Rascunho, indice?: number, tentativa?: Tentativa) 
 			rotulo('Link', 'Endereço completo, começando com https://').setTextInputComponent(
 				campo('link', { dica: 'https://...', max: 512, obrigatorio: true, valor: valores.link }),
 			),
-			rotulo('Emoji', 'Opcional. Um emoji (🛒), um ícone do bot (:loja:) ou um emoji do servidor pelo nome.').setTextInputComponent(
-				campo('emoji', { dica: '🛒 ou :loja: ou :nome_do_emoji:', max: 100, valor: valores.emoji }),
+			rotulo('Emoji', 'Opcional. Um ícone do bot (:loja:), um emoji do servidor pelo nome ou um emoji comum.').setTextInputComponent(
+				campo('emoji', { dica: ':loja: ou :nome_do_emoji:', max: 100, valor: valores.emoji }),
 			),
 		);
 	if (atual) {

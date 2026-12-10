@@ -8,16 +8,17 @@ import {
 	type ButtonInteraction,
 	type ChatInputCommandInteraction,
 	type Guild,
-	type ModalSubmitInteraction,
-	type StringSelectMenuInteraction,
 } from 'discord.js';
 import { obterBoasVindas, salvarBoasVindas } from '../armazenamento';
 import { icone, trocarAtalhos } from '../emojis';
 import { estado } from '../estado';
+import { botaoPainel } from '../painel/ids';
+import type { Funcao } from '../permissoes';
 import type { ConfigBoasVindas } from '../tipos';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
+	type Interacao,
 	TIPOS_DE_CANAL,
 	botao,
 	campo,
@@ -40,8 +41,10 @@ import { enviarBoasVindas } from './evento';
 export const data = new SlashCommandBuilder()
 	.setName('boas_vindas')
 	.setDescription('Configura a mensagem automática para quem entra no servidor')
-	.setContexts(InteractionContextType.Guild)
-	.setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
+	.setContexts(InteractionContextType.Guild);
+
+/** Quem pode usar: Gerenciar servidor ou o Cargo de Administrador do bot (conferido ao usar). */
+export const funcao: Funcao = 'boas_vindas';
 
 /** Todos os customIds do /boas_vindas começam com "bv:". */
 const ID = {
@@ -62,9 +65,11 @@ const MODAL = {
 const PADRAO: ConfigBoasVindas = {
 	ativo: false,
 	canalId: null,
-	mensagem: '👋 Olá {membro}, seja bem-vindo(a) ao **{servidor}**! Agora somos {contagem} membros.',
+	mensagem: ':boas_vindas: Olá {membro}, seja bem-vindo(a) ao **{servidor}**! Agora somos {contagem} membros.',
 	apagarApos: 0,
 };
+/** A mensagem padrão das versões antigas (com o emoji comum): vira a nova, com o ícone. */
+const PADRAO_ANTIGO = '👋 Olá {membro}, seja bem-vindo(a) ao **{servidor}**! Agora somos {contagem} membros.';
 
 const TEMPOS: [segundos: number, nome: string][] = [
 	[0, 'Nunca apagar'],
@@ -78,7 +83,12 @@ const TEMPOS: [segundos: number, nome: string][] = [
 	[3600, '1 hora'],
 ];
 
-const configAtual = (guildId: string): ConfigBoasVindas => ({ ...PADRAO, ...obterBoasVindas(guildId) });
+/** A configuração do servidor (ou a padrão), pronta para mudar e salvar. */
+export function configAtual(guildId: string): ConfigBoasVindas {
+	const config = { ...PADRAO, ...obterBoasVindas(guildId) };
+	if (config.mensagem === PADRAO_ANTIGO) config.mensagem = PADRAO.mensagem;
+	return config;
+}
 
 /** "45s", "2m", "1h": usado para preencher o campo de tempo personalizado. */
 const duracaoCurta = (s: number) => (s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : `${s}s`);
@@ -159,7 +169,7 @@ export function painelBoasVindas(config: ConfigBoasVindas, guild: Guild, aviso?:
 	} else rodape = '-# Tudo pronto. Toque em **Ligar** para começar.';
 	itens.push(texto(rodape));
 
-	return painel(container(itens, config.ativo ? 0x57f287 : null));
+	return painel(container(itens, config.ativo ? 0x57f287 : null), linha(botaoPainel()));
 }
 
 // ---------- Formulários ----------
@@ -226,14 +236,12 @@ export function modalTempo(config: ConfigBoasVindas) {
 
 // ---------- Interações ----------
 
-type Qualquer = ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'> | ModalSubmitInteraction<'cached'>;
-
 export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 	await i.reply({ ...painelBoasVindas(configAtual(i.guildId), i.guild), flags: FLAGS_PAINEL_NOVO });
 }
 
 /** Trata botões e formulários do /boas_vindas. Devolve false se a interação não for daqui. */
-export async function tratarComponente(i: Qualquer): Promise<boolean> {
+export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('bv:')) return false;
 	const config = configAtual(i.guildId);
 

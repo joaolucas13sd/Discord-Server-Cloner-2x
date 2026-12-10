@@ -1,11 +1,31 @@
 import 'dotenv/config';
-import { Client, Events, GatewayCloseCodes, GatewayIntentBits, Options } from 'discord.js';
+import {
+	ApplicationFlags,
+	Client,
+	Events,
+	GatewayCloseCodes,
+	GatewayIntentBits,
+	Options,
+	Partials,
+	REST,
+	Routes,
+	type APIApplication,
+} from 'discord.js';
 import { iniciarAgendador, pararAgendador } from './agendamentos/agendador';
 import { FUSO, nomeDoFuso } from './agendamentos/tempo';
-import { aoEntrarMembro, retomarExclusoes } from './boas-vindas/evento';
+import { salvarPendencias } from './armazenamento';
+import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
+import { aoMensagemFeedback } from './automacoes/feedbacks';
+import { iniciarLock, pararLock } from './automacoes/lock';
+import { retomarExclusoes } from './boas-vindas/evento';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
+import { iniciarStatus, pararStatus } from './customizar/comando';
 import { sincronizarIcones } from './emojis';
 import { estado } from './estado';
+import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
+import { aoRegistroDeAuditoria } from './protecao/antiraid';
+import { aoMensagemModeracao } from './protecao/moderacao';
+import { iniciarSorteador, pararSorteador } from './sorteios/sorteador';
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -14,21 +34,78 @@ if (!token) {
 }
 
 const ehIntentNaoPermitida = (e: unknown) => e instanceof Error && /disallowed intents/i.test(e.message);
+const mensagemDe = (e: unknown) => (e instanceof Error ? e.message : e);
+
+/** As intents privilegiadas (Developer Portal → Bot) que o bot vai usar. */
+interface Privilegiadas {
+	/** Server Members Intent: boas-vindas, Cargo de Membro, entradas e saídas, Invite Tracker. */
+	membros: boolean;
+	/** Message Content Intent: anti-invite, self-bot e alertas de feedback negativo. */
+	conteudo: boolean;
+}
+
+/**
+ * Pergunta ao Discord quais intents privilegiadas estão ativadas no aplicativo. Assim o bot
+ * liga só com elas, em vez de ser recusado. Se não der para saber, tenta com as duas.
+ */
+async function intentsAtivadas(): Promise<Privilegiadas> {
+	try {
+		const app = (await new REST({ timeout: 10_000, retries: 1 }).setToken(token!).get(Routes.currentApplication())) as APIApplication;
+		const flags = app.flags ?? 0;
+		const tem = (...bits: number[]) => bits.some((b) => (flags & b) !== 0);
+		return {
+			membros: tem(ApplicationFlags.GatewayGuildMembers, ApplicationFlags.GatewayGuildMembersLimited),
+			conteudo: tem(ApplicationFlags.GatewayMessageContent, ApplicationFlags.GatewayMessageContentLimited),
+		};
+	} catch {
+		// Sem resposta agora, ou token inválido (o login logo abaixo explica melhor)
+		return { membros: true, conteudo: true };
+	}
+}
+
+function avisarIntents(p: Privilegiadas) {
+	const faltam = [!p.membros && 'Server Members Intent', !p.conteudo && 'Message Content Intent'].filter(Boolean);
+	if (!faltam.length) return;
+	console.warn(
+		`⚠️  Falta ativar ${faltam.join(' e ')} em https://discord.com/developers/applications → seu aplicativo → Bot.\n` +
+			(p.membros ? '' : '   Sem Server Members: boas-vindas, Cargo de Membro, entradas/saídas e Invite Tracker ficam parados.\n') +
+			(p.conteudo ? '' : '   Sem Message Content: anti-invite, self-bot e alertas de feedback negativo ficam parados.\n') +
+			'   O resto funciona normalmente. Depois de ativar, reinicie o bot.',
+	);
+}
 
 /** Cliente ligado agora (para desligar direito quando a hospedagem reiniciar o bot). */
 let clienteAtual: Client | undefined;
 
-/**
- * Liga o bot. As boas-vindas precisam da intent "Server Members" (Developer Portal → Bot).
- * Se ela não estiver ativada, o bot liga sem ela e o /anúncio continua funcionando.
- */
-async function iniciar(comMembros: boolean): Promise<void> {
-	estado.intentMembros = comMembros;
-	// GuildExpressions mantém a lista de emojis do servidor atualizada (para usar :nome: nos anúncios)
-	const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildExpressions];
-	if (comMembros) intents.push(GatewayIntentBits.GuildMembers);
+/** Para os relógios do bot (mensagens automáticas, sorteios, Lock-Unlock e status). */
+function pararRelogios() {
+	pararAgendador();
+	pararSorteador();
+	pararLock();
+	pararStatus();
+}
+
+async function iniciar(p: Privilegiadas): Promise<void> {
+	estado.intentMembros = p.membros;
+	estado.intentConteudo = p.conteudo;
+	const intents = [
+		GatewayIntentBits.Guilds,
+		// Lista de emojis do servidor sempre atualizada (para usar :nome: nos anúncios)
+		GatewayIntentBits.GuildExpressions,
+		// Mensagens novas: monitor de feedbacks e moderação
+		GatewayIntentBits.GuildMessages,
+		// Convites criados: Invite Tracker
+		GatewayIntentBits.GuildInvites,
+		// Registro de auditoria: Sistema Anti-Raid
+		GatewayIntentBits.GuildModeration,
+	];
+	if (p.membros) intents.push(GatewayIntentBits.GuildMembers);
+	if (p.conteudo) intents.push(GatewayIntentBits.MessageContent);
+
 	const client = new Client({
 		intents,
+		// Quem sai sem estar na memória ainda aparece no registro de saídas
+		partials: [Partials.GuildMember],
 		// Guarda na memória só o que o bot usa: cabe em hospedagens com pouca RAM (ex.: 100 MB)
 		makeCache: Options.cacheWithLimits({
 			...Options.DefaultMakeCacheSettings,
@@ -36,34 +113,36 @@ async function iniciar(comMembros: boolean): Promise<void> {
 			ReactionManager: 0,
 			PresenceManager: 0,
 			VoiceStateManager: 0,
-			GuildMemberManager: { maxSize: 200, keepOverLimit: (m) => m.id === m.client.user.id },
+			GuildBanManager: 0,
+			// Servidores com registro de saídas guardam todos os membros (até 5.000) para o aviso sair completo
+			GuildMemberManager: { maxSize: 200, keepOverLimit: (m) => m.id === m.client.user.id || acompanhaSaidas(m.guild) },
 			UserManager: { maxSize: 200, keepOverLimit: (u) => u.id === u.client.user.id },
 		}),
 	});
 	clienteAtual = client;
 
 	let reiniciando = false;
-	const ligarSemMembros = async () => {
-		if (!comMembros || reiniciando) return;
+	const ligarSemPrivilegiadas = async () => {
+		if ((!p.membros && !p.conteudo) || reiniciando) return;
 		reiniciando = true;
-		console.warn(
-			'⚠️  A intent "Server Members" não está ativada, então as boas-vindas não vão funcionar.\n' +
-				'   Ative em https://discord.com/developers/applications → seu aplicativo → Bot → Server Members Intent.\n' +
-				'   Ligando sem ela por enquanto...',
-		);
-		pararAgendador();
+		console.warn('⚠️  O Discord recusou as intents privilegiadas. Ligando sem elas por enquanto...');
+		avisarIntents({ membros: false, conteudo: false });
+		pararRelogios();
 		await client.destroy();
-		await iniciar(false);
+		await iniciar({ membros: false, conteudo: false });
 	};
 	client.on(Events.ShardDisconnect, (evento) => {
-		if (evento.code === GatewayCloseCodes.DisallowedIntents) void ligarSemMembros();
+		if (evento.code === GatewayCloseCodes.DisallowedIntents) void ligarSemPrivilegiadas();
 	});
 
 	client.once(Events.ClientReady, async (c) => {
 		console.log(`✅ Bot online como ${c.user.tag} em ${c.guilds.cache.size} servidor(es).`);
 		retomarExclusoes(c);
 		iniciarAgendador(c);
-		console.log(`⏰ Mensagens automáticas ligadas (${nomeDoFuso(FUSO)}).`);
+		iniciarSorteador(c);
+		iniciarLock(c);
+		iniciarStatus(c);
+		console.log(`⏰ Mensagens automáticas, sorteios e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
 		// Os ícones vão para o Discord em segundo plano; enquanto isso os painéis usam emojis comuns
 		sincronizarIcones(c.rest, c.application.id)
 			.then((r) => {
@@ -71,46 +150,76 @@ async function iniciar(comMembros: boolean): Promise<void> {
 				else console.log(`🎨 ${r.prontos}/${r.total} ícones prontos${r.enviados ? ` (${r.enviados} enviados agora)` : ''}.`);
 				if (r.falhas) console.warn(`⚠️ ${r.falhas} ícone(s) não puderam ser enviados; eles aparecem como emojis comuns.`);
 			})
-			.catch((e) => console.warn('⚠️ Não consegui preparar os ícones (os painéis usam emojis comuns):', e instanceof Error ? e.message : e));
+			.catch((e) => console.warn('⚠️ Não consegui preparar os ícones (os painéis usam emojis comuns):', mensagemDe(e)));
 		try {
 			const { onde } = await registrarComandos(token!);
 			console.log(`✅ Comandos ${nomesDosComandos()} registrados ${onde}.`);
 		} catch (e) {
 			console.error('Erro ao registrar os comandos:', e);
 		}
+		// Em segundo plano: os convites (Invite Tracker) e os membros (registro de saídas)
+		await carregarConvitesDeTodos(c).catch((e) => console.warn('Não consegui carregar os convites:', mensagemDe(e)));
+		await carregarMembrosDeTodos(c).catch((e) => console.warn('Não consegui carregar os membros:', mensagemDe(e)));
 	});
+
 	client.on(Events.InteractionCreate, tratarInteracao);
-	client.on(Events.GuildMemberAdd, aoEntrarMembro);
+	client.on(Events.GuildMemberAdd, (m) => void aoEntrar(m));
+	client.on(Events.GuildMemberUpdate, (antigo, novo) => void aoAtualizar(antigo, novo).catch((e) => console.warn('Erro ao atualizar membro:', mensagemDe(e))));
+	client.on(Events.GuildMemberRemove, (m) => void aoSair(m));
+	client.on(Events.MessageCreate, async (m) => {
+		try {
+			// A moderação vem primeiro: se ela apagou a mensagem, o monitor de feedbacks nem olha
+			if (await aoMensagemModeracao(m)) return;
+			await aoMensagemFeedback(m);
+		} catch (e) {
+			console.error('Erro ao conferir mensagem:', e);
+		}
+	});
+	client.on(Events.InviteCreate, aoCriarConvite);
+	client.on(Events.GuildAuditLogEntryCreate, (entrada, guild) =>
+		void aoRegistroDeAuditoria(entrada, guild).catch((e) => console.error('Erro no Anti-Raid:', e)),
+	);
 	client.on(Events.Error, (e) => console.error('Erro no cliente do Discord:', e));
 
 	try {
 		await client.login(token);
 	} catch (e) {
-		if (comMembros && ehIntentNaoPermitida(e)) return ligarSemMembros();
+		if ((p.membros || p.conteudo) && ehIntentNaoPermitida(e)) return ligarSemPrivilegiadas();
 		throw e;
 	}
 }
 
-// A hospedagem manda SIGTERM ao reiniciar ou desligar: fecha a conexão com o Discord direitinho
+// A hospedagem manda SIGTERM ao reiniciar ou desligar: salva tudo e fecha a conexão direitinho
 for (const sinal of ['SIGINT', 'SIGTERM'] as const) {
 	process.once(sinal, async () => {
 		console.log('Desligando o bot...');
-		pararAgendador();
+		pararRelogios();
+		salvarPendencias();
 		await clienteAtual?.destroy().catch(() => {});
 		process.exit(0);
 	});
 }
 process.on('unhandledRejection', (e) => console.error('Erro não tratado:', e));
 process.on('uncaughtException', (e) => {
-	// Sai com erro para a hospedagem religar o bot do zero
+	// Sai com erro para a hospedagem religar o bot do zero (salvando o que estava pendente)
 	console.error('Erro inesperado, o bot vai reiniciar:', e);
-	process.exit(1);
-});
-
-iniciar(true).catch((e) => {
-	console.error('Não consegui ligar o bot:', e instanceof Error ? e.message : e);
-	if (e instanceof Error && /token/i.test(e.message)) {
-		console.error('Confira o DISCORD_TOKEN no arquivo .env (Developer Portal → Bot → Reset Token).');
+	try {
+		salvarPendencias();
+	} catch {
+		/* nada a fazer */
 	}
 	process.exit(1);
 });
+
+intentsAtivadas()
+	.then((p) => {
+		avisarIntents(p);
+		return iniciar(p);
+	})
+	.catch((e) => {
+		console.error('Não consegui ligar o bot:', mensagemDe(e));
+		if (e instanceof Error && /token/i.test(e.message)) {
+			console.error('Confira o DISCORD_TOKEN no arquivo .env (Developer Portal → Bot → Reset Token).');
+		}
+		process.exit(1);
+	});

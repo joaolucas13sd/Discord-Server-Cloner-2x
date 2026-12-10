@@ -1,13 +1,76 @@
 import { MessageFlags, REST, Routes, type APIApplication, type Interaction } from 'discord.js';
 import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
+import * as convites from './automacoes/convites';
+import * as feedbacks from './automacoes/feedbacks';
+import * as automacoes from './automacoes/hub';
+import * as lock from './automacoes/lock';
 import * as boasVindas from './boas-vindas/comando';
+import * as customizar from './customizar/comando';
+import * as dm from './dm/comando';
 import { icone } from './emojis';
+import * as painel from './painel/comando';
+import { funcoesLiberadas, painelSemPermissao, podeUsar, type Funcao } from './permissoes';
+import * as antiraid from './protecao/antiraid';
+import * as protecao from './protecao/hub';
+import * as moderacao from './protecao/moderacao';
+import * as sorteios from './sorteios/comando';
+import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [anuncio, boasVindas, agendamentos];
+const comandos = [painel, anuncio, boasVindas, agendamentos, dm];
 
-/** "/anúncio, /boas_vindas e /mensagens_automáticas" */
+/** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
+const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
+	painel,
+	anuncio,
+	agendamentos,
+	boasVindas,
+	dm,
+	sorteios,
+	automacoes,
+	lock,
+	feedbacks,
+	convites,
+	protecao,
+	moderacao,
+	antiraid,
+	customizar,
+];
+
+/**
+ * A permissão de cada painel, pelo começo do customId. Basta poder usar uma das funções.
+ * "painel" vale para quem pode usar qualquer função; o que não está aqui (como os botões
+ * públicos dos sorteios) qualquer pessoa usa.
+ */
+const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
+	painel: 'qualquer',
+	cfg: ['configuracoes'],
+	anu: ['anuncios'],
+	ag: ['automaticas'],
+	bv: ['boas_vindas'],
+	dm: ['dm'],
+	srt: ['sorteios'],
+	auto: ['automaticas', 'automacoes'],
+	lock: ['automacoes'],
+	fb: ['automacoes'],
+	conv: ['automacoes'],
+	prot: ['protecao'],
+	mod: ['protecao'],
+	raid: ['protecao'],
+	cust: ['customizar'],
+};
+
+/** A função que falta para usar esse customId, ou null se a pessoa pode usar. */
+export function funcaoQueFalta(i: Interacao): Funcao | 'painel' | null {
+	const prefixo = i.customId.split(':')[0];
+	const exigidas = Object.hasOwn(PERMISSAO_POR_PREFIXO, prefixo) ? PERMISSAO_POR_PREFIXO[prefixo] : undefined;
+	if (!exigidas) return null;
+	if (exigidas === 'qualquer') return funcoesLiberadas(i.member, i.memberPermissions).length ? null : 'painel';
+	return exigidas.some((f) => podeUsar(i.member, f, i.memberPermissions)) ? null : exigidas[0];
+}
+
+/** "/painel, /anúncio, /boas_vindas, /mensagens_automáticas e /dm" */
 export function nomesDosComandos() {
 	const nomes = comandos.map((c) => `/${c.data.name}`);
 	return nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes.join('');
@@ -28,12 +91,40 @@ export async function registrarComandos(token: string, guildId = process.env.GUI
 }
 
 export async function tratarInteracao(i: Interaction) {
-	if (!i.inCachedGuild()) return;
 	try {
+		// Os botões "Apagar feedback" e "Manter" chegam na DM dos administradores, fora do servidor
+		if (i.isButton() && i.customId.startsWith('fbdm:')) {
+			await feedbacks.tratarBotaoDm(i);
+			return;
+		}
+		if (!i.inCachedGuild()) return;
+
 		if (i.isChatInputCommand()) {
-			await comandos.find((c) => c.data.name === i.commandName)?.executar(i);
-		} else if (i.isButton() || i.isStringSelectMenu() || i.isModalSubmit()) {
-			for (const c of comandos) if (await c.tratarComponente(i)) break;
+			const comando = comandos.find((c) => c.data.name === i.commandName);
+			if (!comando) return;
+			// As permissões são conferidas aqui (e não no Discord) para o Cargo de Administrador valer
+			if (comando.funcao && !podeUsar(i.member, comando.funcao, i.memberPermissions)) {
+				await i.reply({ ...painelSemPermissao(comando.funcao), flags: FLAGS_PAINEL_NOVO });
+				return;
+			}
+			await comando.executar(i);
+			return;
+		}
+
+		if (
+			i.isButton() ||
+			i.isStringSelectMenu() ||
+			i.isChannelSelectMenu() ||
+			i.isRoleSelectMenu() ||
+			i.isUserSelectMenu() ||
+			i.isModalSubmit()
+		) {
+			const falta = funcaoQueFalta(i);
+			if (falta) {
+				await i.reply({ ...painelSemPermissao(falta === 'painel' ? undefined : falta), flags: FLAGS_PAINEL_NOVO });
+				return;
+			}
+			for (const m of modulos) if (await m.tratarComponente(i)) break;
 		}
 	} catch (e) {
 		console.error('Erro ao processar interação:', e);

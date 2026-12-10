@@ -12,6 +12,7 @@ import { ID_AG } from '../agendamentos/ids';
 import { descreverHorario, nomeDoFuso } from '../agendamentos/tempo';
 import { LIMITE_AGENDAMENTOS, LIMITE_MODELOS, imagemExiste, obterAgendamento, videoExiste } from '../armazenamento';
 import { emojiDoBotao, emojisDoAplicativo, galeria, icone, iconesProntos } from '../emojis';
+import { ID_PAINEL, botaoPainel } from '../painel/ids';
 import type { Agendamento, Modelo, Rascunho } from '../tipos';
 import { corHex } from '../util/validacao';
 import {
@@ -276,7 +277,8 @@ export function painelEditor(r: Rascunho, ctx: Contexto) {
 
 // ---------- Galeria de ícones ----------
 
-export function painelIcones() {
+/** Galeria de ícones. Aberta pelo /painel, ganha o botão de voltar para ele. */
+export function painelIcones(opcoes: { voltar?: boolean } = {}) {
 	const textos = [
 		[
 			`## ${icone('brilho')} Ícones`,
@@ -314,6 +316,7 @@ export function painelIcones() {
 		if (i > 0 && !t.startsWith('-#')) itens.push(separador());
 		itens.push(texto(t));
 	});
+	if (opcoes.voltar) return painel(container(itens), linha(botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })));
 	return painel(container(itens));
 }
 
@@ -374,7 +377,7 @@ export function painelInicio(ctx: { rascunho?: Rascunho; modelos: Modelo[]; agen
 			botao(ID_AG.lista, 'Gerenciar', { emoji: icone('agendar') }),
 		),
 	);
-	return painel(container(itens));
+	return painel(container(itens), linha(botaoPainel()));
 }
 
 // ---------- Depois do envio ----------

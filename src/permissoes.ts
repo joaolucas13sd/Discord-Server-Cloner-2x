@@ -1,0 +1,101 @@
+import { PermissionFlagsBits, type GuildMember, type PermissionsBitField, type Role } from 'discord.js';
+import { obterConfig } from './armazenamento';
+import { icone } from './emojis';
+import { container, painel, texto, type Painel } from './util/ui';
+
+/**
+ * Quem pode usar cada função do bot. Vale a permissão do Discord de cada função, ou ser
+ * dono do servidor, Administrador, ou ter o Cargo de Administrador escolhido no /painel.
+ */
+export type Funcao =
+	| 'anuncios'
+	| 'automaticas'
+	| 'dm'
+	| 'sorteios'
+	| 'boas_vindas'
+	| 'automacoes'
+	| 'configuracoes'
+	| 'customizar'
+	| 'protecao';
+
+export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPermissao: string; soAdministrador?: true }> = {
+	anuncios: { nome: 'os anúncios', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
+	automaticas: { nome: 'as mensagens automáticas', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
+	dm: { nome: 'o envio de DM', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
+	sorteios: { nome: 'os sorteios', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
+	boas_vindas: { nome: 'as boas-vindas', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
+	automacoes: {
+		nome: 'o Lock-Unlock, o monitor de feedbacks e o Invite Tracker',
+		permissao: PermissionFlagsBits.ManageGuild,
+		nomeDaPermissao: 'Gerenciar servidor',
+	},
+	configuracoes: { nome: 'as configurações', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
+	customizar: { nome: 'a personalização do bot', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
+	// O Anti-Raid existe para segurar staff comprometido: o Cargo de Administrador do bot não basta aqui
+	protecao: { nome: 'a proteção do servidor', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador', soAdministrador: true },
+};
+
+type Permissoes = Readonly<PermissionsBitField>;
+
+/** Dono do servidor, Administrador no Discord ou quem tem o Cargo de Administrador do bot. */
+export function ehAdminDoBot(member: GuildMember, permissoes: Permissoes = member.permissions): boolean {
+	if (member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.Administrator)) return true;
+	const cargo = obterConfig(member.guild.id).cargoAdmin;
+	return !!cargo && member.roles.cache.has(cargo);
+}
+
+export function podeUsar(member: GuildMember, funcao: Funcao, permissoes: Permissoes = member.permissions): boolean {
+	if (FUNCOES[funcao].soAdministrador) return member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.Administrator);
+	return ehAdminDoBot(member, permissoes) || permissoes.has(FUNCOES[funcao].permissao);
+}
+
+/** As funções que a pessoa pode usar (vazio = não pode abrir o painel). */
+export const funcoesLiberadas = (member: GuildMember, permissoes: Permissoes = member.permissions) =>
+	(Object.keys(FUNCOES) as Funcao[]).filter((f) => podeUsar(member, f, permissoes));
+
+/**
+ * Trocar os cargos do bot pede a permissão Gerenciar cargos: o Cargo de Administrador
+ * sozinho não basta (senão quem tem esse cargo poderia dar ele para todo mundo).
+ */
+export const podeMudarCargos = (member: GuildMember, permissoes: Permissoes = member.permissions) =>
+	member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.ManageRoles);
+
+/** Só o dono passa por cima da ordem dos cargos; os outros só escolhem cargos abaixo do seu mais alto. */
+export const estaAcimaDe = (member: GuildMember, cargo: Role) =>
+	member.id === member.guild.ownerId || member.roles.highest.comparePositionTo(cargo) > 0;
+
+/** Permissões que não faz sentido dar a todo mundo que entra no servidor. */
+const PERIGOSAS: [bigint, string][] = [
+	[PermissionFlagsBits.Administrator, 'Administrador'],
+	[PermissionFlagsBits.ManageGuild, 'Gerenciar servidor'],
+	[PermissionFlagsBits.ManageRoles, 'Gerenciar cargos'],
+	[PermissionFlagsBits.ManageChannels, 'Gerenciar canais'],
+	[PermissionFlagsBits.ManageWebhooks, 'Gerenciar webhooks'],
+	[PermissionFlagsBits.ManageMessages, 'Gerenciar mensagens'],
+	[PermissionFlagsBits.BanMembers, 'Banir membros'],
+	[PermissionFlagsBits.KickMembers, 'Expulsar membros'],
+];
+
+export function permissoesPerigosas(cargo: Role): string[] {
+	if (cargo.permissions.has(PermissionFlagsBits.Administrator)) return ['Administrador'];
+	return PERIGOSAS.filter(([bit]) => cargo.permissions.has(bit, false)).map(([, nome]) => nome);
+}
+
+/** Os nomes das permissões perigosas que estão nesses bits. */
+export const nomesDasPerigosas = (bits: bigint): string[] => PERIGOSAS.filter(([bit]) => (bits & bit) === bit).map(([, nome]) => nome);
+
+/** Resposta para quem tenta usar algo sem permissão. */
+export function painelSemPermissao(funcao?: Funcao): Painel {
+	const linhas = funcao
+		? [
+				`${icone('cadeado')} **Você não tem permissão para usar ${FUNCOES[funcao].nome}.**`,
+				FUNCOES[funcao].soAdministrador
+					? `-# Só o dono do servidor e quem tem a permissão **Administrador** do Discord.`
+					: `-# Precisa da permissão **${FUNCOES[funcao].nomeDaPermissao}** ou do Cargo de Administrador do bot.`,
+			]
+		: [
+				`${icone('cadeado')} **Você não tem acesso ao painel.**`,
+				'-# Ele é para quem tem a permissão **Gerenciar mensagens** ou **Gerenciar servidor**, ou o Cargo de Administrador do bot.',
+			];
+	return painel(container([texto(linhas.join('\n'))], 0xed4245));
+}

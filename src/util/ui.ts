@@ -16,10 +16,16 @@ import {
 	TextInputBuilder,
 	TextInputStyle,
 	escapeMarkdown,
+	type ButtonInteraction,
+	type ChannelSelectMenuInteraction,
 	type Guild,
 	type MessageActionRowComponentBuilder,
+	type ModalSubmitInteraction,
 	type NewsChannel,
+	type RoleSelectMenuInteraction,
+	type StringSelectMenuInteraction,
 	type TextChannel,
+	type UserSelectMenuInteraction,
 } from 'discord.js';
 
 /** Peças usadas para montar os painéis (Components V2) e os formulários. */
@@ -71,7 +77,7 @@ export function container(itens: ItemDoContainer[], cor?: number | null) {
 }
 
 export type Painel = {
-	components: (ContainerBuilder | ActionRowBuilder<MessageActionRowComponentBuilder>)[];
+	components: (ContainerBuilder | ActionRowBuilder<MessageActionRowComponentBuilder> | TextDisplayBuilder)[];
 	allowedMentions: { parse: [] };
 };
 
@@ -83,6 +89,36 @@ export const painel = (...components: Painel['components']): Painel => ({
 
 export const FLAGS_PAINEL = MessageFlags.IsComponentsV2;
 export const FLAGS_PAINEL_NOVO = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
+
+/** Botões e menus de um painel. */
+export type Componente =
+	| ButtonInteraction<'cached'>
+	| StringSelectMenuInteraction<'cached'>
+	| ChannelSelectMenuInteraction<'cached'>
+	| RoleSelectMenuInteraction<'cached'>
+	| UserSelectMenuInteraction<'cached'>;
+export type Interacao = Componente | ModalSubmitInteraction<'cached'>;
+
+/**
+ * Troca o painel atual por outro. Formulários (enviados a partir do painel) primeiro avisam o
+ * Discord que vão editar a mensagem; botões e menus atualizam direto.
+ */
+export async function mostrar(i: Interacao, p: Painel) {
+	if (i.deferred || i.replied) return i.editReply({ ...p, flags: FLAGS_PAINEL });
+	if (i.isModalSubmit()) {
+		await i.deferUpdate();
+		return i.editReply({ ...p, flags: FLAGS_PAINEL });
+	}
+	return i.update({ ...p, flags: FLAGS_PAINEL });
+}
+
+/** Lê um número inteiro digitado (aceita "1.000"); null se não for um número entre min e max. */
+export function lerInteiro(valor: string, min: number, max: number): number | null {
+	const limpo = valor.trim().replace(/[.\s]/g, '');
+	if (!/^\d{1,9}$/.test(limpo)) return null;
+	const n = Number(limpo);
+	return n >= min && n <= max ? n : null;
+}
 
 /** Resumo de uma linha para mostrar no painel: sem quebras de linha e sem markdown. */
 export function trecho(valor: string, max = 60): string {
@@ -121,6 +157,15 @@ export function campo(
 	if (opcoes.max) t.setMaxLength(opcoes.max);
 	if (opcoes.valor) t.setValue(opcoes.max ? opcoes.valor.slice(0, opcoes.max) : opcoes.valor);
 	return t;
+}
+
+/** Lê uma caixa de marcar que pode não estar no formulário (aí conta como desmarcada). */
+export function marcado(i: ModalSubmitInteraction, customId: string): boolean {
+	try {
+		return i.fields.getCheckbox(customId);
+	} catch {
+		return false;
+	}
 }
 
 // ---------- Canais ----------

@@ -5,9 +5,12 @@ import type {
 	Agendamento,
 	Anuncio,
 	ConfigBoasVindas,
+	ConfigServidor,
+	EstatisticasSorteios,
 	ExclusaoAgendada,
 	Modelo,
 	Rascunho,
+	Sorteio,
 } from './tipos';
 
 /**
@@ -25,6 +28,10 @@ export const SUFIXO_PARCIAL = '.parte';
 
 export const LIMITE_MODELOS = 25;
 export const LIMITE_AGENDAMENTOS = 25;
+/** Sorteios em andamento ou sendo montados, por servidor. */
+export const LIMITE_SORTEIOS = 25;
+/** Sorteios que já terminaram e continuam no histórico, por servidor. */
+const HISTORICO_SORTEIOS = 25;
 
 interface Banco {
 	rascunhos: Record<string, Rascunho>;
@@ -35,6 +42,12 @@ interface Banco {
 	exclusoes: ExclusaoAgendada[];
 	/** Mensagens automáticas de todos os servidores. */
 	agendamentos: Agendamento[];
+	/** Configurações do /painel → Configurações, por servidor. */
+	servidores: Record<string, ConfigServidor>;
+	sorteios: Sorteio[];
+	estatisticasSorteios: Record<string, EstatisticasSorteios>;
+	/** Configurações das automações, da proteção e do customizar: servidor (ou "*") → módulo → dados. */
+	modulos: Record<string, Record<string, unknown>>;
 }
 
 let banco: Banco | undefined;
@@ -46,6 +59,10 @@ const vazio = (): Banco => ({
 	boasVindas: {},
 	exclusoes: [],
 	agendamentos: [],
+	servidores: {},
+	sorteios: [],
+	estatisticasSorteios: {},
+	modulos: {},
 });
 
 function db(): Banco {
@@ -69,11 +86,25 @@ function db(): Banco {
 	return banco!;
 }
 
+let salvarDepois: NodeJS.Timeout | undefined;
+
 function salvar() {
+	clearTimeout(salvarDepois);
+	salvarDepois = undefined;
 	const tmp = `${ARQUIVO}.tmp`;
 	fs.writeFileSync(tmp, JSON.stringify(banco));
 	fs.renameSync(tmp, ARQUIVO);
 	limparArquivos();
+}
+
+/** Para mudanças muito frequentes (ex.: gente entrando num sorteio): junta várias num salvamento só. */
+function salvarEmBreve() {
+	salvarDepois ??= setTimeout(salvar, 2000);
+}
+
+/** Grava o que ainda não foi salvo. Chame antes de desligar o bot. */
+export function salvarPendencias() {
+	if (salvarDepois) salvar();
 }
 
 const chave = (guildId: string, userId: string) => `${guildId}:${userId}`;
@@ -148,6 +179,67 @@ export function salvarBoasVindas(guildId: string, config: ConfigBoasVindas) {
 	salvar();
 }
 
+// ---------- Configurações do servidor (/painel → Configurações) ----------
+
+/** As configurações do servidor (não mude o objeto: use mudarConfig). */
+export function obterConfig(guildId: string): Readonly<ConfigServidor> {
+	return db().servidores[guildId] ?? {};
+}
+
+export function mudarConfig(guildId: string, mudar: (c: ConfigServidor) => void): ConfigServidor {
+	const c = (db().servidores[guildId] ??= {});
+	mudar(c);
+	salvar();
+	return c;
+}
+
+/** IDs dos servidores com canal de saídas configurado. */
+export function servidoresComSaidas(): string[] {
+	return Object.entries(db().servidores)
+		.filter(([, c]) => c.canalSaidas)
+		.map(([id]) => id);
+}
+
+// ---------- Módulos (automações, proteção, customizar) ----------
+
+/** Chave dos módulos que valem para o bot inteiro, e não para um servidor. */
+export const GLOBAL = '*';
+
+const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Os valores salvos por cima do padrão (objetos dentro de objetos também, para campos novos ganharem o padrão). */
+function mesclar<T>(padrao: T, salvo: unknown): T {
+	if (!ehObjeto(padrao) || !ehObjeto(salvo)) return (salvo === undefined ? padrao : salvo) as T;
+	const r: Record<string, unknown> = { ...padrao };
+	for (const [k, v] of Object.entries(salvo)) r[k] = ehObjeto(r[k]) && ehObjeto(v) ? mesclar(r[k], v) : v;
+	return r as T;
+}
+
+/** Uma cópia da configuração do módulo, já com o padrão nos campos que faltam. Para mudar, use salvarModulo. */
+export function lerModulo<T>(guildId: string, nome: string, padrao: () => T): T {
+	const salvo = db().modulos[guildId]?.[nome];
+	return salvo === undefined ? padrao() : mesclar(padrao(), structuredClone(salvo));
+}
+
+/** A configuração salva, sem copiar (para eventos frequentes, como mensagens). Não mude o objeto. */
+export function verModulo<T>(guildId: string, nome: string): Readonly<T> | undefined {
+	return db().modulos[guildId]?.[nome] as T | undefined;
+}
+
+/** Salva a configuração do módulo. `logo: false` junta mudanças frequentes num salvamento só. */
+export function salvarModulo<T>(guildId: string, nome: string, valor: T, { logo = true } = {}) {
+	(db().modulos[guildId] ??= {})[nome] = valor;
+	if (logo) salvar();
+	else salvarEmBreve();
+}
+
+/** IDs dos servidores com algo salvo nesse módulo. */
+export function servidoresComModulo(nome: string): string[] {
+	return Object.entries(db().modulos)
+		.filter(([id, m]) => id !== GLOBAL && m[nome] !== undefined)
+		.map(([id]) => id);
+}
+
 // ---------- Mensagens para apagar depois ----------
 
 export function listarExclusoes(): ExclusaoAgendada[] {
@@ -203,6 +295,69 @@ export function apagarAgendamento(id: string): boolean {
 	if (d.agendamentos.length === antes) return false;
 	salvar();
 	return true;
+}
+
+// ---------- Sorteios ----------
+
+const terminou = (s: Sorteio) => s.status === 'encerrado' || s.status === 'cancelado';
+
+export function listarSorteios(guildId?: string): Sorteio[] {
+	const todos = db().sorteios;
+	return guildId ? todos.filter((s) => s.guildId === guildId) : [...todos];
+}
+
+export function obterSorteio(id: string, guildId?: string): Sorteio | undefined {
+	const s = db().sorteios.find((x) => x.id === id);
+	return s && (!guildId || s.guildId === guildId) ? s : undefined;
+}
+
+/** Cria o sorteio (ou devolve false se o servidor já tem sorteios demais em andamento). */
+export function criarSorteio(sorteio: Sorteio): boolean {
+	const d = db();
+	if (d.sorteios.filter((s) => s.guildId === sorteio.guildId && !terminou(s)).length >= LIMITE_SORTEIOS) return false;
+	d.sorteios.push(sorteio);
+	salvar();
+	return true;
+}
+
+/** Muda um sorteio e salva. Devolve o sorteio, ou undefined se ele foi apagado. */
+export function atualizarSorteio(id: string, mudar: (s: Sorteio) => void, { logo = true } = {}): Sorteio | undefined {
+	const d = db();
+	const s = d.sorteios.find((x) => x.id === id);
+	if (!s) return undefined;
+	const antes = terminou(s);
+	mudar(s);
+	if (!antes && terminou(s)) {
+		// Guarda só os últimos sorteios encerrados de cada servidor
+		const historico = d.sorteios
+			.filter((x) => x.guildId === s.guildId && terminou(x))
+			.sort((a, b) => (b.encerradoEm ?? 0) - (a.encerradoEm ?? 0));
+		const sobra = new Set(historico.slice(HISTORICO_SORTEIOS).map((x) => x.id));
+		if (sobra.size) d.sorteios = d.sorteios.filter((x) => !sobra.has(x.id));
+	}
+	if (logo) salvar();
+	else salvarEmBreve();
+	return s;
+}
+
+export function apagarSorteio(id: string): boolean {
+	const d = db();
+	const antes = d.sorteios.length;
+	d.sorteios = d.sorteios.filter((s) => s.id !== id);
+	if (d.sorteios.length === antes) return false;
+	salvar();
+	return true;
+}
+
+export function estatisticasSorteios(guildId: string): EstatisticasSorteios {
+	return db().estatisticasSorteios[guildId] ?? { realizados: 0, participacoes: 0 };
+}
+
+export function contarSorteioRealizado(guildId: string, participacoes: number) {
+	const e = (db().estatisticasSorteios[guildId] ??= { realizados: 0, participacoes: 0 });
+	e.realizados++;
+	e.participacoes += participacoes;
+	salvar();
 }
 
 // ---------- Imagens enviadas ----------

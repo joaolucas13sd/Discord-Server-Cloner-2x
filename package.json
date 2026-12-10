@@ -1,7 +1,7 @@
 {
 	"name": "discord-bot-anuncios",
-	"version": "1.0.0",
-	"description": "Bot do Discord com /anúncio (editor com pré-visualização e agendamento), /mensagens_automáticas e /boas_vindas",
+	"version": "2.0.0",
+	"description": "Bot do Discord com /painel: anúncios, mensagens automáticas, boas-vindas, sorteios, automações, proteção e mais",
 	"main": "lib/index.js",
 	"private": true,
 	"scripts": {
@@ -11,7 +11,8 @@
 		"deploy": "tsx src/deploy-commands.ts",
 		"pacote": "npm run build && node scripts/empacotar.js",
 		"typecheck": "tsc --noEmit",
-		"icones": "npm run build && node scripts/gerar-emojis.js"
+		"icones": "npm run build && node scripts/gerar-emojis.js",
+		"banner": "node scripts/gerar-banner.js"
 	},
 	"license": "ISC",
 	"dependencies": {

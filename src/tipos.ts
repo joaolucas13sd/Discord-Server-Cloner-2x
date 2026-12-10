@@ -130,3 +130,196 @@ export interface Agendamento extends Horario {
 	criadoEm: number;
 	atualizadoEm: number;
 }
+
+/** Configurações do servidor feitas no /painel → Configurações. */
+export interface ConfigServidor {
+	/** Quem tem este cargo usa todas as funções do bot. */
+	cargoAdmin?: string | null;
+	/** Cargo que eu dou automaticamente a quem entra. */
+	cargoMembro?: string | null;
+	/** Canal onde aviso quem entrou. */
+	canalEntradas?: string | null;
+	/** Canal onde aviso quem saiu. */
+	canalSaidas?: string | null;
+}
+
+export type UnidadeDeTempo = 'segundos' | 'minutos' | 'horas' | 'dias' | 'meses';
+
+export interface DuracaoSorteio {
+	valor: number;
+	unidade: UnidadeDeTempo;
+}
+
+/** Prêmio entregue sozinho na DM de quem ganhar. */
+export interface PremioSorteio {
+	texto: string;
+	/** Cada linha vai para um vencedor diferente (ex.: um código por linha). */
+	porLinha: boolean;
+	/** Quantas linhas já foram entregues (para o "sortear outro" não repetir). */
+	usadas?: number;
+}
+
+export type StatusSorteio = 'rascunho' | 'ativo' | 'encerrado' | 'cancelado';
+
+export interface EntregaPremio {
+	ok: boolean;
+	/** Linha do prêmio que ficou com essa pessoa (quando é um prêmio por vencedor). */
+	linha?: number;
+	/** Por que não chegou (ex.: DM fechada). */
+	motivo?: string;
+}
+
+export interface Sorteio {
+	id: string;
+	guildId: string;
+	titulo: string;
+	descricao: string;
+	/** Quantas pessoas ganham. */
+	vencedores: number;
+	duracao: DuracaoSorteio;
+	canalId: string | null;
+	/** Vazio = todo mundo pode participar. */
+	cargosPermitidos: string[];
+	/** Quem tem um destes cargos entra com 2 chances. */
+	cargosDuplos: string[];
+	premio: PremioSorteio | null;
+	status: StatusSorteio;
+	/** Quem está participando → quantas entradas (1 ou 2). */
+	participantes: Record<string, number>;
+	mensagemId: string | null;
+	/** Quando termina (ms); definido ao enviar. */
+	terminaEm: number | null;
+	ganhadores: string[];
+	/** Resultado da entrega do prêmio na DM de cada vencedor. */
+	entregas: Record<string, EntregaPremio>;
+	autorId: string;
+	criadoEm: number;
+	enviadoEm: number | null;
+	encerradoEm: number | null;
+}
+
+export interface EstatisticasSorteios {
+	realizados: number;
+	participacoes: number;
+}
+
+// ---------- Automações ----------
+
+export type EstadoDoCanal = 'aberto' | 'fechado';
+/** Como estava a permissão de @everyone antes de eu fechar o canal. */
+export type EstadoPermissao = 'permitido' | 'negado' | 'neutro';
+
+/** Lock-Unlock: fecha o canal para todo mundo num horário e abre em outro. */
+export interface RegraLock {
+	id: string;
+	canalId: string;
+	/** Minutos desde a meia-noite (22:00 → 1320). */
+	fecha: number;
+	abre: number;
+	ativo: boolean;
+	/** Mando um aviso no canal quando fecho e quando abro. */
+	avisar: boolean;
+	/** Como eu deixei o canal da última vez. */
+	estado: EstadoDoCanal;
+	/** Permissões de @everyone antes de eu fechar (para devolver iguais ao abrir). */
+	anterior: { enviar: EstadoPermissao; topicos: EstadoPermissao } | null;
+	/** Aberto ou fechado à mão até esse instante (ms): até lá o horário não vale. */
+	manual: { estado: EstadoDoCanal; ate: number } | null;
+	ultimoAvisoId: string | null;
+	ultimoErro: { em: number; motivo: string } | null;
+}
+
+export interface ConfigFeedbacks {
+	ativo: boolean;
+	canais: string[];
+	/** Reações que eu coloco em todo feedback (emoji, :icone: ou <:nome:id>). */
+	emojis: string[];
+	/** Aviso na DM dos administradores quando um feedback parece negativo. */
+	alertarNegativos: boolean;
+}
+
+export interface RecompensaConvite {
+	convites: number;
+	mensagem: string;
+}
+
+export interface ConfigConvites {
+	ativo: boolean;
+	canalId: string | null;
+	mensagem: string;
+	/** Quando não dá para saber quem convidou. */
+	mensagemDesconhecido: string;
+	/** Quando a pessoa entra pelo link personalizado do servidor (discord.gg/nome). */
+	mensagemVanity: string;
+	recompensas: RecompensaConvite[];
+}
+
+export interface ContagemConvites {
+	/** Quantas pessoas entraram pelos convites dessa pessoa. */
+	entradas: number;
+	/** Quantas delas saíram depois. */
+	saidas: number;
+	/** Recompensas já entregues (quantidade de convites de cada uma). */
+	recompensas?: number[];
+}
+
+export interface DadosConvites {
+	/** Quem convidou → contagem. */
+	contagem: Record<string, ContagemConvites>;
+	/** Quem entrou → quem convidou. */
+	convidadoPor: Record<string, string>;
+}
+
+// ---------- Proteção ----------
+
+export type TipoPunicao = 'apagar' | 'castigo' | 'expulsar' | 'banir';
+
+export interface Punicao {
+	tipo: TipoPunicao;
+	/** Duração do castigo (timeout), em minutos. */
+	minutos: number;
+}
+
+export interface ConfigModeracao {
+	/** Canal de logs de todos os módulos da moderação. */
+	canalLogs: string | null;
+	selfbot: { ativo: boolean; limite: number; limiteSuspeito: number; segundos: number; punicao: Punicao };
+	convites: { ativo: boolean; whitelist: string[]; punicao: Punicao };
+	armadilha: { ativo: boolean; canais: string[]; punicao: Punicao };
+}
+
+export type TipoProtecao = 'cargos' | 'canais' | 'banimentos' | 'expulsoes' | 'cargosSensiveis' | 'bots';
+export type PunicaoAntiRaid = 'remover_cargos' | 'expulsar' | 'banir';
+
+export interface LimiteProtecao {
+	ativo: boolean;
+	porMinuto: number;
+	porHora: number;
+}
+
+export interface ConfigAntiRaid {
+	ativo: boolean;
+	punicao: PunicaoAntiRaid;
+	canalLogs: string | null;
+	protegerUrl: boolean;
+	/** Quem tem estes cargos nunca é punido pelo Anti-Raid. */
+	cargosImunes: string[];
+	/** Quem tem estes cargos pode adicionar bots. */
+	cargosBots: string[];
+	protecoes: Record<TipoProtecao, LimiteProtecao>;
+}
+
+// ---------- Customizar ----------
+
+export type TipoStatus = 'jogando' | 'assistindo' | 'ouvindo' | 'competindo' | 'personalizado';
+
+export interface StatusDoBot {
+	tipo: TipoStatus;
+	texto: string;
+}
+
+export interface ConfigCustomizar {
+	/** Status 1 e Status 2: se os dois existirem, eles se revezam. */
+	status: (StatusDoBot | null)[];
+	presenca: 'online' | 'idle' | 'dnd';
+}

@@ -2,7 +2,9 @@ import { ButtonStyle, type Guild, type GuildMember } from 'discord.js';
 import { ID, rascunhoVazio } from '../anuncio/base';
 import { nomeDoAgendamento, pendencias } from '../anuncio/painel';
 import { LIMITE_AGENDAMENTOS, listarAgendamentos } from '../armazenamento';
+import { ID_AUTO } from '../automacoes/ids';
 import { icone } from '../emojis';
+import { botaoPainel } from '../painel/ids';
 import type { Agendamento } from '../tipos';
 import { botao, container, linha, lista, opcao, painel, separador, texto, type ItemDoContainer, type Painel } from '../util/ui';
 import { ID_AG } from './ids';
@@ -94,7 +96,14 @@ export function painelAgendamentos(guild: Guild, aviso?: string): Painel {
 		),
 		texto(`-# ${agendamentos.length}/${LIMITE_AGENDAMENTOS} mensagens automáticas neste servidor`),
 	);
-	return painel(container(itens), linha(botao(ID.voltar, 'Voltar', { emoji: icone('voltar') })));
+	return painel(
+		container(itens),
+		linha(
+			botao(ID_AUTO.inicio, 'Automações', { emoji: icone('automacao') }),
+			botao(ID.voltar, 'Anúncios', { emoji: icone('anuncio') }),
+			botaoPainel(),
+		),
+	);
 }
 
 export function painelDetalhe(a: Agendamento, guild: Guild, member: GuildMember, aviso?: string): Painel {

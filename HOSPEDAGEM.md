@@ -8,13 +8,24 @@ O bot precisa ficar rodando em algum lugar o tempo todo. Escolha uma das opçõe
 | [Square Cloud](https://squarecloud.app) | Pago (plano Hobby a partir de ~R$ 10–12/mês) | Bots a partir de 256 MB | Mais folga de memória; token direto no painel |
 | VPS ou PC próprio | Varia | Sobra | Quem já tem um servidor ou um PC que fica ligado |
 
-O bot usa uns 70 MB de memória ligado, então cabe no plano de 100 MB. Vídeos não pesam na memória: o bot os envia lendo o arquivo aos poucos.
+O bot usa uns 70 a 80 MB de memória ligado, então cabe no plano de 100 MB. Vídeos não pesam na memória: o bot os envia lendo o arquivo aos poucos. Com o Canal de Saídas configurado, ele guarda os membros do servidor na memória (até 5.000), o que soma alguns MB; se o bot tiver muitos servidores grandes, prefira 256 MB.
 
 > **Só deixe uma cópia ligada por vez.** Duas cópias com o mesmo token respondem juntas, se atrapalham e podem enviar as mensagens automáticas duas vezes.
 
+## Antes de ligar
+
+No [Developer Portal](https://discord.com/developers/applications), abra o seu aplicativo → **Bot** e ative em *Privileged Gateway Intents*:
+
+- **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída e Invite Tracker.
+- **Message Content Intent**: anti-invite, self-bot e análise dos feedbacks.
+
+Se esquecer, o bot liga mesmo assim e mostra no log quais funções ficam paradas. Depois de ativar, reinicie o bot.
+
+Convide o bot com a permissão **Administrator** (OAuth2 → URL Generator → scopes `bot` e `applications.commands`) e, nas configurações do servidor, arraste o cargo dele para o topo da lista de cargos. O Anti-Raid só consegue punir quem tem um cargo abaixo do dele.
+
 ## O arquivo .zip
 
-A Discloud e a Square Cloud recebem o bot como um `.zip` com o código já compilado, a pasta de ícones (`emojis/`) e os arquivos de configuração delas (`discloud.config` e `squarecloud.app`). Cada uma lê o seu arquivo e ignora o da outra.
+A Discloud e a Square Cloud recebem o bot como um `.zip` com o código já compilado, a pasta de ícones (`emojis/`), o banner do painel (`assets/`) e os arquivos de configuração delas (`discloud.config` e `squarecloud.app`). Cada uma lê o seu arquivo e ignora o da outra.
 
 Para gerar o zip (precisa do Node.js 18+):
 
@@ -55,7 +66,7 @@ docker build -t bot-anuncios .
 docker run -d --name bot-anuncios --restart unless-stopped \
   -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
 ```
-O volume `bot-dados` guarda rascunhos, modelos, imagens, vídeos, mensagens automáticas e a configuração das boas-vindas entre atualizações.
+O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, convites e proteção) entre atualizações.
 
 ### Com pm2
 ```bash
@@ -72,7 +83,7 @@ O token vai no arquivo `.env` (copie de `.env.example`).
 1. Gere um zip novo (`npm run pacote`) com as mudanças.
 2. Envie de novo na hospedagem (opção de atualizar ou reenviar a aplicação).
 
-A pasta `data/` (rascunhos, modelos, imagens, vídeos, mensagens automáticas e boas-vindas) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo o `/boas_vindas` e as mensagens automáticas.
+A pasta `data/` (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, convites e proteção) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo pelo `/painel`. Antes de atualizar, evite deixar sorteios acontecendo: se os dados forem apagados, eles se perdem.
 
 Os vídeos enviados ficam em `data/videos` e ocupam espaço em disco na hospedagem. O bot apaga sozinho os que nenhum rascunho, modelo ou mensagem automática usa mais.
 
@@ -89,3 +100,13 @@ Se o token vazar, ou só por segurança:
 3. Reinicie o bot.
 
 O token antigo para de funcionar na hora, então o bot fica desligado até você colocar o novo.
+
+### Token de outro aplicativo
+
+Se o token novo for de **outro aplicativo** (outro bot no Developer Portal), além de trocar o token:
+
+1. Ative as duas intents nesse aplicativo (veja [Antes de ligar](#antes-de-ligar)).
+2. Convide esse bot para o servidor (OAuth2 → URL Generator) e coloque o cargo dele no topo.
+3. Ligue o bot: na primeira vez ele registra os comandos e envia os ícones a esse aplicativo sozinho (uns 30 segundos).
+
+O bot antigo pode ser tirado do servidor. As configurações ficam na pasta `data/` e continuam valendo se ela for junto.
