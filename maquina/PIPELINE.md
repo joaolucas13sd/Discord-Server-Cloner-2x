@@ -92,6 +92,7 @@ Voz e modelo da ElevenLabs (`creative_generate_speech`, `model_id` `eleven_v4`, 
    - cores: laranja-vermelho `#FF422A`, branco `#FFFFFF` e preto `#000000`; fundo preto com brilho laranja subindo do chão e botões em pílula com degradê laranja;
    - fonte: **Montserrat** 900/800 (a sans geométrica pesada dos vídeos de referência), em `comofunciona/assets/fonts/`; a Baloo 2 não é mais usada;
    - emojis 3D recortados (sem marca d'água) em `sneakpeek/assets/emoji/`: use os que combinarem com a fala.
+   - **vídeos de fundo branco** (estilo da referência Aurora, pedido em 10/12): use os ícones "disco branco" de `maquina/icones/png/` (69 ícones, ver `maquina/icones/LEIA.md`).
 
 ## 5. Som (10 min)
 `cd videos/<pasta>/audio && python3 mix.py` (copiado do molde, com os tempos do vídeo):
