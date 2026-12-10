@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ganhe com sua comunidade</title>
+<meta name="viewport" content="width=1080, height=1920">
+<link rel="stylesheet" href="../../comofunciona/runtime/fonts.css">
+<style>
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-900.woff2") format("woff2"); font-weight: 900; font-display: block; }
+@font-face { font-family: "Montserrat"; src: url("../../comofunciona/assets/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+:root { --r: #FF422A; --w: #FFFFFF; --k: #000000; --head: "Montserrat", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#main { position: absolute; inset: 0; overflow: hidden; background: var(--k); color: var(--w); font-family: var(--head); }
+.full { position: absolute; inset: 0; }
+#shake, #punch { position: absolute; inset: 0; transform-origin: 540px 900px; }
+#glow { position: absolute; left: -380px; top: 1080px; width: 1840px; height: 1300px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,66,42,.85), rgba(255,66,42,.38) 38%, rgba(255,66,42,.08) 70%, rgba(255,66,42,0)); filter: blur(30px); }
+#rays { position: absolute; left: -200px; top: 900px; width: 1480px; height: 1100px; opacity: .5;
+  background: repeating-conic-gradient(from 180deg at 50% 100%, rgba(255,90,60,0) 0deg 6deg, rgba(255,90,60,.10) 6deg 7deg); filter: blur(6px);
+  -webkit-mask: radial-gradient(closest-side at 50% 100%, #000 30%, transparent 100%); mask: radial-gradient(closest-side at 50% 100%, #000 30%, transparent 100%); }
+.w { display: inline-block; filter: blur(var(--b, 0px)); }
+.head { position: absolute; left: 0; width: 1080px; text-align: center; font-weight: 900; white-space: pre; letter-spacing: -2px; text-shadow: 0 8px 30px rgba(0,0,0,.85); }
+.r { color: var(--r); }
+.pillw { background: var(--r); color: #fff; border-radius: 22px; padding: 0 18px; }
+/* comunidade: avatares */
+.av { position: absolute; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; text-align: center; font: 900 64px/150px var(--head); color: #fff;
+  box-shadow: 0 0 0 6px #0B0B0D, 0 20px 40px rgba(0,0,0,.6); filter: blur(var(--b, 0px)); }
+.coin { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; }
+.coin img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 14px 20px rgba(0,0,0,.6)); }
+/* janela 3D com o site real */
+#stage { position: absolute; inset: 0; perspective: 2300px; perspective-origin: 540px 820px; }
+#enter { position: absolute; left: 100px; top: 220px; width: 880px; height: 1180px; transform-style: preserve-3d; transform-origin: 440px 590px; }
+#win { position: absolute; inset: 0; border-radius: 48px; overflow: hidden; background: #0b0b0d; filter: blur(var(--b, 0px));
+  box-shadow: 0 0 0 2px rgba(255,255,255,.09), 0 60px 140px rgba(0,0,0,.85), 0 30px 160px rgba(255,66,42,.32); }
+.scr { position: absolute; left: 0; top: 0; width: 864px; height: 1640px; transform-origin: 0 0; }
+.scr > img { position: absolute; left: 0; top: 0; width: 864px; height: 1640px; }
+.hl { position: absolute; border-radius: 22px; border: 6px solid var(--r); box-shadow: 0 0 40px rgba(255,66,42,.85), inset 0 0 30px rgba(255,66,42,.22); }
+.emo { position: absolute; width: 230px; height: 230px; margin: -115px 0 0 -115px; filter: drop-shadow(0 26px 30px rgba(0,0,0,.6)) blur(var(--b, 0px)); }
+.emo img { width: 100%; height: 100%; object-fit: contain; }
+/* servidor desenhado (genérico) */
+#srv { position: absolute; left: 60px; top: 430px; width: 960px; height: 980px; border-radius: 40px; overflow: hidden; background: #17181D;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.1), 0 50px 120px rgba(0,0,0,.85), 0 30px 140px rgba(255,66,42,.25); }
+#side { position: absolute; left: 0; top: 0; width: 330px; height: 100%; background: #111216; }
+#sname { position: absolute; left: 0; top: 0; width: 330px; height: 110px; padding: 38px 24px; font: 900 31px/36px var(--head); white-space: nowrap; border-bottom: 2px solid rgba(255,255,255,.06); }
+.ch { position: absolute; left: 18px; width: 294px; height: 76px; border-radius: 18px; padding-left: 22px; font: 800 36px/76px var(--head); color: rgba(255,255,255,.55); }
+#chPin { background: rgba(255,66,42,.18); color: #fff; box-shadow: 0 0 0 3px var(--r) inset; }
+#chat { position: absolute; left: 330px; top: 0; right: 0; height: 100%; }
+#chtitle { position: absolute; left: 0; top: 0; right: 0; height: 110px; padding: 36px 30px; font: 900 36px/40px var(--head); border-bottom: 2px solid rgba(255,255,255,.06); }
+#msg { position: absolute; left: 26px; top: 150px; width: 580px; }
+#msg .pf { position: absolute; left: 0; top: 0; width: 84px; height: 84px; border-radius: 50%; background: linear-gradient(140deg, #FF422A, #FF8A3D); }
+#msg .nm { position: absolute; left: 104px; top: 2px; font: 900 34px/40px var(--head); }
+#msg .tx { position: absolute; left: 104px; top: 50px; width: 476px; font: 700 32px/42px var(--head); color: rgba(255,255,255,.9); }
+#msg .lk { display: inline-block; margin-top: 12px; padding: 6px 18px; border-radius: 16px; background: rgba(255,66,42,.18); color: #FF7A5C; font: 800 32px/42px var(--head); }
+#pin { position: absolute; left: 540px; top: 120px; font-size: 64px; }
+#box { position: absolute; left: 24px; bottom: 28px; width: 580px; height: 96px; border-radius: 24px; background: #23252C; padding: 0 26px; font: 700 32px/96px var(--head); color: rgba(255,255,255,.85); white-space: nowrap; overflow: hidden; }
+#caret { display: inline-block; width: 4px; height: 40px; background: #fff; vertical-align: middle; margin-left: 4px; }
+.cap { position: absolute; left: 40px; top: 1530px; width: 1000px; text-align: center; font: 900 84px/100px var(--head); letter-spacing: -1px; white-space: nowrap;
+  text-shadow: 0 6px 24px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); }
+.cap span, #pill span { display: inline-block; }
+.cap .r { text-shadow: 0 0 26px rgba(255,66,42,.65), 0 6px 24px rgba(0,0,0,.85); }
+#endw { position: absolute; left: 0; top: 780px; width: 1080px; text-align: center; font: 900 128px/150px var(--head); letter-spacing: -4px; white-space: pre; }
+#pill { position: absolute; left: 60px; top: 1150px; width: 960px; height: 132px; border-radius: 66px; text-align: center; font: 800 54px/132px var(--head); color: #fff; white-space: nowrap;
+  background: linear-gradient(180deg, #FF7A5C 0%, #FF422A 55%, #D42A14 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.25) inset, 0 20px 70px rgba(255,66,42,.6); }
+#rflash { position: absolute; inset: 0; background: #FF6A4E; opacity: 0; mix-blend-mode: screen; }
+.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.6) 100%); }
+</style>
+</head>
+<body>
+<div id="main">
+ <div id="shake"><div id="punch">
+  <div id="rays"></div><div id="glow"></div>
+  <!-- gancho -->
+  <div id="t1" class="head" style="top:236px;font-size:74px;line-height:96px">Você tem uma <span class="r">comunidade?</span></div>
+  <div id="t1b" class="head" style="top:350px;font-size:70px;line-height:96px">e quer ganhar <span class="pillw">dinheiro</span> com ela?</div>
+  <div id="avs" class="full"></div>
+  <div id="coins" class="full"></div>
+  <!-- site real -->
+  <div id="stage"><div id="enter"><div id="win">
+    <div class="scr" id="sA"><img src="assets/scr/a1_indique.jpg">
+      <div class="hl" id="hA_pct" style="left:604px;top:34px;width:212px;height:102px"></div>
+      <div class="hl" id="hA_pix" style="left:60px;top:330px;width:620px;height:60px"></div></div>
+    <div class="scr" id="sB"><img src="assets/scr/a3_comovender.jpg">
+      <div class="hl" id="hB_1" style="left:30px;top:608px;width:802px;height:274px"></div>
+      <div class="hl" id="hB_2" style="left:30px;top:900px;width:802px;height:272px"></div>
+      <div class="hl" id="hB_c" style="left:150px;top:1010px;width:670px;height:116px"></div></div>
+  </div></div></div>
+  <div id="emos" class="full"></div>
+  <!-- servidor desenhado -->
+  <div id="srv">
+    <div id="side"><div id="sname">Sua comunidade</div>
+      <div class="ch" id="chPin" style="top:150px">📌 ofertas</div>
+      <div class="ch" id="ch1" style="top:150px"># geral</div>
+      <div class="ch" id="ch2" style="top:236px"># memes</div>
+      <div class="ch" id="ch3" style="top:322px"># clipes</div>
+      <div class="ch" id="ch4" style="top:408px"># avisos</div></div>
+    <div id="chat"><div id="chtitle"># ofertas</div>
+      <div id="msg"><div class="pf"></div><div class="nm">Você</div>
+        <div class="tx">🔥 Nitro, streamings e jogos mais baratos? Compra pelo meu link:<br><span class="lk">🔗 seu link de afiliado</span></div></div>
+      <div id="pin">📌</div>
+      <div id="box"><span id="typed"></span><span id="caret"></span></div></div>
+  </div>
+  <div id="caps" class="full"></div>
+  <div id="end" class="full">
+    <div id="endw">Rei Dos <span class="r">Nitros</span></div>
+    <div id="pill"><span>20%</span> <span>por</span> <span>venda</span> <span>·</span> <span>saque</span> <span>no</span> <span>Pix</span></div>
+  </div>
+  <div class="vig"></div>
+ </div></div>
+ <div id="rflash"></div>
+</div>
+<script src="../../comofunciona/runtime/vendor/gsap.min.js"></script>
+<script src="../../comofunciona/runtime/motion.js"></script>
+<script>
+const LEAD = 0.2, DUR = 19.8;
+const M = Motion.film({ fps: 30, duration: DUR, width: 1080, height: 1920, clock: 'smooth' });
+/* A NARRAÇÃO manda (audio/vo.mp3, voz Fernanda): V(t) = quadro do filme em que a voz diz o segundo t do arquivo */
+const V = t => Math.round(30 * (t + LEAD));
+const $ = s => document.querySelector(s);
+const CAPS = /*CAPS*/[{"w": "Você", "s": 0}, {"w": "tem", "s": 0.32}, {"w": "uma", "s": 0.48}, {"w": "comunidade", "s": 0.64}, {"w": "e", "s": 1.32}, {"w": "quer", "s": 1.44}, {"w": "ganhar", "s": 1.68}, {"w": "dinheiro", "s": 2.0}, {"w": "com", "s": 2.4}, {"w": "ela?", "s": 2.64}, {"w": "Na", "s": 3.36}, {"w": "Rei", "s": 3.52}, {"w": "Dos", "s": 3.76}, {"w": "Nitros,", "s": 3.92}, {"w": "você", "s": 4.373}, {"w": "ganha", "s": 4.64}, {"w": "20%", "s": 5.04}, {"w": "de", "s": 5.84}, {"w": "cada", "s": 6.16}, {"w": "venda.", "s": 6.4}, {"w": "É", "s": 7.2}, {"w": "simples:", "s": 7.48}, {"w": "entra", "s": 8.32}, {"w": "na", "s": 8.64}, {"w": "sua", "s": 8.773}, {"w": "conta,", "s": 8.96}, {"w": "vira", "s": 9.64}, {"w": "afiliado", "s": 9.92}, {"w": "e", "s": 10.56}, {"w": "escolhe", "s": 10.72}, {"w": "o", "s": 11.04}, {"w": "código", "s": 11.227}, {"w": "do", "s": 11.52}, {"w": "seu", "s": 11.6}, {"w": "link.", "s": 11.96}, {"w": "Depois,", "s": 12.64}, {"w": "fixa", "s": 13.4}, {"w": "o", "s": 13.64}, {"w": "link", "s": 13.76}, {"w": "num", "s": 14.08}, {"w": "canal", "s": 14.24}, {"w": "no", "s": 14.56}, {"w": "topo", "s": 14.84}, {"w": "do", "s": 15.04}, {"w": "servidor,", "s": 15.24}, {"w": "com", "s": 15.84}, {"w": "um", "s": 15.96}, {"w": "texto", "s": 16.08}, {"w": "curto.", "s": 16.52}, {"w": "E", "s": 17.2}, {"w": "saca", "s": 17.36}, {"w": "no", "s": 17.68}, {"w": "Pix.", "s": 17.96}];
+/* comunidade: avatares (ilustração; sem número de membros) */
+const AVS = [[540, 860, 'L', '#7B5CFF'], [360, 760, 'D', '#2EC4B6'], [720, 760, 'G', '#FF8A3D'], [250, 960, 'M', '#E84393'], [830, 960, 'R', '#3D7BFF'],
+  [420, 1080, 'B', '#FFC531'], [660, 1080, 'K', '#53C24A'], [180, 760, 'J', '#FF422A'], [900, 760, 'T', '#9B59B6'], [300, 1200, 'A', '#00B894'], [780, 1200, 'P', '#E17055'], [540, 1260, 'N', '#0984E3']];
+$('#avs').innerHTML = AVS.map(([x, y, l, c], i) => `<div class="av" id="av${i}" style="left:${x}px;top:${y}px;background:${c}">${l}</div>`).join('');
+const COINS = [[200, 'dinheiro'], [420, 'moedas'], [640, 'dinheiro'], [860, 'moedas'], [320, 'moedas'], [760, 'dinheiro']];
+$('#coins').innerHTML = COINS.map(([x, n], i) => `<div class="coin" id="co${i}" style="left:${x}px;top:0"><img src="assets/${n}.png"></div>`).join('');
+const EMO = [['saco', 5.04, 7.1, 900, 300, -10], ['check', 8.32, 9.6, 150, 640, 10], ['check', 9.64, 12.5, 150, 960, -10], ['megafone', 13.4, 17.0, 900, 380, -12], ['dinheiro', 17.36, 18.6, 860, 1260, 10]];
+$('#emos').innerHTML = EMO.map(([n], i) => `<div class="emo" id="e${i}"><img src="assets/${n}.png"></div>`).join('');
+/* legenda */
+const OFF = [[0, 3.3], [17.15, 99]];
+const isOff = s => OFF.some(([a, b]) => s >= a && s < b);
+const HOT = /\d|%|Pix|afiliado|link|topo|Nitros/i;
+const groups = []; let g = [];
+CAPS.forEach((w, i) => { if (isOff(w.s)) { if (g.length) groups.push(g); g = []; return; }
+  g.push(w); if (/[?!.,:]$/.test(w.w) || g.length === 3 || i === CAPS.length - 1) { groups.push(g); g = []; } });
+if (g.length) groups.push(g);
+$('#caps').innerHTML = groups.map((gr, j) => `<div class="cap" id="c${j}">` + gr.map(w => { const t = w.w.replace(/[,.:?]$/, ''); return `<span${HOT.test(t) ? ' class="r"' : ''}>${t}</span>`; }).join(' ') + `</div>`).join('');
+const MSG = '🔥 Nitro, streamings e jogos mais baratos…';
+
+function build() {
+  const ws = (sel, T, o = {}) => {
+    const el = $(sel), parts = [];
+    el.childNodes.forEach(nd => nd.textContent.split(/\s+/).filter(Boolean).forEach(w => parts.push([w, nd.nodeType === 1 ? nd.className : ''])));
+    el.innerHTML = parts.map(([w, c]) => `<span class="w ${c}">${w}</span>`).join(' ');
+    const from = o.shrink ? { scale: 2.2, opacity: 0, blur: 10 } : { y: 50, opacity: 0, blur: 8 };
+    el.querySelectorAll('.w').forEach((sp, k) => M.enter(sp, { at: V(T[Math.min(k, T.length - 1)]) - 1, frames: 8, ease: o.shrink ? 'snapSettle' : 'softLand', from }));
+  };
+  const on = (s, px, py) => ({ s, x: Math.min(0, Math.max(880 - 864 * s, 440 - px * s)), y: Math.min(0, Math.max(1180 - 1640 * s, 590 - py * s)) });
+  const hl = (id, f, off) => { M.enter('#' + id, { at: f, frames: 8, ease: 'softLand', from: { scale: 1.2, opacity: 0 } }); if (off) M.hide('#' + id, off); };
+  const out = (sels, f) => sels.forEach(s => M.exit(s, { at: f - 2, frames: 6, ease: 'accelExit', to: { y: -160, opacity: 0, blur: 12 }, hide: true }));
+
+  /* ===== GANCHO (0–3,3 s): a comunidade se forma; em "dinheiro" chovem moedas ===== */
+  ws('#t1', [0, 0.32, 0.48, 0.64]); ws('#t1b', [1.32, 1.44, 1.68, 2.0, 2.4, 2.64]);
+  AVS.forEach((_, i) => M.enter('#av' + i, { at: V(0.2) + 2 * i, frames: 9, ease: 'snapSettle', from: { scale: 0, opacity: 0, blur: 6 } }));
+  AVS.forEach((_, i) => M.kf('#av' + i, 'y', [[0, 0], [V(1.0), 0], [V(3.3), (i % 2 ? -1 : 1) * 18, 'softInOut']]));
+  COINS.forEach((_, i) => { const a = V(2.0) + 3 * i; M.hide('#co' + i, 0); M.show('#co' + i, a, V(3.36));
+    M.kf('#co' + i, 'y', [[0, -150], [a, -150], [a + 16, 700 + (i % 3) * 180, 'gentleIn']]); M.kf('#co' + i, 'rotation', [[0, 0], [a, 0], [a + 16, i % 2 ? 200 : -200]]); });
+  const C1 = V(3.36);
+  out(['#t1', '#t1b'], C1); AVS.forEach((_, i) => M.exit('#av' + i, { at: C1 - 3, frames: 7, ease: 'accelExit', to: { scale: 0, opacity: 0 }, hide: true }));
+
+  /* ===== 20% (3,4–7,2 s): a tela real "Indique a Rei dos Nitros e ganhe 20%" ===== */
+  M.hide('#enter', 0); M.show('#enter', C1, V(12.64) + 9);
+  M.kf('#enter', 'y', [[0, 700], [C1, 700], [C1 + 12, 0, 'snapSettle']]);
+  M.kf('#enter', 'rotationY', [[0, -26], [C1, -26], [C1 + 16, -6, 'softLand'], [V(7.2), 6, 'softInOut'], [V(10.0), -5, 'softInOut'], [V(12.6), 5, 'softInOut']]);
+  M.kf('#enter', 'rotationX', [[0, 20], [C1, 20], [C1 + 16, 4, 'softLand'], [V(12.6), 2, 'softInOut']]);
+  M.kf('#enter', 'x', [[0, 0], [V(12.64) - 1, 0], [V(12.64) + 8, -1100, 'accelExit']]);
+  M.hide('#sA', 0); M.show('#sA', C1, V(7.2)); M.hide('#sB', 0); M.show('#sB', V(7.2), V(12.64) + 9);
+  const camA = [[C1, on(1.1, 432, 300)], [V(5.04), on(1.35, 600, 200), 'softInOut'], [V(6.3), on(1.3, 380, 330), 'softInOut'], [V(7.2), on(1.34, 380, 330), 'cruise']];
+  const camB = [[V(7.2), on(1.1, 432, 420)], [V(8.32), on(1.2, 432, 745), 'softInOut'], [V(9.64), on(1.2, 432, 1036), 'softInOut'], [V(10.72), on(1.32, 480, 1068), 'softInOut'], [V(12.64), on(1.38, 480, 1068), 'cruise']];
+  [['#sA', camA], ['#sB', camB]].forEach(([id, c]) => ['x', 'y', 'scale'].forEach(p => M.kf(id, p, [[0, c[0][1][p === 'scale' ? 's' : p]]].concat(c.map(([f, k, e]) => [f, k[p === 'scale' ? 's' : p], e])))));
+  hl('hA_pct', V(5.04)); hl('hA_pix', V(6.3));
+  /* ===== PASSO A PASSO (7,2–12,6 s): os 3 passos reais; cada um acende na fala ===== */
+  hl('hB_1', V(8.32)); hl('hB_2', V(9.64), V(10.72)); hl('hB_c', V(10.72));
+
+  /* ===== CANAL NO TOPO (12,6–17,1 s): o canal "📌 ofertas" sobe para o topo e a mensagem curta é publicada ===== */
+  const S = V(12.64);
+  M.enter('#srv', { at: S, frames: 12, ease: 'snapSettle', from: { x: 1100, opacity: 0, blur: 12 } });
+  // o canal aparece embaixo da lista e sobe para o topo em "topo"; os outros descem
+  M.hide('#chPin', 0); M.show('#chPin', V(13.4));
+  M.kf('#chPin', 'y', [[0, 344], [V(13.4), 344], [V(14.84), 344], [V(14.84) + 10, 0, 'snapSettle']]);
+  ['#ch1', '#ch2', '#ch3', '#ch4'].forEach((c, i) => M.kf(c, 'y', [[0, 0], [V(14.84), 0], [V(14.84) + 10, 86, 'snapSettle']]));
+  M.kf('#ch4', 'opacity', [[0, 1], [V(13.4), 1], [V(13.4) + 6, 0]]);
+  // digitando o texto curto e enviando
+  const T0 = V(14.9), T1 = V(15.95);
+  const typed = $('#typed'), chars = [...MSG];
+  for (let k = 0; k <= chars.length; k++) { const sp = document.createElement('span'); sp.textContent = chars[k] || ''; sp.id = 'ty' + k; typed.appendChild(sp); }
+  [...typed.children].forEach((sp, k) => { M.hide(sp, 0); M.show(sp, T0 + Math.round((T1 - T0) * k / chars.length), V(16.08)); });
+  M.kf('#caret', 'opacity', [[0, 1], [V(16.08), 1], [V(16.08), 0]]);
+  M.enter('#msg', { at: V(16.08), frames: 9, ease: 'snapSettle', from: { y: 120, opacity: 0, scale: .9 } });
+  M.enter('#pin', { at: V(16.52), frames: 9, ease: 'snapSettle', from: { scale: 3, opacity: 0, rotation: -40 } });
+  M.exit('#srv', { at: V(17.2) - 2, frames: 7, ease: 'accelExit', to: { scale: .5, opacity: 0, blur: 12 }, hide: true });
+
+  /* emojis */
+  EMO.forEach(([n, a, bb, x, y, rot], i) => { const el = '#e' + i; gsap.set(el, { left: x, top: y }); const fa = V(a), fb = V(bb);
+    M.enter(el, { at: fa - 1, frames: 10, ease: 'snapSettle', from: { scale: 2.8, rotation: rot * 3, blur: 10, opacity: 0 } });
+    M.kf(el + ' img', 'y', [[0, 0], [fa + 10, 0], [fb, -14, 'softInOut']]); M.exit(el, { at: fb - 2, frames: 7, ease: 'accelExit', to: { scale: .3, opacity: 0 }, hide: true }); });
+
+  /* legenda */
+  groups.forEach((gr, j) => { const a = V(gr[0].s) - 1, nx = groups[j + 1] ? V(groups[j + 1][0].s) - 1 : 1e9, last = gr[gr.length - 1].s;
+    const off = OFF.find(([x]) => x > last); const cap = Math.min(nx, V(last) + 24, off ? V(off[0]) : 1e9);
+    document.querySelectorAll('#c' + j + ' span').forEach((sp, k) => M.enter(sp, { at: V(gr[k].s) - 1, frames: 6, ease: 'softLand', from: { scale: 1.18, y: 18, opacity: 0, blur: 6 } }));
+    M.show('#c' + j, a, cap); });
+
+  /* ===== FIM (17,2 s): "E saca no Pix." ===== */
+  const L = V(17.2) - 1;
+  M.hide('#end', 0); M.show('#end', L);
+  M.enter('#endw', { at: L, frames: 11, ease: 'snapSettle', from: { scale: 2.6, opacity: 0, blur: 12 } });
+  M.enter('#pill', { at: V(17.6), frames: 10, ease: 'snapSettle', from: { scale: 2.2, opacity: 0, blur: 8 } });
+  M.kf('#end', 'scale', [[0, 1], [V(18.0), 1], [Math.round(DUR * 30) - 1, .96, 'softInOut']]);
+
+  const gl = [[0, .75]]; for (let f = 30; f < DUR * 30; f += 60) gl.push([f, f % 120 ? .95 : .75, 'softInOut']); M.kf('#glow', 'opacity', gl);
+  M.drift('#rays', { prop: 'rotation', from: -6, to: 6, start: 0, end: Math.round(DUR * 30) });
+  const HITS = [V(2.0), C1, V(5.04), V(7.2), V(8.32), V(9.64), S, V(14.84), V(16.08), L];
+  const pk = [[0, 1]]; HITS.forEach(f => pk.push([f, 1], [f + 1, 1.03, 'cruise'], [f + 8, 1, 'softLand'])); M.kf('#punch', 'scale', pk);
+  M.kf('#rflash', 'opacity', [[0, 0], [C1, 0], [C1, .35], [C1 + 6, 0, 'softLand'], [L, 0], [L, .5], [L + 7, 0, 'softLand']]);
+  HITS.forEach(f => M.mark(f, 'cut', 'golpe'));
+}
+window.__ready = Motion.loaded().then(() => { build(); window.__seek(M.duration - 1 / 30); window.__seek(M.f(1)); window.__seek(0); if (/selftest/.test(location.search)) return Motion.selfTest(M, { samples: 24 }); });
+</script>
+</body>
+</html>
