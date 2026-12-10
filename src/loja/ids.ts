@@ -15,10 +15,13 @@ export const ID_PROD = {
 	previa: 'prod:previa',
 	/** Menu "Postar agora". */
 	postar: 'prod:postar',
+	/** Conectar a loja (ou trocar a chave): só o dono do bot. */
+	conectar: 'prod:conectar',
 } as const;
 
 export const MODAL_PROD = {
 	cor: 'prod:m:cor',
+	chave: 'prod:m:chave',
 } as const;
 
 /** Botões dos posts ("loja:"): qualquer pessoa usa. */

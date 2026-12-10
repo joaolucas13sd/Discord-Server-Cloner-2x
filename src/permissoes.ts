@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, type GuildMember, type PermissionsBitField, type Role } from 'discord.js';
+import { PermissionFlagsBits, Team, type Client, type GuildMember, type PermissionsBitField, type Role } from 'discord.js';
 import { obterConfig } from './armazenamento';
 import { icone } from './emojis';
 import { container, painel, texto, type Painel } from './util/ui';
@@ -56,6 +56,14 @@ export function podeUsar(member: GuildMember, funcao: Funcao, permissoes: Permis
 /** As funções que a pessoa pode usar (vazio = não pode abrir o painel). */
 export const funcoesLiberadas = (member: GuildMember, permissoes: Permissoes = member.permissions) =>
 	(Object.keys(FUNCOES) as Funcao[]).filter((f) => podeUsar(member, f, permissoes));
+
+/** O dono do aplicativo do bot no Developer Portal (ou alguém da equipe dele): só ele mexe no que vale para o bot inteiro. */
+export async function ehDonoDoBot(client: Client<true>, userId: string): Promise<boolean> {
+	const app = client.application.owner ? client.application : await client.application.fetch().catch(() => null);
+	const dono = app?.owner;
+	if (!dono) return false;
+	return dono instanceof Team ? dono.members.has(userId) : dono.id === userId;
+}
 
 /**
  * Trocar os cargos do bot pede a permissão Gerenciar cargos: o Cargo de Administrador

@@ -1,6 +1,6 @@
 # Bot do Discord com Painel de Controle
 
-Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, sorteios, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
+Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, sorteios (inclusive um sorteio diário com produtos da loja), posts automáticos dos produtos da loja, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
 
 | Comando | O que faz |
 |---|---|
@@ -19,10 +19,11 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Anúncios** | O editor do `/anúncio` |
 | **Automações** | Mensagens automáticas, Lock-Unlock, Monitorar feedbacks e Invite Tracker |
 | **Boas-vindas** | O painel do `/boas_vindas` |
-| **Sorteios** | Criar e gerenciar sorteios |
+| **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
+| **Produtos** | Posts automáticos da loja: jogos novos e contas novas no estoque |
 | **Enviar DM** | O formulário do `/dm` |
-| **Customizar** | Nickname, avatar, banner e status do bot |
+| **Customizar** | Nickname, avatar, banner, status e a call do bot |
 | **Configurações** | Cargos (Administrador e Membro) e canais (Boas-vindas, Entradas e Saídas) |
 | **Proteção** | Moderação e Sistema Anti-Raid |
 | **Ícones** | A lista de ícones do bot para usar nos textos |
@@ -133,6 +134,16 @@ Quando o tempo acaba, o bot sorteia (quem tem 2 entradas tem o dobro de chance),
 
 Quem saiu do servidor ou perdeu o cargo exigido não pode ganhar. Se o bot estiver desligado na hora do fim, ele encerra o sorteio quando voltar. Até 25 sorteios em andamento ou em configuração por servidor.
 
+### Sorteio diário
+
+Em **Sorteios → Sorteio diário**, o bot faz sozinho um sorteio por dia com um produto da sua loja na Ereemby (precisa da chave da loja, veja [Como configurar](#3-configurar-e-ligar)).
+
+- Escolha o **canal**, o **horário**, a **duração**, quantos **vencedores**, os **cargos que podem participar** e os **produtos** (e, em cada produto, os campos que podem sair).
+- Todo dia, no horário, sai um dos produtos escolhidos com um dos campos dele. Cada produto sai uma vez por rodada, e os campos variam de uma rodada para outra. Com um produto só, o bot passa por todos os campos dele; os que têm estoque saem primeiro.
+- A mensagem tem a imagem do produto e o botão **Ver na loja**. Os textos aceitam `{premio}`, `{produto}`, `{campo}`, `{preco}` e `{link}`; quem ganha recebe na DM o texto do prêmio (o padrão pede para abrir um ticket). O bot não entrega contas nem códigos da loja.
+- No fim de cada rodada, o bot pergunta na DM se continua com os mesmos produtos ou se você quer escolher outros (dá para escolher pela própria DM). A DM vai para quem ligou o sorteio diário ou, se essa pessoa não puder mais mexer nos sorteios, para o dono do servidor.
+- **Sortear agora** faz o sorteio do dia na hora. Se o sorteio não sair (canal apagado, loja fora do ar…), o bot tenta 3 vezes e avisa na DM.
+
 ## Pedir estoque
 
 Os clientes pedem produtos que ainda não estão na loja, e a equipe avisa cada um na DM quando o produto chega.
@@ -146,6 +157,21 @@ Os clientes pedem produtos que ainda não estão na loja, e a equipe avisa cada 
 Em **Personalizar** dá para mudar o título, a descrição, o texto do botão, a cor da barra e a espera entre pedidos da mesma pessoa (padrão: 3 minutos; 0 = sem espera). Se a mensagem já estiver no canal, o bot atualiza ela sozinho. O painel mostra quantos pedidos chegaram, quantos aguardam reestoque e quantos clientes já foram avisados. O bot guarda os últimos 500 pedidos de cada servidor.
 
 Se o cliente não aceita mensagens na DM, a equipe fica sabendo e o pedido continua aguardando, para tentar de novo depois.
+
+## Produtos
+
+Posts automáticos da sua loja na Ereemby. Na primeira vez, o dono do bot toca em **Conectar loja** e cola a chave da API da loja (veja [Como configurar](#3-configurar-e-ligar)). Depois, **Produtos** tem duas opções:
+
+- **Jogos**: cada jogo novo que entra na loja, com estoque, vira um post no canal escolhido, com a capa do jogo (da Steam, quando é um jogo da Steam), as unidades, o tipo de entrega e o link para comprar.
+- **Contas**: cada conta nova no estoque vira um post com as informações da conta, as fotos (quando a descrição da conta tem), um código de identificação, o botão **Comprar**, o preço, as abas do vestiário (trajes, picaretas, gestos…) e o link da loja. Quando chega mais uma unidade da mesma conta, o post antigo sai e um novo aparece no fim do canal. Quando vende, o post é atualizado; quando acaba, o botão muda para **Vendido**. Se a conta sair da loja, o botão muda para **Indisponível**.
+
+Em cada opção você escolhe o **canal dos posts**, os **produtos acompanhados** (o bot sugere os da loja que parecem jogos ou contas), a **cor da barra** e um **cargo para marcar** em cada post. **Prévia** mostra um post de exemplo só para você, e **Postar agora** posta um item na hora, fora da vez.
+
+- O bot olha a loja a cada 2 minutos. O que já estava à venda quando você ligou não vira post, só o que entrar depois.
+- No máximo 5 posts de cada tipo por vez; o resto sai nas próximas olhadas, para não lotar o canal.
+- Nas Contas, só os itens com controle de estoque contam (é assim que o bot vê uma conta nova entrando).
+- O bot só lê a loja: nunca abre o estoque (as contas e códigos que os clientes recebem) e não vende nada sozinho. **Comprar** mostra o preço e leva para a página da loja.
+- Se algo impedir os posts (canal apagado, bot sem permissão, loja fora do ar), o motivo aparece no painel.
 
 ## Automações
 
@@ -218,10 +244,11 @@ Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de audito
 
 - **Nickname, Avatar e Banner**: mudam só neste servidor (o perfil global do bot continua igual). Avatar e banner aceitam arquivo enviado ou link; dá para voltar ao padrão.
 - **Status 1 e Status 2**: a atividade do perfil (Jogando, Assistindo, Ouvindo, Competindo ou um texto personalizado). Com os dois definidos, eles se revezam a cada 30 segundos. Use `{membros}` e `{servidores}` para mostrar números que se atualizam sozinhos. O status vale em todos os servidores do bot.
+- **Call do bot**: o bot entra numa call (ou palco) do servidor e fica lá 24 horas, com o microfone e o áudio como você escolher. É só presença: ele não fala nem toca nada. Se for desconectado ou mandado para a call de ausentes, ele volta sozinho; se for movido para outra call, fica nela. Se for tirado 5 vezes em 5 minutos, ele para de voltar. Quando o bot reinicia, ele entra de novo. O painel mostra se ele está na call e o último problema (sem permissão, call cheia, call apagada).
 
 ## Ícones
 
-O bot vem com 125 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+O bot vem com 134 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
 
 - **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
@@ -247,7 +274,7 @@ Para trocar um ícone específico, coloque na pasta `emojis/` uma imagem com o m
    - **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída, Invite Tracker.
    - **Message Content Intent**: anti-invite, self-bot e a análise dos feedbacks.
 
-   Sem elas, o bot liga mesmo assim e avisa no log o que fica parado.
+   Sem elas, o bot liga mesmo assim e avisa no log o que fica parado. Depois de ativar, clique em **Save Changes** e reinicie o bot.
 
 ### 2. Convidar o bot para o servidor
 Na aba **OAuth2 > URL Generator**:
@@ -271,7 +298,15 @@ Preencha o `.env`:
 DISCORD_TOKEN=seu_token
 GUILD_ID=id_do_seu_servidor      # opcional: faz os comandos aparecerem na hora
 FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
+EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo painel)
 ```
+
+**Chave da loja (Ereemby):** os Produtos e o Sorteio diário leem a sua loja pela API da Ereemby. No painel da sua loja na Ereemby, na página de API, crie uma chave **v2** com a permissão **`products:read`** (só essa basta). Depois, conecte de um destes jeitos:
+
+- **Pelo Discord** (mais fácil): no `/painel`, toque em **Produtos → Conectar loja** e cole a chave. O bot confere a chave na Ereemby antes de guardar e mostra o nome da loja. Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) consegue fazer isso, porque a chave vale para o bot inteiro. Para trocar ou desconectar, use o botão **Chave da loja** no mesmo lugar.
+- **Pelo `.env`**: coloque a chave em `EREEMBY_API_KEY` e reinicie o bot. A chave do `.env` vale mais que a do painel.
+
+Sem a chave, o resto do bot funciona normalmente e essas duas opções explicam o que falta. Trate a chave como o token: não compartilhe, não envie para o GitHub nem mostre em prints. Se ela vazar, apague-a na Ereemby, crie outra e conecte de novo.
 
 ```bash
 npm run build   # compila o TypeScript para a pasta lib/
@@ -291,14 +326,15 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 
 | Função | Quem pode |
 |---|---|
-| Anúncios, mensagens automáticas, DM, sorteios e pedidos de estoque | **Gerenciar mensagens** |
-| Boas-vindas, Lock-Unlock, feedbacks, Invite Tracker, Customizar e Configurações | **Gerenciar servidor** |
+| Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário) e pedidos de estoque | **Gerenciar mensagens** |
+| Boas-vindas, Lock-Unlock, feedbacks, Invite Tracker, Produtos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
+| Conectar a loja (a chave vale para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
-O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios e pedir produtos pela mensagem de estoque; o botão **Notificar reestoque** só funciona para a equipe.
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios, pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos; o botão **Notificar reestoque** só funciona para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, pedidos de estoque, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, pedidos de estoque, os produtos que já viraram post, a chave da loja colada no painel, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

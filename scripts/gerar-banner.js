@@ -50,7 +50,7 @@ const desenho = (nome, x, y, tamanho, cor, espessura = 2) =>
 	`<g transform="translate(${x} ${y}) scale(${tamanho / 24})" fill="none" stroke="${cor}" stroke-width="${espessura}" stroke-linecap="round" stroke-linejoin="round">${icone(nome)}</g>`;
 
 // As funções do painel, em fichas pequenas embaixo do texto
-const FICHAS = ['megaphone', 'bot', 'gift', 'user-plus', 'shield', 'paintbrush', 'settings'];
+const FICHAS = ['megaphone', 'bot', 'gift', 'shopping-bag', 'user-plus', 'shield', 'paintbrush', 'settings'];
 const fichas = FICHAS.map((nome, i) => {
 	const x = 300 + i * 62;
 	return `<rect x="${x}" y="270" width="48" height="48" rx="13" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.08"/>${desenho(nome, x + 12, 282, 24, '#DBDEE1', 2)}`;

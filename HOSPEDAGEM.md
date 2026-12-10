@@ -8,7 +8,7 @@ O bot precisa ficar rodando em algum lugar o tempo todo. Escolha uma das opçõe
 | [Square Cloud](https://squarecloud.app) | Pago (plano Hobby a partir de ~R$ 10–12/mês) | Bots a partir de 256 MB | Mais folga de memória; token direto no painel |
 | VPS ou PC próprio | Varia | Sobra | Quem já tem um servidor ou um PC que fica ligado |
 
-O bot usa uns 70 a 80 MB de memória ligado, então cabe no plano de 100 MB. Vídeos não pesam na memória: o bot os envia lendo o arquivo aos poucos. Com o Canal de Saídas configurado, ele guarda os membros do servidor na memória (até 5.000), o que soma alguns MB; se o bot tiver muitos servidores grandes, prefira 256 MB.
+O bot usa uns 70 a 80 MB de memória ligado, então cabe no plano de 100 MB. Vídeos não pesam na memória: o bot os envia lendo o arquivo aos poucos. Com os Produtos ou o Sorteio diário ligados, o bot guarda um resumo da loja (sem as descrições dos produtos), o que soma uns 4 MB. Com o Canal de Saídas configurado, ele guarda os membros do servidor na memória (até 5.000), o que soma alguns MB; se o bot tiver muitos servidores grandes, prefira 256 MB.
 
 > **Só deixe uma cópia ligada por vez.** Duas cópias com o mesmo token respondem juntas, se atrapalham e podem enviar as mensagens automáticas duas vezes.
 
@@ -19,9 +19,15 @@ No [Developer Portal](https://discord.com/developers/applications), abra o seu a
 - **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída e Invite Tracker.
 - **Message Content Intent**: anti-invite, self-bot e análise dos feedbacks.
 
-Se esquecer, o bot liga mesmo assim e mostra no log quais funções ficam paradas. Depois de ativar, reinicie o bot.
+Se esquecer, o bot liga mesmo assim e mostra no log quais funções ficam paradas. Depois de ativar, clique em **Save Changes** e reinicie o bot.
 
 Convide o bot com a permissão **Administrator** (OAuth2 → URL Generator → scopes `bot` e `applications.commands`) e, nas configurações do servidor, arraste o cargo dele para o topo da lista de cargos. O Anti-Raid só consegue punir quem tem um cargo abaixo do dele.
+
+### Chave da loja (Produtos e Sorteio diário)
+
+Os Produtos e o Sorteio diário leem a sua loja na Ereemby. Crie uma chave **v2** com a permissão `products:read` no painel da Ereemby (página de API) e, com o bot ligado, cole no Discord: `/painel` → **Produtos** → **Conectar loja** (só o dono do bot vê o formulário funcionar). Não precisa mexer no zip nem reiniciar.
+
+Se preferir, coloque a chave em `EREEMBY_API_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. A chave do `.env` vale mais que a do painel.
 
 ## O arquivo .zip
 
@@ -37,6 +43,8 @@ npm run pacote -- --com-token   # bot-hospedagem-PRIVADO.zip, com o .env e o tok
 
 - **Com token** (`-PRIVADO`): é só enviar e o bot liga. **Não compartilhe esse arquivo**: quem tiver o token controla o bot.
 - **Sem token**: coloque `DISCORD_TOKEN` nas variáveis de ambiente da hospedagem ou num arquivo `.env`.
+
+O zip sem token não leva nenhuma chave. O `-PRIVADO` leva o `.env` como ele estiver, com a chave da loja se você colocou ela lá. O mais simples é deixar a chave fora do zip e conectar a loja pelo `/painel` depois que o bot ligar (veja [Chave da loja](#chave-da-loja-produtos-e-sorteio-diário)).
 
 Não coloque `node_modules` no zip: as hospedagens instalam as dependências sozinhas a partir do `package.json`.
 
@@ -54,7 +62,7 @@ A configuração já vai no zip (`discloud.config`): bot, arquivo principal `lib
 
 1. Crie a conta em [squarecloud.app](https://squarecloud.app) e assine um plano (o Hobby já serve).
 2. No painel, envie o `bot-hospedagem.zip` (sem token) ou o `-PRIVADO`.
-3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois.
+3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois. A chave da loja também pode ir por ali (`EREEMBY_API_KEY`), ou pelo `/painel`.
 
 A configuração já vai no zip (`squarecloud.app`): `lib/index.js`, 256 MB, Node.js na versão recomendada, religar sozinho se cair. Guia oficial: [docs.squarecloud.app](https://docs.squarecloud.app/en/getting-started/quick-start).
 
@@ -66,7 +74,7 @@ docker build -t bot-anuncios .
 docker run -d --name bot-anuncios --restart unless-stopped \
   -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
 ```
-O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, convites e proteção) entre atualizações.
+Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave` ou conecte pelo `/painel`. O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, produtos já postados, a chave colada no painel, convites e proteção) entre atualizações.
 
 ### Com pm2
 ```bash
@@ -83,7 +91,7 @@ O token vai no arquivo `.env` (copie de `.env.example`).
 1. Gere um zip novo (`npm run pacote`) com as mudanças.
 2. Envie de novo na hospedagem (opção de atualizar ou reenviar a aplicação).
 
-A pasta `data/` (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, convites e proteção) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo pelo `/painel`. Antes de atualizar, evite deixar sorteios acontecendo: se os dados forem apagados, eles se perdem.
+A pasta `data/` (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, produtos já postados, a chave da loja colada no painel, convites e proteção) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo pelo `/painel` (inclusive o **Conectar loja**). Antes de atualizar, evite deixar sorteios acontecendo: se os dados forem apagados, eles se perdem.
 
 Os vídeos enviados ficam em `data/videos` e ocupam espaço em disco na hospedagem. O bot apaga sozinho os que nenhum rascunho, modelo ou mensagem automática usa mais.
 

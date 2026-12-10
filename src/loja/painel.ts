@@ -12,6 +12,7 @@ import {
 } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
+import { ehDonoDoBot } from '../permissoes';
 import type { ConfigPostagem } from '../tipos';
 import {
 	TIPOS_DE_CANAL,
@@ -36,7 +37,19 @@ import {
 } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
 import { PRIVADA, mensagemDaAba, mensagemDaConta, mensagemDeCompra, mensagemDoJogo, mensagemExpirada } from './cartoes';
-import { ErroDaLoja, buscarCatalogo, buscarLoja, comoConectarALoja, formatarPreco, lojaConfigurada, type Catalogo, type Produto } from './ereemby';
+import {
+	ErroDaLoja,
+	buscarCatalogo,
+	buscarLoja,
+	comoConectarALoja,
+	conectarLoja,
+	desconectarLoja,
+	formatarPreco,
+	lojaConfigurada,
+	origemDaChave,
+	type Catalogo,
+	type Produto,
+} from './ereemby';
 import { ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
 import {
@@ -110,8 +123,17 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 			),
 		);
 	}
-	if (!conectada) itens.push(texto(`-# ${icone('loja')} ${comoConectarALoja()}`));
-	return painel(container(itens), linha(botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })));
+	if (!conectada) itens.push(texto(`${icone('loja')} **A loja ainda não está conectada.** O dono do bot toca em **Conectar loja** e cola a chave da API v2 da Ereemby.`));
+	const botoes = [botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })];
+	// Com a chave no .env, ela vale mais que a do painel: trocar por aqui não mudaria nada
+	if (origemDaChave() !== 'env') {
+		botoes.push(
+			conectada
+				? botao(ID_PROD.conectar, 'Chave da loja', { emoji: icone('chave') })
+				: botao(ID_PROD.conectar, 'Conectar loja', { estilo: ButtonStyle.Success, emoji: icone('loja') }),
+		);
+	}
+	return painel(container(itens), linha(...botoes));
 }
 
 // ---------- Jogos e Contas ----------
@@ -304,6 +326,24 @@ function aplicarEscolha(cfg: ConfigPostagem, cat: Catalogo, pagina: number, valo
 	return { produtos, aviso: avisos.join('\n') };
 }
 
+function modalChave(temChave: boolean) {
+	const linhas = [
+		'Cole a chave da API **v2** da sua loja (painel da Ereemby → API), com a permissão **products:read**.',
+		'-# Eu só leio os produtos: nunca o estoque nem os pedidos. A chave fica guardada só no bot e não aparece em nenhum painel.',
+	];
+	if (temChave) linhas.push('-# Deixe vazio para desconectar a loja.');
+	return new ModalBuilder()
+		.setCustomId(MODAL_PROD.chave)
+		.setTitle('Conectar a loja da Ereemby')
+		.addTextDisplayComponents(texto(linhas.join('\n')))
+		.addLabelComponents(
+			rotulo('Chave da API', 'A chave v2 que você criou no painel da Ereemby, na página de API.').setTextInputComponent(campo('chave', { dica: 'Cole a chave aqui', max: 200, obrigatorio: !temChave })),
+		);
+}
+
+const SO_O_DONO = `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta a loja: a chave vale para o bot inteiro.`;
+const CHAVE_NO_ENV = `${icone('info')} A chave em uso está no .env (EREEMBY_API_KEY) e vale mais que a do painel. Para trocar, mude ela lá e reinicie o bot.`;
+
 function modalCor(tipo: TipoDePost, cor: number) {
 	const padrao = corHex(padraoProdutos()[tipo].cor);
 	return new ModalBuilder()
@@ -372,6 +412,12 @@ function exemplo(cat: Catalogo, cfg: ConfigPostagem, tipo: TipoDePost): ItemDaLo
 async function tratarPainel(i: Componente) {
 	const [, acao, tipo, extra] = i.customId.split(':');
 	if (`prod:${acao}` === ID_PROD.inicio) return mostrar(i, painelProdutos(i.guild));
+	if (`prod:${acao}` === ID_PROD.conectar) {
+		if (!i.isButton()) return;
+		if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, painelProdutos(i.guild, SO_O_DONO));
+		if (origemDaChave() === 'env') return mostrar(i, painelProdutos(i.guild, CHAVE_NO_ENV));
+		return i.showModal(modalChave(origemDaChave() === 'painel'));
+	}
 	if (!ehTipo(tipo)) return;
 	const t = TEXTOS[tipo];
 	const voltar = (aviso?: string) => mostrar(i, painelTipo(i.guild, tipo, aviso));
@@ -474,9 +520,30 @@ async function tratarPainel(i: Componente) {
 	}
 }
 
+/** A chave colada no formulário: confere na Ereemby antes de guardar. Vazio desconecta. */
+async function salvarChave(i: ModalSubmitInteraction<'cached'>) {
+	if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, painelProdutos(i.guild, SO_O_DONO));
+	if (origemDaChave() === 'env') return mostrar(i, painelProdutos(i.guild, CHAVE_NO_ENV));
+	const chave = i.fields.getTextInputValue('chave').trim();
+	if (!chave) {
+		if (origemDaChave() !== 'painel') return mostrar(i, painelProdutos(i.guild, `${icone('aviso')} Cole a chave da API para conectar a loja.`));
+		desconectarLoja();
+		return mostrar(i, painelProdutos(i.guild, `${icone('cor_vermelho')} Loja desconectada. Os posts de produtos e o sorteio diário param até a loja ser conectada de novo.`));
+	}
+	if (/\s/.test(chave)) return mostrar(i, painelProdutos(i.guild, `${icone('aviso')} A chave não tem espaços: copie de novo, só a chave.`));
+	await i.deferUpdate();
+	try {
+		const loja = await conectarLoja(chave);
+		return mostrar(i, painelProdutos(i.guild, `${icone('sucesso')} Loja **${escapeMarkdown(loja.name.trim() || 'da Ereemby')}** conectada! Agora abra **Jogos** ou **Contas**.`));
+	} catch (e) {
+		return mostrar(i, painelProdutos(i.guild, `${icone('aviso')} Não consegui conectar: ${mensagemDoErro(e)}.`));
+	}
+}
+
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	const [, , formulario, tipo] = i.customId.split(':');
+	if (`prod:m:${formulario}` === MODAL_PROD.chave) return salvarChave(i);
 	if (`prod:m:${formulario}` !== MODAL_PROD.cor || !ehTipo(tipo)) return;
 	const valor = i.fields.getTextInputValue('cor').trim();
 	const cor = valor ? lerCorHex(valor) : padraoProdutos()[tipo].cor;

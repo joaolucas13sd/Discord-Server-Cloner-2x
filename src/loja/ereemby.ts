@@ -1,10 +1,12 @@
+import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
 import { resumirDescricao, type ResumoDaDescricao } from './descricao';
 
 /**
  * Leitura da loja na Ereemby (API v2): dados da loja, categorias, produtos e variações.
  *
- * Só leitura, com a chave EREEMBY_API_KEY do .env. Nunca lê o estoque: as linhas de estoque são
- * as contas e códigos entregues aos clientes. A quantidade disponível vem do próprio produto.
+ * Só leitura, com a chave da API (v2, permissão products:read): a do .env (EREEMBY_API_KEY) ou a
+ * que o dono do bot colou no painel. Nunca lê o estoque: as linhas de estoque são as contas e
+ * códigos entregues aos clientes. A quantidade disponível vem do próprio produto.
  *
  * As variações (com descrições enormes) não são baixadas inteiras a cada consulta: guardo uma
  * cópia e peço só as que mudaram desde a última vez. A cada hora, e para os produtos que
@@ -33,12 +35,24 @@ export class ErroDaLoja extends Error {
 	}
 }
 
-export const chaveDaLoja = () => process.env.EREEMBY_API_KEY?.trim() ?? '';
+// ---------- Chave da API ----------
+
+const MODULO_LOJA = 'loja';
+interface ConfigLoja {
+	chave: string | null;
+}
+
+const chaveDoEnv = () => process.env.EREEMBY_API_KEY?.trim() ?? '';
+const chaveDoPainel = () => verModulo<ConfigLoja>(GLOBAL, MODULO_LOJA)?.chave?.trim() ?? '';
+/** A do .env (ou das variáveis da hospedagem) vale mais que a do painel. */
+export const chaveDaLoja = () => chaveDoEnv() || chaveDoPainel();
 export const lojaConfigurada = () => chaveDaLoja().length > 0;
+/** De onde vem a chave em uso. */
+export const origemDaChave = (): 'env' | 'painel' | null => (chaveDoEnv() ? 'env' : chaveDoPainel() ? 'painel' : null);
 
 /** O que fazer quando a loja ainda não está conectada. */
 export const comoConectarALoja = () =>
-	'Para usar os produtos da loja, coloque a chave da API da Ereemby em **EREEMBY_API_KEY** no arquivo .env (ou nas variáveis da hospedagem) e reinicie o bot.';
+	'A loja ainda não está conectada: o dono do bot conecta em **/painel → Produtos → Conectar loja**, com a chave da API v2 da Ereemby (ou coloca a chave em EREEMBY_API_KEY no .env).';
 
 export interface Loja {
 	id: string;
@@ -115,9 +129,8 @@ export interface Catalogo {
 	buscadoEm: number;
 }
 
-async function pedir<T>(rota: string, params: Record<string, string | number> = {}): Promise<T> {
-	const chave = chaveDaLoja();
-	if (!chave) throw new ErroDaLoja('falta a chave da API da Ereemby (EREEMBY_API_KEY no arquivo .env)', 'sem_chave');
+async function pedir<T>(rota: string, params: Record<string, string | number> = {}, chave = chaveDaLoja()): Promise<T> {
+	if (!chave) throw new ErroDaLoja('a loja não está conectada (falta a chave da API da Ereemby)', 'sem_chave');
 	const url = new URL(BASE + rota);
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
 	let r: Response;
@@ -128,7 +141,7 @@ async function pedir<T>(rota: string, params: Record<string, string | number> = 
 		throw new ErroDaLoja(`não consegui falar com a Ereemby (${motivo})`, 'fora');
 	}
 	if (r.status === 401 || r.status === 403) {
-		throw new ErroDaLoja('a Ereemby recusou a chave da API: confira EREEMBY_API_KEY no .env (ela precisa ler produtos)', 'chave');
+		throw new ErroDaLoja('a Ereemby recusou a chave da API (ela precisa ser uma chave v2 com a permissão products:read)', 'chave');
 	}
 	if (r.status === 429) throw new ErroDaLoja('a Ereemby pediu para esperar um pouco (muitas consultas)', 'limite');
 	if (!r.ok) throw new ErroDaLoja(`a Ereemby respondeu com o erro ${r.status}`, 'fora');
@@ -152,20 +165,25 @@ async function todasAsPaginas<T, R>(rota: string, params: Record<string, string 
 function lembrar<T>(validade: number, buscar: () => Promise<T>) {
 	let valor: { dados: T; em: number } | undefined;
 	let buscando: Promise<T> | undefined;
+	// Muda a cada esquecer: o que ainda estava sendo buscado antes disso não é guardado
+	let vez = 0;
 	const obter = async ({ atualizar = false } = {}): Promise<T> => {
 		if (!atualizar && valor && Date.now() - valor.em < validade) return valor.dados;
+		const minha = vez;
 		buscando ??= buscar()
 			.then((dados) => {
-				valor = { dados, em: Date.now() };
+				if (minha === vez) valor = { dados, em: Date.now() };
 				return dados;
 			})
 			.finally(() => {
-				buscando = undefined;
+				if (minha === vez) buscando = undefined;
 			});
 		return buscando;
 	};
 	obter.esquecer = () => {
+		vez++;
 		valor = undefined;
+		buscando = undefined;
 	};
 	/** O que já foi buscado (mesmo vencido), sem pedir de novo. */
 	obter.agora = (): T | undefined => valor?.dados;
@@ -197,6 +215,8 @@ interface Espelho {
 let espelho: Espelho | null = null;
 let catalogo: Catalogo | undefined;
 let fila: Promise<unknown> = Promise.resolve();
+/** Muda quando a loja é esquecida (ex.: chave nova): uma consulta que já estava em andamento não guarda nada. */
+let geracao = 0;
 
 const maisRecente = (lista: { updated_at?: string }[], atual: string | null) =>
 	lista.reduce<string | null>((m, v) => (v.updated_at && (!m || Date.parse(v.updated_at) > Date.parse(m)) ? v.updated_at : m), atual);
@@ -205,6 +225,7 @@ const maisRecente = (lista: { updated_at?: string }[], atual: string | null) =>
 const umSegundoAntes = (iso: string) => new Date(Date.parse(iso) - 1000).toISOString();
 
 async function sincronizar(conferir: Set<string>): Promise<Catalogo> {
+	const minha = geracao;
 	const [produtos, arvore] = await Promise.all([
 		todasAsPaginas('/products', {}, guardarProduto),
 		pedir<{ items?: Categoria[] }>('/categories').then((r) => r.items ?? []),
@@ -228,6 +249,8 @@ async function sincronizar(conferir: Set<string>): Promise<Catalogo> {
 			for (const v of delas) variantes.set(v.id, v);
 		}
 	}
+	// A chave mudou no meio da consulta: isso pode ser de outra loja
+	if (minha !== geracao) throw new ErroDaLoja('a chave da loja mudou durante a consulta (tento de novo na próxima)', 'fora');
 	espelho = novo;
 
 	const variantes = [...novo.variantes.values()];
@@ -261,8 +284,9 @@ export function buscarCatalogo({ atualizar = false, conferir = [] }: { atualizar
 	// Uma consulta por vez: quem chega durante uma consulta espera e, sem pressa, usa o resultado dela
 	const vez = fila.then(async () => {
 		if (fresco()) return catalogo!;
-		catalogo = await sincronizar(ids);
-		return catalogo;
+		const novo = await sincronizar(ids);
+		catalogo = novo;
+		return novo;
 	});
 	fila = vez.catch(() => undefined);
 	return vez;
@@ -273,9 +297,25 @@ buscarCatalogo.agora = (): Catalogo | undefined => catalogo;
 
 /** Esquece o que foi buscado (ex.: depois de trocar a chave). */
 export function esquecerLoja() {
+	geracao++;
 	buscarLoja.esquecer();
 	catalogo = undefined;
 	espelho = null;
+}
+
+/** Confere a chave na Ereemby (a loja e a leitura dos produtos) e, se funcionar, guarda para usar no lugar da do .env vazio. */
+export async function conectarLoja(chave: string): Promise<Loja> {
+	const loja = await pedir<Loja>('/store', {}, chave);
+	await pedir('/categories', {}, chave);
+	salvarModulo(GLOBAL, MODULO_LOJA, { chave } satisfies ConfigLoja);
+	esquecerLoja();
+	return loja;
+}
+
+/** Apaga a chave guardada pelo painel. */
+export function desconectarLoja() {
+	salvarModulo(GLOBAL, MODULO_LOJA, { chave: null } satisfies ConfigLoja);
+	esquecerLoja();
 }
 
 // ---------- Formatação ----------

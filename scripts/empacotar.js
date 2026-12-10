@@ -113,5 +113,5 @@ fim.writeUInt32LE(posicao, 16);
 
 fs.writeFileSync(saida, Buffer.concat([...partes, ...central, fim]));
 console.log(`✅ ${path.basename(saida)} criado com ${arquivos.length} arquivos.`);
-if (comToken) console.log('⚠️  Este zip contém o seu token. Não compartilhe com ninguém.');
+if (comToken) console.log('⚠️  Este zip contém o seu .env (token e, se estiver lá, a chave da loja). Não compartilhe com ninguém.');
 else console.log('ℹ️  Sem o token: coloque DISCORD_TOKEN na hospedagem (veja HOSPEDAGEM.md).');
