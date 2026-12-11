@@ -13,17 +13,20 @@ import type { AbaDaConta, ItemDoVestiario } from './descricao';
 /**
  * O banner de uma aba do vestiário das contas (Trajes, Picaretas...): uma imagem só, com os itens
  * em cartões no estilo do armário do jogo (a cor da raridade, a imagem, o nome e a raridade).
- * Cada jogo tem o seu tema de cores, e os jogos da Steam aparecem como capas. A imagem fica
- * guardada no disco: tocar de novo na mesma aba (da mesma conta, sem mudanças) não gera outra.
+ * Cada jogo tem o seu tema de cores, e os jogos da Steam aparecem como capas. Até 24 itens por
+ * imagem: com mais, a aba vira páginas (uma imagem por página, feita quando alguém abre). Cada
+ * imagem fica guardada no disco: abrir de novo a mesma página (sem mudanças) não gera outra.
  */
 
 /** Muda quando o desenho muda: as imagens guardadas da versão anterior deixam de valer. */
-const VERSAO = 1;
+const VERSAO = 2;
 const PASTA = naPastaDeDados('vestiario');
 const MAX_ARQUIVOS = 300;
 const VALIDADE = 7 * 24 * 60 * 60_000;
-/** Cartões por imagem; passando disso, o último vira "+N". */
-export const MAX_CARTOES = 60;
+/** Itens por imagem: passando disso, a aba ganha mais páginas (◀ ▶), cada uma com a sua imagem. */
+export const POR_PAGINA = 24;
+/** Colunas das abas com mais de uma página: a mesma grade (6 × 4) e a mesma largura em todas elas. */
+const COLUNAS_POR_PAGINA = 6;
 const BAIXANDO_JUNTOS = 6;
 const TEMPO_POR_IMAGEM = 8_000;
 /** Depois disso, as imagens que ainda não começaram a baixar ficam de fora (o cartão sai com a inicial). */
@@ -237,21 +240,32 @@ interface Layout {
 	alturaDoCartao: number;
 }
 
-/** Quantas colunas: a grade com menos buracos e um formato bom de ver no Discord (mais larga que alta). */
-export function calcularLayout(cartoes: number, capa: boolean): Layout {
+/** A grade com um número certo de colunas. */
+function layoutCom(cartoes: number, capa: boolean, colunas: number): Layout {
 	const alturaDoCartao = capa ? ALTURA_CAPA : ALTURA_COM_NOME;
+	const linhas = Math.max(1, Math.ceil(cartoes / colunas));
+	const grade = colunas * CARTAO + (colunas - 1) * ESPACO;
+	const largura = Math.max(LARGURA_MINIMA, MARGEM * 2 + grade);
+	const altura = TOPO + linhas * alturaDoCartao + (linhas - 1) * ESPACO + MARGEM;
+	return { largura, altura, colunas, x0: Math.round((largura - grade) / 2), alturaDoCartao };
+}
+
+/**
+ * Quantas colunas: numa aba de uma página só, a grade com menos buracos e um formato bom de ver
+ * no Discord (mais larga que alta); nas abas com páginas, sempre 6 colunas.
+ */
+export function calcularLayout(cartoes: number, capa: boolean, comPaginas = false): Layout {
+	if (comPaginas) return layoutCom(cartoes, capa, COLUNAS_POR_PAGINA);
 	let melhor: Layout | null = null;
 	let nota = Infinity;
-	for (let c = 1; c <= 10; c++) {
+	for (let c = 1; c <= COLUNAS_POR_PAGINA + 2; c++) {
 		if (c > cartoes && c > 1) break;
+		const l = layoutCom(cartoes, capa, c);
 		const linhas = Math.ceil(cartoes / c);
-		const grade = c * CARTAO + (c - 1) * ESPACO;
-		const largura = Math.max(LARGURA_MINIMA, MARGEM * 2 + grade);
-		const altura = TOPO + linhas * alturaDoCartao + (linhas - 1) * ESPACO + MARGEM;
-		const s = (linhas * c - cartoes) * 2 + Math.abs(largura / altura - 1.45) * 6;
+		const s = (linhas * c - cartoes) * 2 + Math.abs(l.largura / l.altura - 1.45) * 6;
 		if (s < nota) {
 			nota = s;
-			melhor = { largura, altura, colunas: c, x0: Math.round((largura - grade) / 2), alturaDoCartao };
+			melhor = l;
 		}
 	}
 	return melhor!;
@@ -336,8 +350,10 @@ function desenharCabecalho(tela: Tela, f: ReturnType<typeof lerFontes>, tema: Te
 	const larguraSub = tela.texto(f.rotulo, subEncaixado.texto, direita, 97, subEncaixado.tamanho, [255, 255, 255], { alinhar: 'direita', alfa: 0.6, espaco: 1.2 });
 	const ocupadoDireita = Math.max(larguraCodigo, larguraSub) + 40;
 
-	// À esquerda: a etiqueta, o nome da aba grande e inclinado, a faixa e o selo com o total
-	tela.texto(f.rotulo, tema.etiqueta, MARGEM + 2, 40, 16, [255, 255, 255], { alfa: 0.55, espaco: 2.4 });
+	// À esquerda: a etiqueta (com a página), o nome da aba grande e inclinado, a faixa e o selo com o total
+	const paginas = paginasDaAba(p.aba);
+	const etiqueta = paginas > 1 ? `${tema.etiqueta} · PÁGINA ${paginaValida(p.aba, p.pagina ?? 1)} DE ${paginas}` : tema.etiqueta;
+	tela.texto(f.rotulo, etiqueta, MARGEM + 2, 40, 16, [255, 255, 255], { alfa: 0.55, espaco: 2.4 });
 	const total = String(p.aba.total);
 	const larguraSelo = f.titulo.medir(total, 34) + 34;
 	const titulo = encaixarTexto(f.titulo, p.aba.nome.toUpperCase(), w - MARGEM * 2 - ocupadoDireita - larguraSelo - 24, 70, 34);
@@ -429,6 +445,27 @@ export interface PedidoDeBanner {
 	/** Nome da conta e da categoria, para achar o jogo quando o site não marca. */
 	conta: string;
 	categoria?: string | null;
+	/** A página da aba (começa em 1; fora do intervalo, vale a mais perto). */
+	pagina?: number;
+}
+
+/** O que o site diz que a aba tem além dos itens listados (vira um cartão "+N" no fim, se couber). */
+const restoNoSite = (aba: AbaDaConta) => Math.max(0, aba.total - aba.itens.length);
+
+/** Quantas páginas (imagens) a aba tem: até 24 itens em cada. */
+export function paginasDaAba(aba: AbaDaConta): number {
+	return Math.max(1, Math.ceil(aba.itens.length / POR_PAGINA));
+}
+
+/** A página válida mais perto (de 1 até o total de páginas). */
+export const paginaValida = (aba: AbaDaConta, pagina: number) => Math.min(Math.max(1, Math.floor(pagina) || 1), paginasDaAba(aba));
+
+/** Os itens de uma página, a posição do primeiro e o "+N" do site (só na última, quando sobra lugar nela). */
+export function itensDaPagina(aba: AbaDaConta, pagina: number) {
+	const p = paginaValida(aba, pagina);
+	const inicio = (p - 1) * POR_PAGINA;
+	const itens = aba.itens.slice(inicio, inicio + POR_PAGINA);
+	return { pagina: p, inicio, itens, resto: p === paginasDaAba(aba) && itens.length < POR_PAGINA ? restoNoSite(aba) : 0 };
 }
 
 export interface BannerGerado {
@@ -442,16 +479,23 @@ let fila: Promise<unknown> = Promise.resolve();
 let naFila = 0;
 let limpouEm = 0;
 
-const nomeDoArquivo = (p: PedidoDeBanner) => `vestiario-${p.aba.chave.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30) || 'itens'}.jpg`;
+const nomeDoArquivo = (p: PedidoDeBanner) => {
+	const base = p.aba.chave.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30) || 'itens';
+	return paginasDaAba(p.aba) > 1 ? `vestiario-${base}-${paginaValida(p.aba, p.pagina ?? 1)}.jpg` : `vestiario-${base}.jpg`;
+};
 
 /** Tudo o que muda a imagem: se algo mudar (um item novo, outra loja...), sai uma imagem nova. */
 function chaveDoPedido(p: PedidoDeBanner): string {
+	const { pagina, itens, resto } = itensDaPagina(p.aba, p.pagina ?? 1);
 	const dados = JSON.stringify([
 		VERSAO,
 		jogoDaConta(p.aba.jogo, p.conta, p.categoria),
 		p.aba.nome,
 		p.aba.total,
-		p.aba.itens.slice(0, MAX_CARTOES).map((x) => [x.nome, x.imagem, x.raridade?.nome ?? null, x.raridade?.c1 ?? null, x.raridade?.c2 ?? null]),
+		pagina,
+		paginasDaAba(p.aba),
+		itens.map((x) => [x.nome, x.imagem, x.raridade?.nome ?? null, x.raridade?.c1 ?? null, x.raridade?.c2 ?? null]),
+		resto,
 		p.codigo,
 		p.loja,
 	]);
@@ -493,11 +537,9 @@ async function lerImagem(bytes: Buffer, largura: number, altura: number, cobrir:
 async function gerar(p: PedidoDeBanner, caminho: string): Promise<BannerGerado> {
 	const f = lerFontes();
 	const tema = TEMAS[jogoDaConta(p.aba.jogo, p.conta, p.categoria)];
-	const todos = p.aba.itens;
-	const mostrados = todos.length > MAX_CARTOES ? todos.slice(0, MAX_CARTOES - 1) : todos;
-	const resto = Math.max(0, Math.max(p.aba.total, todos.length) - mostrados.length);
+	const { itens: mostrados, resto } = itensDaPagina(p.aba, p.pagina ?? 1);
 	const cartoes = mostrados.length + (resto ? 1 : 0);
-	const layout = calcularLayout(cartoes, tema.capa);
+	const layout = calcularLayout(cartoes, tema.capa, paginasDaAba(p.aba) > 1);
 	const { largura, altura, colunas, alturaDoCartao } = layout;
 	const passo = alturaDoCartao + ESPACO;
 	const linhas = Math.ceil(cartoes / colunas);
@@ -582,7 +624,7 @@ export function bannerDaAba(p: PedidoDeBanner): Promise<BannerGerado | null> {
 	const promessa = fila
 		.then(() => gerar(p, caminho))
 		.catch((e) => {
-			console.warn(`Não consegui montar a imagem do vestiário (${p.aba.nome}, ${p.codigo}):`, e instanceof Error ? e.message : e);
+			console.warn(`Não consegui montar a imagem do vestiário (${p.aba.nome} ${paginaValida(p.aba, p.pagina ?? 1)}/${paginasDaAba(p.aba)}, ${p.codigo}):`, e instanceof Error ? e.message : e);
 			return null;
 		})
 		.finally(() => {

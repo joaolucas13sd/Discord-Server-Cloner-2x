@@ -7,7 +7,7 @@ import { formatarPreco } from './ereemby';
 import { ID_LOJA } from './ids';
 import { iconeDoDado, type AbaDaConta, type Conta, type ItemDaLoja } from './itens';
 import { dataPorExtenso, type Novidade } from './novidades';
-import type { BannerGerado } from './vestiario-banner';
+import { itensDaPagina, paginaValida, paginasDaAba, type BannerGerado } from './vestiario-banner';
 
 /**
  * Os posts dos produtos: o do jogo novo (estilo vitrine: título com link, capa grande, o botão
@@ -206,26 +206,62 @@ export function mensagemDaConta(item: ItemDaLoja, conta: Conta, codigo: string, 
 
 export const PRIVADA = (MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral) as MessageFlags.IsComponentsV2;
 
-const tituloDaAba = (aba: AbaDaConta, codigo: string) => texto(`### ${icone(iconeDoDado(`${aba.chave} ${aba.nome}`))} ${trecho(aba.nome, 60)} — ${codigo}`);
+/** Para os botões ◀ ▶ de uma aba com várias páginas: qual conta e qual página está aberta. */
+export interface PaginaDaAba {
+	itemId: string;
+	pagina: number;
+}
+
+const tituloDaAba = (aba: AbaDaConta, codigo: string, pagina = 1) => {
+	const paginas = paginasDaAba(aba);
+	const qual = paginas > 1 ? ` (${paginaValida(aba, pagina)}/${paginas})` : '';
+	return texto(`### ${icone(iconeDoDado(`${aba.chave} ${aba.nome}`))} ${trecho(aba.nome, 60)} — ${codigo}${qual}`);
+};
+const totalDaAba = (aba: AbaDaConta) => Math.max(aba.total, aba.itens.length);
 const itensNaAba = (aba: AbaDaConta) => {
-	const n = Math.max(aba.total, aba.itens.length);
+	const n = totalDaAba(aba);
 	return `${n} ${n === 1 ? 'item' : 'itens'}`;
 };
+/** "itens 25–48 de 130": o pedaço da aba que a página mostra. */
+const faixaDaPagina = (aba: AbaDaConta, pagina: number) => {
+	const { inicio, itens } = itensDaPagina(aba, pagina);
+	return `itens ${inicio + 1}–${inicio + itens.length} de ${totalDaAba(aba)}`;
+};
 
-/** Enquanto a imagem da aba é montada (leva um ou dois segundos na primeira vez). */
-export function mensagemMontandoAba(aba: AbaDaConta, codigo: string, cor: number) {
-	const itens = [tituloDaAba(aba, codigo), texto(`-# ${icone('ampulheta')} Montando a imagem com os ${itensNaAba(aba)}…`)];
+/** Os botões ◀ ▶ (dentro do quadro, depois da linha), só nas abas com mais de uma página. */
+function botoesDaPagina(aba: AbaDaConta, nav: PaginaDaAba | undefined, desativar = false): ItemDoContainer[] {
+	const paginas = paginasDaAba(aba);
+	if (!nav || paginas <= 1) return [];
+	const p = paginaValida(aba, nav.pagina);
+	const seta = (alvo: number, emoji: string, ligado: boolean) =>
+		new ButtonBuilder()
+			.setCustomId(`${ID_LOJA.pagina}:${nav.itemId}:${alvo}:${aba.chave.slice(0, 30)}`)
+			.setStyle(ButtonStyle.Secondary)
+			.setEmoji(emoji)
+			.setDisabled(desativar || !ligado);
+	return [separador(), linha(seta(p - 1, icone('voltar'), p > 1), seta(p + 1, icone('seta_direita'), p < paginas))];
+}
+
+/** Enquanto a imagem da aba (ou da página) é montada: leva um ou dois segundos na primeira vez. */
+export function mensagemMontandoAba(aba: AbaDaConta, codigo: string, cor: number, nav?: PaginaDaAba) {
+	const quais = paginasDaAba(aba) > 1 ? `dos ${faixaDaPagina(aba, nav?.pagina ?? 1)}` : `com os ${itensNaAba(aba)}`;
+	const itens = [tituloDaAba(aba, codigo, nav?.pagina), texto(`-# ${icone('ampulheta')} Montando a imagem ${quais}…`), ...botoesDaPagina(aba, nav, true)];
 	return { components: [container(itens, cor)], flags: PRIVADA, allowedMentions: { parse: [] as never[] } };
 }
 
 /**
  * Resposta (só para quem tocou) com os itens de uma aba do vestiário: a imagem montada pelo bot
- * (todos os itens num banner só, como no jogo) ou, sem ela, as imagens do site em grade.
+ * (até 24 itens por imagem, como no jogo; com mais, uma página por imagem e os botões ◀ ▶) ou,
+ * sem ela, as imagens do site em grade.
  */
-export function mensagemDaAba(aba: AbaDaConta, codigo: string, cor: number, banner?: BannerGerado | null) {
-	const titulo = tituloDaAba(aba, codigo);
+export function mensagemDaAba(aba: AbaDaConta, codigo: string, cor: number, banner?: BannerGerado | null, nav?: PaginaDaAba) {
+	const pagina = paginaValida(aba, nav?.pagina ?? 1);
+	const paginas = paginasDaAba(aba);
+	const titulo = tituloDaAba(aba, codigo, pagina);
+	const rodape = paginas > 1 ? `-# ${faixaDaPagina(aba, pagina).replace(/^i/, 'I')}` : `-# ${itensNaAba(aba)} nesta aba`;
 	if (banner) {
-		const itens = [titulo, galeria([`attachment://${banner.nome}`], trecho(`${aba.nome} — ${codigo}`, 200)), texto(`-# ${itensNaAba(aba)} nesta aba`)];
+		const descricao = trecho(`${aba.nome} — ${codigo}${paginas > 1 ? ` (${pagina}/${paginas})` : ''}`, 200);
+		const itens = [titulo, galeria([`attachment://${banner.nome}`], descricao), texto(rodape), ...botoesDaPagina(aba, nav)];
 		return {
 			components: [container(itens, cor)],
 			files: [{ attachment: banner.caminho, name: banner.nome }],
@@ -233,19 +269,22 @@ export function mensagemDaAba(aba: AbaDaConta, codigo: string, cor: number, bann
 			allowedMentions: { parse: [] as never[] },
 		};
 	}
-	const imagens = aba.itens.flatMap((x) => (x.imagem ? [x.imagem] : [])).slice(0, 40);
+	const daPagina = itensDaPagina(aba, pagina).itens;
+	const imagens = daPagina.flatMap((x) => (x.imagem ? [x.imagem] : [])).slice(0, 40);
 	const itens: ItemDoContainer[] = [titulo];
 	for (let n = 0; n < imagens.length; n += 10) itens.push(galeria(imagens.slice(n, n + 10)));
 	const nomes: string[] = [];
 	let tamanho = 0;
-	for (const x of aba.itens) {
+	for (const x of daPagina) {
 		const nome = trecho(x.nome, 60);
 		if (tamanho + nome.length > 1800) break;
 		nomes.push(nome);
 		tamanho += nome.length + 3;
 	}
-	const resto = aba.itens.length - nomes.length;
+	const resto = daPagina.length - nomes.length;
 	if (nomes.length) itens.push(texto(`-# ${nomes.join(' · ')}${resto > 0 ? ` e mais ${resto}` : ''}`));
+	if (paginas > 1) itens.push(texto(rodape));
+	itens.push(...botoesDaPagina(aba, nav));
 	return { components: [container(itens, cor)], flags: PRIVADA, allowedMentions: { parse: [] as never[] } };
 }
 

@@ -67,7 +67,7 @@ import {
 	type Produto,
 } from './ereemby';
 import { situacaoDasAtualizacoes } from './atualizacoes';
-import { bannerDaAba, bannerPronto, type PedidoDeBanner } from './vestiario-banner';
+import { bannerDaAba, bannerPronto, paginaValida, type BannerGerado, type PedidoDeBanner } from './vestiario-banner';
 import { ID_ATU, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
 import {
@@ -869,7 +869,7 @@ const avisoPrivado = (conteudo: string) => ({ components: [container([texto(cont
 async function tratarBotaoDoPost(i: ButtonInteraction<'cached'>) {
 	const [, acao, itemId = '', ...resto] = i.customId.split(':');
 	const qual = `loja:${acao}`;
-	if (qual !== ID_LOJA.comprar && qual !== ID_LOJA.aba) return i.deferUpdate();
+	if (qual !== ID_LOJA.comprar && qual !== ID_LOJA.aba && qual !== ID_LOJA.pagina) return i.deferUpdate();
 	await i.deferUpdate();
 	if (!lojaConfigurada()) return i.followUp(mensagemExpirada('a loja não está mais conectada ao bot.'));
 	let cat: Catalogo;
@@ -883,16 +883,34 @@ async function tratarBotaoDoPost(i: ButtonInteraction<'cached'>) {
 	const loja = await nomeDaLoja();
 	const cor = lerProdutos(i.guildId).contas.cor;
 
-	if (qual === ID_LOJA.aba) {
-		const chave = resto.join(':');
+	if (qual === ID_LOJA.aba || qual === ID_LOJA.pagina) {
+		// ◀ ▶ trazem a página antes da aba; o botão da aba no post abre a primeira página
+		const navegando = qual === ID_LOJA.pagina;
+		const [paginaPedida, ...partes] = navegando ? resto : ['1', ...resto];
+		const chave = partes.join(':');
 		const aba = contaDoItem(item, cat).abas.find((a) => a.chave.slice(0, 30) === chave);
 		if (!aba) return i.followUp(mensagemExpirada('essa lista mudou na loja.'));
 		const codigo = codigoDoItem(siglaDaLoja(loja), item.id);
-		const pedido: PedidoDeBanner = { aba, codigo, loja, conta: nomeDaConta(item), categoria: cat.categorias.get(item.produto.category_id ?? '') ?? null };
-		if (!aba.itens.length || bannerPronto(pedido)) return i.followUp(mensagemDaAba(aba, codigo, cor, await bannerDaAba(pedido)));
+		const pagina = paginaValida(aba, Number(paginaPedida));
+		const pedido: PedidoDeBanner = { aba, codigo, loja, conta: nomeDaConta(item), categoria: cat.categorias.get(item.produto.category_id ?? '') ?? null, pagina };
+		const nav = { itemId: item.id, pagina };
+		const pronto = !aba.itens.length || bannerPronto(pedido);
+		if (navegando) {
+			// Troca a página na mesma mensagem; a imagem anterior sai junto (attachments vazio)
+			const editar = (m: ReturnType<typeof mensagemDaAba>) => i.editReply({ ...m, attachments: [], flags: MessageFlags.IsComponentsV2 });
+			let banner: BannerGerado | null | undefined;
+			try {
+				if (!pronto) await editar(mensagemMontandoAba(aba, codigo, cor, nav));
+				banner = await bannerDaAba(pedido);
+				return await editar(mensagemDaAba(aba, codigo, cor, banner, nav));
+			} catch {
+				return i.followUp(mensagemDaAba(aba, codigo, cor, banner === undefined ? await bannerDaAba(pedido) : banner, nav));
+			}
+		}
+		if (pronto) return i.followUp(mensagemDaAba(aba, codigo, cor, await bannerDaAba(pedido), nav));
 		// Primeira vez dessa aba: avisa que está montando e troca pela imagem quando ficar pronta
-		const espera = await i.followUp(mensagemMontandoAba(aba, codigo, cor));
-		const resposta = mensagemDaAba(aba, codigo, cor, await bannerDaAba(pedido));
+		const espera = await i.followUp(mensagemMontandoAba(aba, codigo, cor, nav));
+		const resposta = mensagemDaAba(aba, codigo, cor, await bannerDaAba(pedido), nav);
 		try {
 			return await i.editReply({ ...resposta, message: espera, flags: MessageFlags.IsComponentsV2 });
 		} catch {
