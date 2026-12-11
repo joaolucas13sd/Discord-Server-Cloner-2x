@@ -68,8 +68,9 @@ import {
 	type Produto,
 } from './ereemby';
 import { situacaoDasAtualizacoes } from './atualizacoes';
+import { situacaoDaDivulgacao } from './divulgacao';
 import { bannerDaAba, bannerPronto, paginaValida, type BannerGerado, type PedidoDeBanner } from './vestiario-banner';
-import { ID_ATU, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
+import { ID_ATU, ID_DIV, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
 import { cartaoMinecraft, cartaoPronto, pedidoDoCartao } from './minecraft';
 import {
@@ -150,10 +151,18 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 	const loja = buscarLoja.agora()?.name.trim();
 	const topo = [
 		`## ${icone('sacola')} Produtos`,
-		`-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: produtos novos, jogos novos, contas novas no estoque e as atualizações do site.`,
+		`-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: a divulgação, produtos novos, jogos novos, contas novas no estoque e as atualizações do site.`,
 	];
 	if (aviso) topo.push(aviso);
-	const itens: ItemDoContainer[] = [texto(topo.join('\n')), separador()];
+	const itens: ItemDoContainer[] = [
+		texto(topo.join('\n')),
+		separador(),
+		// No topo: a mensagem com todos os produtos, repostada de tempos em tempos
+		secao(
+			`${icone('anuncio')} **Divulgação** · ${situacaoDaDivulgacao(guild)}\n-# Uma mensagem com todos os produtos da loja, montada por mim e postada de novo de tempos em tempos.`,
+			botao(ID_DIV.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
+		),
+	];
 	for (const tipo of TIPOS_DE_POST) {
 		const t = TEXTOS[tipo];
 		itens.push(

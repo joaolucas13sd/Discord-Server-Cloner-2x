@@ -264,6 +264,37 @@ export interface ConfigProdutos {
 	contas: ConfigPostagem;
 }
 
+/** Os textos da Divulgação. Aceitam {loja} e {qtd} (quantos produtos estão na mensagem); vazio = o padrão. */
+export interface TextosDaDivulgacao {
+	titulo: string;
+	chamada: string;
+}
+
+/**
+ * Divulgação: uma mensagem com os produtos da loja, montada pelo bot a partir do site e postada
+ * de novo de tempos em tempos no canal escolhido (cada vez atualizada).
+ */
+export interface ConfigDivulgacao {
+	ativo: boolean;
+	canalId: string | null;
+	/** De quantas em quantas horas a mensagem sai de novo. */
+	intervaloHoras: number;
+	cor: number;
+	cargoId: string | null;
+	textos: TextosDaDivulgacao;
+	/** Os produtos esgotados aparecem (como "esgotado") ou ficam de fora. */
+	esgotados: boolean;
+	/** Produtos que quem cuida da loja tirou da mensagem. */
+	tirados: string[];
+	/** Produtos que as regras do Discord deixariam de fora, colocados de volta por quem cuida da loja. */
+	liberados: string[];
+	/** A mensagem que está no canal agora (sai quando a próxima é postada). */
+	mensagem: { canalId: string; mensagemId: string; em: number } | null;
+	/** Quando sai a próxima (null = desligada). */
+	proxima: number | null;
+	ultimoErro: { em: number; motivo: string } | null;
+}
+
 /** Uma conta acompanhada: o estoque visto por último e o post dela que está à venda no canal. */
 export interface ContaVista {
 	qtd: number;

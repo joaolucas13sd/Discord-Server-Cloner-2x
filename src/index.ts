@@ -27,6 +27,7 @@ import { iniciarStatus, pararStatus } from './customizar/comando';
 import { sincronizarIcones } from './emojis';
 import { estado } from './estado';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
+import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
@@ -93,6 +94,7 @@ function pararRelogios() {
 	pararStatus();
 	pararCall();
 	pararProdutos();
+	pararDivulgacao();
 	pararAtualizacoes();
 	pararBackups();
 }
@@ -160,6 +162,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarLock(c);
 		iniciarStatus(c);
 		iniciarProdutos(c);
+		iniciarDivulgacao(c);
 		iniciarAtualizacoes(c);
 		iniciarBackups(c);
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);

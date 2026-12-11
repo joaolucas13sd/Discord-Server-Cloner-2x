@@ -72,3 +72,31 @@ export const MODAL_ATU = {
 	banner: 'atu:m:banner',
 	tema: 'atu:m:tema',
 } as const;
+
+/** Módulo da Divulgação (em data/, por servidor). */
+export const MODULO_DIVULGACAO = 'divulgacao';
+
+/** customIds da Divulgação ("div:"): mesma permissão dos Produtos. */
+export const ID_DIV = {
+	abrir: 'div:abrir',
+	/** Volta para o painel de Produtos. */
+	voltar: 'div:voltar',
+	ligar: 'div:ligar',
+	canal: 'div:canal',
+	intervalo: 'div:intervalo',
+	cargo: 'div:cargo',
+	cor: 'div:cor',
+	textos: 'div:textos',
+	esgotados: 'div:esgotados',
+	/** + ":<página>": a lista dos produtos da mensagem. */
+	produtos: 'div:produtos',
+	/** + ":<página>": o menu da página. */
+	escolher: 'div:escolher',
+	previa: 'div:previa',
+	postar: 'div:postar',
+} as const;
+
+export const MODAL_DIV = {
+	cor: 'div:m:cor',
+	textos: 'div:m:textos',
+} as const;
