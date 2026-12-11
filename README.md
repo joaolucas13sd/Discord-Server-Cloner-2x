@@ -162,15 +162,22 @@ Se o cliente não aceita mensagens na DM, a equipe fica sabendo e o pedido conti
 
 Posts automáticos da sua loja na Ereemby. Na primeira vez, o dono do bot toca em **Conectar loja** e cola a chave da API da loja (veja [Como configurar](#3-configurar-e-ligar)). Depois, **Produtos** tem duas opções:
 
-- **Jogos**: cada jogo novo que entra na loja, com estoque, vira um post no canal escolhido, com a capa do jogo (da Steam, quando é um jogo da Steam), as unidades, o tipo de entrega e o link para comprar.
+- **Jogos**: cada jogo novo que entra na loja, com estoque, vira um post no canal escolhido, com a capa do jogo (da Steam, quando é um jogo da Steam), as unidades, o tipo de entrega e o botão **Comprar Agora**, que leva direto para a página do jogo no site. A barra do post sai com a cor que mais aparece na capa de cada jogo (azul no Resident Evil 4, vermelho no Red Dead…), então os posts não ficam todos da mesma cor.
 - **Contas**: cada conta nova no estoque vira um post com as informações da conta, o banner dela (a mesma imagem do site; se a conta não tiver imagem no site, aparecem os itens do vestiário), um código de identificação, o botão **Comprar**, o preço, as abas do vestiário (trajes, picaretas, gestos…) e **Ver na loja**, que abre a página inicial da loja. Quando chega mais uma unidade da mesma conta, o post antigo sai e um novo aparece no fim do canal. Quando vende, o post é atualizado; quando acaba, o botão muda para **Vendido**. Se a conta sair da loja, o botão muda para **Indisponível**.
 
 Em cada opção você escolhe o **canal dos posts**, os **produtos acompanhados** (o bot sugere os da loja que parecem jogos ou contas), a **cor da barra** e um **cargo para marcar** em cada post. **Prévia** mostra um post de exemplo só para você, e **Postar agora** posta um item na hora, fora da vez.
 
+Nos Jogos, **Personalizar** abre a **aparência dos posts**:
+
+- **Editar textos**: o **destaque** (a linha abaixo do nome do jogo), a **lista** (uma vantagem por linha), o **rodapé** e o **texto do botão**. Deixe o destaque, a lista ou o rodapé vazios para tirar essa parte do post.
+- Os textos aceitam `{jogo}`, `{loja}`, `{preco}`, `{qtd}` (só o número), `{unidades}` (`[10] unidades disponíveis`) e `{entrega}` (`Entrega imediata` ou `Entrega pelo atendimento`). Em maiúsculas, como `{LOJA}`, o valor sai em maiúsculas. Ícones do bot também funcionam (`:raio:`, `:cadeado:`…). Linhas com `{qtd}` ou `{unidades}` somem quando a loja não controla o estoque daquele jogo. Exemplo de botão: `Comprar por {preco}`.
+- **Mudar cor**: deixe vazio para usar a cor da capa de cada jogo, ou escreva um código (como `#895CF5`) para todos os posts saírem com a mesma cor. Quando a capa não abre (ou não é JPG nem PNG), o post usa essa cor.
+- **Prévia** mostra o post com o jogo mais novo e o código da cor que o bot achou na capa. **Restaurar padrão** volta os textos, o botão e a cor ao que eram.
+
 - O bot olha a loja a cada 2 minutos. O que já estava à venda quando você ligou não vira post, só o que entrar depois.
 - No máximo 5 posts de cada tipo por vez; o resto sai nas próximas olhadas, para não lotar o canal.
 - Nas Contas, só os itens com controle de estoque contam (é assim que o bot vê uma conta nova entrando).
-- O bot só lê a loja: nunca abre o estoque (as contas e códigos que os clientes recebem) e não vende nada sozinho. **Comprar** abre direto a página da conta no site. Por ser um botão de link, o Discord mostra ele em cinza, com uma setinha (não dá para deixar botões de link verdes).
+- O bot só lê a loja: nunca abre o estoque (as contas e códigos que os clientes recebem) e não vende nada sozinho. **Comprar Agora** (Jogos) e **Comprar** (Contas) abrem direto a página do produto no site. Por serem botões de link, o Discord mostra eles em cinza, com uma setinha (não dá para deixar botões de link verdes).
 - Se algo impedir os posts (canal apagado, bot sem permissão, loja fora do ar), o motivo aparece no painel.
 
 ### Atualizações do site

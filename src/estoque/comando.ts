@@ -6,13 +6,14 @@ import {
 	ModalBuilder,
 	PermissionFlagsBits,
 	RESTJSONErrorCodes,
+	StringSelectMenuBuilder,
 	type ButtonInteraction,
 	type Guild,
 	type ModalSubmitInteraction,
 } from 'discord.js';
 import { icone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
-import type { ConfigEstoque, PedidoEstoque } from '../tipos';
+import type { FormularioDoPedido, ModoDoCampo, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
@@ -24,6 +25,7 @@ import {
 	lerInteiro,
 	linha,
 	mostrar,
+	opcao,
 	painel,
 	rotulo,
 	secao,
@@ -36,13 +38,41 @@ import {
 	type Painel,
 } from '../util/ui';
 import { corHex, explicarErro, lerCorHex, lerLink } from '../util/validacao';
-import { MAX_COOLDOWN, aguardando, guardarPedido, lerConfig, liberadoEm, marcarAvisado, novoIdDePedido, obterPedido, salvarConfig } from './dados';
+import {
+	MAX_COOLDOWN,
+	MAX_PAINEIS,
+	PADRAO_COR,
+	PADRAO_FORMULARIO,
+	PADRAO_TEXTOS_PEDIDO,
+	PRIMEIRO_PAINEL,
+	acharPainel,
+	aguardando,
+	guardarPedido,
+	lerConfig,
+	liberadoEm,
+	marcarAvisado,
+	novoIdDePainel,
+	novoIdDePedido,
+	numeroDoPainel,
+	obterPedido,
+	painelPadrao,
+	salvarConfig,
+} from './dados';
 import { ID_EST, ID_LOG_ESTOQUE, ID_PUBLICO_ESTOQUE, MODAL_EST } from './ids';
-import { avisoDeReestoque, cartaoDoPedido, containerDePedidos, formatarCooldown, mensagemDePedidos, textoDoCliente } from './mensagens';
+import {
+	avisoDeReestoque,
+	cartaoDoPedido,
+	containerDePedidos,
+	formatarCooldown,
+	mensagemDePedidos,
+	preencherTextoDoPedido,
+	textoDoCliente,
+} from './mensagens';
 
 /**
  * Pedir estoque: os clientes pedem produtos por um formulário, cada pedido chega no canal de logs
- * e a equipe avisa o cliente na DM quando o produto chega.
+ * e a equipe avisa o cliente na DM quando o produto chega. Dá para ter mais de um painel, cada um
+ * com a mensagem dele num canal, os textos, o formulário e o canal de logs.
  */
 
 const segundos = (ms: number) => Math.floor(ms / 1000);
@@ -62,51 +92,239 @@ function faltaNoCanal(guild: Guild, id: string | null): string | null {
 	return falta.length ? `${icone('aviso')} Não consigo enviar em ${canal}: falta a permissão ${falta.join(' e ')}.` : null;
 }
 
+/** Um texto do painel como ele aparece (as palavras trocadas), numa linha e sem markdown. */
+const comoAparece = (guild: Guild, p: PainelDePedidos, modelo: string, max: number) =>
+	trecho(preencherTextoDoPedido(modelo, guild, p, segundos(p.mensagem?.enviadaEm ?? Date.now()), true), max);
+
+/** O nome do painel nas listas: o título da mensagem (ou o do formulário). */
+const nomeDoPainel = (guild: Guild, p: PainelDePedidos) => comoAparece(guild, p, p.textos.titulo, 60) || trecho(p.formulario.titulo, 60) || 'Sem título';
+
+const SUMIU = `${icone('aviso')} Esse painel não existe mais.`;
+const PAINEL_MUDOU = `${icone('info')} O Pedir estoque mudou: agora dá para ter mais de um painel. Abra o painel que você quer mexer.`;
+
+function resumoDoPainel(guild: Guild, p: PainelDePedidos): string {
+	const canal = p.mensagem ? canalDeTexto(guild, p.mensagem.canalId) : undefined;
+	const logs = canalDeTexto(guild, p.canalLogs);
+	return [
+		canal ? `mensagem em ${canal}` : 'mensagem ainda não enviada',
+		logs ? `logs em ${logs}` : 'sem canal de logs',
+		`${p.total} ${p.total === 1 ? 'pedido' : 'pedidos'}`,
+	].join(' · ');
+}
+
+/** A lista de painéis (/painel → Pedir estoque). */
 export function painelEstoque(guild: Guild, aviso?: string): Painel {
 	const c = lerConfig(guild.id);
-	const logs = canalDeTexto(guild, c.canalLogs);
-	const canalDaMensagem = c.mensagem ? canalDeTexto(guild, c.mensagem.canalId) : undefined;
 	const topo = [
 		`## ${icone('estoque')} Pedir estoque`,
-		'-# Os clientes pedem produtos por um formulário. Cada pedido chega no canal de logs com um botão para avisar o cliente na DM quando o produto chegar.',
+		'-# Os clientes pedem produtos por um formulário. Cada pedido chega no canal de logs com um botão para avisar o cliente na DM quando o produto chegar. Crie mais painéis para ter mensagens diferentes em canais diferentes.',
 	];
 	if (aviso) topo.push(aviso);
+	const itens: ItemDoContainer[] = [texto(topo.join('\n')), separador()];
+	if (!c.paineis.length) itens.push(texto(`${icone('info')} Nenhum painel ainda: toque em **Criar painel pedir estoque**.`));
+	c.paineis.forEach((p, k) =>
+		itens.push(
+			secao(
+				`${icone('pedido')} **${k + 1}. ${nomeDoPainel(guild, p)}**\n-# ${resumoDoPainel(guild, p)}`,
+				botao(`${ID_EST.abrir}:${p.id}`, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita') }),
+			),
+		),
+	);
+	const total = c.paineis.reduce((n, p) => n + p.total, 0);
+	const avisados = c.paineis.reduce((n, p) => n + p.avisados, 0);
+	const rodape = [
+		`${icone('grafico')} **Pedidos:** ${total} ${total === 1 ? 'recebido' : 'recebidos'} · ${aguardando(guild.id)} aguardando reestoque · ${avisados} ${avisados === 1 ? 'cliente avisado' : 'clientes avisados'}`,
+	];
+	if (c.paineis.length >= MAX_PAINEIS) rodape.push(`-# ${icone('info')} Dá para ter até ${MAX_PAINEIS} painéis: apague um para criar outro.`);
+	itens.push(separador(), texto(rodape.join('\n')));
+	return painel(
+		container(itens),
+		linha(
+			botao(ID_EST.criar, 'Criar painel pedir estoque', { estilo: ButtonStyle.Success, emoji: icone('mais'), desativado: c.paineis.length >= MAX_PAINEIS }),
+			botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') }),
+		),
+	);
+}
 
-	const valorLogs = logs ? logs.toString() : c.canalLogs ? 'o canal foi apagado: escolha outro' : 'Não definido: escolha antes de enviar a mensagem';
+/** Um painel: o canal de logs, a mensagem no canal e os textos. */
+function telaDoPainel(guild: Guild, id: string, aviso?: string): Painel {
+	const c = lerConfig(guild.id);
+	const p = acharPainel(c, id);
+	if (!p) return painelEstoque(guild, SUMIU);
+	const logs = canalDeTexto(guild, p.canalLogs);
+	const canalDaMensagem = p.mensagem ? canalDeTexto(guild, p.mensagem.canalId) : undefined;
+	const topo = [`## ${icone('estoque')} Painel ${numeroDoPainel(c, id)} · ${nomeDoPainel(guild, p)}`, '-# Onde os pedidos desse painel chegam, a mensagem com o botão de pedir e os textos dela.'];
+	if (aviso) topo.push(aviso);
+
+	const valorLogs = logs ? logs.toString() : p.canalLogs ? 'o canal foi apagado: escolha outro' : 'Não definido: escolha antes de enviar a mensagem';
 	const valorMensagem =
-		canalDaMensagem && c.mensagem
-			? `Enviada em ${canalDaMensagem} <t:${segundos(c.mensagem.enviadaEm)}:R> · [ver mensagem](https://discord.com/channels/${guild.id}/${canalDaMensagem.id}/${c.mensagem.mensagemId})`
+		canalDaMensagem && p.mensagem
+			? `Enviada em ${canalDaMensagem} <t:${segundos(p.mensagem.enviadaEm)}:R> · [ver mensagem](https://discord.com/channels/${guild.id}/${canalDaMensagem.id}/${p.mensagem.mensagemId})`
 			: 'Ainda não enviada';
-	const espera = c.cooldown ? `espera de ${formatarCooldown(c.cooldown)} entre pedidos` : 'sem espera entre pedidos';
-	const pendentes = aguardando(guild.id);
+	const espera = p.cooldown ? `espera de ${formatarCooldown(p.cooldown)} entre pedidos` : 'sem espera entre pedidos';
 	const itens: ItemDoContainer[] = [
 		texto(topo.join('\n')),
 		separador(),
-		secao(`**Canal de logs**\n-# ${valorLogs}`, botao(ID_EST.logs, 'Canal de logs', { emoji: icone('logs') })),
-		secao(`**Mensagem de pedidos**\n-# ${valorMensagem}`, botao(ID_EST.enviar, 'Enviar mensagem', { estilo: ButtonStyle.Success, emoji: icone('enviar') })),
-		secao(`**Aparência**\n-# “${trecho(c.titulo, 40)}” · botão “${trecho(c.botao, 25)}” · ${espera}`, botao(ID_EST.personalizar, 'Personalizar', { emoji: icone('customizar') })),
+		secao(`**Canal de logs**\n-# ${valorLogs}`, botao(`${ID_EST.logs}:${id}`, 'Canal de logs', { emoji: icone('logs') })),
+		secao(`**Mensagem de pedidos**\n-# ${valorMensagem}`, botao(`${ID_EST.enviar}:${id}`, 'Enviar mensagem', { estilo: ButtonStyle.Success, emoji: icone('enviar') })),
+		secao(
+			`**Textos e formulário**\n-# Botão “${comoAparece(guild, p, p.textos.botao, 25)}” · formulário “${trecho(p.formulario.titulo, 30)}” · ${espera}`,
+			botao(`${ID_EST.personalizar}:${id}`, 'Personalizar', { emoji: icone('customizar') }),
+		),
 		separador(),
 		texto(
-			`${icone('grafico')} **Pedidos:** ${c.total} ${c.total === 1 ? 'recebido' : 'recebidos'} · ${pendentes} aguardando reestoque · ${c.avisados} ${c.avisados === 1 ? 'cliente avisado' : 'clientes avisados'}`,
+			`${icone('grafico')} **Pedidos deste painel:** ${p.total} ${p.total === 1 ? 'recebido' : 'recebidos'} · ${aguardando(guild.id, id)} aguardando reestoque · ${p.avisados} ${p.avisados === 1 ? 'cliente avisado' : 'clientes avisados'}`,
 		),
 	];
-	const alertas = [faltaNoCanal(guild, c.canalLogs)].filter((a): a is string => !!a);
+	const alertas = [faltaNoCanal(guild, p.canalLogs)].filter((a): a is string => !!a);
 	if (canalDaMensagem && !logs) alertas.push(`${icone('aviso')} A mensagem está no canal, mas sem canal de logs os clientes não conseguem pedir.`);
 	if (alertas.length) itens.push(texto(alertas.map((a) => `-# ${a}`).join('\n')));
 	return painel(
 		container(itens),
-		linha(botao(ID_EST.previa, 'Prévia', { emoji: icone('olho') }), botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
+		linha(
+			botao(ID_EST.inicio, 'Voltar', { emoji: icone('voltar') }),
+			botao(`${ID_EST.previa}:${id}`, 'Prévia', { emoji: icone('olho') }),
+			botao(`${ID_EST.apagar}:${id}`, 'Apagar painel', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
+		),
 	);
 }
 
-function painelPrevia(guild: Guild): Painel {
+// ---------- Textos e formulário ----------
+
+type Parte = 'topo' | 'secoes' | 'atencao' | 'form' | 'campos';
+const PARTES: readonly Parte[] = ['topo', 'secoes', 'atencao', 'form', 'campos'];
+const ehParte = (x: string): x is Parte => (PARTES as readonly string[]).includes(x);
+/** As partes que mudam a mensagem do canal (as outras mudam só o formulário). */
+const DA_MENSAGEM: readonly Parte[] = ['topo', 'secoes', 'atencao'];
+
+const MODOS: Record<ModoDoCampo, { nome: string; explicacao: string }> = {
+	opcional: { nome: 'Opcional', explicacao: 'O cliente pode deixar vazio.' },
+	obrigatorio: { nome: 'Obrigatório', explicacao: 'O cliente tem que preencher.' },
+	escondido: { nome: 'Escondido', explicacao: 'O campo não aparece no formulário.' },
+};
+const ehModo = (x: string | undefined): x is ModoDoCampo => !!x && Object.hasOwn(MODOS, x);
+
+/** "padrão", "mudado" ou "escondido" (tudo vazio: a parte some). */
+function estado(atual: string[], padrao: string[]): string {
+	if (atual.every((x) => !x.trim())) return 'escondido';
+	return atual.every((x, k) => x === padrao[k]) ? 'padrão' : 'mudado';
+}
+
+const formularioPadrao = (f: FormularioDoPedido) => {
+	const P = PADRAO_FORMULARIO;
+	return (
+		f.titulo === P.titulo &&
+		f.produto.rotulo === P.produto.rotulo &&
+		f.produto.dica === P.produto.dica &&
+		(['descricao', 'link'] as const).every((k) => f[k].rotulo === P[k].rotulo && f[k].dica === P[k].dica && f[k].modo === P[k].modo)
+	);
+};
+
+const textosPadrao = (t: TextosDoPedido) => (Object.keys(PADRAO_TEXTOS_PEDIDO) as (keyof TextosDoPedido)[]).every((k) => t[k] === PADRAO_TEXTOS_PEDIDO[k]);
+
+/** Os textos e o formulário de um painel (Painel → Personalizar). */
+function telaPersonalizar(guild: Guild, id: string, aviso?: string): Painel {
 	const c = lerConfig(guild.id);
+	const p = acharPainel(c, id);
+	if (!p) return painelEstoque(guild, SUMIU);
+	const t = p.textos;
+	const f = p.formulario;
+	const P = PADRAO_TEXTOS_PEDIDO;
+	const topo = [
+		`## ${icone('customizar')} Textos do painel ${numeroDoPainel(c, id)}`,
+		'-# A mensagem do canal e o formulário que o cliente preenche. Se a mensagem já está no canal, eu atualizo ela sozinho.',
+	];
+	if (aviso) topo.push(aviso);
+	const itensDaLista = t.incluirLista.split('\n').filter((l) => l.trim()).length;
+	const editar = (parte: Parte) => botao(`${ID_EST.editar}:${id}:${parte}`, 'Editar', { emoji: icone('editar') });
+	const itens: ItemDoContainer[] = [
+		texto(topo.join('\n')),
+		separador(),
+		texto(`${icone('anuncio')} **Mensagem do canal**`),
+		secao(
+			[
+				'**Topo e botão** · título, descrição, botão, espera e cor',
+				`-# “${comoAparece(guild, p, t.titulo, 40) || 'sem título'}” · botão “${comoAparece(guild, p, t.botao, 25)}” · ${p.cooldown ? `espera de ${formatarCooldown(p.cooldown)}` : 'sem espera'} · ${p.cor === null ? 'sem cor' : `cor \`${corHex(p.cor)}\``}`,
+			].join('\n'),
+			editar('topo'),
+		),
+		secao(
+			[
+				'**Como funciona?** e **O que incluir**',
+				`-# Como funciona: ${estado([t.comoTitulo, t.comoTexto], [P.comoTitulo, P.comoTexto])} · O que incluir: ${estado([t.incluirTitulo, t.incluirLista], [P.incluirTitulo, P.incluirLista])}${itensDaLista ? ` (${itensDaLista} ${itensDaLista === 1 ? 'item' : 'itens'})` : ''}`,
+			].join('\n'),
+			editar('secoes'),
+		),
+		secao(
+			[
+				'**Atenção**, **Pronto para solicitar?** e rodapé',
+				`-# Atenção: ${estado([t.atencaoTitulo, t.atencaoTexto], [P.atencaoTitulo, P.atencaoTexto])} · Pronto: ${estado([t.prontoTitulo, t.prontoTexto], [P.prontoTitulo, P.prontoTexto])} · Rodapé: ${estado([t.rodape], [P.rodape])}`,
+			].join('\n'),
+			editar('atencao'),
+		),
+		separador(),
+		texto(`${icone('texto')} **Formulário do cliente**`),
+		secao(`**Título e nomes dos campos**\n-# “${trecho(f.titulo, 45)}” · “${trecho(f.produto.rotulo, 30)}” · “${trecho(f.descricao.rotulo, 30)}”`, editar('form')),
+		secao(
+			`**Link e campos obrigatórios**\n-# Descrição: ${MODOS[f.descricao.modo].nome.toLowerCase()} · Link: ${MODOS[f.link.modo].nome.toLowerCase()} · “${trecho(f.link.rotulo, 30)}”`,
+			editar('campos'),
+		),
+		separador(),
+		texto(
+			[
+				`${icone('info')} **Palavras que eu troco na mensagem**`,
+				'`{servidor}` nome do servidor · `{bot}` meu nome · `{espera}` a espera entre pedidos · `{data}` quando a mensagem foi enviada',
+				'-# Ícones também funcionam (`:estoque:`, `:presente:`...). Uma seção some quando o título e o texto dela ficam vazios, e as linhas com `{espera}` somem quando não há espera.',
+			].join('\n'),
+		),
+	];
+	const ehPadrao = textosPadrao(t) && formularioPadrao(f) && p.cor === PADRAO_COR;
+	return painel(
+		container(itens),
+		linha(
+			botao(`${ID_EST.abrir}:${id}`, 'Voltar', { emoji: icone('voltar') }),
+			botao(`${ID_EST.previa}:${id}`, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho') }),
+			botao(`${ID_EST.testar}:${id}`, 'Testar formulário', { emoji: icone('teste') }),
+			botao(`${ID_EST.padrao}:${id}`, 'Restaurar padrão', { emoji: icone('repetir'), desativado: ehPadrao }),
+		),
+	);
+}
+
+function telaPrevia(guild: Guild, id: string): Painel {
+	const p = acharPainel(lerConfig(guild.id), id);
+	if (!p) return painelEstoque(guild, SUMIU);
 	return painel(
 		texto(`${icone('olho')} **Prévia** · é assim que a mensagem aparece no canal (aqui o botão fica desativado).`),
-		containerDePedidos(guild, c, { previa: true }),
+		containerDePedidos(guild, p, { previa: true }),
 		linha(
-			botao(ID_EST.inicio, 'Voltar', { emoji: icone('voltar') }),
-			botao(ID_EST.enviar, 'Enviar mensagem', { estilo: ButtonStyle.Success, emoji: icone('enviar') }),
+			botao(`${ID_EST.abrir}:${id}`, 'Voltar', { emoji: icone('voltar') }),
+			botao(`${ID_EST.personalizar}:${id}`, 'Personalizar', { emoji: icone('customizar') }),
+			botao(`${ID_EST.enviar}:${id}`, 'Enviar mensagem', { estilo: ButtonStyle.Success, emoji: icone('enviar') }),
+		),
+	);
+}
+
+function telaApagar(guild: Guild, id: string): Painel {
+	const c = lerConfig(guild.id);
+	const p = acharPainel(c, id);
+	if (!p) return painelEstoque(guild, SUMIU);
+	const canal = p.mensagem ? canalDeTexto(guild, p.mensagem.canalId) : undefined;
+	return painel(
+		container(
+			[
+				texto(
+					[
+						`### ${icone('lixeira')} Apagar o painel ${numeroDoPainel(c, id)}?`,
+						`**${nomeDoPainel(guild, p)}**${canal ? `\nA mensagem dele em ${canal} também é apagada.` : ''}`,
+						'-# Os pedidos que já chegaram continuam no canal de logs, e o botão Notificar reestoque deles continua funcionando.',
+					].join('\n'),
+				),
+			],
+			VERMELHO,
+		),
+		linha(
+			botao(`${ID_EST.abrir}:${id}`, 'Cancelar', { emoji: icone('voltar') }),
+			botao(`${ID_EST.confirmarApagar}:${id}`, 'Apagar painel', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
 		),
 	);
 }
@@ -117,65 +335,157 @@ function menuDeCanal(guild: Guild, atual: string | null | undefined, dica: strin
 	return menu;
 }
 
-const modalLogs = (guild: Guild, c: ConfigEstoque) =>
+const modalLogs = (guild: Guild, p: PainelDePedidos) =>
 	new ModalBuilder()
-		.setCustomId(MODAL_EST.logs)
+		.setCustomId(`${MODAL_EST.logs}:${p.id}`)
 		.setTitle('Canal de logs')
 		.addTextDisplayComponents(
 			texto('Cada pedido chega nesse canal com o cliente, o produto e um botão para avisar o cliente na DM quando o produto voltar ao estoque.\n-# Deixe esse canal visível só para a equipe.'),
 		)
-		.addLabelComponents(rotulo('Canal').setChannelSelectMenuComponent(menuDeCanal(guild, c.canalLogs, 'Escolha o canal de logs')));
+		.addLabelComponents(rotulo('Canal').setChannelSelectMenuComponent(menuDeCanal(guild, p.canalLogs, 'Escolha o canal de logs')));
 
-const modalEnviar = (guild: Guild, c: ConfigEstoque) =>
+const modalEnviar = (guild: Guild, p: PainelDePedidos) =>
 	new ModalBuilder()
-		.setCustomId(MODAL_EST.enviar)
+		.setCustomId(`${MODAL_EST.enviar}:${p.id}`)
 		.setTitle('Enviar mensagem de pedidos')
-		.addTextDisplayComponents(texto(`Envio nesse canal a mensagem com o botão **${trecho(c.botao, 40)}**. Quem vê o canal consegue pedir.`))
-		.addLabelComponents(rotulo('Canal').setChannelSelectMenuComponent(menuDeCanal(guild, c.mensagem?.canalId, 'Escolha onde a mensagem vai ficar')));
+		.addTextDisplayComponents(texto(`Envio nesse canal a mensagem com o botão **${comoAparece(guild, p, p.textos.botao, 40)}**. Quem vê o canal consegue pedir.`))
+		.addLabelComponents(rotulo('Canal').setChannelSelectMenuComponent(menuDeCanal(guild, p.mensagem?.canalId, 'Escolha onde a mensagem vai ficar')));
 
-interface ValoresAparencia {
+/** Os valores de um formulário de edição, pelo id de cada campo. */
+type Valores = Record<string, string>;
+/** O que alguém escreveu num formulário com erro (para preencher de novo): por pessoa, painel e parte. */
+const tentativas = new Map<string, Valores>();
+
+interface CampoDeTexto {
+	id: string;
 	titulo: string;
-	descricao: string;
-	botao: string;
-	cooldown: string;
-	cor: string;
+	descricao?: string;
+	longo?: boolean;
+	max: number;
+	obrigatorio?: boolean;
+	dica?: string;
 }
 
-function modalPersonalizar(c: ConfigEstoque, t?: ValoresAparencia) {
-	return new ModalBuilder()
-		.setCustomId(MODAL_EST.personalizar)
-		.setTitle('Personalizar mensagem')
+const P = PADRAO_TEXTOS_PEDIDO;
+const F = PADRAO_FORMULARIO;
+/** Os campos de texto do formulário de cada parte. */
+const CAMPOS: Record<Parte, CampoDeTexto[]> = {
+	topo: [
+		{ id: 'titulo', titulo: 'Título', descricao: 'Vazio = sem título.', max: 80, dica: P.titulo },
+		{ id: 'descricao', titulo: 'Descrição', descricao: 'Aparece logo abaixo do título.', longo: true, max: 400, dica: P.descricao },
+		{ id: 'botao', titulo: 'Texto do botão', max: 40, obrigatorio: true, dica: P.botao },
+		{
+			id: 'cooldown',
+			titulo: 'Espera entre pedidos (minutos)',
+			descricao: `Tempo para a mesma pessoa pedir de novo nesse painel. 0 = sem espera; no máximo ${MAX_COOLDOWN}.`,
+			max: 5,
+			obrigatorio: true,
+		},
+		{ id: 'cor', titulo: 'Cor da barra (opcional)', descricao: 'Em hexadecimal, como #FFFFFF. Vazio = sem cor.', max: 7 },
+	],
+	secoes: [
+		{ id: 'comoTitulo', titulo: 'Como funciona? (título)', descricao: 'Título e texto vazios = a seção some.', max: 80, dica: P.comoTitulo },
+		{ id: 'comoTexto', titulo: 'Como funciona? (texto)', longo: true, max: 500, dica: 'Clique no botão abaixo e preencha o formulário...' },
+		{ id: 'incluirTitulo', titulo: 'O que incluir (título)', descricao: 'Título e itens vazios = a seção some.', max: 80, dica: P.incluirTitulo },
+		{ id: 'incluirLista', titulo: 'O que incluir (itens)', descricao: 'Um item por linha (até 15). Cada um ganha uma setinha.', longo: true, max: 500, dica: 'Nome claro do produto' },
+	],
+	atencao: [
+		{ id: 'atencaoTitulo', titulo: 'Atenção (título)', descricao: 'Título e texto vazios = a seção some.', max: 80, dica: P.atencaoTitulo },
+		{
+			id: 'atencaoTexto',
+			titulo: 'Atenção (texto)',
+			descricao: 'Linhas com {espera} somem quando não há espera entre pedidos.',
+			longo: true,
+			max: 500,
+			dica: 'Há um cooldown de **{espera}** entre solicitações.',
+		},
+		{ id: 'prontoTitulo', titulo: 'Pronto para solicitar? (título)', descricao: 'Fica do lado do botão.', max: 80, dica: P.prontoTitulo },
+		{ id: 'prontoTexto', titulo: 'Pronto para solicitar? (texto)', longo: true, max: 200, dica: P.prontoTexto },
+		{ id: 'rodape', titulo: 'Rodapé', descricao: '{bot}, {servidor} e {data} viram os valores. Vazio = sem rodapé.', max: 150, dica: P.rodape },
+	],
+	form: [
+		{ id: 'titulo', titulo: 'Título do formulário', descricao: 'Aparece no topo do formulário.', max: 45, obrigatorio: true, dica: F.titulo },
+		{ id: 'produtoRotulo', titulo: 'Nome do produto: título do campo', descricao: 'Esse campo é sempre obrigatório.', max: 45, obrigatorio: true, dica: F.produto.rotulo },
+		{ id: 'produtoDica', titulo: 'Nome do produto: exemplo no campo', descricao: 'O texto cinza que aparece com o campo vazio.', max: 100, dica: F.produto.dica },
+		{ id: 'descricaoRotulo', titulo: 'Descrição: título do campo', max: 45, obrigatorio: true, dica: F.descricao.rotulo },
+		{ id: 'descricaoDica', titulo: 'Descrição: exemplo no campo', max: 100, dica: F.descricao.dica },
+	],
+	campos: [
+		{ id: 'linkRotulo', titulo: 'Link: título do campo', max: 45, obrigatorio: true, dica: F.link.rotulo },
+		{ id: 'linkDica', titulo: 'Link: exemplo no campo', descricao: 'O texto cinza que aparece com o campo vazio.', max: 100, dica: F.link.dica },
+	],
+};
+
+const TITULOS_DAS_PARTES: Record<Parte, string> = {
+	topo: 'Topo e botão',
+	secoes: 'Como funciona? e O que incluir',
+	atencao: 'Atenção, Pronto e rodapé',
+	form: 'Formulário: título e campos',
+	campos: 'Formulário: link e obrigatórios',
+};
+
+/** O que cada parte tem agora (vem preenchido no formulário). */
+function valoresDaParte(p: PainelDePedidos, parte: Parte): Valores {
+	const t = p.textos;
+	const f = p.formulario;
+	switch (parte) {
+		case 'topo':
+			return { titulo: t.titulo, descricao: t.descricao, botao: t.botao, cooldown: String(p.cooldown), cor: p.cor === null ? '' : corHex(p.cor) };
+		case 'secoes':
+			return { comoTitulo: t.comoTitulo, comoTexto: t.comoTexto, incluirTitulo: t.incluirTitulo, incluirLista: t.incluirLista };
+		case 'atencao':
+			return { atencaoTitulo: t.atencaoTitulo, atencaoTexto: t.atencaoTexto, prontoTitulo: t.prontoTitulo, prontoTexto: t.prontoTexto, rodape: t.rodape };
+		case 'form':
+			return { titulo: f.titulo, produtoRotulo: f.produto.rotulo, produtoDica: f.produto.dica, descricaoRotulo: f.descricao.rotulo, descricaoDica: f.descricao.dica };
+		case 'campos':
+			return { linkRotulo: f.link.rotulo, linkDica: f.link.dica, descricaoModo: f.descricao.modo, linkModo: f.link.modo };
+	}
+}
+
+const menuDeModo = (id: string, atual: ModoDoCampo) =>
+	new StringSelectMenuBuilder()
+		.setCustomId(id)
+		.setRequired(true)
+		.addOptions((Object.keys(MODOS) as ModoDoCampo[]).map((m) => opcao(m, MODOS[m].nome, { descricao: MODOS[m].explicacao, padrao: m === atual })));
+
+function modalDaParte(p: PainelDePedidos, parte: Parte, t?: Valores) {
+	const v = t ?? valoresDaParte(p, parte);
+	const modal = new ModalBuilder()
+		.setCustomId(`${MODAL_EST.parte}:${p.id}:${parte}`)
+		.setTitle(TITULOS_DAS_PARTES[parte])
 		.addLabelComponents(
-			rotulo('Título').setTextInputComponent(campo('titulo', { max: 80, obrigatorio: true, valor: t?.titulo ?? c.titulo })),
-			rotulo('Descrição', 'Aparece logo abaixo do título.').setTextInputComponent(
-				campo('descricao', { longo: true, max: 500, obrigatorio: true, valor: t?.descricao ?? c.descricao }),
-			),
-			rotulo('Texto do botão').setTextInputComponent(campo('botao', { max: 40, obrigatorio: true, valor: t?.botao ?? c.botao })),
-			rotulo('Espera entre pedidos (minutos)', `Tempo para a mesma pessoa pedir de novo. 0 = sem espera; no máximo ${MAX_COOLDOWN}.`).setTextInputComponent(
-				campo('cooldown', { max: 5, obrigatorio: true, valor: t?.cooldown ?? String(c.cooldown) }),
-			),
-			rotulo('Cor da barra (opcional)', 'Em hexadecimal, como #FFFFFF. Vazio = sem cor.').setTextInputComponent(
-				campo('cor', { max: 7, valor: t?.cor ?? (c.cor === null ? '' : corHex(c.cor)) }),
+			...CAMPOS[parte].map((x) =>
+				rotulo(x.titulo, x.descricao).setTextInputComponent(campo(x.id, { longo: x.longo, max: x.max, obrigatorio: x.obrigatorio, dica: x.dica, valor: v[x.id] })),
 			),
 		);
+	if (parte === 'campos') {
+		modal.addLabelComponents(
+			rotulo('Campo da descrição', 'Opcional, obrigatório ou escondido.').setStringSelectMenuComponent(
+				menuDeModo('descricaoModo', ehModo(v.descricaoModo) ? v.descricaoModo : p.formulario.descricao.modo),
+			),
+			rotulo('Campo do link', 'Opcional, obrigatório ou escondido.').setStringSelectMenuComponent(menuDeModo('linkModo', ehModo(v.linkModo) ? v.linkModo : p.formulario.link.modo)),
+		);
+	}
+	return modal;
 }
 
-/** O que alguém da equipe escreveu num formulário com erro (para preencher de novo). */
-const tentativasAparencia = new Map<string, ValoresAparencia>();
-
 /** Atualiza a mensagem que já está no canal. Devolve null (não há mensagem), "ok", "apagada" ou o erro. */
-async function atualizarMensagemNoCanal(guild: Guild, c: ConfigEstoque): Promise<string | null> {
-	if (!c.mensagem) return null;
+async function atualizarMensagemNoCanal(guild: Guild, p: PainelDePedidos): Promise<string | null> {
+	const enviada = p.mensagem;
+	if (!enviada) return null;
 	const esquecer = () => {
-		const atual = lerConfig(guild.id);
-		atual.mensagem = null;
-		salvarConfig(guild.id, atual);
+		const c = lerConfig(guild.id);
+		const atual = acharPainel(c, p.id);
+		if (atual?.mensagem?.mensagemId === enviada.mensagemId) {
+			atual.mensagem = null;
+			salvarConfig(guild.id, c);
+		}
 		return 'apagada';
 	};
-	const canal = canalDeTexto(guild, c.mensagem.canalId);
+	const canal = canalDeTexto(guild, enviada.canalId);
 	if (!canal) return esquecer();
 	try {
-		await canal.messages.edit(c.mensagem.mensagemId, mensagemDePedidos(guild, c, c.mensagem.enviadaEm));
+		await canal.messages.edit(enviada.mensagemId, mensagemDePedidos(guild, p, enviada.enviadaEm));
 		return 'ok';
 	} catch (e) {
 		if (e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownMessage) return esquecer();
@@ -183,103 +493,240 @@ async function atualizarMensagemNoCanal(guild: Guild, c: ConfigEstoque): Promise
 	}
 }
 
+const textoDaAtualizacao = (r: string | null) =>
+	r === null
+		? ''
+		: r === 'ok'
+			? ' A mensagem no canal também foi atualizada.'
+			: r === 'apagada'
+				? ' A mensagem que estava no canal foi apagada: envie de novo.'
+				: ` Não consegui atualizar a mensagem no canal: ${r}.`;
+
 async function tratarPainel(i: Componente) {
+	// "est:<ação>[:<painel>[:<parte>]]"
+	const [, nome = '', id = '', extra = ''] = i.customId.split(':');
+	const acao = `est:${nome}`;
+	if (acao === ID_EST.inicio) return mostrar(i, painelEstoque(i.guild));
+	if (acao === ID_EST.criar) {
+		const c = lerConfig(i.guildId);
+		if (c.paineis.length >= MAX_PAINEIS) return mostrar(i, painelEstoque(i.guild, `${icone('aviso')} Dá para ter até ${MAX_PAINEIS} painéis: apague um para criar outro.`));
+		// O canal de logs de um painel que já existe vem escolhido (dá para trocar)
+		const logs = c.paineis.find((x) => canalDeTexto(i.guild, x.canalLogs))?.canalLogs ?? null;
+		const novo = painelPadrao(novoIdDePainel(c), logs);
+		c.paineis.push(novo);
+		salvarConfig(i.guildId, c);
+		console.log(`Painel de pedir estoque ${c.paineis.length} criado em "${i.guild.name}" por ${i.user.tag}.`);
+		const passos = logs ? `Os pedidos dele chegam em <#${logs}> (dá para trocar). Mude os textos em **Personalizar** e toque em **Enviar mensagem**.` : 'Escolha o **canal de logs**, mude os textos em **Personalizar** e toque em **Enviar mensagem**.';
+		return mostrar(i, telaDoPainel(i.guild, novo.id, `${icone('sucesso')} Painel ${c.paineis.length} criado! ${passos}`));
+	}
+
 	const c = lerConfig(i.guildId);
-	switch (i.customId) {
-		case ID_EST.inicio:
-			return mostrar(i, painelEstoque(i.guild));
+	const p = id ? acharPainel(c, id) : undefined;
+	// Um painel apagado, ou um botão de antes dos painéis (sem o id)
+	if (!p) return mostrar(i, painelEstoque(i.guild, id ? SUMIU : PAINEL_MUDOU));
+
+	switch (acao) {
+		case ID_EST.abrir:
+			return mostrar(i, telaDoPainel(i.guild, id));
+		case ID_EST.personalizar:
+			return mostrar(i, telaPersonalizar(i.guild, id));
 		case ID_EST.previa:
-			return mostrar(i, painelPrevia(i.guild));
+			return mostrar(i, telaPrevia(i.guild, id));
+		case ID_EST.apagar:
+			return mostrar(i, telaApagar(i.guild, id));
 		case ID_EST.logs:
 			if (!i.isButton()) return;
-			return i.showModal(modalLogs(i.guild, c));
+			return i.showModal(modalLogs(i.guild, p));
 		case ID_EST.enviar:
 			if (!i.isButton()) return;
-			if (!canalDeTexto(i.guild, c.canalLogs)) {
-				return mostrar(i, painelEstoque(i.guild, `${icone('aviso')} Escolha o **canal de logs** antes: é para lá que os pedidos vão.`));
-			}
-			return i.showModal(modalEnviar(i.guild, c));
-		case ID_EST.personalizar: {
+			if (!canalDeTexto(i.guild, p.canalLogs)) return mostrar(i, telaDoPainel(i.guild, id, `${icone('aviso')} Escolha o **canal de logs** antes: é para lá que os pedidos vão.`));
+			return i.showModal(modalEnviar(i.guild, p));
+		case ID_EST.editar: {
+			if (!i.isButton() || !ehParte(extra)) return;
+			const chave = `${i.guildId}:${i.user.id}:${id}:${extra}`;
+			const t = tentativas.get(chave);
+			tentativas.delete(chave);
+			return i.showModal(modalDaParte(p, extra, t));
+		}
+		case ID_EST.testar:
 			if (!i.isButton()) return;
-			const chave = `${i.guildId}:${i.user.id}`;
-			const t = tentativasAparencia.get(chave);
-			tentativasAparencia.delete(chave);
-			return i.showModal(modalPersonalizar(c, t));
+			return i.showModal(modalPedido(p, undefined, `${MODAL_EST.teste}:${id}`));
+		case ID_EST.padrao: {
+			p.textos = { ...PADRAO_TEXTOS_PEDIDO };
+			p.formulario = structuredClone(PADRAO_FORMULARIO) as FormularioDoPedido;
+			p.cor = PADRAO_COR;
+			salvarConfig(i.guildId, c);
+			console.log(`Textos do painel de estoque ${numeroDoPainel(c, id)} de "${i.guild.name}" voltaram ao padrão (por ${i.user.tag}).`);
+			if (p.mensagem) await i.deferUpdate();
+			const r = await atualizarMensagemNoCanal(i.guild, p);
+			return mostrar(i, telaPersonalizar(i.guild, id, `${icone('repetir')} Os textos, o formulário e a cor voltaram ao padrão (a espera entre pedidos continua a mesma).${textoDaAtualizacao(r)}`));
+		}
+		case ID_EST.confirmarApagar: {
+			await i.deferUpdate();
+			let problema = '';
+			if (p.mensagem) {
+				const canal = canalDeTexto(i.guild, p.mensagem.canalId);
+				try {
+					await canal?.messages.delete(p.mensagem.mensagemId);
+				} catch (e) {
+					if (!(e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownMessage)) {
+						problema = ` Não consegui apagar a mensagem dele em ${canal} (${explicarErro(e)}): apague à mão, o botão dela não funciona mais.`;
+					}
+				}
+			}
+			const atual = lerConfig(i.guildId);
+			const numero = numeroDoPainel(atual, id);
+			atual.paineis = atual.paineis.filter((x) => x.id !== id);
+			salvarConfig(i.guildId, atual);
+			console.log(`Painel de pedir estoque ${numero} apagado em "${i.guild.name}" por ${i.user.tag}.`);
+			return mostrar(i, painelEstoque(i.guild, `${icone('lixeira')} Painel ${numero} apagado.${problema}`));
+		}
+	}
+}
+
+/** Lê um campo de texto que pode não estar no formulário (aí vem vazio). */
+function valorDoCampo(i: ModalSubmitInteraction, id: string): string {
+	try {
+		return i.fields.getTextInputValue(id) ?? '';
+	} catch {
+		return '';
+	}
+}
+
+function valorDaLista(i: ModalSubmitInteraction, id: string): string {
+	try {
+		return i.fields.getStringSelectValues(id)[0] ?? '';
+	} catch {
+		return '';
+	}
+}
+
+const umaLinha = (v: string) => v.replace(/\s+/g, ' ').trim();
+/** Texto de várias linhas: sem espaços no fim das linhas e sem linhas em branco demais. */
+const variasLinhas = (v: string) =>
+	v
+		.split('\n')
+		.map((l) => l.trimEnd())
+		.join('\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+
+/** Aplica uma parte dos textos no painel. Devolve o problema (e nada muda) ou null. */
+function aplicarParte(p: PainelDePedidos, parte: Parte, v: Valores): string | null {
+	const t = p.textos;
+	const f = p.formulario;
+	switch (parte) {
+		case 'topo': {
+			const cooldown = lerInteiro(v.cooldown, 0, MAX_COOLDOWN);
+			const cor = v.cor.trim() ? lerCorHex(v.cor) : null;
+			if (!umaLinha(v.botao)) return 'escreva o texto do botão';
+			if (cooldown === null) return `a espera precisa ser um número de 0 a ${MAX_COOLDOWN} minutos`;
+			if (v.cor.trim() && cor === null) return 'a cor precisa ser um código como #FFFFFF';
+			Object.assign(t, { titulo: umaLinha(v.titulo), descricao: variasLinhas(v.descricao), botao: umaLinha(v.botao) });
+			p.cooldown = cooldown;
+			p.cor = cor;
+			return null;
+		}
+		case 'secoes':
+			Object.assign(t, { comoTitulo: umaLinha(v.comoTitulo), comoTexto: variasLinhas(v.comoTexto), incluirTitulo: umaLinha(v.incluirTitulo), incluirLista: variasLinhas(v.incluirLista) });
+			return null;
+		case 'atencao':
+			Object.assign(t, {
+				atencaoTitulo: umaLinha(v.atencaoTitulo),
+				atencaoTexto: variasLinhas(v.atencaoTexto),
+				prontoTitulo: umaLinha(v.prontoTitulo),
+				prontoTexto: variasLinhas(v.prontoTexto),
+				rodape: umaLinha(v.rodape),
+			});
+			return null;
+		case 'form': {
+			const titulo = umaLinha(v.titulo);
+			const produto = umaLinha(v.produtoRotulo);
+			const descricao = umaLinha(v.descricaoRotulo);
+			if (!titulo) return 'escreva o título do formulário';
+			if (!produto || !descricao) return 'escreva o título de cada campo';
+			f.titulo = titulo;
+			f.produto = { rotulo: produto, dica: umaLinha(v.produtoDica) };
+			f.descricao = { ...f.descricao, rotulo: descricao, dica: umaLinha(v.descricaoDica) };
+			return null;
+		}
+		case 'campos': {
+			const link = umaLinha(v.linkRotulo);
+			if (!link) return 'escreva o título do campo do link';
+			if (!ehModo(v.descricaoModo) || !ehModo(v.linkModo)) return 'escolha como fica cada campo';
+			f.link = { rotulo: link, dica: umaLinha(v.linkDica), modo: v.linkModo };
+			f.descricao = { ...f.descricao, modo: v.descricaoModo };
+			return null;
 		}
 	}
 }
 
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
+	// "est:m:<formulário>:<painel>[:<parte>]"
+	const [, , nome = '', id = '', extra = ''] = i.customId.split(':');
+	const qual = `est:m:${nome}`;
 	const c = lerConfig(i.guildId);
+	const p = id ? acharPainel(c, id) : undefined;
+	if (!p) return mostrar(i, painelEstoque(i.guild, id ? SUMIU : PAINEL_MUDOU));
 
-	if (i.customId === MODAL_EST.logs) {
-		const canal = canalDeTexto(i.guild, i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null);
-		if (!canal) return mostrar(i, painelEstoque(i.guild, `${icone('info')} Nada mudou.`));
-		c.canalLogs = canal.id;
-		salvarConfig(i.guildId, c);
-		console.log(`Canal de logs do estoque de "${i.guild.name}" agora é #${canal.name} (por ${i.user.tag}).`);
-		return mostrar(i, painelEstoque(i.guild, faltaNoCanal(i.guild, canal.id) ?? `${icone('sucesso')} Os pedidos vão chegar em ${canal}.`));
+	if (qual === MODAL_EST.teste) {
+		return mostrar(i, telaPersonalizar(i.guild, id, `${icone('teste')} Era só um teste: nenhum pedido foi enviado. É assim que o cliente vê o formulário.`));
 	}
 
-	if (i.customId === MODAL_EST.enviar) {
+	if (qual === MODAL_EST.logs) {
 		const canal = canalDeTexto(i.guild, i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null);
-		if (!canal) return mostrar(i, painelEstoque(i.guild, `${icone('info')} Nada foi enviado.`));
-		if (!canalDeTexto(i.guild, c.canalLogs)) return mostrar(i, painelEstoque(i.guild, `${icone('aviso')} Escolha o **canal de logs** antes: é para lá que os pedidos vão.`));
+		if (!canal) return mostrar(i, telaDoPainel(i.guild, id, `${icone('info')} Nada mudou.`));
+		p.canalLogs = canal.id;
+		salvarConfig(i.guildId, c);
+		console.log(`Canal de logs do painel de estoque ${numeroDoPainel(c, id)} de "${i.guild.name}" agora é #${canal.name} (por ${i.user.tag}).`);
+		return mostrar(i, telaDoPainel(i.guild, id, faltaNoCanal(i.guild, canal.id) ?? `${icone('sucesso')} Os pedidos desse painel vão chegar em ${canal}.`));
+	}
+
+	if (qual === MODAL_EST.enviar) {
+		const canal = canalDeTexto(i.guild, i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null);
+		if (!canal) return mostrar(i, telaDoPainel(i.guild, id, `${icone('info')} Nada foi enviado.`));
+		if (!canalDeTexto(i.guild, p.canalLogs)) return mostrar(i, telaDoPainel(i.guild, id, `${icone('aviso')} Escolha o **canal de logs** antes: é para lá que os pedidos vão.`));
 		const falta = faltaNoCanal(i.guild, canal.id);
-		if (falta) return mostrar(i, painelEstoque(i.guild, falta));
+		if (falta) return mostrar(i, telaDoPainel(i.guild, id, falta));
 		await i.deferUpdate();
 		try {
 			const enviadaEm = Date.now();
-			const msg = await canal.send(mensagemDePedidos(i.guild, c, enviadaEm));
+			const msg = await canal.send(mensagemDePedidos(i.guild, p, enviadaEm));
 			const atual = lerConfig(i.guildId);
-			atual.mensagem = { canalId: canal.id, mensagemId: msg.id, enviadaEm };
-			salvarConfig(i.guildId, atual);
-			console.log(`Mensagem de pedidos de estoque enviada em #${canal.name} ("${i.guild.name}") por ${i.user.tag}.`);
-			return mostrar(i, painelEstoque(i.guild, `${icone('sucesso')} Mensagem enviada em ${canal}.`));
+			const doPainel = acharPainel(atual, id);
+			if (doPainel) {
+				doPainel.mensagem = { canalId: canal.id, mensagemId: msg.id, enviadaEm };
+				salvarConfig(i.guildId, atual);
+			}
+			console.log(`Mensagem de pedidos de estoque (painel ${numeroDoPainel(atual, id)}) enviada em #${canal.name} ("${i.guild.name}") por ${i.user.tag}.`);
+			return mostrar(i, telaDoPainel(i.guild, id, `${icone('sucesso')} Mensagem enviada em ${canal}.`));
 		} catch (e) {
-			return mostrar(i, painelEstoque(i.guild, `${icone('aviso')} Não consegui enviar: ${explicarErro(e)}.`));
+			return mostrar(i, telaDoPainel(i.guild, id, `${icone('aviso')} Não consegui enviar: ${explicarErro(e)}.`));
 		}
 	}
 
-	if (i.customId === MODAL_EST.personalizar) {
-		const valores: ValoresAparencia = {
-			titulo: i.fields.getTextInputValue('titulo').replace(/\s+/g, ' ').trim(),
-			descricao: i.fields.getTextInputValue('descricao').trim(),
-			botao: i.fields.getTextInputValue('botao').replace(/\s+/g, ' ').trim(),
-			cooldown: i.fields.getTextInputValue('cooldown').trim(),
-			cor: i.fields.getTextInputValue('cor').trim(),
-		};
-		const cooldown = lerInteiro(valores.cooldown, 0, MAX_COOLDOWN);
-		const cor = valores.cor ? lerCorHex(valores.cor) : null;
-		const problema = !valores.titulo
-			? 'escreva o título'
-			: !valores.descricao
-				? 'escreva a descrição'
-				: !valores.botao
-					? 'escreva o texto do botão'
-					: cooldown === null
-						? `a espera precisa ser um número de 0 a ${MAX_COOLDOWN} minutos`
-						: valores.cor && cor === null
-							? 'a cor precisa ser um código como #FFFFFF'
-							: null;
-		if (problema || cooldown === null) {
-			tentativasAparencia.set(`${i.guildId}:${i.user.id}`, valores);
-			return mostrar(i, painelEstoque(i.guild, `${icone('aviso')} Nada mudou: ${problema}. Toque em **Personalizar** de novo: o que você escreveu foi guardado.`));
+	if (qual === MODAL_EST.parte && ehParte(extra)) {
+		const valores: Valores = {};
+		for (const x of CAMPOS[extra]) valores[x.id] = valorDoCampo(i, x.id);
+		if (extra === 'campos') {
+			valores.descricaoModo = valorDaLista(i, 'descricaoModo');
+			valores.linkModo = valorDaLista(i, 'linkModo');
 		}
-		Object.assign(c, { titulo: valores.titulo, descricao: valores.descricao, botao: valores.botao, cooldown, cor });
+		const problema = aplicarParte(p, extra, valores);
+		if (problema) {
+			if (tentativas.size > 1000) tentativas.clear();
+			tentativas.set(`${i.guildId}:${i.user.id}:${id}:${extra}`, valores);
+			return mostrar(i, telaPersonalizar(i.guild, id, `${icone('aviso')} Nada mudou: ${problema}. Toque em **Editar** de novo: o que você escreveu foi guardado.`));
+		}
 		salvarConfig(i.guildId, c);
+		console.log(`Textos do painel de estoque ${numeroDoPainel(c, id)} de "${i.guild.name}" mudaram (${TITULOS_DAS_PARTES[extra]}, por ${i.user.tag}).`);
+		if (!DA_MENSAGEM.includes(extra)) {
+			return mostrar(i, telaPersonalizar(i.guild, id, `${icone('sucesso')} Formulário salvo. Toque em **Testar formulário** para ver como ficou.`));
+		}
 		await i.deferUpdate();
-		const r = await atualizarMensagemNoCanal(i.guild, c);
-		const extra =
-			r === null
-				? ''
-				: r === 'ok'
-					? ' A mensagem no canal também foi atualizada.'
-					: r === 'apagada'
-						? ' A mensagem que estava no canal foi apagada: envie de novo.'
-						: ` Não consegui atualizar a mensagem no canal: ${r}.`;
-		return mostrar(i, painelEstoque(i.guild, `${icone('sucesso')} Aparência salva.${extra}`));
+		const r = await atualizarMensagemNoCanal(i.guild, p);
+		return mostrar(i, telaPersonalizar(i.guild, id, `${icone('sucesso')} Textos salvos.${textoDaAtualizacao(r)}`));
 	}
 }
 
@@ -291,7 +738,7 @@ interface ValoresPedido {
 	link: string;
 }
 
-/** O que o cliente escreveu quando o pedido não foi (para preencher de novo). */
+/** O que o cliente escreveu quando o pedido não foi (para preencher de novo): por pessoa e painel. */
 const tentativasPedido = new Map<string, ValoresPedido>();
 /** Pedidos sendo enviados agora (evita pedido duplicado com dois cliques rápidos). */
 const enviando = new Set<string>();
@@ -301,17 +748,42 @@ function guardarTentativa(chave: string, valores: ValoresPedido) {
 	tentativasPedido.set(chave, valores);
 }
 
-function modalPedido(t?: ValoresPedido) {
-	return new ModalBuilder()
-		.setCustomId(ID_PUBLICO_ESTOQUE.formulario)
-		.setTitle('Solicitar Produto para Estoque')
+/** O painel de um botão ou formulário do cliente ("…:<painel>"); os de antes dos painéis são do primeiro. */
+function painelDoId(customId: string): string {
+	const partes = customId.split(':');
+	const id = customId.startsWith(`${ID_PUBLICO_ESTOQUE.formulario}`) ? partes[3] : partes[2];
+	return id || PRIMEIRO_PAINEL;
+}
+
+/** O formulário do cliente, com os textos do painel. `customId`: outro id (o teste da equipe). */
+function modalPedido(p: PainelDePedidos, t?: ValoresPedido, customId = `${ID_PUBLICO_ESTOQUE.formulario}:${p.id}`) {
+	const f = p.formulario;
+	// O Discord recusa títulos com mais de 45 letras
+	const titulo = (valor: string, padrao: string) => umaLinha(valor).slice(0, 45) || padrao;
+	const dica = (valor: string) => umaLinha(valor).slice(0, 100) || undefined;
+	const modal = new ModalBuilder()
+		.setCustomId(customId)
+		.setTitle(titulo(f.titulo, PADRAO_FORMULARIO.titulo))
 		.addLabelComponents(
-			rotulo('Nome do Produto').setTextInputComponent(campo('produto', { dica: 'Digite o nome do produto', max: 100, obrigatorio: true, valor: t?.produto })),
-			rotulo('Descrição do Produto (opcional)').setTextInputComponent(
-				campo('descricao', { longo: true, dica: 'Descreva o produto, suas características e detalhes', max: 1000, valor: t?.descricao }),
+			rotulo(titulo(f.produto.rotulo, PADRAO_FORMULARIO.produto.rotulo)).setTextInputComponent(
+				campo('produto', { dica: dica(f.produto.dica), max: 100, obrigatorio: true, valor: t?.produto }),
 			),
-			rotulo('Link de Referência (opcional)').setTextInputComponent(campo('link', { dica: 'URL de exemplo ou referência do produto', max: 500, valor: t?.link })),
 		);
+	if (f.descricao.modo !== 'escondido') {
+		modal.addLabelComponents(
+			rotulo(titulo(f.descricao.rotulo, PADRAO_FORMULARIO.descricao.rotulo)).setTextInputComponent(
+				campo('descricao', { longo: true, dica: dica(f.descricao.dica), max: 1000, obrigatorio: f.descricao.modo === 'obrigatorio', valor: t?.descricao }),
+			),
+		);
+	}
+	if (f.link.modo !== 'escondido') {
+		modal.addLabelComponents(
+			rotulo(titulo(f.link.rotulo, PADRAO_FORMULARIO.link.rotulo)).setTextInputComponent(
+				campo('link', { dica: dica(f.link.dica), max: 500, obrigatorio: f.link.modo === 'obrigatorio', valor: t?.link }),
+			),
+		);
+	}
+	return modal;
 }
 
 /** Aceita "site.com/produto" (vira https://) e só endereços com domínio de verdade. */
@@ -327,36 +799,36 @@ export function lerLinkDoCliente(valor: string): string | null {
 const fechado = () =>
 	painel(container([texto(`${icone('aviso')} **Os pedidos de estoque não estão funcionando agora.**\n-# Avise a equipe do servidor.`)], VERMELHO));
 
-/** Por que a pessoa não pode pedir agora (pedidos sem canal de logs ou a espera entre pedidos). */
-function bloqueioDoPedido(guild: Guild, c: ConfigEstoque, userId: string): Painel | null {
-	if (!canalDeTexto(guild, c.canalLogs) || faltaNoCanal(guild, c.canalLogs)) return fechado();
-	const fim = liberadoEm(guild.id, userId, c.cooldown);
+/** Por que a pessoa não pode pedir agora (painel apagado, sem canal de logs ou a espera entre pedidos). */
+function bloqueioDoPedido(guild: Guild, p: PainelDePedidos | undefined, userId: string): Painel | null {
+	if (!p || !canalDeTexto(guild, p.canalLogs) || faltaNoCanal(guild, p.canalLogs)) return fechado();
+	const fim = liberadoEm(guild.id, userId, p.cooldown, p.id);
 	if (fim) {
 		return painel(container([texto(`${icone('ampulheta')} **Você fez um pedido há pouco.**\nVocê pode pedir de novo <t:${segundos(fim)}:R>.`)], AMARELO));
 	}
 	return null;
 }
 
-const painelCorrigir = (erro: string) =>
+const painelCorrigir = (erro: string, painelId: string) =>
 	painel(
 		container(
 			[
 				texto(`${icone('aviso')} **Seu pedido não foi enviado.**\n${erro}\n-# O que você escreveu foi guardado: toque em **Corrigir pedido**.`),
-				linha(botao(ID_PUBLICO_ESTOQUE.corrigir, 'Corrigir pedido', { estilo: ButtonStyle.Primary, emoji: icone('editar') })),
+				linha(botao(`${ID_PUBLICO_ESTOQUE.corrigir}:${painelId}`, 'Corrigir pedido', { estilo: ButtonStyle.Primary, emoji: icone('editar') })),
 			],
 			VERMELHO,
 		),
 	);
 
-function painelEnviado(p: PedidoEstoque, c: ConfigEstoque): Painel {
-	const proximo = c.cooldown ? ` Você pode fazer outro pedido <t:${segundos(p.criadoEm + c.cooldown * 60_000)}:R>.` : '';
+function painelEnviado(pedido: PedidoEstoque, cooldown: number): Painel {
+	const proximo = cooldown ? ` Você pode fazer outro pedido <t:${segundos(pedido.criadoEm + cooldown * 60_000)}:R>.` : '';
 	return painel(
 		container(
 			[
 				texto(
 					[
 						`### ${icone('sucesso')} Pedido enviado!`,
-						`A equipe vai avaliar **${textoDoCliente(p.produto)}**. Quando ele chegar ao estoque, você recebe um aviso na sua DM.`,
+						`A equipe vai avaliar **${textoDoCliente(pedido.produto)}**. Quando ele chegar ao estoque, você recebe um aviso na sua DM.`,
 						`-# Deixe sua DM aberta para receber o aviso.${proximo}`,
 					].join('\n'),
 				),
@@ -377,47 +849,66 @@ async function responderCliente(i: ButtonInteraction<'cached'> | ModalSubmitInte
 	return i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
 }
 
-async function tratarPublico(i: Interacao) {
-	if (i.isModalSubmit()) {
-		if (i.customId === ID_PUBLICO_ESTOQUE.formulario) await receberPedido(i);
-		return;
-	}
-	if (!i.isButton() || (i.customId !== ID_PUBLICO_ESTOQUE.solicitar && i.customId !== ID_PUBLICO_ESTOQUE.corrigir)) return;
-	const bloqueio = bloqueioDoPedido(i.guild, lerConfig(i.guildId), i.user.id);
-	if (bloqueio) return responderCliente(i, bloqueio);
-	return i.showModal(modalPedido(tentativasPedido.get(`${i.guildId}:${i.user.id}`)));
+/** Com mais de um painel, o pedido no canal de logs mostra por qual painel ele veio. */
+function origemDoPedido(guild: Guild, painelId: string): string | undefined {
+	const c = lerConfig(guild.id);
+	const p = acharPainel(c, painelId);
+	return p && c.paineis.length > 1 ? `${numeroDoPainel(c, painelId)}. ${nomeDoPainel(guild, p)}` : undefined;
 }
 
-async function receberPedido(i: ModalSubmitInteraction<'cached'>) {
-	const chave = `${i.guildId}:${i.user.id}`;
+async function tratarPublico(i: Interacao) {
+	const painelId = painelDoId(i.customId);
+	if (i.isModalSubmit()) {
+		if (i.customId === ID_PUBLICO_ESTOQUE.formulario || i.customId.startsWith(`${ID_PUBLICO_ESTOQUE.formulario}:`)) await receberPedido(i, painelId);
+		return;
+	}
+	if (!i.isButton()) return;
+	const [, nome] = i.customId.split(':');
+	if (`estoque:${nome}` !== ID_PUBLICO_ESTOQUE.solicitar && `estoque:${nome}` !== ID_PUBLICO_ESTOQUE.corrigir) return;
+	const p = acharPainel(lerConfig(i.guildId), painelId);
+	const bloqueio = bloqueioDoPedido(i.guild, p, i.user.id);
+	if (bloqueio || !p) return responderCliente(i, bloqueio ?? fechado());
+	return i.showModal(modalPedido(p, tentativasPedido.get(`${i.guildId}:${i.user.id}:${painelId}`)));
+}
+
+async function receberPedido(i: ModalSubmitInteraction<'cached'>, painelId: string) {
+	const chave = `${i.guildId}:${i.user.id}:${painelId}`;
+	const p = acharPainel(lerConfig(i.guildId), painelId);
+	const f = p?.formulario ?? PADRAO_FORMULARIO;
+	// Um campo que a equipe escondeu depois que o cliente abriu o formulário não conta
 	const valores: ValoresPedido = {
-		produto: i.fields.getTextInputValue('produto').replace(/\s+/g, ' ').trim(),
-		descricao: i.fields.getTextInputValue('descricao').trim(),
-		link: i.fields.getTextInputValue('link').trim(),
+		produto: umaLinha(valorDoCampo(i, 'produto')),
+		descricao: f.descricao.modo === 'escondido' ? '' : variasLinhas(valorDoCampo(i, 'descricao')),
+		link: f.link.modo === 'escondido' ? '' : valorDoCampo(i, 'link').trim(),
 	};
-	const c = lerConfig(i.guildId);
-	const bloqueio = bloqueioDoPedido(i.guild, c, i.user.id);
-	if (bloqueio) {
+	const bloqueio = bloqueioDoPedido(i.guild, p, i.user.id);
+	if (bloqueio || !p) {
 		guardarTentativa(chave, valores);
-		return responderCliente(i, bloqueio);
+		return responderCliente(i, bloqueio ?? fechado());
 	}
 	const link = valores.link ? lerLinkDoCliente(valores.link) : null;
+	const falta = (rotulo_: string) => `Preencha o campo **${trecho(rotulo_, 45)}**.`;
 	const erro = !valores.produto
-		? 'Escreva o nome do produto.'
-		: valores.link && !link
-			? 'O link de referência não parece um endereço válido. Use algo como https://site.com/produto ou deixe o campo vazio.'
-			: null;
+		? falta(f.produto.rotulo)
+		: f.descricao.modo === 'obrigatorio' && !valores.descricao
+			? falta(f.descricao.rotulo)
+			: f.link.modo === 'obrigatorio' && !valores.link
+				? falta(f.link.rotulo)
+				: valores.link && !link
+					? `O link não parece um endereço válido. Use algo como https://site.com/produto${f.link.modo === 'obrigatorio' ? '' : ' ou deixe o campo vazio'}.`
+					: null;
 	if (erro) {
 		guardarTentativa(chave, valores);
-		return responderCliente(i, painelCorrigir(erro));
+		return responderCliente(i, painelCorrigir(erro, painelId));
 	}
-	if (enviando.has(chave)) return responderCliente(i, painel(container([texto(`${icone('ampulheta')} Seu pedido ainda está sendo enviado.`)])));
+	const chaveEnvio = `${i.guildId}:${i.user.id}`;
+	if (enviando.has(chaveEnvio)) return responderCliente(i, painel(container([texto(`${icone('ampulheta')} Seu pedido ainda está sendo enviado.`)])));
 
-	enviando.add(chave);
+	enviando.add(chaveEnvio);
 	try {
 		await responderCliente(i, painel(container([texto(`${icone('ampulheta')} Enviando seu pedido para a equipe...`)])));
-		const canal = canalDeTexto(i.guild, c.canalLogs)!;
-		const p: PedidoEstoque = {
+		const canal = canalDeTexto(i.guild, p.canalLogs)!;
+		const pedido: PedidoEstoque = {
 			id: novoIdDePedido(i.guildId),
 			userId: i.user.id,
 			usuario: i.user.username,
@@ -429,9 +920,10 @@ async function receberPedido(i: ModalSubmitInteraction<'cached'>) {
 			logMensagemId: null,
 			avisadoEm: null,
 			avisadoPor: null,
+			painelId,
 		};
 		try {
-			p.logMensagemId = (await canal.send(cartaoDoPedido(p, i.user))).id;
+			pedido.logMensagemId = (await canal.send(cartaoDoPedido(pedido, i.user, origemDoPedido(i.guild, painelId)))).id;
 		} catch (e) {
 			console.warn(`Não consegui registrar um pedido de estoque em "${i.guild.name}": ${explicarErro(e)}`);
 			guardarTentativa(chave, valores);
@@ -440,7 +932,7 @@ async function receberPedido(i: ModalSubmitInteraction<'cached'>) {
 					container(
 						[
 							texto(`${icone('aviso')} **Não consegui enviar seu pedido para a equipe agora.**\n-# Tente de novo daqui a pouco. O que você escreveu foi guardado.`),
-							linha(botao(ID_PUBLICO_ESTOQUE.corrigir, 'Tentar de novo', { estilo: ButtonStyle.Primary, emoji: icone('repetir') })),
+							linha(botao(`${ID_PUBLICO_ESTOQUE.corrigir}:${painelId}`, 'Tentar de novo', { estilo: ButtonStyle.Primary, emoji: icone('repetir') })),
 						],
 						VERMELHO,
 					),
@@ -448,12 +940,12 @@ async function receberPedido(i: ModalSubmitInteraction<'cached'>) {
 				flags: FLAGS_PAINEL,
 			});
 		}
-		guardarPedido(i.guildId, p);
+		guardarPedido(i.guildId, pedido);
 		tentativasPedido.delete(chave);
-		console.log(`Pedido de estoque de ${i.user.tag} em "${i.guild.name}": ${p.produto}`);
-		return i.editReply({ ...painelEnviado(p, c), flags: FLAGS_PAINEL });
+		console.log(`Pedido de estoque de ${i.user.tag} em "${i.guild.name}": ${pedido.produto}`);
+		return i.editReply({ ...painelEnviado(pedido, p.cooldown), flags: FLAGS_PAINEL });
 	} finally {
-		enviando.delete(chave);
+		enviando.delete(chaveEnvio);
 	}
 }
 
@@ -538,7 +1030,7 @@ async function avisarCliente(i: ModalSubmitInteraction<'cached'>, id: string) {
 		}
 		const atualizado = marcarAvisado(i.guildId, p.id, i.user.id) ?? { ...p, avisadoEm: Date.now(), avisadoPor: i.user.id };
 		console.log(`Reestoque avisado para ${cliente.tag} em "${i.guild.name}" (${p.produto}) por ${i.user.tag}.`);
-		if (i.isFromMessage()) await i.editReply(cartaoDoPedido(atualizado, cliente)).catch(() => {});
+		if (i.isFromMessage()) await i.editReply(cartaoDoPedido(atualizado, cliente, origemDoPedido(i.guild, atualizado.painelId ?? PRIMEIRO_PAINEL))).catch(() => {});
 		return i.followUp(respostaDaEquipe(`${icone('reestoque')} Avisei ${cliente} na DM que **${textoDoCliente(p.produto)}** chegou ao estoque.`, VERDE));
 	} finally {
 		avisando.delete(p.id);
@@ -562,7 +1054,8 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 /** Resumo para o painel principal. */
 export function resumoEstoque(guild: Guild): string {
 	const c = lerConfig(guild.id);
-	if (!canalDeTexto(guild, c.canalLogs)) return 'não configurado';
+	if (!c.paineis.some((p) => canalDeTexto(guild, p.canalLogs))) return 'não configurado';
 	const n = aguardando(guild.id);
-	return n ? `${n} ${n === 1 ? 'pedido aguardando' : 'pedidos aguardando'} reestoque` : 'nenhum pedido aguardando';
+	const pedidos = n ? `${n} ${n === 1 ? 'pedido aguardando' : 'pedidos aguardando'} reestoque` : 'nenhum pedido aguardando';
+	return c.paineis.length > 1 ? `${c.paineis.length} painéis · ${pedidos}` : pedidos;
 }

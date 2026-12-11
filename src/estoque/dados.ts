@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
-import type { ConfigEstoque, PedidoEstoque } from '../tipos';
+import { mesclar, salvarModulo, verModulo } from '../armazenamento';
+import type { ConfigEstoque, FormularioDoPedido, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
 
 const MODULO = 'estoque';
 const MODULO_PEDIDOS = 'estoque_pedidos';
@@ -8,29 +8,104 @@ const MODULO_PEDIDOS = 'estoque_pedidos';
 export const LIMITE_PEDIDOS = 500;
 /** Maior espera entre pedidos que dá para escolher, em minutos (24 horas). */
 export const MAX_COOLDOWN = 24 * 60;
+/** Painéis de pedir estoque por servidor. */
+export const MAX_PAINEIS = 8;
+/** O primeiro painel (o de antes de existir mais de um): as mensagens antigas, sem id, são dele. */
+export const PRIMEIRO_PAINEL = 'principal';
 
-export const PADRAO_ESTOQUE = {
+export const PADRAO_TEXTOS_PEDIDO: Readonly<TextosDoPedido> = {
 	titulo: 'Solicitar Produtos para Estoque',
 	descricao: 'Peça um novo produto para que a equipe avalie e adicione à loja.',
+	comoTitulo: 'Como funciona?',
+	comoTexto:
+		'Clique no botão abaixo e preencha o formulário com os detalhes do produto que gostaria de ver disponível. Sua solicitação será encaminhada para a equipe administrativa.',
+	incluirTitulo: 'O que incluir',
+	incluirLista: 'Nome claro do produto\nDescrição com características relevantes\nLink de referência (opcional, mas acelera a análise)',
+	atencaoTitulo: 'Atenção',
+	atencaoTexto: 'Há um cooldown de **{espera}** entre solicitações.\nDetalhes claros aumentam a chance da equipe aprovar o pedido.',
+	prontoTitulo: 'Pronto para solicitar?',
+	prontoTexto: 'Clique no botão ao lado para abrir o formulário.',
 	botao: 'Solicitar Produto',
-	cooldown: 3,
-	cor: 0xffffff,
-} as const;
+	rodape: '{bot} / {servidor} • {data}',
+};
 
-const padrao = (): ConfigEstoque => ({
-	canalLogs: null,
+export const PADRAO_FORMULARIO: Readonly<FormularioDoPedido> = {
+	titulo: 'Solicitar Produto para Estoque',
+	produto: { rotulo: 'Nome do Produto', dica: 'Digite o nome do produto' },
+	descricao: { rotulo: 'Descrição do Produto (opcional)', dica: 'Descreva o produto, suas características e detalhes', modo: 'opcional' },
+	link: { rotulo: 'Link de Referência (opcional)', dica: 'URL de exemplo ou referência do produto', modo: 'opcional' },
+};
+
+export const PADRAO_COOLDOWN = 3;
+export const PADRAO_COR = 0xffffff;
+
+export const painelPadrao = (id: string, canalLogs: string | null = null): PainelDePedidos => ({
+	id,
+	canalLogs,
 	mensagem: null,
-	...PADRAO_ESTOQUE,
+	textos: { ...PADRAO_TEXTOS_PEDIDO },
+	formulario: structuredClone(PADRAO_FORMULARIO) as FormularioDoPedido,
+	cooldown: PADRAO_COOLDOWN,
+	cor: PADRAO_COR,
 	total: 0,
 	avisados: 0,
+	criadoEm: Date.now(),
 });
 
-/** Uma cópia da configuração (para mudar, use salvarConfig). */
-export const lerConfig = (guildId: string) => lerModulo(guildId, MODULO, padrao);
-export const salvarConfig = (guildId: string, c: ConfigEstoque, opcoes?: { logo?: boolean }) => salvarModulo(guildId, MODULO, c, opcoes);
+/** Antes dos painéis, a configuração era um painel só, com os campos soltos. */
+interface ConfigAntiga {
+	canalLogs?: string | null;
+	mensagem?: PainelDePedidos['mensagem'];
+	titulo?: string;
+	descricao?: string;
+	botao?: string;
+	cooldown?: number;
+	cor?: number | null;
+	total?: number;
+	avisados?: number;
+}
+
+function migrar(antiga: ConfigAntiga): PainelDePedidos {
+	const p = painelPadrao(PRIMEIRO_PAINEL, antiga.canalLogs ?? null);
+	p.mensagem = antiga.mensagem ?? null;
+	if (typeof antiga.titulo === 'string') p.textos.titulo = antiga.titulo;
+	if (typeof antiga.descricao === 'string') p.textos.descricao = antiga.descricao;
+	if (typeof antiga.botao === 'string') p.textos.botao = antiga.botao;
+	if (typeof antiga.cooldown === 'number') p.cooldown = antiga.cooldown;
+	if (antiga.cor !== undefined) p.cor = antiga.cor;
+	p.total = antiga.total ?? 0;
+	p.avisados = antiga.avisados ?? 0;
+	p.criadoEm = antiga.mensagem?.enviadaEm ?? Date.now();
+	return p;
+}
+
+/** Uma cópia da configuração (para mudar, use salvarConfig). Servidor novo: já vem com um painel. */
+export function lerConfig(guildId: string): ConfigEstoque {
+	const salvo = verModulo<ConfigEstoque & ConfigAntiga>(guildId, MODULO);
+	if (!salvo) return { paineis: [painelPadrao(PRIMEIRO_PAINEL)] };
+	const copia = structuredClone(salvo) as ConfigEstoque & ConfigAntiga;
+	const paineis = Array.isArray(copia.paineis) ? copia.paineis : [migrar(copia)];
+	// Campos novos ganham o padrão (os textos e o formulário também)
+	return { paineis: paineis.map((p) => mesclar(painelPadrao(p.id, null), p)) };
+}
+
+export const salvarConfig = (guildId: string, c: ConfigEstoque, opcoes?: { logo?: boolean }) => salvarModulo(guildId, MODULO, { paineis: c.paineis }, opcoes);
+
+export const acharPainel = (c: ConfigEstoque, id: string) => c.paineis.find((p) => p.id === id);
+/** O número do painel na lista (1, 2, 3...), para mostrar. */
+export const numeroDoPainel = (c: ConfigEstoque, id: string) => c.paineis.findIndex((p) => p.id === id) + 1;
+
+export function novoIdDePainel(c: ConfigEstoque): string {
+	let id: string;
+	do id = randomBytes(3).toString('hex');
+	while (acharPainel(c, id) || id === PRIMEIRO_PAINEL);
+	return id;
+}
 
 /** Os pedidos guardados, do mais antigo ao mais novo. Não mude a lista: use as funções abaixo. */
 export const verPedidos = (guildId: string): readonly PedidoEstoque[] => verModulo<PedidoEstoque[]>(guildId, MODULO_PEDIDOS) ?? [];
+/** O painel por onde o pedido veio. */
+export const painelDoPedido = (p: Pick<PedidoEstoque, 'painelId'>) => p.painelId ?? PRIMEIRO_PAINEL;
 
 export const obterPedido = (guildId: string, id: string): PedidoEstoque | undefined => {
 	const p = verPedidos(guildId).find((x) => x.id === id);
@@ -44,15 +119,22 @@ export function novoIdDePedido(guildId: string): string {
 	return id;
 }
 
-/** Guarda o pedido (depois que ele chegou no canal de logs) e conta mais um no total. */
-export function guardarPedido(guildId: string, p: PedidoEstoque) {
-	salvarModulo(guildId, MODULO_PEDIDOS, [...verPedidos(guildId), p].slice(-LIMITE_PEDIDOS), { logo: false });
+/** Conta mais um no painel (se ele ainda existir). */
+function contar(guildId: string, painelId: string, campo: 'total' | 'avisados') {
 	const c = lerConfig(guildId);
-	c.total++;
+	const painel = acharPainel(c, painelId);
+	if (!painel) return;
+	painel[campo]++;
 	salvarConfig(guildId, c);
 }
 
-/** Marca que o cliente foi avisado do reestoque e conta mais um aviso. */
+/** Guarda o pedido (depois que ele chegou no canal de logs) e conta mais um no painel. */
+export function guardarPedido(guildId: string, p: PedidoEstoque) {
+	salvarModulo(guildId, MODULO_PEDIDOS, [...verPedidos(guildId), p].slice(-LIMITE_PEDIDOS), { logo: false });
+	contar(guildId, painelDoPedido(p), 'total');
+}
+
+/** Marca que o cliente foi avisado do reestoque e conta mais um aviso no painel. */
 export function marcarAvisado(guildId: string, id: string, porId: string): PedidoEstoque | undefined {
 	const pedidos = verPedidos(guildId).map((x) => ({ ...x }));
 	const p = pedidos.find((x) => x.id === id);
@@ -60,23 +142,22 @@ export function marcarAvisado(guildId: string, id: string, porId: string): Pedid
 	p.avisadoEm = Date.now();
 	p.avisadoPor = porId;
 	salvarModulo(guildId, MODULO_PEDIDOS, pedidos, { logo: false });
-	const c = lerConfig(guildId);
-	c.avisados++;
-	salvarConfig(guildId, c);
+	contar(guildId, painelDoPedido(p), 'avisados');
 	return { ...p };
 }
 
-/** Quando a pessoa pode pedir de novo (0 = já pode). */
-export function liberadoEm(guildId: string, userId: string, cooldown: number, agora = Date.now()): number {
+/** Quando a pessoa pode pedir de novo nesse painel (0 = já pode). */
+export function liberadoEm(guildId: string, userId: string, cooldown: number, painelId: string, agora = Date.now()): number {
 	if (cooldown <= 0) return 0;
 	const pedidos = verPedidos(guildId);
 	for (let k = pedidos.length - 1; k >= 0; k--) {
-		if (pedidos[k].userId !== userId) continue;
+		if (pedidos[k].userId !== userId || painelDoPedido(pedidos[k]) !== painelId) continue;
 		const fim = pedidos[k].criadoEm + cooldown * 60_000;
 		return fim > agora ? fim : 0;
 	}
 	return 0;
 }
 
-/** Pedidos que ainda esperam o aviso de reestoque. */
-export const aguardando = (guildId: string) => verPedidos(guildId).filter((p) => !p.avisadoEm).length;
+/** Pedidos que ainda esperam o aviso de reestoque (de um painel, ou de todos). */
+export const aguardando = (guildId: string, painelId?: string) =>
+	verPedidos(guildId).filter((p) => !p.avisadoEm && (painelId === undefined || painelDoPedido(p) === painelId)).length;

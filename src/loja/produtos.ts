@@ -13,17 +13,30 @@ import {
 } from 'discord.js';
 import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
-import type { ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
+import type { ConfigJogos, ConfigOutros, ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { COR_CONTAS, COR_JOGOS, mensagemDaConta, mensagemDoJogo, type DadosDoPost } from './cartoes';
-import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo } from './ereemby';
+import {
+	COR_CONTAS,
+	COR_JOGOS,
+	COR_PRODUTOS,
+	PADRAO_TEXTOS_JOGO,
+	PADRAO_TEXTOS_PRODUTO,
+	mensagemDaConta,
+	mensagemDoJogo,
+	type DadosDoJogo,
+	type DadosDoPost,
+} from './cartoes';
+import { corDaCapa } from './cor-da-capa';
+import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo, type Produto } from './ereemby';
 import { ID_LOJA, MODULO_ATUALIZACOES } from './ids';
 import {
 	acharItem,
 	analisarConta,
+	appDaSteam,
 	codigoDoItem,
 	imagemDoJogo,
+	itemDoProduto,
 	itensDaLoja,
 	nomeDaConta,
 	semImagens,
@@ -34,37 +47,48 @@ import {
 } from './itens';
 
 /**
- * Produtos: posts automáticos da loja na Ereemby. Jogos: cada jogo novo na loja (com estoque)
- * vira um post. Contas: cada conta nova no estoque vira um post com Comprar, que muda para
- * Vendido quando o estoque acaba. Olho a loja a cada 2 minutos; ao ligar, o que já estava lá não
- * vira post (só o que entrar depois).
+ * Produtos: posts automáticos da loja na Ereemby. Produtos: cada produto novo na loja (com
+ * estoque) vira um post, menos os jogos da Steam e as contas. Jogos: cada jogo novo na loja (com
+ * estoque) vira um post. Contas: cada conta nova no estoque vira um post com Comprar, que muda
+ * para Vendido quando o estoque acaba. Olho a loja a cada 2 minutos; ao ligar, o que já estava lá
+ * não vira post (só o que entrar depois).
  */
 
 export const MODULO_PRODUTOS = 'produtos';
 const MODULO_VISTOS = 'produtos_vistos';
-export type TipoDePost = 'jogos' | 'contas';
-export const TIPOS_DE_POST: readonly TipoDePost[] = ['jogos', 'contas'];
+/** "outros" são os posts de Produtos (produtos novos que não são jogos nem contas). */
+export type TipoDePost = 'outros' | 'jogos' | 'contas';
+/** Na ordem do painel: Produtos no topo. */
+export const TIPOS_DE_POST: readonly TipoDePost[] = ['outros', 'jogos', 'contas'];
 export const INTERVALO_PRODUTOS = 2 * 60_000;
 const PRIMEIRA_OLHADA = 20_000;
 /** Posts de cada tipo por olhada: o resto sai nas próximas, para não lotar o canal de uma vez. */
 export const MAX_POR_VEZ = 5;
 const MAX_VISTOS = 5000;
 const MAX_HISTORICO = 5;
+/** Produtos novos esperando estoque que vêm com o estoque exato a cada olhada (cada um custa um pedido à loja). */
+const MAX_ESPERANDO = 10;
+
+const COR_PADRAO: Record<TipoDePost, number> = { outros: COR_PRODUTOS, jogos: COR_JOGOS, contas: COR_CONTAS };
 
 const padraoPostagem = (tipo: TipoDePost): ConfigPostagem => ({
 	ativo: false,
 	canalId: null,
 	produtos: [],
 	escolheuProdutos: false,
-	cor: tipo === 'jogos' ? COR_JOGOS : COR_CONTAS,
+	cor: COR_PADRAO[tipo],
 	cargoId: null,
 	ultimoErro: null,
 	historico: [],
 });
-export const padraoProdutos = (): ConfigProdutos => ({ jogos: padraoPostagem('jogos'), contas: padraoPostagem('contas') });
+export const padraoProdutos = (): ConfigProdutos => ({
+	outros: { ...padraoPostagem('outros'), corDaCapa: true, textos: { ...PADRAO_TEXTOS_PRODUTO }, categoriasDeFora: null },
+	jogos: { ...padraoPostagem('jogos'), corDaCapa: true, textos: { ...PADRAO_TEXTOS_JOGO } },
+	contas: padraoPostagem('contas'),
+});
 export const lerProdutos = (guildId: string) => lerModulo(guildId, MODULO_PRODUTOS, padraoProdutos);
 export const salvarProdutos = (guildId: string, c: ConfigProdutos) => salvarModulo(guildId, MODULO_PRODUTOS, c);
-const padraoVistos = (): VistosDaLoja => ({ jogos: null, contas: null });
+const padraoVistos = (): VistosDaLoja => ({ outros: null, jogos: null, contas: null });
 export const lerVistos = (guildId: string) => lerModulo(guildId, MODULO_VISTOS, padraoVistos);
 const salvarVistos = (guildId: string, v: VistosDaLoja) => salvarModulo(guildId, MODULO_VISTOS, v);
 
@@ -75,7 +99,7 @@ const normalizar = (t: string) =>
 		.toLowerCase();
 
 /** Sugestão: Jogos = produtos com "jogo" no nome (ou numa categoria de jogos); Contas = os das categorias de contas. */
-export function sugerirProdutos(cat: Catalogo, tipo: TipoDePost): string[] {
+export function sugerirProdutos(cat: Catalogo, tipo: Exclude<TipoDePost, 'outros'>): string[] {
 	const aVenda = cat.produtos.filter((p) => p.active);
 	const categoria = (p: (typeof aVenda)[number]) => normalizar(cat.categorias.get(p.category_id ?? '') ?? '');
 	if (tipo === 'jogos') {
@@ -86,6 +110,45 @@ export function sugerirProdutos(cat: Catalogo, tipo: TipoDePost): string[] {
 	}
 	const porCategoria = aVenda.filter((p) => /\bcontas?\b/.test(categoria(p)));
 	return (porCategoria.length ? porCategoria : aVenda.filter((p) => /\bcontas?\b/.test(normalizar(p.name)))).map((p) => p.id);
+}
+
+// ---------- O que fica de fora dos posts de Produtos ----------
+
+/** Jogos, games, Steam ou contas no nome da categoria. */
+const DE_JOGOS_OU_CONTAS = /\b(jogos?|games?|steam|contas?)\b/;
+
+/** As categorias de jogos e de contas, pelo nome: as que ficam de fora dos posts de Produtos se ninguém escolher outras. */
+export const categoriasDeJogosEContas = (cat: Catalogo): string[] =>
+	[...cat.categorias].filter(([, nome]) => DE_JOGOS_OU_CONTAS.test(normalizar(nome))).map(([id]) => id);
+
+/** As categorias que ficam de fora dos posts de Produtos (as escolhidas, ou as de jogos e de contas). */
+export const categoriasDeFora = (cat: Catalogo, cfg: Pick<ConfigOutros, 'categoriasDeFora'>) => new Set(cfg.categoriasDeFora ?? categoriasDeJogosEContas(cat));
+
+/** A imagem do produto (ou de uma variação) vem da Steam: é um jogo. */
+const temCapaDaSteam = (p: Produto, cat: Catalogo) =>
+	(p.images ?? []).some((x) => appDaSteam(x.url) !== null) || (cat.porProduto.get(p.id) ?? []).some((v) => appDaSteam(v.image) !== null);
+
+/** jogos/contas: dos posts de Jogos ou de Contas; categoria: de uma categoria de fora; steam: jogo da Steam (pela imagem); conta: "conta" no nome. */
+export type MotivoDeFora = 'jogos' | 'contas' | 'categoria' | 'steam' | 'conta';
+
+/** Por que um produto não vira post de Produtos (null = ele vira): os jogos da Steam e as contas têm os posts deles. */
+export function motivoDeFora(p: Produto, cat: Catalogo, c: Pick<ConfigProdutos, 'outros' | 'jogos' | 'contas'>, fora = categoriasDeFora(cat, c.outros)): MotivoDeFora | null {
+	if (c.jogos.produtos.includes(p.id)) return 'jogos';
+	if (c.contas.produtos.includes(p.id)) return 'contas';
+	if (p.category_id && fora.has(p.category_id)) return 'categoria';
+	if (temCapaDaSteam(p, cat)) return 'steam';
+	if (/\bcontas?\b/.test(normalizar(p.name))) return 'conta';
+	return null;
+}
+
+/** Os produtos à venda que podem virar post de Produtos agora (com estoque), do mais novo para o mais antigo. */
+export function produtosParaPostar(cat: Catalogo, c: ConfigProdutos): ItemDaLoja[] {
+	const fora = categoriasDeFora(cat, c.outros);
+	return cat.produtos
+		.filter((p) => p.active && !motivoDeFora(p, cat, c, fora))
+		.flatMap((p) => itemDoProduto(cat, p) ?? [])
+		.filter(temEstoque)
+		.sort((a, b) => b.criadoEm - a.criadoEm);
 }
 
 /** O nome da loja para os posts (o já buscado, se a Ereemby não responder agora). */
@@ -118,7 +181,7 @@ export function comTrava<T>(guildId: string, fazer: () => Promise<T>): Promise<T
 // ---------- O que já foi visto ----------
 
 /** Marca o que a loja tem agora como visto: ao ligar (ou ao mudar os produtos), só o que vier depois vira post. */
-export function fotografar(v: VistosDaLoja, tipo: TipoDePost, itens: ItemDaLoja[]) {
+export function fotografar(v: VistosDaLoja, tipo: Exclude<TipoDePost, 'outros'>, itens: ItemDaLoja[]) {
 	if (tipo === 'jogos') {
 		v.jogos = [...new Set([...(v.jogos ?? []), ...itens.map((i) => i.id)])].slice(-MAX_VISTOS);
 		return;
@@ -130,6 +193,11 @@ export function fotografar(v: VistosDaLoja, tipo: TipoDePost, itens: ItemDaLoja[
 		if (vista) vista.qtd = i.qtd;
 		else contas[i.id] = { qtd: i.qtd };
 	}
+}
+
+/** Nos posts de Produtos, todos os produtos da loja de agora ficam como vistos (até os desativados: voltar à venda não é ser novo). */
+export function fotografarProdutos(v: VistosDaLoja, cat: Catalogo) {
+	v.outros = [...new Set([...(v.outros ?? []), ...cat.produtos.map((p) => p.id)])].slice(-MAX_VISTOS);
 }
 
 function marcarRefazer(v: VistosDaLoja, tipo: TipoDePost) {
@@ -155,12 +223,12 @@ export function problemaDoCanal(guild: Guild, cfg: Pick<ConfigPostagem, 'canalId
 	return sem.length ? `me dar permissão em ${canal}: ${sem.join(', ')}` : null;
 }
 
-/** O que falta para os posts saírem (vazio = tudo certo). */
-export function pendenciasDosPosts(guild: Guild, cfg: ConfigPostagem): string[] {
+/** O que falta para os posts saírem (vazio = tudo certo). Os de Produtos olham a loja inteira: não têm produtos para escolher. */
+export function pendenciasDosPosts(guild: Guild, cfg: ConfigPostagem, tipo: TipoDePost): string[] {
 	const falta: string[] = [];
 	const canal = problemaDoCanal(guild, cfg);
 	if (canal) falta.push(canal);
-	if (!cfg.produtos.length) falta.push('escolher os produtos acompanhados');
+	if (tipo !== 'outros' && !cfg.produtos.length) falta.push('escolher os produtos acompanhados');
 	return falta;
 }
 
@@ -170,6 +238,17 @@ export const dadosDoPost = (guild: Guild, cfg: ConfigPostagem, loja: string): Da
 	cargoId: cfg.cargoId && guild.roles.cache.has(cfg.cargoId) ? cfg.cargoId : null,
 });
 
+/** Os dados do post de jogo (ou de produto): a cor ainda é a escolhida (a da capa sai em corDoPost, um a um). */
+export const dadosDoJogo = (guild: Guild, cfg: ConfigJogos, loja: string): DadosDoJogo & { corDaCapa: boolean } => ({
+	...dadosDoPost(guild, cfg, loja),
+	textos: cfg.textos,
+	corDaCapa: cfg.corDaCapa,
+});
+
+/** A cor da faixa do post de um jogo: a que mais aparece na capa, ou a escolhida no painel. */
+export const corDoPost = async (capa: string | null, d: Pick<DadosDoPost, 'cor'> & { corDaCapa: boolean }) =>
+	d.corDaCapa && capa ? ((await corDaCapa(capa)) ?? d.cor) : d.cor;
+
 export const contaDoItem = (item: ItemDaLoja, cat: Catalogo) => analisarConta(item, cat.categorias.get(item.produto.category_id ?? '') ?? null);
 
 type Postado = ConfigPostagem['historico'][number];
@@ -177,15 +256,16 @@ type Postado = ConfigPostagem['historico'][number];
 /** O Discord recusou o conteúdo do post (ex.: uma imagem com endereço que ele não aceita). */
 export const recusado = (e: unknown) => e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.InvalidFormBodyOrContentType;
 
-async function postarJogo(canal: TextChannel | NewsChannel, item: ItemDaLoja, d: DadosDoPost): Promise<Postado> {
+async function postarJogo(canal: TextChannel | NewsChannel, item: ItemDaLoja, dados: ReturnType<typeof dadosDoJogo>): Promise<Postado> {
 	const capa = await imagemDoJogo(item);
+	const d = { ...dados, cor: await corDoPost(capa, dados) };
 	let msg;
 	try {
-		msg = await canal.send(mensagemDoJogo(item, capa, d));
+		msg = await canal.send(mensagemDoJogo(item, capa, d, canal.guild));
 	} catch (e) {
 		// Sem a capa, se foi ela que o Discord recusou
 		if (!capa || !recusado(e)) throw e;
-		msg = await canal.send(mensagemDoJogo(item, null, d));
+		msg = await canal.send(mensagemDoJogo(item, null, d, canal.guild));
 	}
 	return { em: Date.now(), nome: item.nome, url: msg.url };
 }
@@ -227,7 +307,9 @@ async function marcarIndisponivel(guild: Guild, post: Post, itemId: string) {
 	try {
 		const msg = await canal.messages.fetch(post.mensagemId);
 		const json = msg.components.map((c) => c.toJSON());
-		const botoes = json.find((c) => c.type === ComponentType.ActionRow);
+		// A primeira fileira de botões: dentro do quadro (posts novos) ou logo depois dele (posts antigos)
+		const fileiras = json.flatMap((c) => (c.type === ComponentType.Container ? c.components : [c]));
+		const botoes = fileiras.find((c) => c.type === ComponentType.ActionRow);
 		if (botoes?.type !== ComponentType.ActionRow || botoes.components[0]?.type !== ComponentType.Button) return;
 		// O Comprar (link para o site, ou botão nos posts mais antigos) vira um botão desativado
 		const indisponivel: APIButtonComponentWithCustomId = {
@@ -269,15 +351,52 @@ function anotar(guild: Pick<Guild, 'id' | 'name'>, tipo: TipoDePost, r: Resultad
 	if (mudou) salvarProdutos(guild.id, c);
 }
 
-async function olharJogos(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, itens: ItemDaLoja[], loja: string): Promise<Resultado> {
+/** Os produtos novos sem estoque ainda: na próxima olhada, eles vêm com o estoque exato (a Ereemby não avisa quando o estoque chega). */
+const esperandoEstoque = new Set<string>();
+
+/** Os produtos novos na loja: os que são jogos ou contas ficam como vistos sem post; os outros, com estoque, viram post. */
+async function olharOutros(guild: Guild, c: ConfigProdutos, v: VistosDaLoja, cat: Catalogo, loja: string): Promise<Resultado> {
+	const vistos = (v.outros ??= []);
+	const conhecidos = new Set(vistos);
+	const fora = categoriasDeFora(cat, c.outros);
+	const novos: ItemDaLoja[] = [];
+	for (const p of cat.produtos) {
+		if (!p.active || conhecidos.has(p.id)) continue;
+		if (motivoDeFora(p, cat, c, fora)) {
+			// Jogo, conta ou de uma categoria de fora: não vira post, nem depois
+			vistos.push(p.id);
+			continue;
+		}
+		const item = itemDoProduto(cat, p);
+		if (item && temEstoque(item)) novos.push(item);
+		else if (p.has_variants && esperandoEstoque.size < MAX_ESPERANDO) esperandoEstoque.add(p.id);
+	}
+	return postarNovos(guild, c.outros, vistos, novos, loja);
+}
+
+async function olharJogos(guild: Guild, cfg: ConfigJogos, v: VistosDaLoja, itens: ItemDaLoja[], loja: string): Promise<Resultado> {
 	const vistos = (v.jogos ??= []);
 	const conhecidos = new Set(vistos);
-	const novos = itens.filter((i) => !conhecidos.has(i.id) && temEstoque(i)).sort((a, b) => a.criadoEm - b.criadoEm);
-	if (!novos.length) return { postados: [], erro: null };
+	return postarNovos(
+		guild,
+		cfg,
+		vistos,
+		itens.filter((i) => !conhecidos.has(i.id) && temEstoque(i)),
+		loja,
+	);
+}
+
+/** Posta os itens novos (os mais antigos primeiro, até MAX_POR_VEZ) e marca cada um como visto. */
+async function postarNovos(guild: Guild, cfg: ConfigJogos, vistos: string[], itens: ItemDaLoja[], loja: string): Promise<Resultado> {
+	const novos = [...itens].sort((a, b) => a.criadoEm - b.criadoEm);
+	if (!novos.length) {
+		if (vistos.length > MAX_VISTOS) vistos.splice(0, vistos.length - MAX_VISTOS);
+		return { postados: [], erro: null };
+	}
 	const falta = problemaDoCanal(guild, cfg);
 	if (falta) return { postados: [], erro: `falta ${falta}` };
 	const canal = canalDeTexto(guild, cfg.canalId)!;
-	const d = dadosDoPost(guild, cfg, loja);
+	const d = dadosDoJogo(guild, cfg, loja);
 	const postados: Postado[] = [];
 	for (const item of novos.slice(0, MAX_POR_VEZ)) {
 		try {
@@ -354,15 +473,24 @@ async function olharServidor(guild: Guild, cat: Catalogo, loja: string) {
 	for (const tipo of TIPOS_DE_POST) {
 		const cfg = c[tipo];
 		if (!cfg.ativo) continue;
-		const itens = itensDaLoja(cat, cfg.produtos);
+		const itens = tipo === 'outros' ? [] : itensDaLoja(cat, cfg.produtos);
 		if (v[tipo] === null || v.refazer?.includes(tipo)) {
 			// Primeira olhada depois de ligar: o que já está na loja não vira post
-			fotografar(v, tipo, itens);
+			if (tipo === 'outros') fotografarProdutos(v, cat);
+			else fotografar(v, tipo, itens);
 			tirarRefazer(v, tipo);
 			anotar(guild, tipo, { postados: [], erro: null });
 			continue;
 		}
-		anotar(guild, tipo, tipo === 'jogos' ? await olharJogos(guild, cfg, v, itens, loja) : await olharContas(guild, cfg, v, itens, cat, loja));
+		anotar(
+			guild,
+			tipo,
+			tipo === 'outros'
+				? await olharOutros(guild, c, v, cat, loja)
+				: tipo === 'jogos'
+					? await olharJogos(guild, c.jogos, v, itens, loja)
+					: await olharContas(guild, cfg, v, itens, cat, loja),
+		);
 	}
 	if (JSON.stringify(v) !== antes) salvarVistos(guild.id, v);
 }
@@ -375,7 +503,7 @@ let olhando = false;
 const comPostsLigados = () =>
 	servidoresComModulo(MODULO_PRODUTOS).filter((id) => {
 		const c = verModulo<ConfigProdutos>(id, MODULO_PRODUTOS);
-		return !!(c?.jogos?.ativo || c?.contas?.ativo);
+		return !!(c?.outros?.ativo || c?.jogos?.ativo || c?.contas?.ativo);
 	});
 
 /** Os produtos das Contas ligadas: eles precisam do estoque exato a cada olhada. */
@@ -396,7 +524,9 @@ export async function verificarProdutos(client = cliente): Promise<void> {
 	try {
 		let cat: Catalogo;
 		try {
-			cat = await buscarCatalogo({ atualizar: true, conferir: contasAcompanhadas(servidores) });
+			cat = await buscarCatalogo({ atualizar: true, conferir: new Set([...contasAcompanhadas(servidores), ...esperandoEstoque]) });
+			// Quem ainda espera estoque volta para a lista nesta olhada
+			esperandoEstoque.clear();
 		} catch (e) {
 			const erro = e instanceof ErroDaLoja ? e.message : 'não consegui ler a loja';
 			for (const id of servidores) {
@@ -446,10 +576,16 @@ export function ligarPosts(guild: Guild, tipo: TipoDePost, ligar: boolean): Prom
 		const v = lerVistos(guild.id);
 		let r: { vistos: number } | { semLoja: string };
 		try {
-			const itens = itensDaLoja(await buscarCatalogo({ atualizar: true, conferir: tipo === 'contas' ? c[tipo].produtos : [] }), c[tipo].produtos);
-			fotografar(v, tipo, itens);
+			const cat = await buscarCatalogo({ atualizar: true, conferir: tipo === 'contas' ? c[tipo].produtos : [] });
+			if (tipo === 'outros') {
+				fotografarProdutos(v, cat);
+				r = { vistos: cat.produtos.length };
+			} else {
+				const itens = itensDaLoja(cat, c[tipo].produtos);
+				fotografar(v, tipo, itens);
+				r = { vistos: itens.length };
+			}
 			tirarRefazer(v, tipo);
-			r = { vistos: itens.length };
 		} catch (e) {
 			marcarRefazer(v, tipo);
 			r = { semLoja: e instanceof ErroDaLoja ? e.message : 'não consegui ler a loja' };
@@ -459,8 +595,8 @@ export function ligarPosts(guild: Guild, tipo: TipoDePost, ligar: boolean): Prom
 	});
 }
 
-/** Troca os produtos acompanhados. O que os produtos novos na lista já têm não vira post. */
-export function mudarProdutosAcompanhados(guild: Guild, tipo: TipoDePost, produtos: string[], cat: Catalogo) {
+/** Troca os produtos acompanhados (de Jogos ou de Contas). O que os produtos novos na lista já têm não vira post. */
+export function mudarProdutosAcompanhados(guild: Guild, tipo: Exclude<TipoDePost, 'outros'>, produtos: string[], cat: Catalogo) {
 	return comTrava(guild.id, async () => {
 		const c = lerProdutos(guild.id);
 		const antes = new Set(c[tipo].produtos);
@@ -482,7 +618,7 @@ export function mudarProdutosAcompanhados(guild: Guild, tipo: TipoDePost, produt
 	});
 }
 
-/** Posta um item agora (pelo painel), fora da vez. */
+/** Posta um item agora (pelo painel), fora da vez. Nos posts de Produtos, o item é o produto inteiro (id do produto). */
 export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Promise<{ ok: true; nome: string; url: string } | { erro: string }> {
 	return comTrava(guild.id, async () => {
 		const cfg = lerProdutos(guild.id)[tipo];
@@ -490,26 +626,28 @@ export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Pro
 		if (falta) return { erro: `falta ${falta}` };
 		let cat: Catalogo;
 		try {
-			cat = await buscarCatalogo(tipo === 'contas' ? { atualizar: true, conferir: cfg.produtos } : {});
+			cat = await buscarCatalogo(
+				tipo === 'contas' ? { atualizar: true, conferir: cfg.produtos } : tipo === 'outros' ? { atualizar: true, conferir: [itemId] } : {},
+			);
 		} catch (e) {
 			return { erro: e instanceof ErroDaLoja ? e.message : 'não consegui ler a loja' };
 		}
-		const item = acharItem(cat, itemId);
-		if (!item) return { erro: 'esse item não está mais à venda' };
+		const produto = tipo === 'outros' ? cat.produtos.find((p) => p.id === itemId) : undefined;
+		const item = tipo === 'outros' ? (produto ? itemDoProduto(cat, produto) : null) : acharItem(cat, itemId);
+		if (!item) return { erro: tipo === 'outros' ? 'esse produto não está mais à venda' : 'esse item não está mais à venda' };
 		const loja = await nomeDaLoja();
-		const d = dadosDoPost(guild, cfg, loja);
 		const canal = canalDeTexto(guild, cfg.canalId)!;
 		const v = lerVistos(guild.id);
 		// Sem a primeira olhada ainda: marca para fazer, senão o resto da loja pareceria novo
 		if (v[tipo] === null) marcarRefazer(v, tipo);
 		let postado: Postado;
 		try {
-			if (tipo === 'jogos') {
-				postado = await postarJogo(canal, item, d);
-				const jogos = (v.jogos ??= []);
-				if (!jogos.includes(item.id)) jogos.push(item.id);
+			if (tipo === 'outros' || tipo === 'jogos') {
+				postado = await postarJogo(canal, item, dadosDoJogo(guild, lerProdutos(guild.id)[tipo], loja));
+				const vistos = (v[tipo] ??= []);
+				if (!vistos.includes(item.id)) vistos.push(item.id);
 			} else {
-				const r = await postarConta(canal, item, cat, d);
+				const r = await postarConta(canal, item, cat, dadosDoPost(guild, cfg, loja));
 				postado = r.postado;
 				if (item.qtd !== null) {
 					const contas = (v.contas ??= {});
@@ -528,11 +666,14 @@ export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Pro
 	});
 }
 
+/** "a", "a e b", "a, b e c". */
+const juntar = (lista: string[]) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} e ${lista.at(-1)}` : (lista[0] ?? ''));
+
 /** Linha do painel principal. */
 export function resumoProdutos(guild: Guild): string {
 	const c = verModulo<ConfigProdutos>(guild.id, MODULO_PRODUTOS);
-	const ligados = [c?.jogos?.ativo && 'Jogos', c?.contas?.ativo && 'Contas'].filter((x): x is string => !!x);
+	const ligados = [c?.outros?.ativo && 'Produtos', c?.jogos?.ativo && 'Jogos', c?.contas?.ativo && 'Contas'].filter((x): x is string => !!x);
 	const atualizacoes = !!verModulo<{ ativo?: boolean }>(guild.id, MODULO_ATUALIZACOES)?.ativo;
 	if (!ligados.length) return atualizacoes ? 'atualizações do site ligadas' : 'desligados';
-	return `posts de ${ligados.join(' e ')}${atualizacoes ? ' e atualizações do site' : ''} ligados`;
+	return `posts de ${juntar(atualizacoes ? [...ligados, 'atualizações do site'] : ligados)} ligados`;
 }

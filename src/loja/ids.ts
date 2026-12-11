@@ -1,12 +1,18 @@
-/** customIds do painel de Produtos ("prod:"); os de Jogos e Contas levam ":<tipo>" no fim. */
+/** customIds do painel de Produtos ("prod:"); os de Produtos, Jogos e Contas levam ":<tipo>" no fim (outros, jogos ou contas). */
 export const ID_PROD = {
 	inicio: 'prod:inicio',
-	/** Abre o painel de Jogos ou de Contas. */
+	/** Abre o painel de Produtos, de Jogos ou de Contas. */
 	tipo: 'prod:tipo',
 	ligar: 'prod:ligar',
 	canal: 'prod:canal',
 	cargo: 'prod:cargo',
 	cor: 'prod:cor',
+	/** Aparência dos posts de Jogos (ou de Produtos): textos, botão e cor. */
+	aparencia: 'prod:aparencia',
+	/** Formulário dos textos do post de jogo (ou de produto). */
+	textos: 'prod:textos',
+	/** Volta os textos, o botão e a cor dos posts de jogo (ou de produto) ao padrão. */
+	padrao: 'prod:padrao',
 	/** + ":<tipo>:<página>": a lista de produtos da loja. */
 	produtos: 'prod:produtos',
 	/** + ":<tipo>:<página>": o menu da página. */
@@ -15,6 +21,8 @@ export const ID_PROD = {
 	previa: 'prod:previa',
 	/** Menu "Postar agora". */
 	postar: 'prod:postar',
+	/** Posts de Produtos: o menu das categorias que ficam de fora. */
+	fora: 'prod:fora',
 	/** Conectar a loja (ou trocar a chave): só o dono do bot. */
 	conectar: 'prod:conectar',
 } as const;
@@ -22,6 +30,7 @@ export const ID_PROD = {
 export const MODAL_PROD = {
 	cor: 'prod:m:cor',
 	chave: 'prod:m:chave',
+	textos: 'prod:m:textos',
 } as const;
 
 /** Botões dos posts ("loja:"): qualquer pessoa usa. */

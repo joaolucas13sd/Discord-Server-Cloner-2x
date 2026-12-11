@@ -4,7 +4,7 @@ import { icone } from '../emojis';
 import type { ConfigAtualizacoes } from '../tipos';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { COR_ATUALIZACOES, mensagemDaNovidade, type BannerDoPost } from './cartoes';
+import { COR_ATUALIZACOES, PADRAO_TEXTOS_ATUALIZACAO, mensagemDaNovidade, type BannerDoPost } from './cartoes';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo } from './ereemby';
 import { MODULO_ATUALIZACOES } from './ids';
 import { enderecoDaNovidade, imagemDaNovidade, lerNovidades, type Novidade } from './novidades';
@@ -37,6 +37,8 @@ export const padraoAtualizacoes = (): ConfigAtualizacoes => ({
 	cor: COR_ATUALIZACOES,
 	cargoId: null,
 	banner: null,
+	animacao: true,
+	textos: { ...PADRAO_TEXTOS_ATUALIZACAO },
 	vistas: null,
 	ultimoErro: null,
 	pulou: null,
@@ -105,18 +107,19 @@ export function esquecerNovidades() {
 
 // ---------- Os posts ----------
 
-/** O que o post precisa saber da loja: o endereço do site e os produtos (para os links e as imagens). */
+/** O que o post precisa saber da loja: o endereço do site, o nome e os produtos (para os links e as imagens). */
 interface Contexto {
 	site: string;
+	loja: string;
 	cat: Catalogo | null;
 }
 
-/** O endereço do site (da loja conectada). */
-async function enderecoDoSite(): Promise<string | null> {
+/** O endereço do site e o nome da loja conectada. */
+async function dadosDoSite(): Promise<{ site: string; loja: string } | null> {
 	if (!lojaConfigurada()) return null;
 	const loja = await buscarLoja().catch(() => buscarLoja.agora());
 	try {
-		return loja ? new URL(loja.url).origin : null;
+		return loja ? { site: new URL(loja.url).origin, loja: loja.name.trim() || 'loja' } : null;
 	} catch {
 		return null;
 	}
@@ -124,10 +127,10 @@ async function enderecoDoSite(): Promise<string | null> {
 
 /** Lê a loja para montar os posts (só quando tem post para fazer). */
 async function lerContexto(): Promise<Contexto | { erro: string }> {
-	const site = await enderecoDoSite();
-	if (!site) return { erro: lojaConfigurada() ? 'não consegui ler o endereço do site (a loja não respondeu)' : 'falta conectar a loja (Conectar loja, no painel de Produtos)' };
+	const dados = await dadosDoSite();
+	if (!dados) return { erro: lojaConfigurada() ? 'não consegui ler o endereço do site (a loja não respondeu)' : 'falta conectar a loja (Conectar loja, no painel de Produtos)' };
 	const cat = await buscarCatalogo().catch(() => buscarCatalogo.agora() ?? null);
-	return { site, cat };
+	return { ...dados, cat };
 }
 
 /** O banner do post: o escolhido no painel ou, sem ele, a imagem do produto da atualização. */
@@ -146,7 +149,8 @@ function bannerDoPost(n: Novidade, cfg: ConfigAtualizacoes, cat: Catalogo | null
 export function montarPost(guild: Guild, cfg: ConfigAtualizacoes, n: Novidade, ctx: Contexto, comBanner = true) {
 	const cargoId = cfg.cargoId && guild.roles.cache.has(cfg.cargoId) ? cfg.cargoId : null;
 	const banner = comBanner ? bannerDoPost(n, cfg, ctx.cat) : null;
-	return { post: mensagemDaNovidade(n, enderecoDaNovidade(n, ctx.site, ctx.cat), banner, { cor: cfg.cor, cargoId }), banner };
+	const post = mensagemDaNovidade(n, enderecoDaNovidade(n, ctx.site, ctx.cat), banner, { cor: cfg.cor, cargoId, textos: cfg.textos, loja: ctx.loja, guild });
+	return { post, banner };
 }
 
 type Postado = ConfigAtualizacoes['historico'][number];

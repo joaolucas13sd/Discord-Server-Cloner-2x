@@ -1,3 +1,5 @@
+// Primeiro de tudo: reinicia o processo com as opções que gastam menos memória (veja o arquivo)
+import './memoria-inicial';
 import 'dotenv/config';
 import {
 	ApplicationFlags,

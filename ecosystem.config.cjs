@@ -7,7 +7,14 @@ module.exports = {
 			script: 'lib/index.js',
 			autorestart: true,
 			max_memory_restart: '300M',
-			env: { NODE_ENV: 'production' },
+			// Menos memória (o mesmo que src/memoria-inicial.ts faz fora do pm2)
+			node_args: ['--max-semi-space-size=1', '--expose-gc'],
+			env: {
+				NODE_ENV: 'production',
+				MALLOC_MMAP_THRESHOLD_: '131072',
+				MALLOC_TRIM_THRESHOLD_: '131072',
+				MALLOC_ARENA_MAX: '2',
+			},
 		},
 	],
 };

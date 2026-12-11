@@ -1,17 +1,23 @@
-import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, type MediaGalleryItemBuilder } from 'discord.js';
-import { icone } from '../emojis';
+import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, escapeMarkdown, type Guild, type MediaGalleryItemBuilder } from 'discord.js';
+import { FUSO, partesNoFuso } from '../agendamentos/tempo';
+import { emojiDoBotao, emojiPorNome, icone, trocarAtalhos } from '../emojis';
+import type { TextosDaAtualizacao, TextosDoJogo } from '../tipos';
 import { botao, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { formatarPreco } from './ereemby';
 import { ID_LOJA } from './ids';
 import { iconeDoDado, type AbaDaConta, type Conta, type ItemDaLoja } from './itens';
 import { dataPorExtenso, type Novidade } from './novidades';
+import type { BannerGerado } from './vestiario-banner';
 
 /**
- * Os posts dos produtos: o do jogo novo (estilo vitrine: título com link, capa grande e rodapé)
- * e o da conta nova no estoque (dados da conta, imagens, código e os botões Comprar e preço).
+ * Os posts dos produtos: o do jogo novo (estilo vitrine: título com link, capa grande, o botão
+ * Comprar Agora e rodapé) e o da conta nova no estoque (dados da conta, imagens, código e os
+ * botões Comprar e preço).
  */
 
 export const COR_JOGOS = 0x895cf5;
+/** Verde: produto novo à venda. */
+export const COR_PRODUTOS = 0x22c55e;
 export const COR_CONTAS = 0xe0262e;
 /** Laranja, como os botões do site. */
 export const COR_ATUALIZACOES = 0xf59e0b;
@@ -21,6 +27,11 @@ export interface DadosDoPost {
 	loja: string;
 	cor: number;
 	cargoId: string | null;
+}
+
+/** O post de jogo também leva os textos escolhidos no painel (a cor já vem resolvida: a da capa ou a escolhida). */
+export interface DadosDoJogo extends DadosDoPost {
+	textos: TextosDoJogo;
 }
 
 export type EstadoDaConta = 'venda' | 'vendido' | 'indisponivel';
@@ -42,21 +53,105 @@ function comCargo(components: (ReturnType<typeof container> | ReturnType<typeof 
 
 const unidades = (qtd: number) => `${qtd} ${qtd === 1 ? 'unidade disponível' : 'unidades disponíveis'}`;
 
-/** O post de um jogo novo na loja. */
-export function mensagemDoJogo(item: ItemDaLoja, capa: string | null, d: DadosDoPost) {
-	const linhas = [
-		`### [${rotuloDeLink(item.nome)}](${item.url})`,
-		`${icone('sucesso')} **Já disponível na ${trecho(d.loja, 80)}!**`,
-		'',
-		...(item.qtd !== null ? [`${icone('chave')} [${item.qtd}] ${item.qtd === 1 ? 'unidade disponível' : 'unidades disponíveis'}`] : []),
-		item.automatica ? `${icone('raio')} Entrega imediata` : `${icone('suporte')} Entrega pelo atendimento`,
-		`${icone('cadeado')} Compra 100% segura`,
-		'',
-		`${icone('link')} [Confira o jogo e compre aqui](${item.url})`,
-	];
-	const itens: ItemDoContainer[] = [texto(linhas.join('\n'))];
+/** Os textos do post de jogo quando ninguém mudou nada no painel. */
+export const PADRAO_TEXTOS_JOGO: Readonly<TextosDoJogo> = {
+	destaque: ':sucesso: **Já disponível na {loja}!**',
+	lista: ':chave: {unidades}\n:raio: {entrega}\n:cadeado: Compra 100% segura',
+	rodape: '{LOJA} • NOVO NO CATÁLOGO',
+	botao: 'Comprar Agora',
+};
+
+/** Os textos do post de produto novo quando ninguém mudou nada no painel. */
+export const PADRAO_TEXTOS_PRODUTO: Readonly<TextosDoJogo> = {
+	destaque: ':sucesso: **Novo na {loja}!**',
+	lista: ':moedas: **Preço:** {preco}\n:chave: {unidades}\n:raio: {entrega}\n:cadeado: Compra 100% segura',
+	rodape: '{LOJA} • NOVO NA LOJA',
+	botao: 'Comprar Agora',
+};
+
+/** As palavras que os textos do post de jogo aceitam, com o que cada uma vira. */
+export const PALAVRAS_DO_JOGO = [
+	['{jogo}', 'nome do jogo'],
+	['{loja}', 'nome da loja'],
+	['{preco}', 'preço'],
+	['{qtd}', 'só o número de unidades'],
+	['{unidades}', '[10] unidades disponíveis'],
+	['{entrega}', 'Entrega imediata ou pelo atendimento'],
+] as const;
+
+/** As do post de produto novo: as mesmas, com {produto} no lugar de {jogo} (o preço pode ser "a partir de"). */
+export const PALAVRAS_DO_PRODUTO = [
+	['{produto}', 'nome do produto'],
+	['{loja}', 'nome da loja'],
+	['{preco}', 'preço (a partir de R$ X, se as variações têm preços diferentes)'],
+	['{qtd}', 'só o número de unidades'],
+	['{unidades}', '[10] unidades disponíveis'],
+	['{entrega}', 'Entrega imediata ou pelo atendimento'],
+] as const;
+
+const PALAVRA = /\{(\w{1,20})\}/g;
+const QUANTIDADE = /\{(qtd|unidades)\}/i;
+const encurtar = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
+/** O Discord só aceita botão de link com endereço http(s) de até 512 caracteres. */
+const linkDeBotao = (url: string) => /^https?:\/\/\S+$/i.test(url) && url.length <= 512;
+
+/**
+ * Troca as palavras ({jogo} ou {produto}, {loja}...) pelos dados do item e os :ícones: pelos emojis. Em
+ * maiúsculas ({LOJA}), o valor sai em maiúsculas. Linhas com {qtd} ou {unidades} somem quando a
+ * loja não controla o estoque. `rotulo`: para o texto de um botão (sem markdown e sem emojis).
+ */
+export function preencherTextoDoJogo(modelo: string, item: ItemDaLoja, loja: string, opcoes: { guild?: Guild; rotulo?: boolean } = {}): string {
+	const bruto = (t: string) => t.replace(/\s+/g, ' ').trim();
+	const valor = (t: string, max: number) => (opcoes.rotulo ? encurtar(bruto(t), max) : trecho(t, max));
+	const preco = formatarPreco(item.preco, item.moeda);
+	const valores: Record<string, string> = {
+		jogo: valor(item.nome, 150),
+		produto: valor(item.nome, 150),
+		loja: valor(loja, 80),
+		preco: item.aPartirDe ? `a partir de ${preco}` : preco,
+		qtd: item.qtd === null ? '' : String(item.qtd),
+		unidades: item.qtd === null ? '' : `[${item.qtd}] ${item.qtd === 1 ? 'unidade disponível' : 'unidades disponíveis'}`,
+		entrega: item.automatica ? 'Entrega imediata' : 'Entrega pelo atendimento',
+	};
+	const trocar = (linha: string) =>
+		linha.replace(PALAVRA, (original, nome: string) => {
+			if (nome in valores) return valores[nome];
+			const minusculo = nome.toLowerCase();
+			return minusculo in valores && nome === nome.toUpperCase() ? valores[minusculo].toUpperCase() : original;
+		});
+	return modelo
+		.split('\n')
+		.flatMap((linha) => {
+			if (item.qtd === null && QUANTIDADE.test(linha)) return [];
+			if (opcoes.rotulo) return [trocar(linha)];
+			// O raio do padrão vira o fone quando a entrega é pelo atendimento
+			const comIcone = !item.automatica && /\{entrega\}/i.test(linha) ? linha.replace(/^(\s*):raio:/, '$1:suporte:') : linha;
+			// Os ícones antes das palavras: assim um ":" no nome do jogo não vira emoji
+			return [trocar(trocarAtalhos(comIcone, opcoes.guild))];
+		})
+		.join('\n');
+}
+
+/**
+ * O post de um jogo novo na loja (e o de um produto novo, com o produto inteiro como item): nome
+ * com link, destaque, lista, capa, o botão Comprar Agora e o rodapé.
+ */
+export function mensagemDoJogo(item: ItemDaLoja, capa: string | null, d: DadosDoJogo, guild?: Guild) {
+	const preencher = (modelo: string, max: number) => encurtar(preencherTextoDoJogo(modelo, item, d.loja, { guild }).trim(), max);
+	const destaque = preencher(d.textos.destaque, 400);
+	const lista = preencher(d.textos.lista, 2000);
+	const rodape = preencher(d.textos.rodape, 400).replace(/\s*\n\s*/g, ' ');
+	const topo = [linkDeBotao(item.url) ? `### [${rotuloDeLink(item.nome)}](${item.url})` : `### ${trecho(item.nome, 200)}`];
+	if (destaque) topo.push(destaque);
+	if (lista) topo.push('', lista);
+	const itens: ItemDoContainer[] = [texto(topo.join('\n'))];
 	if (capa) itens.push(galeria([capa], trecho(item.nome, 200)));
-	itens.push(texto(`-# ${trecho(d.loja.toUpperCase(), 80)} • NOVO NO CATÁLOGO`));
+	// Comprar Agora leva direto para a página do jogo no site (botão de link: o Discord mostra esses em cinza)
+	if (linkDeBotao(item.url)) {
+		const rotulo = encurtar(preencherTextoDoJogo(d.textos.botao, item, d.loja, { rotulo: true }).replace(/\s+/g, ' ').trim(), 80) || PADRAO_TEXTOS_JOGO.botao;
+		itens.push(linha(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(item.url).setLabel(rotulo).setEmoji(icone('carrinho'))));
+	}
+	if (rodape) itens.push(texto(`-# ${rodape}`));
 	return comCargo([container(itens, d.cor)], d.cargoId);
 }
 
@@ -102,18 +197,44 @@ export function mensagemDaConta(item: ItemDaLoja, conta: Conta, codigo: string, 
 	);
 	const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(paginaDaLoja(item.url)).setLabel('Ver na loja').setEmoji(icone('loja'))];
 	if (conta.rastreador) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(conta.rastreador.url).setLabel(conta.rastreador.rotulo).setEmoji(icone('grafico')));
-	const linhas = [linha(principal, preco, ...abas.slice(0, 1))];
-	if (abas.length > 1) linhas.push(linha(...abas.slice(1)));
-	linhas.push(linha(...links));
-	return comCargo([container(itens, d.cor), ...linhas], d.cargoId);
+	// Os botões ficam dentro do quadro do post, depois de uma linha
+	itens.push(separador(), linha(principal, preco, ...abas.slice(0, 1)));
+	if (abas.length > 1) itens.push(linha(...abas.slice(1)));
+	itens.push(linha(...links));
+	return comCargo([container(itens, d.cor)], d.cargoId);
 }
 
 export const PRIVADA = (MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral) as MessageFlags.IsComponentsV2;
 
-/** Resposta (só para quem tocou) com os itens de uma aba do vestiário, em grade. */
-export function mensagemDaAba(aba: AbaDaConta, codigo: string, cor: number) {
+const tituloDaAba = (aba: AbaDaConta, codigo: string) => texto(`### ${icone(iconeDoDado(`${aba.chave} ${aba.nome}`))} ${trecho(aba.nome, 60)} — ${codigo}`);
+const itensNaAba = (aba: AbaDaConta) => {
+	const n = Math.max(aba.total, aba.itens.length);
+	return `${n} ${n === 1 ? 'item' : 'itens'}`;
+};
+
+/** Enquanto a imagem da aba é montada (leva um ou dois segundos na primeira vez). */
+export function mensagemMontandoAba(aba: AbaDaConta, codigo: string, cor: number) {
+	const itens = [tituloDaAba(aba, codigo), texto(`-# ${icone('ampulheta')} Montando a imagem com os ${itensNaAba(aba)}…`)];
+	return { components: [container(itens, cor)], flags: PRIVADA, allowedMentions: { parse: [] as never[] } };
+}
+
+/**
+ * Resposta (só para quem tocou) com os itens de uma aba do vestiário: a imagem montada pelo bot
+ * (todos os itens num banner só, como no jogo) ou, sem ela, as imagens do site em grade.
+ */
+export function mensagemDaAba(aba: AbaDaConta, codigo: string, cor: number, banner?: BannerGerado | null) {
+	const titulo = tituloDaAba(aba, codigo);
+	if (banner) {
+		const itens = [titulo, galeria([`attachment://${banner.nome}`], trecho(`${aba.nome} — ${codigo}`, 200)), texto(`-# ${itensNaAba(aba)} nesta aba`)];
+		return {
+			components: [container(itens, cor)],
+			files: [{ attachment: banner.caminho, name: banner.nome }],
+			flags: PRIVADA,
+			allowedMentions: { parse: [] as never[] },
+		};
+	}
 	const imagens = aba.itens.flatMap((x) => (x.imagem ? [x.imagem] : [])).slice(0, 40);
-	const itens: ItemDoContainer[] = [texto(`### ${icone(iconeDoDado(`${aba.chave} ${aba.nome}`))} ${trecho(aba.nome, 60)} — ${codigo}`)];
+	const itens: ItemDoContainer[] = [titulo];
 	for (let n = 0; n < imagens.length; n += 10) itens.push(galeria(imagens.slice(n, n + 10)));
 	const nomes: string[] = [];
 	let tamanho = 0;
@@ -156,43 +277,130 @@ export interface BannerDoPost {
 	arquivo?: { caminho: string; nome: string };
 }
 
-/** Uma linha em destaque (código): sem quebras de linha e sem crases, que fechariam o destaque. */
-function emCodigo(valor: string, max = 500) {
-	const limpo = valor.replace(/\s+/g, ' ').replace(/`/g, "'").trim();
-	return limpo ? `\`${limpo.length > max ? `${limpo.slice(0, max - 1)}…` : limpo}\`` : '';
+/** Os textos da Nota de Atualização quando ninguém mudou nada no painel. */
+export const PADRAO_TEXTOS_ATUALIZACAO: Readonly<TextosDaAtualizacao> = {
+	titulo: ':sino: Nota de Atualização | {titulo}',
+	saudacao: '{saudacao}, {cargo}!',
+	secao: '{secao}',
+	fechamento: ':fixar: Essa atualização já está valendo no site da {loja}. Aproveite!',
+	botao: 'Conferir Atualização',
+};
+
+/** As palavras que os textos da Nota de Atualização aceitam, com o que cada uma vira. */
+export const PALAVRAS_DA_ATUALIZACAO = [
+	['{titulo}', 'título da atualização'],
+	['{tag}', 'Novo, Melhoria, Promoção...'],
+	['{data}', 'dia da atualização'],
+	['{loja}', 'nome da loja'],
+	['{saudacao}', 'Bom dia, Boa tarde ou Boa noite'],
+	['{cargo}', 'o cargo marcado (sem cargo: “pessoal”)'],
+	['{secao}', 'Novo recurso, O que melhorou... (pela tag, com ícone)'],
+] as const;
+
+const semAcento = (t: string) =>
+	t
+		.normalize('NFD')
+		.replace(/[̀-ͯ]/g, '')
+		.toLowerCase();
+
+/** O título da lista de detalhes, pela tag da atualização (com o ícone). */
+export function secaoDaTag(tag: string | null): string {
+	const t = semAcento(tag ?? '');
+	if (/melhoria|ajuste/.test(t)) return ':grafico: **O que melhorou**';
+	if (/promo|black|cupom|desconto|natal|oferta/.test(t)) return ':desconto: **Como aproveitar**';
+	if (/corre|conserto|bug/.test(t)) return ':check: **O que foi corrigido**';
+	if (/novo|nova|lancamento/.test(t)) return ':foguete: **Novo recurso**';
+	return ':brilho: **O que mudou**';
+}
+
+/** Bom dia, Boa tarde ou Boa noite, pela hora no fuso do bot. */
+export function saudacaoDaHora(instante = Date.now()): string {
+	const { hora } = partesNoFuso(instante, FUSO);
+	return hora >= 5 && hora < 12 ? 'Bom dia' : hora >= 12 && hora < 18 ? 'Boa tarde' : 'Boa noite';
+}
+
+/** O que a Nota de Atualização precisa além da atualização em si. */
+export interface DadosDaNovidade extends Pick<DadosDoPost, 'cor' | 'cargoId' | 'loja'> {
+	textos: TextosDaAtualizacao;
+	guild?: Guild;
+	/** Para a saudação (o padrão é agora). */
+	agora?: number;
 }
 
 /** Espaço do texto do post (o Discord aceita 4000 caracteres por mensagem). */
 const LIMITE_DO_TEXTO = 3600;
 
 /**
- * O post de uma atualização do site, no estilo dos change-logs: título, a atualização em negrito
- * com cada detalhe em destaque, o resumo, o banner e o botão Conferir Atualização (que leva para
- * onde a atualização aconteceu no site).
+ * O post de uma atualização do site, no estilo das notas de atualização: título, saudação (sem
+ * marcar todo mundo), o resumo, a lista de detalhes, a frase do fim, o banner e o botão Conferir
+ * Atualização (que leva para onde a atualização aconteceu no site). Os textos vêm do painel.
  */
-export function mensagemDaNovidade(n: Novidade, endereco: string, banner: BannerDoPost | null, d: Pick<DadosDoPost, 'cor' | 'cargoId'>) {
-	const topo = [`## ${icone('brilho')} Novas Atualizações ${icone('brilho')}`];
-	const sobre = [n.tag ? trecho(n.tag, 40) : null, n.data ? dataPorExtenso(n.data) : null].filter((x): x is string => !!x);
-	if (sobre.length) topo.push(`-# ${sobre.join(' · ')}`);
-	const resumo = n.resumo ? trecho(n.resumo, 700) : '';
-	const corpo = [`**• ${trecho(n.titulo, 200)}**`];
-	let tamanho = topo.join('\n').length + corpo[0].length + resumo.length;
+export function mensagemDaNovidade(n: Novidade, endereco: string, banner: BannerDoPost | null, d: DadosDaNovidade) {
+	const t = d.textos;
+	const simples = (v: string, max: number) => encurtar(v.replace(/\s+/g, ' ').trim(), max);
+	// Sem markdown, para o texto do botão (que não usa markdown)
+	const brutos: Record<string, string> = {
+		titulo: simples(n.titulo, 200),
+		tag: n.tag ? simples(n.tag, 40) : 'Novidade',
+		data: (n.data && dataPorExtenso(n.data)) || '',
+		loja: simples(d.loja, 80),
+		saudacao: saudacaoDaHora(d.agora),
+		cargo: d.cargoId ? `@${simples(d.guild?.roles.cache.get(d.cargoId)?.name ?? 'cargo', 60)}` : 'pessoal',
+	};
+	const valores: Record<string, string> = {
+		...brutos,
+		titulo: trecho(n.titulo, 200),
+		tag: trecho(brutos.tag, 40),
+		loja: trecho(d.loja, 80),
+		cargo: d.cargoId ? `<@&${d.cargoId}>` : 'pessoal',
+	};
+	const palavras = (modelo: string, vals: Record<string, string>) =>
+		modelo.replace(PALAVRA, (original, nome: string) => vals[nome] ?? (nome === nome.toUpperCase() ? vals[nome.toLowerCase()]?.toUpperCase() : undefined) ?? original);
+	// A seção primeiro (ela tem ícones), depois os ícones e por último as palavras: assim um ":" no título não vira emoji
+	const preencher = (modelo: string) => palavras(trocarAtalhos(modelo.replace(/\{secao\}/gi, secaoDaTag(n.tag)), d.guild), valores).trim();
+	const titulo = preencher(t.titulo) || valores.titulo;
+	const abertura = [preencher(t.saudacao), n.resumo ? trecho(n.resumo, 700) : ''].filter(Boolean).join('\n');
+	const fechamento = preencher(t.fechamento);
+	const secao = preencher(t.secao);
+	let tamanho = titulo.length + abertura.length + fechamento.length + secao.length + 20;
+	const lista: string[] = [];
 	for (const [k, item] of n.itens.entries()) {
-		const destaque = emCodigo(item);
-		if (!destaque) continue;
-		if (tamanho + destaque.length + 1 > LIMITE_DO_TEXTO) {
-			corpo.push(`-# e mais ${n.itens.length - k} no site`);
+		const limpo = item.replace(/\s+/g, ' ').trim();
+		if (!limpo) continue;
+		const linhaDoItem = `- ${escapeMarkdown(limpo.length > 500 ? `${limpo.slice(0, 499)}…` : limpo)}`;
+		if (tamanho + linhaDoItem.length + 1 > LIMITE_DO_TEXTO) {
+			lista.push(`-# e mais ${n.itens.length - k} no site`);
 			break;
 		}
-		corpo.push(destaque);
-		tamanho += destaque.length + 1;
+		lista.push(linhaDoItem);
+		tamanho += linhaDoItem.length + 1;
 	}
-	const partes = [topo.join('\n'), corpo.join('\n')];
-	if (resumo) partes.push(resumo);
+	const detalhes = lista.length ? [secao, ...lista].filter(Boolean).join('\n') : '';
+	const partes = [`## ${titulo}`, abertura, detalhes, fechamento].filter(Boolean);
 	const itens: ItemDoContainer[] = [texto(partes.join('\n\n'))];
 	if (banner) itens.push(galeria([banner.url], trecho(n.titulo, 200)));
-	itens.push(separador(), linha(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(endereco).setLabel('Conferir Atualização')));
-	return { ...comCargo([container(itens, d.cor)], d.cargoId), files: banner?.arquivo ? [{ attachment: banner.arquivo.caminho, name: banner.arquivo.nome }] : [] };
+	// O botão: o primeiro ícone do texto vira o emoji do botão e o resto, o texto (sem markdown)
+	let emoji: string | undefined;
+	const tirarIcone = (original: string, e: string | undefined) => {
+		if (!e) return original;
+		emoji ??= e;
+		return ' ';
+	};
+	const semIcones = t.botao
+		.replace(/\{secao\}/gi, '')
+		.replace(/(?<![\w<]):(\w{2,32}):(?!\d)/g, (original, nome: string) => tirarIcone(original, emojiPorNome(nome, d.guild)))
+		.replace(/<a?:\w{2,32}:\d{17,20}>/g, (original) => tirarIcone(' ', emojiDoBotao(original, d.guild)));
+	const rotulo = encurtar(palavras(semIcones, brutos).replace(/\s+/g, ' ').trim(), 80) || PADRAO_TEXTOS_ATUALIZACAO.botao;
+	const conferir = new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(endereco).setLabel(rotulo);
+	if (emoji) conferir.setEmoji(emoji);
+	itens.push(separador(), linha(conferir));
+	// O cargo vai na saudação; se os textos não usam {cargo}, a menção fica em cima do post
+	const cargoNoTexto = !!d.cargoId && /\{cargo\}/i.test(`${t.titulo}\n${t.saudacao}\n${t.secao}\n${t.fechamento}`);
+	return {
+		...comCargo([container(itens, d.cor)], cargoNoTexto ? null : d.cargoId),
+		allowedMentions: d.cargoId ? { roles: [d.cargoId] } : { parse: [] as never[] },
+		files: banner?.arquivo ? [{ attachment: banner.arquivo.caminho, name: banner.arquivo.nome }] : [],
+	};
 }
 
 /** Resposta de um botão de post que não vale mais. */

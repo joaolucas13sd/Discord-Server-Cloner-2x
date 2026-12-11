@@ -17,10 +17,13 @@
 	"license": "ISC",
 	"dependencies": {
 		"discord.js": "^14.28.1",
-		"dotenv": "^16.4.5"
+		"dotenv": "^16.4.5",
+		"jpeg-js": "^0.4.4",
+		"pngjs": "^7.0.0"
 	},
 	"devDependencies": {
 		"@types/node": "^22.10.0",
+		"@types/pngjs": "^6.0.5",
 		"tsx": "^4.19.2",
 		"typescript": "^5.7.2"
 	},

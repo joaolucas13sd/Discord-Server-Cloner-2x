@@ -1,6 +1,7 @@
 import {
 	ButtonStyle,
 	ChannelSelectMenuBuilder,
+	MessageFlags,
 	ModalBuilder,
 	PermissionFlagsBits,
 	RoleSelectMenuBuilder,
@@ -13,7 +14,7 @@ import {
 import { icone, type NomeIcone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot } from '../permissoes';
-import type { ConfigPostagem } from '../tipos';
+import type { ConfigJogos, ConfigPostagem, ConfigProdutos, TextosDoJogo } from '../tipos';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -36,7 +37,22 @@ import {
 	type Painel,
 } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
-import { PRIVADA, mensagemDaAba, mensagemDaConta, mensagemDeCompra, mensagemDoJogo, mensagemExpirada } from './cartoes';
+import {
+	COR_JOGOS,
+	COR_PRODUTOS,
+	PADRAO_TEXTOS_JOGO,
+	PADRAO_TEXTOS_PRODUTO,
+	PALAVRAS_DO_JOGO,
+	PALAVRAS_DO_PRODUTO,
+	PRIVADA,
+	mensagemDaAba,
+	mensagemMontandoAba,
+	mensagemDaConta,
+	mensagemDeCompra,
+	mensagemDoJogo,
+	mensagemExpirada,
+} from './cartoes';
+import { corDaCapa } from './cor-da-capa';
 import {
 	ErroDaLoja,
 	buscarCatalogo,
@@ -51,27 +67,33 @@ import {
 	type Produto,
 } from './ereemby';
 import { situacaoDasAtualizacoes } from './atualizacoes';
+import { bannerDaAba, bannerPronto, type PedidoDeBanner } from './vestiario-banner';
 import { ID_ATU, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
 import {
 	INTERVALO_PRODUTOS,
 	TIPOS_DE_POST,
+	categoriasDeFora,
+	categoriasDeJogosEContas,
 	contaDoItem,
+	dadosDoJogo,
 	dadosDoPost,
 	lerProdutos,
 	ligarPosts,
+	motivoDeFora,
 	mudarProdutosAcompanhados,
 	nomeDaLoja,
 	padraoProdutos,
 	pendenciasDosPosts,
 	postarAgora,
 	problemaDoCanal,
+	produtosParaPostar,
 	salvarProdutos,
 	sugerirProdutos,
 	type TipoDePost,
 } from './produtos';
 
-/** Painel de Produtos (/painel → Produtos): os posts de Jogos e de Contas, e os botões dos posts. */
+/** Painel de Produtos (/painel → Produtos): os posts de Produtos, de Jogos e de Contas, e os botões dos posts. */
 
 const POR_PAGINA = 25;
 
@@ -80,13 +102,24 @@ const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('p
 const listaCurta = (nomes: string[], max = 12) => (nomes.length > max ? `${nomes.slice(0, max).join(', ')} e mais ${nomes.length - max}` : nomes.join(', '));
 const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 const ehTipo = (t: string | undefined): t is TipoDePost => TIPOS_DE_POST.includes(t as TipoDePost);
+/** Os tipos com aparência para personalizar (textos, botão e cor da imagem): Produtos e Jogos. */
+type TipoComAparencia = Exclude<TipoDePost, 'contas'>;
+const temAparencia = (t: TipoDePost): t is TipoComAparencia => t !== 'contas';
 
 const TEXTOS: Record<TipoDePost, { nome: string; icone: NomeIcone; resumo: string; explicacao: string; produtos: string }> = {
+	outros: {
+		nome: 'Produtos',
+		icone: 'pedido',
+		resumo: 'Cada produto novo na loja vira um post com a imagem, o preço e o botão **Comprar Agora**. Jogos da Steam e contas ficam de fora.',
+		explicacao:
+			'Quando um produto novo entra na loja (com estoque), eu posto ele no canal escolhido: imagem, preço e o botão **Comprar Agora**, que leva direto para a página do produto. Os jogos da Steam e as contas ficam de fora: eles têm os posts deles.',
+		produtos: 'Cada produto novo na loja, com estoque, vira um post.',
+	},
 	jogos: {
 		nome: 'Jogos',
 		icone: 'jogo',
-		resumo: 'Cada jogo novo na loja vira um post com a capa, as unidades e o link para comprar.',
-		explicacao: 'Quando um jogo novo entra na loja (com estoque), eu posto ele no canal escolhido: capa, unidades e o link para comprar.',
+		resumo: 'Cada jogo novo na loja vira um post com a capa, as unidades e o botão **Comprar Agora**.',
+		explicacao: 'Quando um jogo novo entra na loja (com estoque), eu posto ele no canal escolhido: capa, unidades e o botão **Comprar Agora**, que leva direto para a página do jogo.',
 		produtos: 'Cada item novo desses produtos, com estoque, vira um post.',
 	},
 	contas: {
@@ -112,7 +145,10 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 	const c = lerProdutos(guild.id);
 	const conectada = lojaConfigurada();
 	const loja = buscarLoja.agora()?.name.trim();
-	const topo = [`## ${icone('sacola')} Produtos`, `-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: jogos novos, contas novas no estoque e as atualizações do site.`];
+	const topo = [
+		`## ${icone('sacola')} Produtos`,
+		`-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: produtos novos, jogos novos, contas novas no estoque e as atualizações do site.`,
+	];
 	if (aviso) topo.push(aviso);
 	const itens: ItemDoContainer[] = [texto(topo.join('\n')), separador()];
 	for (const tipo of TIPOS_DE_POST) {
@@ -160,21 +196,59 @@ export function avisoDoCargo(guild: Guild, cfg: Pick<ConfigPostagem, 'cargoId' |
 		: `${icone('aviso')} ${cargo} não vai ser notificado: ative **Permitir que todos @mencionem este cargo** nele, ou me dê a permissão **Mencionar @everyone, @here e todos os cargos**.`;
 }
 
-/** Os itens que dá para postar agora: os mais novos com estoque, dos produtos acompanhados. */
-const paraPostar = (cat: Catalogo, cfg: ConfigPostagem) =>
-	itensDaLoja(cat, cfg.produtos)
-		.filter(temEstoque)
-		.sort((a, b) => b.criadoEm - a.criadoEm);
+/** Os itens que dá para postar agora: os mais novos com estoque, dos produtos acompanhados (nos de Produtos, os produtos que podem virar post). */
+const paraPostar = (cat: Catalogo, c: ConfigProdutos, tipo: TipoDePost) =>
+	tipo === 'outros'
+		? produtosParaPostar(cat, c)
+		: itensDaLoja(cat, c[tipo].produtos)
+				.filter(temEstoque)
+				.sort((a, b) => b.criadoEm - a.criadoEm);
 
 const nomeDoItem = (x: ItemDaLoja, tipo: TipoDePost) => (tipo === 'contas' ? nomeDaConta(x) : x.nome);
-const descricaoDoItem = (x: ItemDaLoja) => `${formatarPreco(x.preco, x.moeda)}${x.qtd !== null ? ` · ${plural(x.qtd, 'unidade', 'unidades')}` : ''}`;
+const descricaoDoItem = (x: ItemDaLoja) =>
+	`${x.aPartirDe ? 'a partir de ' : ''}${formatarPreco(x.preco, x.moeda)}${x.qtd !== null ? ` · ${plural(x.qtd, 'unidade', 'unidades')}` : ''}`;
+
+/** Posts de Produtos: o que fica de fora (jogos da Steam, contas e as categorias marcadas), com o menu das categorias. */
+function secaoDeFora(c: ConfigProdutos, cat: Catalogo | undefined): ItemDoContainer[] {
+	const linhas = [
+		`${icone('proibido')} **Ficam de fora**`,
+		'-# Os jogos da Steam, as contas (“conta” no nome), os produtos dos posts de Jogos e de Contas e os das categorias marcadas abaixo não viram post aqui.',
+	];
+	if (!cat) return [texto([...linhas, '-# Abra de novo para ver as categorias da loja.'].join('\n'))];
+	const fora = categoriasDeFora(cat, c.outros);
+	const aVenda = cat.produtos.filter((p) => p.active);
+	const deFora = aVenda.filter((p) => motivoDeFora(p, cat, c, fora)).map((p) => trecho(p.name, 40));
+	linhas.push(
+		deFora.length
+			? `-# Hoje ficam de fora ${deFora.length} dos ${plural(aVenda.length, 'produto', 'produtos')} à venda: ${listaCurta(deFora, 6)}.`
+			: `-# Hoje nenhum dos ${plural(aVenda.length, 'produto', 'produtos')} à venda fica de fora.`,
+	);
+	const categorias = [...cat.categorias].slice(0, 25);
+	if (!categorias.length) return [texto([...linhas, '-# A loja não tem categorias.'].join('\n'))];
+	const quantos = (id: string) => cat.produtos.filter((p) => p.category_id === id).length;
+	return [
+		texto(linhas.join('\n')),
+		linha(
+			lista(
+				`${ID_PROD.fora}:outros`,
+				...categorias.map(([id, nome]) =>
+					opcao(id, nome || 'Sem nome', { emoji: icone(fora.has(id) ? 'proibido' : 'pacote'), descricao: plural(quantos(id), 'produto', 'produtos'), padrao: fora.has(id) }),
+				),
+			)
+				.setMinValues(0)
+				.setMaxValues(categorias.length)
+				.setPlaceholder('Nenhuma categoria fica de fora'),
+		),
+	];
+}
 
 export function painelTipo(guild: Guild, tipo: TipoDePost, aviso?: string): Painel {
-	const cfg = lerProdutos(guild.id)[tipo];
+	const c = lerProdutos(guild.id);
+	const cfg = c[tipo];
 	const t = TEXTOS[tipo];
 	const cat = buscarCatalogo.agora();
 	const conectada = lojaConfigurada();
-	const falta = pendenciasDosPosts(guild, cfg);
+	const falta = pendenciasDosPosts(guild, cfg, tipo);
 	const topo = [`## ${icone(t.icone)} Posts de ${t.nome}`, `-# ${t.explicacao}`];
 	if (aviso) topo.push(aviso);
 
@@ -217,15 +291,22 @@ export function painelTipo(guild: Guild, tipo: TipoDePost, aviso?: string): Pain
 		separador(),
 		texto(`${icone('canal')} **Canal dos posts**`),
 		linha(canal),
-		secao(produtos, botao(`${ID_PROD.produtos}:${tipo}:0`, 'Escolher', { estilo: ButtonStyle.Primary, emoji: icone('pacote'), desativado: !conectada })),
-		secao(`${icone('aparencia')} **Cor da barra:** \`${corHex(cfg.cor)}\`\n-# A faixa colorida do lado esquerdo do post.`, botao(`${ID_PROD.cor}:${tipo}`, 'Mudar cor', { emoji: icone('editar') })),
+		...(tipo === 'outros'
+			? secaoDeFora(c, cat)
+			: [secao(produtos, botao(`${ID_PROD.produtos}:${tipo}:0`, 'Escolher', { estilo: ButtonStyle.Primary, emoji: icone('pacote'), desativado: !conectada }))]),
+		temAparencia(tipo)
+			? secao(
+					`${icone('aparencia')} **Aparência do post**\n-# ${resumoDaAparencia(tipo, c[tipo])}`,
+					botao(`${ID_PROD.aparencia}:${tipo}`, 'Personalizar', { emoji: icone('customizar') }),
+				)
+			: secao(`${icone('aparencia')} **Cor da barra:** \`${corHex(cfg.cor)}\`\n-# A faixa colorida do lado esquerdo do post.`, botao(`${ID_PROD.cor}:${tipo}`, 'Mudar cor', { emoji: icone('editar') })),
 		texto(`${icone('sino')} **Cargo para marcar**\n-# Marco esse cargo em cada post. Deixe vazio para não marcar ninguém.`),
 		linha(cargo),
 	];
 	const cargoComProblema = avisoDoCargo(guild, cfg);
 	if (cargoComProblema) itens.push(texto(`-# ${cargoComProblema}`));
 
-	const aVenda = cat && cfg.produtos.length ? paraPostar(cat, cfg).slice(0, 25) : [];
+	const aVenda = cat && (tipo === 'outros' || cfg.produtos.length) ? paraPostar(cat, c, tipo).slice(0, 25) : [];
 	if (aVenda.length) {
 		itens.push(
 			separador(),
@@ -250,10 +331,100 @@ export function painelTipo(guild: Guild, tipo: TipoDePost, aviso?: string): Pain
 		container(itens, cfg.cor),
 		linha(
 			botao(ID_PROD.inicio, 'Voltar', { emoji: icone('voltar') }),
-			botao(`${ID_PROD.previa}:${tipo}`, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho'), desativado: !conectada || !cfg.produtos.length }),
+			botao(`${ID_PROD.previa}:${tipo}`, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho'), desativado: !conectada || (tipo !== 'outros' && !cfg.produtos.length) }),
 		),
 	);
 }
+
+// ---------- Aparência dos posts de Produtos e de Jogos ----------
+
+/** O que muda entre a aparência dos posts de Produtos e a dos de Jogos. */
+const APARENCIA: Record<TipoComAparencia, { padrao: Readonly<TextosDoJogo>; cor: number; palavras: readonly (readonly [string, string])[]; coisa: string; imagem: string }> = {
+	outros: { padrao: PADRAO_TEXTOS_PRODUTO, cor: COR_PRODUTOS, palavras: PALAVRAS_DO_PRODUTO, coisa: 'produto', imagem: 'imagem' },
+	jogos: { padrao: PADRAO_TEXTOS_JOGO, cor: COR_JOGOS, palavras: PALAVRAS_DO_JOGO, coisa: 'jogo', imagem: 'capa' },
+};
+
+const corDaFaixa = (tipo: TipoComAparencia, cfg: Pick<ConfigJogos, 'corDaCapa' | 'cor'>) =>
+	cfg.corDaCapa ? `a da ${APARENCIA[tipo].imagem} de cada ${APARENCIA[tipo].coisa}` : `\`${corHex(cfg.cor)}\``;
+const resumoDaAparencia = (tipo: TipoComAparencia, cfg: Pick<ConfigJogos, 'corDaCapa' | 'cor' | 'textos'>) =>
+	`Cor: ${corDaFaixa(tipo, cfg)} · botão “${trecho(cfg.textos.botao, 30)}” · textos que você pode mudar`;
+const ehPadrao = (tipo: TipoComAparencia, cfg: Pick<ConfigJogos, 'corDaCapa' | 'cor' | 'textos'>) => {
+	const a = APARENCIA[tipo];
+	return cfg.corDaCapa && cfg.cor === a.cor && (Object.keys(a.padrao) as (keyof TextosDoJogo)[]).every((k) => cfg.textos[k] === a.padrao[k]);
+};
+/** Como está cada parte do post: no padrão, mudada ou tirada. */
+const estado = (tipo: TipoComAparencia, t: TextosDoJogo, k: keyof TextosDoJogo, sem: string) =>
+	!t[k].trim() ? sem : t[k] === APARENCIA[tipo].padrao[k] ? 'padrão' : 'mudado';
+
+/** Os textos, o botão e a cor dos posts de Produtos ou de Jogos (/painel → Produtos → Produtos ou Jogos → Personalizar). */
+export function painelAparencia(guild: Guild, tipo: TipoComAparencia, aviso?: string): Painel {
+	const cfg = lerProdutos(guild.id)[tipo];
+	const a = APARENCIA[tipo];
+	const t = cfg.textos;
+	const topo = [`## ${icone('customizar')} Aparência dos posts de ${TEXTOS[tipo].nome}`, '-# Os textos, o botão e a cor dos posts. Vale para os próximos posts.'];
+	if (aviso) topo.push(aviso);
+	const linhasDaLista = t.lista.split('\n').filter((l) => l.trim()).length;
+	const lista = linhasDaLista ? `${estado(tipo, t, 'lista', '')} (${plural(linhasDaLista, 'linha', 'linhas')})` : 'sem lista';
+	const itens: ItemDoContainer[] = [
+		texto(topo.join('\n')),
+		separador(),
+		secao(
+			[
+				`${icone('texto')} **Textos e botão**`,
+				`-# Destaque: ${estado(tipo, t, 'destaque', 'sem destaque')} · Lista: ${lista} · Rodapé: ${estado(tipo, t, 'rodape', 'sem rodapé')}`,
+				`-# Botão: “${trecho(t.botao, 40)}”, que leva direto para a página do ${a.coisa} no site.`,
+			].join('\n'),
+			botao(`${ID_PROD.textos}:${tipo}`, 'Editar textos', { emoji: icone('editar') }),
+		),
+		secao(
+			`${icone('aparencia')} **Cor da barra:** ${corDaFaixa(tipo, cfg)}\n-# ${cfg.corDaCapa ? `Cada post sai com a cor que mais aparece na ${a.imagem} do ${a.coisa}.` : 'Todos os posts saem com essa cor.'}`,
+			botao(`${ID_PROD.cor}:${tipo}`, 'Mudar cor', { emoji: icone('editar') }),
+		),
+		separador(),
+		texto(
+			[
+				`${icone('info')} **Palavras que eu troco nos textos**`,
+				a.palavras.map(([palavra, oQue]) => `\`${palavra}\` ${oQue}`).join(' · '),
+				'-# Em maiúsculas (`{LOJA}`), o valor sai em maiúsculas. Ícones também funcionam: `:raio:`, `:cadeado:`... Linhas com `{qtd}` ou `{unidades}` somem quando a loja não controla o estoque.',
+			].join('\n'),
+		),
+	];
+	return painel(
+		container(itens, cfg.corDaCapa ? a.cor : cfg.cor),
+		linha(
+			botao(`${ID_PROD.tipo}:${tipo}`, 'Voltar', { emoji: icone('voltar') }),
+			botao(`${ID_PROD.previa}:${tipo}:aparencia`, 'Prévia', {
+				estilo: ButtonStyle.Primary,
+				emoji: icone('olho'),
+				desativado: !lojaConfigurada() || (tipo === 'jogos' && !cfg.produtos.length),
+			}),
+			botao(`${ID_PROD.padrao}:${tipo}`, 'Restaurar padrão', { emoji: icone('repetir'), desativado: ehPadrao(tipo, cfg) }),
+		),
+	);
+}
+
+function modalTextos(tipo: TipoComAparencia, t: TextosDoJogo) {
+	const a = APARENCIA[tipo];
+	return new ModalBuilder()
+		.setCustomId(`${MODAL_PROD.textos}:${tipo}`)
+		.setTitle(`Textos dos posts de ${TEXTOS[tipo].nome}`)
+		.addTextDisplayComponents(texto(`-# Palavras: ${a.palavras.map(([palavra]) => `\`${palavra}\``).join(' ')} · ícones como \`:raio:\` (a lista completa está no painel).`))
+		.addLabelComponents(
+			rotulo('Destaque', `A linha logo abaixo do nome do ${a.coisa}. Vazio = sem essa linha.`).setTextInputComponent(
+				campo('destaque', { max: 150, dica: a.padrao.destaque, valor: t.destaque }),
+			),
+			rotulo('Lista', 'Uma vantagem por linha. Vazio = sem a lista.').setTextInputComponent(
+				campo('lista', { longo: true, max: 1000, dica: a.padrao.lista.replace(/\n/g, ' · '), valor: t.lista }),
+			),
+			rotulo('Rodapé', 'O texto pequeno no fim do post. Vazio = sem rodapé.').setTextInputComponent(campo('rodape', { max: 150, dica: a.padrao.rodape, valor: t.rodape })),
+			rotulo('Texto do botão', `O botão leva direto para a página do ${a.coisa} no site.`).setTextInputComponent(
+				campo('botao', { max: 40, obrigatorio: true, dica: a.padrao.botao, valor: t.botao }),
+			),
+		);
+}
+
+/** O que alguém escreveu nos textos quando não deu para salvar (para preencher de novo), por servidor, pessoa e tipo. */
+const tentativasTextos = new Map<string, TextosDoJogo>();
 
 // ---------- Escolher os produtos ----------
 
@@ -352,7 +523,19 @@ function modalChave(temChave: boolean) {
 const SO_O_DONO = `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta a loja: a chave vale para o bot inteiro.`;
 const CHAVE_NO_ENV = `${icone('info')} A chave em uso está no .env (EREEMBY_API_KEY) e vale mais que a do painel. Para trocar, mude ela lá e reinicie o bot.`;
 
-function modalCor(tipo: TipoDePost, cor: number) {
+function modalCor(tipo: TipoDePost, cor: number, daCapa = false) {
+	if (temAparencia(tipo)) {
+		const a = APARENCIA[tipo];
+		return new ModalBuilder()
+			.setCustomId(`${MODAL_PROD.cor}:${tipo}`)
+			.setTitle(`Cor dos posts de ${TEXTOS[tipo].nome}`)
+			.addTextDisplayComponents(texto('A faixa colorida do lado esquerdo dos posts. Vale para os próximos posts.'))
+			.addLabelComponents(
+				rotulo('Cor', `Vazio = a cor que mais aparece na ${a.imagem} de cada ${a.coisa}. Ou um código, como #895CF5.`).setTextInputComponent(
+					campo('cor', { dica: `Vazio = a cor da ${a.imagem} de cada ${a.coisa}`, max: 7, valor: daCapa ? '' : corHex(cor) }),
+				),
+			);
+	}
 	const padrao = corHex(padraoProdutos()[tipo].cor);
 	return new ModalBuilder()
 		.setCustomId(`${MODAL_PROD.cor}:${tipo}`)
@@ -375,20 +558,20 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	return true;
 }
 
-/** Lê os produtos da loja (avisando antes o Discord, porque pode demorar). */
-async function comCatalogo(i: Componente, tipo: TipoDePost, seguir: (cat: Catalogo) => Promise<unknown>) {
-	if (!lojaConfigurada()) return mostrar(i, painelTipo(i.guild, tipo, `${icone('loja')} ${comoConectarALoja()}`));
+/** Lê os produtos da loja (avisando antes o Discord, porque pode demorar). `volta`: o painel dos avisos. */
+async function comCatalogo(i: Componente, tipo: TipoDePost, seguir: (cat: Catalogo) => Promise<unknown>, volta = (aviso: string) => painelTipo(i.guild, tipo, aviso)) {
+	if (!lojaConfigurada()) return mostrar(i, volta(`${icone('loja')} ${comoConectarALoja()}`));
 	await i.deferUpdate();
 	let cat: Catalogo;
 	try {
 		cat = await buscarCatalogo();
 	} catch (e) {
-		return mostrar(i, painelTipo(i.guild, tipo, `${icone('aviso')} Não consegui ler a loja: ${mensagemDoErro(e)}.`));
+		return mostrar(i, volta(`${icone('aviso')} Não consegui ler a loja: ${mensagemDoErro(e)}.`));
 	}
 	return seguir(cat);
 }
 
-/** Abre Jogos ou Contas. Na primeira vez, já deixa escolhidos os produtos que parecem ser desse tipo. */
+/** Abre Produtos, Jogos ou Contas. Na primeira vez, Jogos e Contas já deixam escolhidos os produtos que parecem ser desse tipo. */
 async function abrirTipo(i: Componente, tipo: TipoDePost) {
 	if (!lojaConfigurada()) return mostrar(i, painelTipo(i.guild, tipo));
 	await i.deferUpdate();
@@ -396,7 +579,7 @@ async function abrirTipo(i: Componente, tipo: TipoDePost) {
 	try {
 		const cat = await buscarCatalogo();
 		const cfg = lerProdutos(i.guildId)[tipo];
-		if (!cfg.escolheuProdutos && !cfg.produtos.length) {
+		if (tipo !== 'outros' && !cfg.escolheuProdutos && !cfg.produtos.length) {
 			const sugeridos = sugerirProdutos(cat, tipo);
 			if (sugeridos.length) {
 				await mudarProdutosAcompanhados(i.guild, tipo, sugeridos, cat);
@@ -442,17 +625,21 @@ async function tratarPainel(i: Componente) {
 				return voltar(`${icone('cor_vermelho')} Posts de ${t.nome} desligados. Os posts que já saíram ficam no canal${tipo === 'contas' ? ', mas não mudam mais para Vendido' : ''}.`);
 			}
 			if (!lojaConfigurada()) return voltar(`${icone('loja')} ${comoConectarALoja()}`);
-			const falta = pendenciasDosPosts(i.guild, cfg);
+			const falta = pendenciasDosPosts(i.guild, cfg, tipo);
 			if (falta.length) return voltar(`${icone('aviso')} Para ligar falta: ${falta.join(' · ')}`);
 			await i.deferUpdate();
 			const r = await ligarPosts(i.guild, tipo, true);
-			const novos = tipo === 'jogos' ? 'os jogos que entrarem na loja' : 'as contas que entrarem no estoque';
+			const novos = tipo === 'outros' ? 'os produtos novos' : tipo === 'jogos' ? 'os jogos que entrarem na loja' : 'as contas que entrarem no estoque';
+			const jaNaLoja =
+				tipo === 'contas'
+					? 'As contas que já estão no estoque não viram post'
+					: tipo === 'outros'
+						? `Os ${plural(r && 'vistos' in r ? r.vistos : 0, 'produto que já está', 'produtos que já estão')} na loja não viram post`
+						: `Os ${plural(r && 'vistos' in r ? r.vistos : 0, 'item que já está', 'itens que já estão')} na loja não viram post`;
 			const linhas =
 				r && 'semLoja' in r
 					? [`${icone('cor_verde')} Ligado! A loja não respondeu agora (${r.semLoja}): quando ela responder, eu marco o que já está à venda e só posto ${novos} depois disso.`]
-					: [
-							`${icone('cor_verde')} Ligado! ${tipo === 'jogos' ? `Os ${plural(r?.vistos ?? 0, 'item que já está', 'itens que já estão')} na loja não viram post` : 'As contas que já estão no estoque não viram post'}: só ${novos} a partir de agora.`,
-						];
+					: [`${icone('cor_verde')} Ligado! ${jaNaLoja}: só ${novos} a partir de agora.`];
 			linhas.push('-# Toque em **Prévia** para ver como os posts ficam.');
 			return voltar(linhas.join('\n'));
 		}
@@ -475,14 +662,55 @@ async function tratarPainel(i: Componente) {
 			salvarProdutos(i.guildId, c);
 			return voltar(id ? `${icone('sino')} Vou marcar <@&${id}> em cada post.` : `${icone('sem_sino')} Não vou marcar ninguém nos posts.`);
 		}
-		case ID_PROD.cor:
+		case ID_PROD.cor: {
 			if (!i.isButton()) return;
-			return i.showModal(modalCor(tipo, lerProdutos(i.guildId)[tipo].cor));
+			const c = lerProdutos(i.guildId);
+			return i.showModal(modalCor(tipo, c[tipo].cor, temAparencia(tipo) && c[tipo].corDaCapa));
+		}
+		case ID_PROD.aparencia:
+			if (!temAparencia(tipo)) return;
+			return mostrar(i, painelAparencia(i.guild, tipo));
+		case ID_PROD.textos: {
+			if (!i.isButton() || !temAparencia(tipo)) return;
+			const chave = `${i.guildId}:${i.user.id}:${tipo}`;
+			const t = tentativasTextos.get(chave);
+			tentativasTextos.delete(chave);
+			return i.showModal(modalTextos(tipo, t ?? lerProdutos(i.guildId)[tipo].textos));
+		}
+		case ID_PROD.padrao: {
+			if (!temAparencia(tipo)) return;
+			const c = lerProdutos(i.guildId);
+			c[tipo].textos = { ...APARENCIA[tipo].padrao };
+			c[tipo].corDaCapa = true;
+			c[tipo].cor = APARENCIA[tipo].cor;
+			salvarProdutos(i.guildId, c);
+			return mostrar(i, painelAparencia(i.guild, tipo, `${icone('repetir')} Os textos, o botão e a cor voltaram ao padrão.`));
+		}
+		case ID_PROD.fora: {
+			if (!i.isStringSelectMenu() || tipo !== 'outros') return;
+			const valores = i.values;
+			return comCatalogo(i, tipo, async (cat) => {
+				const c = lerProdutos(i.guildId);
+				// As categorias que não couberam no menu (passou de 25) continuam como estavam
+				const noMenu = new Set([...cat.categorias.keys()].slice(0, 25));
+				const marcadas = valores.filter((id) => noMenu.has(id));
+				const antes = c.outros.categoriasDeFora ?? categoriasDeJogosEContas(cat);
+				c.outros.categoriasDeFora = [...antes.filter((id) => !noMenu.has(id)), ...marcadas];
+				salvarProdutos(i.guildId, c);
+				const nomes = marcadas.map((id) => `**${escapeMarkdown(cat.categorias.get(id) ?? id)}**`);
+				return voltar(
+					nomes.length
+						? `${icone('proibido')} Ficam de fora os produtos novos de ${listaCurta(nomes)} (e os jogos da Steam e as contas dos outros posts).`
+						: `${icone('info')} Nenhuma categoria fica de fora: só os jogos da Steam, as contas e os produtos dos posts de Jogos e de Contas.`,
+				);
+			});
+		}
 
 		case ID_PROD.produtos:
+			if (tipo === 'outros') return;
 			return comCatalogo(i, tipo, (cat) => mostrar(i, painelEscolher(i.guild, tipo, cat, Number(extra) || 0)));
 		case ID_PROD.escolher: {
-			if (!i.isStringSelectMenu()) return;
+			if (!i.isStringSelectMenu() || tipo === 'outros') return;
 			const valores = i.values;
 			const pagina = Number(extra) || 0;
 			return comCatalogo(i, tipo, async (cat) => {
@@ -492,6 +720,7 @@ async function tratarPainel(i: Componente) {
 			});
 		}
 		case ID_PROD.sugerir:
+			if (tipo === 'outros') return;
 			return comCatalogo(i, tipo, async (cat) => {
 				const sugeridos = sugerirProdutos(cat, tipo);
 				if (!sugeridos.length) return mostrar(i, painelEscolher(i.guild, tipo, cat, 0, `${icone('info')} Não achei produtos de ${t.nome.toLowerCase()} na loja: marque abaixo.`));
@@ -499,23 +728,46 @@ async function tratarPainel(i: Componente) {
 				return mostrar(i, painelEscolher(i.guild, tipo, cat, 0, `${icone('brilho')} Escolhi ${listaCurta(nomesDosProdutos(cat, sugeridos).map((n) => `**${escapeMarkdown(n)}**`))}.`));
 			});
 
-		case ID_PROD.previa:
-			return comCatalogo(i, tipo, async (cat) => {
-				const cfg = lerProdutos(i.guildId)[tipo];
-				const item = exemplo(cat, cfg, tipo);
-				if (!item) return voltar(`${icone('info')} Os produtos acompanhados não têm nenhum item à venda para mostrar na prévia.`);
-				const loja = await nomeDaLoja();
-				const d = dadosDoPost(i.guild, cfg, loja);
-				const post =
-					tipo === 'jogos'
-						? mensagemDoJogo(item, await imagemDoJogo(item), d)
-						: mensagemDaConta(item, contaDoItem(item, cat), codigoDoItem(siglaDaLoja(loja), item.id), 'venda', d);
-				await i.followUp({
-					components: [texto(`-# ${icone('olho')} Prévia com **${trecho(nomeDoItem(item, tipo), 80)}**: é assim que os posts vão aparecer.`), ...post.components],
-					flags: PRIVADA,
-					allowedMentions: { parse: [] },
-				});
-			});
+		case ID_PROD.previa: {
+			// Da aparência, os avisos voltam para ela
+			const volta = (aviso: string) => (temAparencia(tipo) && extra === 'aparencia' ? painelAparencia(i.guild, tipo, aviso) : painelTipo(i.guild, tipo, aviso));
+			return comCatalogo(
+				i,
+				tipo,
+				async (cat) => {
+					const c = lerProdutos(i.guildId);
+					const item = tipo === 'outros' ? (produtosParaPostar(cat, c)[0] ?? null) : exemplo(cat, c[tipo], tipo);
+					if (!item) {
+						return mostrar(
+							i,
+							volta(
+								tipo === 'outros'
+									? `${icone('info')} A loja não tem nenhum produto à venda que vire post aqui para mostrar na prévia.`
+									: `${icone('info')} Os produtos acompanhados não têm nenhum item à venda para mostrar na prévia.`,
+							),
+						);
+					}
+					const loja = await nomeDaLoja();
+					let post;
+					let sobre = '';
+					if (temAparencia(tipo)) {
+						const dados = dadosDoJogo(i.guild, c[tipo], loja);
+						const capa = await imagemDoJogo(item);
+						const daCapa = dados.corDaCapa && capa ? await corDaCapa(capa) : null;
+						const cor = daCapa ?? dados.cor;
+						const imagem = APARENCIA[tipo].imagem;
+						if (dados.corDaCapa) sobre = daCapa !== null ? ` · cor da ${imagem}: \`${corHex(cor)}\`` : ` · não consegui ler a cor da ${imagem}: usei \`${corHex(cor)}\``;
+						post = mensagemDoJogo(item, capa, { ...dados, cor }, i.guild);
+					} else post = mensagemDaConta(item, contaDoItem(item, cat), codigoDoItem(siglaDaLoja(loja), item.id), 'venda', dadosDoPost(i.guild, c.contas, loja));
+					await i.followUp({
+						components: [texto(`-# ${icone('olho')} Prévia com **${trecho(nomeDoItem(item, tipo), 80)}**${sobre}: é assim que os posts vão aparecer.`), ...post.components],
+						flags: PRIVADA,
+						allowedMentions: { parse: [] },
+					});
+				},
+				volta,
+			);
+		}
 
 		case ID_PROD.postar: {
 			if (!i.isStringSelectMenu()) return;
@@ -548,11 +800,58 @@ async function salvarChave(i: ModalSubmitInteraction<'cached'>) {
 	}
 }
 
+/** Os textos do post de jogo (ou de produto): só o botão é obrigatório. */
+function salvarTextos(i: ModalSubmitInteraction<'cached'>, tipo: TipoComAparencia) {
+	const t: TextosDoJogo = {
+		destaque: i.fields.getTextInputValue('destaque').trim(),
+		lista: i.fields
+			.getTextInputValue('lista')
+			.split('\n')
+			.map((l) => l.trimEnd())
+			.join('\n')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim(),
+		rodape: i.fields.getTextInputValue('rodape').replace(/\s+/g, ' ').trim(),
+		botao: i.fields.getTextInputValue('botao').replace(/\s+/g, ' ').trim(),
+	};
+	if (!t.botao) {
+		tentativasTextos.set(`${i.guildId}:${i.user.id}:${tipo}`, t);
+		return mostrar(i, painelAparencia(i.guild, tipo, `${icone('aviso')} Nada mudou: escreva o texto do botão. Toque em **Editar textos** de novo: o que você escreveu foi guardado.`));
+	}
+	const c = lerProdutos(i.guildId);
+	c[tipo].textos = t;
+	salvarProdutos(i.guildId, c);
+	return mostrar(i, painelAparencia(i.guild, tipo, `${icone('sucesso')} Textos salvos. Vale para os próximos posts: toque em **Prévia** para ver como ficam.`));
+}
+
+/** A cor dos posts de jogo (ou de produto): vazio = a cor da capa de cada jogo (ou da imagem de cada produto). */
+function salvarCorDaImagem(i: ModalSubmitInteraction<'cached'>, tipo: TipoComAparencia) {
+	const a = APARENCIA[tipo];
+	const valor = i.fields.getTextInputValue('cor').trim();
+	const c = lerProdutos(i.guildId);
+	if (!valor) {
+		c[tipo].corDaCapa = true;
+		salvarProdutos(i.guildId, c);
+		return mostrar(i, painelAparencia(i.guild, tipo, `${icone('aparencia')} Cada post vai sair com a cor que mais aparece na ${a.imagem} do ${a.coisa}.`));
+	}
+	const cor = lerCorHex(valor);
+	if (cor === null) {
+		return mostrar(i, painelAparencia(i.guild, tipo, `${icone('aviso')} “${trecho(valor, 20)}” não é uma cor. Use o formato #895CF5, ou deixe vazio para usar a cor da ${a.imagem}.`));
+	}
+	c[tipo].corDaCapa = false;
+	c[tipo].cor = cor;
+	salvarProdutos(i.guildId, c);
+	return mostrar(i, painelAparencia(i.guild, tipo, `${icone('aparencia')} Todos os posts vão sair com a cor \`${corHex(cor)}\`.`));
+}
+
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	const [, , formulario, tipo] = i.customId.split(':');
 	if (`prod:m:${formulario}` === MODAL_PROD.chave) return salvarChave(i);
-	if (`prod:m:${formulario}` !== MODAL_PROD.cor || !ehTipo(tipo)) return;
+	if (!ehTipo(tipo)) return;
+	if (`prod:m:${formulario}` === MODAL_PROD.textos) return temAparencia(tipo) ? salvarTextos(i, tipo) : undefined;
+	if (`prod:m:${formulario}` !== MODAL_PROD.cor) return;
+	if (temAparencia(tipo)) return salvarCorDaImagem(i, tipo);
 	const valor = i.fields.getTextInputValue('cor').trim();
 	const cor = valor ? lerCorHex(valor) : padraoProdutos()[tipo].cor;
 	if (cor === null) return mostrar(i, painelTipo(i.guild, tipo, `${icone('aviso')} “${trecho(valor, 20)}” não é uma cor. Use o formato #895CF5.`));
@@ -588,7 +887,17 @@ async function tratarBotaoDoPost(i: ButtonInteraction<'cached'>) {
 		const chave = resto.join(':');
 		const aba = contaDoItem(item, cat).abas.find((a) => a.chave.slice(0, 30) === chave);
 		if (!aba) return i.followUp(mensagemExpirada('essa lista mudou na loja.'));
-		return i.followUp(mensagemDaAba(aba, codigoDoItem(siglaDaLoja(loja), item.id), cor));
+		const codigo = codigoDoItem(siglaDaLoja(loja), item.id);
+		const pedido: PedidoDeBanner = { aba, codigo, loja, conta: nomeDaConta(item), categoria: cat.categorias.get(item.produto.category_id ?? '') ?? null };
+		if (!aba.itens.length || bannerPronto(pedido)) return i.followUp(mensagemDaAba(aba, codigo, cor, await bannerDaAba(pedido)));
+		// Primeira vez dessa aba: avisa que está montando e troca pela imagem quando ficar pronta
+		const espera = await i.followUp(mensagemMontandoAba(aba, codigo, cor));
+		const resposta = mensagemDaAba(aba, codigo, cor, await bannerDaAba(pedido));
+		try {
+			return await i.editReply({ ...resposta, message: espera, flags: MessageFlags.IsComponentsV2 });
+		} catch {
+			return i.followUp(resposta);
+		}
 	}
 	if (item.qtd === 0) return i.followUp(avisoPrivado(`${icone('cadeado')} **Essa conta já foi vendida.**\n-# Fique de olho no canal: quando entrar uma nova, ela aparece aqui.`));
 	return i.followUp(mensagemDeCompra(item, nomeDaConta(item), loja, cor));

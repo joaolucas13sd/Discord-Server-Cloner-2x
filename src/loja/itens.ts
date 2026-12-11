@@ -29,6 +29,8 @@ export interface ItemDaLoja {
 	/** O que interessa da descrição (a da variação, ou a do produto). */
 	resumo: ResumoDaDescricao | null;
 	criadoEm: number;
+	/** O produto inteiro, com variações de preços diferentes: o preço é o menor ("a partir de"). */
+	aPartirDe?: boolean;
 }
 
 const instante = (iso: string | null | undefined) => {
@@ -84,6 +86,36 @@ export function itensDoProduto(cat: Catalogo, p: Produto): ItemDaLoja[] {
 export function itensDaLoja(cat: Catalogo, produtos?: Iterable<string>): ItemDaLoja[] {
 	const ids = produtos ? new Set(produtos) : null;
 	return cat.produtos.filter((p) => !ids || ids.has(p.id)).flatMap((p) => itensDoProduto(cat, p));
+}
+
+/**
+ * O produto inteiro como um item só, para o post de produto novo: o menor preço entre as
+ * variações com estoque ("a partir de", quando os preços são diferentes), o estoque somado (null
+ * se alguma variação não controla o estoque) e a imagem do produto. Null sem nada à venda.
+ */
+export function itemDoProduto(cat: Catalogo, p: Produto): ItemDaLoja | null {
+	const itens = itensDoProduto(cat, p);
+	if (!itens.length) return null;
+	const comEstoque = itens.filter(temEstoque);
+	const base = comEstoque.length ? comEstoque : itens;
+	const maisBarato = base.reduce((a, b) => (b.preco < a.preco ? b : a));
+	const variosPrecos = new Set(base.map((x) => x.preco)).size > 1;
+	return {
+		id: p.id,
+		produto: p,
+		variante: null,
+		nome: p.name.trim() || maisBarato.nome,
+		qtd: itens.some((x) => x.qtd === null) ? null : itens.reduce((n, x) => n + (x.qtd ?? 0), 0),
+		preco: maisBarato.preco,
+		precoAntigo: variosPrecos ? null : maisBarato.precoAntigo,
+		moeda: maisBarato.moeda,
+		imagem: primeiraImagem(p) ?? itens.find((x) => x.imagem)?.imagem ?? null,
+		url: p.url,
+		automatica: base.every((x) => x.automatica),
+		resumo: p.resumo,
+		criadoEm: instante(p.created_at),
+		aPartirDe: variosPrecos,
+	};
 }
 
 /** Um item à venda pelo id (de variação ou de produto). */

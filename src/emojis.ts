@@ -121,6 +121,7 @@ export const ICONES = {
 	// Avisos e destaque
 	anuncio: { padrao: '📢', lucide: 'megaphone', grupo: 'destaque' },
 	sino: { padrao: '🔔', lucide: 'bell', grupo: 'destaque' },
+	fixar: { padrao: '📌', lucide: 'pin', grupo: 'destaque' },
 	estrela: { padrao: '⭐', lucide: 'star', grupo: 'destaque' },
 	fogo: { padrao: '🔥', lucide: 'flame', grupo: 'destaque' },
 	raio: { padrao: '⚡', lucide: 'zap', grupo: 'destaque' },

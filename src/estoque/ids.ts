@@ -1,27 +1,42 @@
-/** customIds do painel de pedidos de estoque ("est:"). */
+/**
+ * customIds do Pedir estoque. Painel da equipe ("est:"): os de um painel de pedidos levam o id
+ * dele no fim (":<painel>"). Mensagem de pedidos ("estoque:"): qualquer pessoa usa; também levam
+ * ":<painel>" (as mensagens de antes dos painéis não têm e são do primeiro painel).
+ */
 export const ID_EST = {
 	inicio: 'est:inicio',
+	/** Cria mais um painel de pedir estoque. */
+	criar: 'est:criar',
+	abrir: 'est:abrir',
 	logs: 'est:logs',
 	enviar: 'est:enviar',
+	/** Textos da mensagem e do formulário. */
 	personalizar: 'est:personalizar',
+	/** + ":<painel>:<parte>": abre o formulário de uma parte dos textos. */
+	editar: 'est:editar',
 	previa: 'est:previa',
+	/** Abre o formulário do cliente só para ver (nada é enviado). */
+	testar: 'est:testar',
+	padrao: 'est:padrao',
+	apagar: 'est:apagar',
+	confirmarApagar: 'est:apagar_sim',
 } as const;
 
 export const MODAL_EST = {
 	logs: 'est:m:logs',
 	enviar: 'est:m:enviar',
-	personalizar: 'est:m:personalizar',
+	/** + ":<painel>:<parte>" */
+	parte: 'est:m:parte',
+	teste: 'est:m:teste',
 } as const;
 
-/** Mensagem de pedidos no canal ("estoque:"): qualquer pessoa usa. */
 export const ID_PUBLICO_ESTOQUE = {
 	solicitar: 'estoque:solicitar',
-	/** Abre o formulário de novo, com o que a pessoa já tinha escrito. */
 	corrigir: 'estoque:corrigir',
 	formulario: 'estoque:m:pedido',
 } as const;
 
-/** Botão de cada pedido no canal de logs ("estlog:"): + ":<pedido>". Só a equipe usa. */
+/** Botão e formulário do aviso de reestoque, no canal de logs ("estlog:"): + ":<pedido>". */
 export const ID_LOG_ESTOQUE = {
 	avisar: 'estlog:avisar',
 	formulario: 'estlog:m:avisar',

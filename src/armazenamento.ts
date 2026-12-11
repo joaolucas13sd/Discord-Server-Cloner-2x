@@ -18,6 +18,8 @@ import type {
  * Assim rascunhos, modelos e configurações sobrevivem quando o bot reinicia.
  */
 const PASTA = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
+/** Um caminho dentro da pasta de dados do bot. */
+export const naPastaDeDados = (...partes: string[]) => path.join(PASTA, ...partes);
 const ARQUIVO = path.join(PASTA, 'dados.json');
 const PASTA_IMAGENS = path.join(PASTA, 'imagens');
 const NOME_IMAGEM = /^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/;
@@ -208,7 +210,7 @@ export const GLOBAL = '*';
 const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Os valores salvos por cima do padrão (objetos dentro de objetos também, para campos novos ganharem o padrão). */
-function mesclar<T>(padrao: T, salvo: unknown): T {
+export function mesclar<T>(padrao: T, salvo: unknown): T {
 	if (!ehObjeto(padrao) || !ehObjeto(salvo)) return (salvo === undefined ? padrao : salvo) as T;
 	const r: Record<string, unknown> = { ...padrao };
 	for (const [k, v] of Object.entries(salvo)) r[k] = ehObjeto(r[k]) && ehObjeto(v) ? mesclar(r[k], v) : v;

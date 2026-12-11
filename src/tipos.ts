@@ -204,7 +204,7 @@ export interface Sorteio {
 	diario?: boolean;
 }
 
-/** Produtos: um tipo de post automático da loja (Jogos ou Contas). */
+/** Produtos: um tipo de post automático da loja (Produtos, Jogos ou Contas). */
 export interface ConfigPostagem {
 	ativo: boolean;
 	canalId: string | null;
@@ -220,9 +220,41 @@ export interface ConfigPostagem {
 	historico: { em: number; nome: string; url: string }[];
 }
 
-/** Produtos: posts automáticos com os jogos novos e as contas novas no estoque da loja. */
+/**
+ * Os textos do post de jogo (e do post de produto novo). Aceitam {jogo} (ou {produto}), {loja},
+ * {preco}, {qtd}, {unidades} e {entrega} (em maiúsculas, como {LOJA}, o valor sai em maiúsculas)
+ * e ícones como :raio:.
+ */
+export interface TextosDoJogo {
+	/** A linha logo abaixo do nome do jogo (vazio = sem essa linha). */
+	destaque: string;
+	/** Uma vantagem por linha (vazio = sem a lista). */
+	lista: string;
+	/** O texto pequeno no fim do post (vazio = sem rodapé). */
+	rodape: string;
+	/** O botão que leva para a página do jogo no site. */
+	botao: string;
+}
+
+export interface ConfigJogos extends ConfigPostagem {
+	/** A faixa do post com a cor que mais aparece na capa de cada jogo (sem capa ou sem cor: a cor escolhida). */
+	corDaCapa: boolean;
+	textos: TextosDoJogo;
+}
+
+/**
+ * Os posts de produtos novos na loja (os que não são jogos da Steam nem contas). Não usa
+ * `produtos` nem `escolheuProdutos`: olha a loja inteira, menos o que fica de fora.
+ */
+export interface ConfigOutros extends ConfigJogos {
+	/** Categorias da loja que ficam de fora (null = as de jogos e de contas, achadas pelo nome). */
+	categoriasDeFora: string[] | null;
+}
+
+/** Produtos: posts automáticos com os produtos novos, os jogos novos e as contas novas no estoque da loja. */
 export interface ConfigProdutos {
-	jogos: ConfigPostagem;
+	outros: ConfigOutros;
+	jogos: ConfigJogos;
 	contas: ConfigPostagem;
 }
 
@@ -234,17 +266,36 @@ export interface ContaVista {
 
 /** O que já vi na loja, para postar só o que é novo (null = ainda sem a primeira olhada). */
 export interface VistosDaLoja {
+	/** Produtos já conhecidos (ids de produto), para os posts de produtos novos. */
+	outros: string[] | null;
 	/** Jogos já conhecidos (ids de produto ou de variação). */
 	jogos: string[] | null;
 	contas: Record<string, ContaVista> | null;
 	/** Tipos que precisam de uma nova olhada sem postar (ao ligar, a loja não respondeu). */
-	refazer?: ('jogos' | 'contas')[];
+	refazer?: ('outros' | 'jogos' | 'contas')[];
 }
 
 /**
  * Atualizações do site: cada novidade nova da página Novidades do site (a lista do tema) vira
  * uma mensagem no canal, com o botão Conferir Atualização.
  */
+/**
+ * Os textos da Nota de Atualização (o post de cada atualização do site). Aceitam palavras como
+ * {titulo} e {saudacao}, e ícones como :sino:.
+ */
+export interface TextosDaAtualizacao {
+	/** O título, em letras grandes. */
+	titulo: string;
+	/** A saudação, antes do resumo (vazio = sem saudação). */
+	saudacao: string;
+	/** O título da lista com os detalhes (vazio = só a lista). */
+	secao: string;
+	/** A frase do fim (vazio = sem). */
+	fechamento: string;
+	/** O botão que leva para a atualização no site. */
+	botao: string;
+}
+
 export interface ConfigAtualizacoes {
 	ativo: boolean;
 	canalId: string | null;
@@ -253,6 +304,9 @@ export interface ConfigAtualizacoes {
 	cargoId: string | null;
 	/** Imagem grande dos posts. Sem ela, vai a imagem do produto da atualização (quando ela leva a um produto). */
 	banner: { url?: string; arquivo?: string; nome?: string } | null;
+	/** A demonstração animada da atualização (a do site) vira o banner do post, como GIF. */
+	animacao: boolean;
+	textos: TextosDaAtualizacao;
 	/** Novidades já conhecidas (ids). null = ainda sem a primeira olhada depois de ligar. */
 	vistas: string[] | null;
 	ultimoErro: { em: number; motivo: string } | null;
@@ -491,21 +545,66 @@ export interface MensagemDePedidos {
 	enviadaEm: number;
 }
 
-export interface ConfigEstoque {
-	/** Canal onde chegam os pedidos dos clientes. */
-	canalLogs: string | null;
-	/** A última mensagem enviada com o botão de pedir (é atualizada quando a aparência muda). */
-	mensagem: MensagemDePedidos | null;
+/**
+ * Os textos da mensagem de pedidos no canal. Uma seção some quando o título e o texto dela estão
+ * vazios. Aceitam {servidor}, {bot}, {espera} e {data}, e ícones como :estoque:.
+ */
+export interface TextosDoPedido {
 	titulo: string;
 	descricao: string;
+	comoTitulo: string;
+	comoTexto: string;
+	incluirTitulo: string;
+	/** Um item por linha (cada um com uma setinha). */
+	incluirLista: string;
+	atencaoTitulo: string;
+	/** Linhas com {espera} somem quando não há espera entre pedidos. */
+	atencaoTexto: string;
+	prontoTitulo: string;
+	prontoTexto: string;
 	botao: string;
-	/** Minutos entre um pedido e outro da mesma pessoa (0 = sem espera). */
+	/** O texto pequeno no fim (vazio = sem rodapé). */
+	rodape: string;
+}
+
+/** Um campo do formulário: o nome que aparece em cima e o texto de exemplo dentro dele. */
+export interface CampoDoPedido {
+	rotulo: string;
+	dica: string;
+}
+
+export type ModoDoCampo = 'opcional' | 'obrigatorio' | 'escondido';
+
+/** O formulário que o cliente preenche. */
+export interface FormularioDoPedido {
+	titulo: string;
+	produto: CampoDoPedido;
+	descricao: CampoDoPedido & { modo: ModoDoCampo };
+	link: CampoDoPedido & { modo: ModoDoCampo };
+}
+
+/** Um painel de pedir estoque: a mensagem num canal, com os textos e o formulário dele. */
+export interface PainelDePedidos {
+	id: string;
+	/** Canal onde chegam os pedidos desse painel. */
+	canalLogs: string | null;
+	/** A última mensagem enviada com o botão de pedir (é atualizada quando os textos mudam). */
+	mensagem: MensagemDePedidos | null;
+	textos: TextosDoPedido;
+	formulario: FormularioDoPedido;
+	/** Minutos entre um pedido e outro da mesma pessoa nesse painel (0 = sem espera). */
 	cooldown: number;
 	/** Cor da barra da mensagem (null = sem cor). */
 	cor: number | null;
 	/** Pedidos recebidos e clientes avisados desde o começo. */
 	total: number;
 	avisados: number;
+	criadoEm: number;
+}
+
+/** Pedir estoque: um ou mais painéis (cada um pode ficar num canal diferente). */
+export interface ConfigEstoque {
+	paineis: PainelDePedidos[];
 }
 
 export interface PedidoEstoque {
@@ -522,4 +621,6 @@ export interface PedidoEstoque {
 	logMensagemId: string | null;
 	avisadoEm: number | null;
 	avisadoPor: string | null;
+	/** O painel por onde veio (os pedidos de antes dos painéis são do primeiro). */
+	painelId?: string;
 }
