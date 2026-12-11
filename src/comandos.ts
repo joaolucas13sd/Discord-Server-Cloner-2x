@@ -5,6 +5,7 @@ import * as convites from './automacoes/convites';
 import * as feedbacks from './automacoes/feedbacks';
 import * as automacoes from './automacoes/hub';
 import * as lock from './automacoes/lock';
+import * as backup from './backup/painel';
 import * as boasVindas from './boas-vindas/comando';
 import * as customizar from './customizar/comando';
 import * as dm from './dm/comando';
@@ -43,6 +44,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	protecao,
 	moderacao,
 	antiraid,
+	backup,
 	customizar,
 ];
 
@@ -71,6 +73,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	prot: ['protecao'],
 	mod: ['protecao'],
 	raid: ['protecao'],
+	bkp: ['protecao'],
 	cust: ['customizar'],
 };
 

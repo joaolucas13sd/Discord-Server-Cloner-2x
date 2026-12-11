@@ -107,6 +107,10 @@ export const ICONES = {
 		padrao: '🧣',
 		desenho: '<path d="M8 3.5h8"/><path d="M8 3.5 5 20.5l3.5-1.6 3.5 1.6 3.5-1.6 3.5 1.6-3-17"/><path d="M10 3.5c0 1.6.9 2.8 2 2.8s2-1.2 2-2.8"/>',
 	},
+	// Backup do servidor
+	backup: { padrao: '💾', lucide: 'database-backup' },
+	restaurar: { padrao: '♻️', lucide: 'archive-restore' },
+	webhook: { padrao: '🪝', lucide: 'webhook' },
 
 	// Loja e vendas
 	carrinho: { padrao: '🛒', lucide: 'shopping-cart', grupo: 'loja' },

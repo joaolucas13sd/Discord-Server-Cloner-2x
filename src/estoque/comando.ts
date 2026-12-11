@@ -493,6 +493,38 @@ async function atualizarMensagemNoCanal(guild: Guild, p: PainelDePedidos): Promi
 	}
 }
 
+/**
+ * Depois de restaurar um backup: manda de novo as mensagens de pedidos que não existem mais (no
+ * servidor novo, os canais são outros). Devolve quantas foram enviadas.
+ */
+export async function reenviarMensagensDePedidos(guild: Guild): Promise<number> {
+	const c = lerConfig(guild.id);
+	let enviadas = 0;
+	for (const p of c.paineis) {
+		const m = p.mensagem;
+		if (!m) continue;
+		const canal = canalDeTexto(guild, m.canalId);
+		if (!canal) {
+			p.mensagem = null;
+			continue;
+		}
+		const existe = await canal.messages.fetch({ message: m.mensagemId, cache: false }).then(
+			() => true,
+			() => false,
+		);
+		if (existe) continue;
+		try {
+			const msg = await canal.send(mensagemDePedidos(guild, p, m.enviadaEm));
+			p.mensagem = { canalId: canal.id, mensagemId: msg.id, enviadaEm: m.enviadaEm };
+			enviadas++;
+		} catch {
+			p.mensagem = null;
+		}
+	}
+	salvarConfig(guild.id, c);
+	return enviadas;
+}
+
 const textoDaAtualizacao = (r: string | null) =>
 	r === null
 		? ''

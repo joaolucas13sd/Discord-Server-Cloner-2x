@@ -242,6 +242,57 @@ export function servidoresComModulo(nome: string): string[] {
 		.map(([id]) => id);
 }
 
+// ---------- Tudo de um servidor (backup) ----------
+
+/** O que o bot guarda de um servidor: configurações, boas-vindas, módulos e mensagens automáticas. */
+export interface DadosDoServidor {
+	servidor: ConfigServidor | null;
+	boasVindas: ConfigBoasVindas | null;
+	modulos: Record<string, unknown>;
+	agendamentos: Agendamento[];
+}
+
+/** Uma cópia de tudo o que o bot guarda desse servidor. */
+export function dadosDoServidor(guildId: string): DadosDoServidor {
+	const d = db();
+	return structuredClone({
+		servidor: d.servidores[guildId] ?? null,
+		boasVindas: d.boasVindas[guildId] ?? null,
+		modulos: d.modulos[guildId] ?? {},
+		agendamentos: d.agendamentos.filter((a) => a.guildId === guildId),
+	});
+}
+
+/**
+ * Põe os dados (de um backup) neste servidor: as configurações e os módulos que vieram ficam no
+ * lugar dos daqui; as mensagens automáticas entram com IDs novos (até o limite).
+ */
+export function colocarDadosNoServidor(guildId: string, dados: DadosDoServidor) {
+	const d = db();
+	if (dados.servidor) d.servidores[guildId] = { ...(d.servidores[guildId] ?? {}), ...structuredClone(dados.servidor) };
+	if (dados.boasVindas) d.boasVindas[guildId] = structuredClone(dados.boasVindas);
+	const modulos = (d.modulos[guildId] ??= {});
+	for (const [nome, valor] of Object.entries(dados.modulos)) modulos[nome] = structuredClone(valor);
+	let vagas = LIMITE_AGENDAMENTOS - d.agendamentos.filter((a) => a.guildId === guildId).length;
+	for (const a of dados.agendamentos) {
+		if (vagas-- <= 0) break;
+		d.agendamentos.push({ ...structuredClone(a), id: randomUUID(), guildId, ultimoEnvio: null, ultimoErro: null });
+	}
+	salvar();
+}
+
+/** Troca tudo o que o bot guarda desse servidor por estes dados (restauração no mesmo servidor: os IDs mudaram). */
+export function substituirDadosDoServidor(guildId: string, dados: DadosDoServidor) {
+	const d = db();
+	if (dados.servidor) d.servidores[guildId] = structuredClone(dados.servidor);
+	else delete d.servidores[guildId];
+	if (dados.boasVindas) d.boasVindas[guildId] = structuredClone(dados.boasVindas);
+	else delete d.boasVindas[guildId];
+	d.modulos[guildId] = structuredClone(dados.modulos);
+	d.agendamentos = [...d.agendamentos.filter((a) => a.guildId !== guildId), ...structuredClone(dados.agendamentos).map((a) => ({ ...a, guildId }))];
+	salvar();
+}
+
 // ---------- Mensagens para apagar depois ----------
 
 export function listarExclusoes(): ExclusaoAgendada[] {

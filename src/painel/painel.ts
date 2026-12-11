@@ -163,6 +163,11 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 // ---------- Configurações ----------
 
 const nomeDoCargo = (guild: Guild, id?: string | null) => (id ? (guild.roles.cache.has(id) ? `<@&${id}>` : 'apagado') : 'nenhum');
+/** "@A e @B" (o cargo principal e o "+1"), ou "nenhum". */
+function nomesDosCargos(guild: Guild, ...ids: (string | null | undefined)[]): string {
+	const validos = ids.filter((id): id is string => !!id);
+	return validos.length ? validos.map((id) => nomeDoCargo(guild, id)).join(' e ') : 'nenhum';
+}
 const nomeDoCanal = (guild: Guild, id?: string | null) => (id ? (canalDeTexto(guild, id)?.toString() ?? 'apagado') : 'nenhum');
 
 export function painelConfiguracoes(guild: Guild, aviso?: string): Painel {
@@ -171,7 +176,7 @@ export function painelConfiguracoes(guild: Guild, aviso?: string): Painel {
 	const topo = [`## ${icone('configuracoes')} Configurações`, `${icone('seta')} O que precisa configurar?`];
 	if (aviso) topo.push(aviso);
 	const linhas = [
-		`${icone('cargo')} **Cargos** · Administrador: ${nomeDoCargo(guild, c.cargoAdmin)} · Membro: ${nomeDoCargo(guild, c.cargoMembro)}`,
+		`${icone('cargo')} **Cargos** · Administrador: ${nomesDosCargos(guild, c.cargoAdmin, c.cargoAdminExtra)} · Suporte: ${nomesDosCargos(guild, c.cargoSuporte, c.cargoSuporteExtra)} · Membro: ${nomeDoCargo(guild, c.cargoMembro)}`,
 		`${icone('canal')} **Canais** · Boas-vindas: ${bv?.ativo ? nomeDoCanal(guild, bv.canalId) : 'desligadas'} · Entradas: ${nomeDoCanal(guild, c.canalEntradas)} · Saídas: ${nomeDoCanal(guild, c.canalSaidas)}`,
 		`-# ${icone('relogio')} Fuso dos horários: ${nomeDoFuso(FUSO)} (muda no arquivo .env, em FUSO_HORARIO)`,
 	];
@@ -187,8 +192,9 @@ const avisoIntent = () =>
 
 // ---------- Cargos ----------
 
-export type TipoCargo = 'admin' | 'membro';
-export const TIPOS_CARGO: readonly TipoCargo[] = ['admin', 'membro'];
+/** "extra" é o "+1 cargo": mais um de Administrador e/ou mais um de Suporte. */
+export type TipoCargo = 'admin' | 'suporte' | 'membro' | 'extra';
+export const TIPOS_CARGO: readonly TipoCargo[] = ['admin', 'suporte', 'membro', 'extra'];
 
 export function painelCargos(member: GuildMember, permissoes: Permissoes, aviso?: string): Painel {
 	const guild = member.guild;
@@ -198,11 +204,19 @@ export function painelCargos(member: GuildMember, permissoes: Permissoes, aviso?
 
 	const topo = [`## ${icone('cargo')} Configurar cargos`, `-# ${escapeMarkdown(guild.name)}`];
 	if (aviso) topo.push(aviso);
+	const extras = [
+		c.cargoAdminExtra && `${valor(c.cargoAdminExtra)} (administrador)`,
+		c.cargoSuporteExtra && `${valor(c.cargoSuporteExtra)} (suporte)`,
+	].filter((x): x is string => !!x);
 	const linhas = [
 		`${icone('seta')} **Cargo de Administrador:** ${valor(c.cargoAdmin)}`,
 		'-# Consegue usar todas as funções do bot, mesmo sem as permissões do Discord.',
+		`${icone('seta')} **Cargo de Suporte:** ${valor(c.cargoSuporte)}`,
+		'-# Atende os tickets. A IA aprende o jeito de atender com as respostas de quem tem este cargo.',
 		`${icone('seta')} **Cargo de Membro:** ${valor(c.cargoMembro)}`,
 		'-# Eu dou este cargo automaticamente a quem entra no servidor (menos bots).',
+		`${icone('mais')} **+1 cargo:** ${extras.length ? extras.join(' · ') : 'nenhum'}`,
+		'-# Mais um cargo de Administrador ou de Suporte, com as mesmas funções.',
 	];
 	const alertas: string[] = [];
 	if (c.cargoMembro) {
@@ -221,7 +235,9 @@ export function painelCargos(member: GuildMember, permissoes: Permissoes, aviso?
 			lista(
 				ID_CFG.escolherCargo,
 				opcao('admin', 'Cargo de Administrador', { emoji: icone('escudo'), descricao: 'Consegue usar todas as funções do bot' }),
+				opcao('suporte', 'Cargo de Suporte', { emoji: icone('suporte'), descricao: 'Atende os tickets e ensina a IA' }),
 				opcao('membro', 'Cargo de Membro', { emoji: icone('usuario'), descricao: 'Dado automaticamente a quem entra no servidor' }),
+				opcao('extra', '+1 cargo (Administrador ou Suporte)', { emoji: icone('mais'), descricao: 'Mais um cargo com as mesmas funções' }),
 			)
 				.setPlaceholder('Clique aqui para redefinir algum cargo')
 				.setDisabled(!pode),
@@ -230,23 +246,52 @@ export function painelCargos(member: GuildMember, permissoes: Permissoes, aviso?
 	);
 }
 
+/** Nome de cada cargo nas mensagens. */
+export const NOMES_DOS_CARGOS: Record<Exclude<TipoCargo, 'extra'>, string> = {
+	admin: 'Cargo de Administrador',
+	suporte: 'Cargo de Suporte',
+	membro: 'Cargo de Membro',
+};
+
+/** O "+1 cargo": mais um de Administrador e mais um de Suporte (vazio = sem). */
+function modalCargoExtra(guild: Guild) {
+	const c = obterConfig(guild.id);
+	const menu = (id: string, atual?: string | null) => {
+		const m = new RoleSelectMenuBuilder().setCustomId(id).setPlaceholder('Nenhum').setRequired(false).setMinValues(0).setMaxValues(1);
+		if (atual && guild.roles.cache.has(atual)) m.setDefaultRoles(atual);
+		return m;
+	};
+	return new ModalBuilder()
+		.setCustomId(`${MODAL_CFG.cargo}:extra`)
+		.setTitle('+1 cargo')
+		.addTextDisplayComponents(texto('Mais um cargo com as mesmas funções do Cargo de Administrador ou do Cargo de Suporte.\n-# Deixe vazio para tirar.'))
+		.addLabelComponents(
+			rotulo('+1 Cargo de Administrador', 'Usa todas as funções do bot (menos a Proteção)').setRoleSelectMenuComponent(menu('admin', c.cargoAdminExtra)),
+			rotulo('+1 Cargo de Suporte', 'Atende os tickets e ensina a IA').setRoleSelectMenuComponent(menu('suporte', c.cargoSuporteExtra)),
+		);
+}
+
 export function modalCargo(tipo: TipoCargo, guild: Guild) {
-	const atual = tipo === 'admin' ? obterConfig(guild.id).cargoAdmin : obterConfig(guild.id).cargoMembro;
+	if (tipo === 'extra') return modalCargoExtra(guild);
+	const c = obterConfig(guild.id);
+	const atual = tipo === 'admin' ? c.cargoAdmin : tipo === 'suporte' ? c.cargoSuporte : c.cargoMembro;
 	const cargos = new RoleSelectMenuBuilder().setCustomId('cargo').setPlaceholder('Escolha o cargo').setRequired(!atual);
 	// Só preenche o que ainda existe: um padrão inválido faz o Discord recusar o formulário
 	if (atual && guild.roles.cache.has(atual)) cargos.setDefaultRoles(atual);
 	const explicacao =
 		tipo === 'admin'
 			? 'Quem tiver este cargo consegue usar todas as funções do bot (anúncios, automações, DM, sorteios, pedidos de estoque, produtos, boas-vindas e configurações), mesmo sem as permissões do Discord.\n-# Trocar os cargos continua pedindo a permissão **Gerenciar cargos**.'
-			: 'Eu dou este cargo automaticamente a todo mundo que entrar no servidor.\n-# Ele precisa ficar abaixo do meu cargo, e eu preciso da permissão **Gerenciar cargos**.';
+			: tipo === 'suporte'
+				? 'Quem tiver este cargo atende os tickets: assume, responde, entrega produtos e fecha.\n-# A IA dos tickets aprende o jeito de escrever e de resolver com as respostas de quem tem este cargo.'
+				: 'Eu dou este cargo automaticamente a todo mundo que entrar no servidor.\n-# Ele precisa ficar abaixo do meu cargo, e eu preciso da permissão **Gerenciar cargos**.';
 	const modal = new ModalBuilder()
 		.setCustomId(`${MODAL_CFG.cargo}:${tipo}`)
-		.setTitle(tipo === 'admin' ? 'Cargo de Administrador' : 'Cargo de Membro')
+		.setTitle(NOMES_DOS_CARGOS[tipo])
 		.addTextDisplayComponents(texto(explicacao))
 		.addLabelComponents(rotulo('Cargo').setRoleSelectMenuComponent(cargos));
 	if (atual) {
 		modal.addLabelComponents(
-			rotulo(tipo === 'admin' ? 'Não usar Cargo de Administrador' : 'Não dar cargo a quem entra', 'Marque para tirar este cargo das configurações.').setCheckboxComponent(
+			rotulo(tipo === 'membro' ? 'Não dar cargo a quem entra' : `Não usar ${NOMES_DOS_CARGOS[tipo]}`, 'Marque para tirar este cargo das configurações.').setCheckboxComponent(
 				new CheckboxBuilder().setCustomId('tirar').setDefault(false),
 			),
 		);

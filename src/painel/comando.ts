@@ -1,4 +1,13 @@
-import { InteractionContextType, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type GuildMember, type ModalSubmitInteraction, type PermissionsBitField } from 'discord.js';
+import {
+	InteractionContextType,
+	PermissionFlagsBits,
+	SlashCommandBuilder,
+	type ChatInputCommandInteraction,
+	type GuildMember,
+	type ModalSubmitInteraction,
+	type PermissionsBitField,
+	type Role,
+} from 'discord.js';
 import { painelIcones } from '../anuncio/painel';
 import { telaInicial } from '../anuncio/comando';
 import { mudarConfig, obterConfig, salvarBoasVindas } from '../armazenamento';
@@ -18,6 +27,7 @@ import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, marcado, mostrar, type
 import { ID_CFG, ID_PAINEL, MODAL_CFG } from './ids';
 import {
 	DESTINOS,
+	NOMES_DOS_CARGOS,
 	TIPOS_CANAL,
 	TIPOS_CARGO,
 	modalCanal,
@@ -116,6 +126,9 @@ async function tratarConfiguracoes(i: Componente) {
 			if (!i.isStringSelectMenu()) return;
 			const tipo = i.values[0] as TipoCargo;
 			if (!TIPOS_CARGO.includes(tipo)) return;
+			if (tipo === 'extra' && !podeMudarCargoAdmin(i.member, i.memberPermissions) && !podeMudarCargos(i.member, i.memberPermissions)) {
+				return mostrar(i, painelCargos(i.member, i.memberPermissions, `${icone('cadeado')} Você não tem permissão para trocar os cargos.`));
+			}
 			if (tipo === 'admin' && !podeMudarCargoAdmin(i.member, i.memberPermissions)) {
 				return mostrar(i, painelCargos(i.member, i.memberPermissions, `${icone('cadeado')} Só o dono do servidor e quem tem a permissão **Administrador** escolhem o Cargo de Administrador.`));
 			}
@@ -138,15 +151,67 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (`cfg:m:${formulario}` === MODAL_CFG.canal && TIPOS_CANAL.includes(tipo as TipoCanal)) return salvarCanal(i, tipo as TipoCanal);
 }
 
-async function salvarCargo(i: ModalSubmitInteraction<'cached'>, tipo: TipoCargo) {
+/** Um cargo escolhido que não pode ser usado: o motivo (ou null se pode). */
+function cargoInvalido(i: ModalSubmitInteraction<'cached'>, role: Role, nome: string): string | null {
+	if (role.id === i.guildId) return `${icone('aviso')} Não dá para usar @everyone como ${nome}.`;
+	if (role.managed) return `${icone('aviso')} ${role} é de um bot ou integração e não pode ser usado como ${nome}.`;
+	if (!estaAcimaDe(i.member, role)) return `${icone('aviso')} Você só pode escolher cargos abaixo do seu cargo mais alto.`;
+	return null;
+}
+
+/** O "+1 cargo": mais um de Administrador e mais um de Suporte. Vazio tira. */
+async function salvarCargosExtras(i: ModalSubmitInteraction<'cached'>) {
 	const voltar = (aviso: string) => mostrar(i, painelCargos(i.member, i.memberPermissions, aviso));
-	const nome = tipo === 'admin' ? 'Cargo de Administrador' : 'Cargo de Membro';
+	const escolhido = (id: string) => {
+		try {
+			return i.fields.getSelectedRoles(id)?.first()?.id ?? null;
+		} catch {
+			return null;
+		}
+	};
+	const c = obterConfig(i.guildId);
+	const admin = escolhido('admin');
+	const suporte = escolhido('suporte');
+	const mudaAdmin = admin !== (c.cargoAdminExtra ?? null);
+	const mudaSuporte = suporte !== (c.cargoSuporteExtra ?? null);
+	if (!mudaAdmin && !mudaSuporte) return voltar(`${icone('info')} Nada mudou.`);
+	if (mudaAdmin && !podeMudarCargoAdmin(i.member, i.memberPermissions)) {
+		return voltar(`${icone('cadeado')} Só o dono do servidor e quem tem a permissão **Administrador** escolhem o +1 Cargo de Administrador.`);
+	}
+	if (mudaSuporte && !podeMudarCargos(i.member, i.memberPermissions)) return voltar(`${icone('cadeado')} Você não tem permissão para trocar o +1 Cargo de Suporte.`);
+	for (const [id, nome] of [
+		[mudaAdmin ? admin : null, '+1 Cargo de Administrador'],
+		[mudaSuporte ? suporte : null, '+1 Cargo de Suporte'],
+	] as const) {
+		if (!id) continue;
+		const role = i.guild.roles.cache.get(id);
+		if (!role) return voltar(`${icone('aviso')} Não achei esse cargo. Tente de novo.`);
+		const problema = cargoInvalido(i, role, nome);
+		if (problema) return voltar(problema);
+	}
+	mudarConfig(i.guildId, (x) => {
+		if (mudaAdmin) x.cargoAdminExtra = admin;
+		if (mudaSuporte) x.cargoSuporteExtra = suporte;
+	});
+	const partes = [
+		mudaAdmin && (admin ? `+1 Cargo de Administrador: <@&${admin}>` : '+1 Cargo de Administrador tirado'),
+		mudaSuporte && (suporte ? `+1 Cargo de Suporte: <@&${suporte}>` : '+1 Cargo de Suporte tirado'),
+	].filter(Boolean);
+	if (mudaAdmin) console.log(`+1 Cargo de Administrador de "${i.guild.name}" agora é ${admin ? `@${i.guild.roles.cache.get(admin)?.name}` : 'nenhum'} (por ${i.user.tag}).`);
+	return voltar(`${icone('sucesso')} ${partes.join(' · ')}.`);
+}
+
+async function salvarCargo(i: ModalSubmitInteraction<'cached'>, tipo: TipoCargo) {
+	if (tipo === 'extra') return salvarCargosExtras(i);
+	const voltar = (aviso: string) => mostrar(i, painelCargos(i.member, i.memberPermissions, aviso));
+	const nome = NOMES_DOS_CARGOS[tipo];
 	if (tipo === 'admin' ? !podeMudarCargoAdmin(i.member, i.memberPermissions) : !podeMudarCargos(i.member, i.memberPermissions)) {
 		return voltar(`${icone('cadeado')} Você não tem permissão para trocar o ${nome}.`);
 	}
 	const salvarComo = (id: string | null) =>
 		mudarConfig(i.guildId, (c) => {
 			if (tipo === 'admin') c.cargoAdmin = id;
+			else if (tipo === 'suporte') c.cargoSuporte = id;
 			else c.cargoMembro = id;
 		});
 
@@ -158,9 +223,8 @@ async function salvarCargo(i: ModalSubmitInteraction<'cached'>, tipo: TipoCargo)
 	if (!cargo) return voltar(`${icone('info')} Nada mudou.`);
 	const role = i.guild.roles.cache.get(cargo.id);
 	if (!role) return voltar(`${icone('aviso')} Não achei esse cargo. Tente de novo.`);
-	if (role.id === i.guildId) return voltar(`${icone('aviso')} Não dá para usar @everyone como ${nome}.`);
-	if (role.managed) return voltar(`${icone('aviso')} ${role} é de um bot ou integração e não pode ser usado como ${nome}.`);
-	if (!estaAcimaDe(i.member, role)) return voltar(`${icone('aviso')} Você só pode escolher cargos abaixo do seu cargo mais alto.`);
+	const problema = cargoInvalido(i, role, nome);
+	if (problema) return voltar(problema);
 
 	if (tipo === 'membro') {
 		const perigosas = permissoesPerigosas(role);
@@ -174,6 +238,7 @@ async function salvarCargo(i: ModalSubmitInteraction<'cached'>, tipo: TipoCargo)
 		);
 	}
 	salvarComo(role.id);
+	if (tipo === 'suporte') return voltar(`${icone('sucesso')} Cargo de Suporte: ${role}. Quem tem esse cargo atende os tickets, e a IA aprende com as respostas dele.`);
 	console.log(`Cargo de Administrador de "${i.guild.name}" agora é @${role.name} (por ${i.user.tag}).`);
 	return voltar(`${icone('sucesso')} Cargo de Administrador: ${role}. Quem tem esse cargo usa todas as funções do bot (menos a Proteção).`);
 }

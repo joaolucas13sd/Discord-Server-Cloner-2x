@@ -41,11 +41,27 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 
 type Permissoes = Readonly<PermissionsBitField>;
 
-/** Dono do servidor, Administrador no Discord ou quem tem o Cargo de Administrador do bot. */
+/** Os cargos de administrador do bot (o principal e o "+1"). */
+export function cargosDeAdmin(guildId: string): string[] {
+	const c = obterConfig(guildId);
+	return [...new Set([c.cargoAdmin, c.cargoAdminExtra].filter((id): id is string => !!id))];
+}
+
+/** Os cargos de suporte (o principal e o "+1"). */
+export function cargosDeSuporte(guildId: string): string[] {
+	const c = obterConfig(guildId);
+	return [...new Set([c.cargoSuporte, c.cargoSuporteExtra].filter((id): id is string => !!id))];
+}
+
+/** Dono do servidor, Administrador no Discord ou quem tem um Cargo de Administrador do bot. */
 export function ehAdminDoBot(member: GuildMember, permissoes: Permissoes = member.permissions): boolean {
 	if (member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.Administrator)) return true;
-	const cargo = obterConfig(member.guild.id).cargoAdmin;
-	return !!cargo && member.roles.cache.has(cargo);
+	return cargosDeAdmin(member.guild.id).some((id) => member.roles.cache.has(id));
+}
+
+/** Quem atende os clientes: um Cargo de Suporte, ou quem é administrador do bot. */
+export function ehSuporte(member: GuildMember, permissoes: Permissoes = member.permissions): boolean {
+	return ehAdminDoBot(member, permissoes) || cargosDeSuporte(member.guild.id).some((id) => member.roles.cache.has(id));
 }
 
 export function podeUsar(member: GuildMember, funcao: Funcao, permissoes: Permissoes = member.permissions): boolean {

@@ -19,6 +19,7 @@ import { salvarPendencias } from './armazenamento';
 import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
 import { aoMensagemFeedback } from './automacoes/feedbacks';
 import { iniciarLock, pararLock } from './automacoes/lock';
+import { aoEntrarNoServidor, iniciarBackups, pararBackups } from './backup/painel';
 import { retomarExclusoes } from './boas-vindas/evento';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
 import { aoMudarVoz, entrarNasCalls, pararCall } from './customizar/call';
@@ -93,6 +94,7 @@ function pararRelogios() {
 	pararCall();
 	pararProdutos();
 	pararAtualizacoes();
+	pararBackups();
 }
 
 async function iniciar(p: Privilegiadas): Promise<void> {
@@ -159,6 +161,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarStatus(c);
 		iniciarProdutos(c);
 		iniciarAtualizacoes(c);
+		iniciarBackups(c);
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
 		// Os ícones vão para o Discord em segundo plano; enquanto isso os painéis usam emojis comuns
 		sincronizarIcones(c.rest, c.application.id)
@@ -180,6 +183,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	});
 
 	client.on(Events.InteractionCreate, tratarInteracao);
+	// Servidor novo: se for o de um servidor que caiu (com backup), eu restauro tudo sozinho
+	client.on(Events.GuildCreate, (g) => void aoEntrarNoServidor(g).catch((e) => console.error('Erro ao restaurar o backup:', e)));
 	client.on(Events.GuildMemberAdd, (m) => void aoEntrar(m));
 	client.on(Events.GuildMemberUpdate, (antigo, novo) => void aoAtualizar(antigo, novo).catch((e) => console.warn('Erro ao atualizar membro:', mensagemDe(e))));
 	client.on(Events.GuildMemberRemove, (m) => void aoSair(m));

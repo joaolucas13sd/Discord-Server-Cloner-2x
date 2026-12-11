@@ -18,10 +18,10 @@ import {
 	type ModalSubmitInteraction,
 	type User,
 } from 'discord.js';
-import { lerModulo, obterConfig, salvarModulo, verModulo } from '../armazenamento';
+import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
 import { emojiDoBotao, icone, recarregarEmojisDoApp } from '../emojis';
 import { estado, portalDoBot } from '../estado';
-import { ehAdminDoBot } from '../permissoes';
+import { cargosDeAdmin, ehAdminDoBot } from '../permissoes';
 import type { AlertaFeedback, ConfigFeedbacks } from '../tipos';
 import { apagarMensagem } from '../util/discord';
 import {
@@ -126,13 +126,16 @@ async function quemRecebe(guild: Guild, c: Readonly<ConfigFeedbacks>): Promise<s
 	const guardado = destinatariosPadrao.get(guild.id);
 	if (guardado && Date.now() - guardado.em < VALIDADE_DESTINATARIOS) return guardado.ids;
 	const ids = new Set([guild.ownerId]);
-	const cargo = obterConfig(guild.id).cargoAdmin;
-	const role = cargo ? guild.roles.cache.get(cargo) : undefined;
-	if (role) {
+	const roles = cargosDeAdmin(guild.id)
+		.map((id) => guild.roles.cache.get(id))
+		.filter((r): r is NonNullable<typeof r> => !!r);
+	if (roles.length) {
 		// Buscar todos os membros pesa em servidores enormes: aí uso só quem já está na memória
 		const membros = estado.intentMembros && guild.memberCount <= 10_000 ? await guild.members.fetch().catch(() => null) : null;
-		const comCargo = membros ? membros.filter((m) => m.roles.cache.has(role.id)) : role.members;
-		for (const id of comCargo.filter((m) => !m.user.bot).keys()) ids.add(id);
+		for (const role of roles) {
+			const comCargo = membros ? membros.filter((m) => m.roles.cache.has(role.id)) : role.members;
+			for (const id of comCargo.filter((m) => !m.user.bot).keys()) ids.add(id);
+		}
 	}
 	const lista = [...ids].slice(0, MAX_DESTINATARIOS);
 	destinatariosPadrao.set(guild.id, { em: Date.now(), ids: lista });
@@ -353,8 +356,8 @@ const mostrarEmojis = (c: ConfigFeedbacks, guild: Guild) => c.emojis.map((e) => 
 /** Quem recebe os alertas, para mostrar no painel. */
 function mostrarDestinatarios(guild: Guild, c: ConfigFeedbacks): string {
 	if (c.destinatarios.length) return c.destinatarios.map((id) => `<@${id}>`).join(', ');
-	const cargo = obterConfig(guild.id).cargoAdmin;
-	return cargo && guild.roles.cache.has(cargo) ? `o dono do servidor e quem tem o cargo <@&${cargo}>` : 'o dono do servidor';
+	const cargos = cargosDeAdmin(guild.id).filter((id) => guild.roles.cache.has(id));
+	return cargos.length ? `o dono do servidor e quem tem ${cargos.length > 1 ? 'os cargos' : 'o cargo'} ${cargos.map((id) => `<@&${id}>`).join(' e ')}` : 'o dono do servidor';
 }
 
 export function painelFeedbacks(guild: Guild, aviso?: string): Painel {
