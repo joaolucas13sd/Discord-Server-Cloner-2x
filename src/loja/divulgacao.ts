@@ -358,6 +358,20 @@ export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promi
 	});
 }
 
+/** Os ícones mudaram de cor (Tema da loja): atualiza a divulgação que está no canal, sem postar de novo. */
+export function atualizarIconesDaDivulgacao(guild: Guild): Promise<boolean> {
+	return travar(guild.id, async () => {
+		const cfg = lerDivulgacao(guild.id);
+		const m = cfg.mensagem;
+		const canal = m && canalDeTexto(guild, m.canalId);
+		if (!m || !canal) return false;
+		const montada = await montarMensagem(guild, cfg);
+		if (!montada.vitrine.naMensagem) return false;
+		await canal.messages.edit(m.mensagemId, montada.mensagem);
+		return true;
+	});
+}
+
 async function apagarMensagem(guild: Guild, m: NonNullable<ConfigDivulgacao['mensagem']>) {
 	const canal = canalDeTexto(guild, m.canalId);
 	await canal?.messages.delete(m.mensagemId).catch(() => {});

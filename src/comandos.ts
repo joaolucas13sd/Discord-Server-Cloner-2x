@@ -21,6 +21,7 @@ import * as protecao from './protecao/hub';
 import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
+import * as tema from './tema/painel';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 
 /** Todos os comandos de barra do bot. */
@@ -29,6 +30,7 @@ const comandos = [painel, anuncio, boasVindas, agendamentos, dm];
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	painel,
+	tema,
 	anuncio,
 	agendamentos,
 	boasVindas,
@@ -58,6 +60,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	painel: 'qualquer',
 	cfg: ['configuracoes'],
+	tema: ['configuracoes'],
 	anu: ['anuncios'],
 	ag: ['automaticas'],
 	bv: ['boas_vindas'],

@@ -23,6 +23,7 @@ import { carregarMembros } from '../membros/eventos';
 import { estaAcimaDe, funcoesLiberadas, painelSemPermissao, permissoesPerigosas, podeMudarCargos } from '../permissoes';
 import { painelProtecao } from '../protecao/hub';
 import { painelSorteios } from '../sorteios/comando';
+import { abrirTemaNaPrimeiraVez } from '../tema/painel';
 import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, marcado, mostrar, type Componente, type Interacao, type Painel } from '../util/ui';
 import { ID_CFG, ID_PAINEL, MODAL_CFG } from './ids';
 import {
@@ -54,6 +55,8 @@ type Permissoes = Readonly<PermissionsBitField>;
 
 export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 	if (!funcoesLiberadas(i.member, i.memberPermissions).length) return i.reply({ ...painelSemPermissao(), flags: FLAGS_PAINEL_NOVO });
+	// No primeiro /painel, o dono escolhe o tema da loja antes (e depois conecta a loja)
+	if (await abrirTemaNaPrimeiraVez(i)) return;
 	await i.reply({ ...painelPrincipal(i.member, i.memberPermissions), flags: FLAGS_PAINEL_NOVO });
 }
 

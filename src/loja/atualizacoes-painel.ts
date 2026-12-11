@@ -72,8 +72,8 @@ const segundos = (ms: number) => Math.floor(ms / 1000);
 const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 
-const SO_O_DONO = `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta o tema: o token vale para o bot inteiro.`;
-const TOKEN_NO_ENV = `${icone('info')} O token do tema em uso está no .env (EREEMBY_THEME_TOKEN) e vale mais que o do painel. Para trocar, mude ele lá e reinicie o bot.`;
+const SO_O_DONO = () => `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta o tema: o token vale para o bot inteiro.`;
+const TOKEN_NO_ENV = () => `${icone('info')} O token do tema em uso está no .env (EREEMBY_THEME_TOKEN) e vale mais que o do painel. Para trocar, mude ele lá e reinicie o bot.`;
 
 function descricaoDoBanner(cfg: ConfigAtualizacoes) {
 	if (cfg.banner?.arquivo) return `**${trecho(cfg.banner.nome ?? 'imagem enviada', 60)}** (enviado por você)`;
@@ -318,8 +318,8 @@ async function tratarPainel(i: Componente) {
 
 		case ID_ATU.tema: {
 			if (!i.isButton()) return;
-			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO);
-			if (origemDoTokenDoTema() === 'env') return voltar(TOKEN_NO_ENV);
+			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO());
+			if (origemDoTokenDoTema() === 'env') return voltar(TOKEN_NO_ENV());
 			return i.showModal(modalTema(origemDoTokenDoTema() === 'painel'));
 		}
 	}
@@ -328,8 +328,8 @@ async function tratarPainel(i: Componente) {
 /** O token colado no formulário: confere na Ereemby antes de guardar. Vazio desconecta. */
 async function salvarToken(i: ModalSubmitInteraction<'cached'>) {
 	const voltar = (aviso: string) => mostrar(i, painelAtualizacoes(i.guild, aviso));
-	if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO);
-	if (origemDoTokenDoTema() === 'env') return voltar(TOKEN_NO_ENV);
+	if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO());
+	if (origemDoTokenDoTema() === 'env') return voltar(TOKEN_NO_ENV());
 	const valor = i.fields.getTextInputValue('token').trim();
 	if (!valor) {
 		if (origemDoTokenDoTema() !== 'painel') return voltar(`${icone('aviso')} Cole o token do tema para conectar.`);

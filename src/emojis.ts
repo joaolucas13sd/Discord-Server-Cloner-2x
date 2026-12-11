@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Routes, type APIEmoji, type Guild, type REST, type RESTGetAPIApplicationEmojisResult } from 'discord.js';
+import { PNG } from 'pngjs';
+import { GLOBAL, lerModulo, salvarModulo } from './armazenamento';
 
 /**
  * Ícones minimalistas do bot. Cada um é um PNG em emojis/ que o bot envia sozinho para o Discord
@@ -10,7 +12,29 @@ import { Routes, type APIEmoji, type Guild, type REST, type RESTGetAPIApplicatio
  *
  * Para trocar um ícone, substitua o arquivo emojis/<nome>.png (ou .gif, para animado) e
  * reinicie o bot: ele percebe a mudança e envia a versão nova.
+ *
+ * O Tema da loja (/painel → Configurações → Tema da loja) pinta os ícones numa cor: cada cor é um
+ * conjunto de emojis próprio, enviado uma vez. Só as bolinhas que mostram uma cor ficam como são.
  */
+
+/** As cores do Tema da loja, na ordem dos botões. */
+export const CORES_DO_TEMA = {
+	branco: { nome: 'Branco', hex: '#FFFFFF' },
+	cinza: { nome: 'Cinza', hex: '#9CA3AF' },
+	vermelho: { nome: 'Vermelho', hex: '#EF4444' },
+	laranja: { nome: 'Laranja', hex: '#F97316' },
+	amarelo: { nome: 'Amarelo', hex: '#FACC15' },
+	verde: { nome: 'Verde', hex: '#22C55E' },
+	turquesa: { nome: 'Turquesa', hex: '#14B8A6' },
+	ciano: { nome: 'Ciano', hex: '#06B6D4' },
+	azul: { nome: 'Azul', hex: '#3B82F6' },
+	indigo: { nome: 'Índigo', hex: '#6366F1' },
+	roxo: { nome: 'Roxo', hex: '#A855F7' },
+	rosa: { nome: 'Rosa', hex: '#EC4899' },
+} as const;
+
+export type CorDoTema = keyof typeof CORES_DO_TEMA;
+export const ehCorDoTema = (c: string): c is CorDoTema => Object.hasOwn(CORES_DO_TEMA, c);
 
 export const GRUPOS = {
 	loja: 'Loja e vendas',
@@ -31,6 +55,8 @@ interface Icone {
 	desenho?: string;
 	/** Aparece na galeria "Ícones" do editor, para usar nos anúncios. */
 	grupo?: keyof typeof GRUPOS;
+	/** Fica com a própria cor em qualquer tema (como as bolinhas do grupo "cores"). */
+	fixo?: boolean;
 }
 
 export const ICONES = {
@@ -192,6 +218,20 @@ export const ICONES = {
 	cor_branco: { padrao: '⚪', ponto: '#FFFFFF', grupo: 'cores' },
 	cor_preto: { padrao: '⚫', ponto: '#23272A', grupo: 'cores' },
 	cor_cinza: { padrao: '🔘', ponto: '#80848E', grupo: 'cores' },
+
+	// Bolinhas das cores do Tema da loja (os botões da escolha do tema)
+	tema_branco: { padrao: '⚪', ponto: CORES_DO_TEMA.branco.hex, fixo: true },
+	tema_cinza: { padrao: '🔘', ponto: CORES_DO_TEMA.cinza.hex, fixo: true },
+	tema_vermelho: { padrao: '🔴', ponto: CORES_DO_TEMA.vermelho.hex, fixo: true },
+	tema_laranja: { padrao: '🟠', ponto: CORES_DO_TEMA.laranja.hex, fixo: true },
+	tema_amarelo: { padrao: '🟡', ponto: CORES_DO_TEMA.amarelo.hex, fixo: true },
+	tema_verde: { padrao: '🟢', ponto: CORES_DO_TEMA.verde.hex, fixo: true },
+	tema_turquesa: { padrao: '🟢', ponto: CORES_DO_TEMA.turquesa.hex, fixo: true },
+	tema_ciano: { padrao: '🔵', ponto: CORES_DO_TEMA.ciano.hex, fixo: true },
+	tema_azul: { padrao: '🔵', ponto: CORES_DO_TEMA.azul.hex, fixo: true },
+	tema_indigo: { padrao: '🟣', ponto: CORES_DO_TEMA.indigo.hex, fixo: true },
+	tema_roxo: { padrao: '🟣', ponto: CORES_DO_TEMA.roxo.hex, fixo: true },
+	tema_rosa: { padrao: '🌸', ponto: CORES_DO_TEMA.rosa.hex, fixo: true },
 } as const satisfies Record<string, Icone>;
 
 export type NomeIcone = keyof typeof ICONES;
@@ -294,10 +334,107 @@ export function galeria(): { titulo: string; itens: { nome: NomeIcone; emoji: st
 	}));
 }
 
+// ---------- Tema da loja: a cor dos ícones ----------
+
+const MODULO_TEMA = 'tema_icones';
+
+/** Os nomes no Discord dos ícones de uma cor (ex.: "editar_1a2b3c") e quando ela foi usada. */
+interface ConjuntoDeIcones {
+	nomes: string[];
+	usadoEm: number;
+}
+
+export interface TemaDosIcones {
+	/** A cor escolhida. */
+	cor: CorDoTema;
+	/** A escolha do tema já apareceu e a pessoa escolheu (no primeiro /painel). */
+	escolhido: boolean;
+	/**
+	 * Cada cor já enviada ao Discord. Os emojis de uma cor antiga ficam lá (as mensagens já
+	 * enviadas continuam mostrando os ícones delas) até faltar espaço para uma cor nova.
+	 */
+	conjuntos: Partial<Record<CorDoTema, ConjuntoDeIcones>>;
+	/** A cor em que as mensagens que o bot mantém (divulgação, sorteios...) foram atualizadas. */
+	mensagensNaCor: CorDoTema;
+}
+
+const padraoDoTema = (): TemaDosIcones => ({ cor: 'branco', escolhido: false, conjuntos: {}, mensagensNaCor: 'branco' });
+
+export function lerTemaDosIcones(): TemaDosIcones {
+	const t = lerModulo(GLOBAL, MODULO_TEMA, padraoDoTema);
+	if (!ehCorDoTema(t.cor)) t.cor = 'branco';
+	if (!ehCorDoTema(t.mensagensNaCor)) t.mensagensNaCor = 'branco';
+	return t;
+}
+
+const salvarTema = (t: TemaDosIcones) => salvarModulo(GLOBAL, MODULO_TEMA, t);
+
+/** A cor do tema como número (para o destaque de banners e quadros). */
+export const corDoTema = (): number => parseInt(CORES_DO_TEMA[lerTemaDosIcones().cor].hex.slice(1), 16);
+
+const emRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+
+/** Ícones que ficam com a própria cor: as bolinhas que mostram uma cor (cores do anúncio, status e as do tema). */
+const mantemACor = (nome: NomeIcone) => {
+	const i: Icone = ICONES[nome];
+	return i.grupo === 'cores' || i.fixo === true;
+};
+
+/** Os pixels de um PNG em tons de cinza (como os ícones, que são brancos); null se for colorido ou não der para ler. */
+function pixelsEmCinza(dados: Buffer): PNG | null {
+	let png: PNG;
+	try {
+		png = PNG.sync.read(dados);
+	} catch {
+		return null;
+	}
+	const d = png.data;
+	for (let i = 0; i < d.length; i += 4) {
+		if (d[i + 3] && (Math.abs(d[i] - d[i + 1]) > 8 || Math.abs(d[i + 1] - d[i + 2]) > 8)) return null;
+	}
+	return png;
+}
+
+/**
+ * O ícone pintado na cor: o branco vira a cor, o cinza vira a cor mais escura, e a transparência
+ * (as bordas suaves) fica igual. null se o PNG for colorido (um logo trocado pelo dono fica como está).
+ */
+export function pintarIcone(dados: Buffer, hex: string): Buffer | null {
+	const png = pixelsEmCinza(dados);
+	if (!png) return null;
+	const [r, g, b] = emRgb(hex);
+	const d = png.data;
+	for (let i = 0; i < d.length; i += 4) {
+		if (!d[i + 3]) continue;
+		const luz = (d[i] + d[i + 1] + d[i + 2]) / 765;
+		d[i] = Math.round(r * luz);
+		d[i + 1] = Math.round(g * luz);
+		d[i + 2] = Math.round(b * luz);
+	}
+	return PNG.sync.write(png, { colorType: 6 });
+}
+
+/** Se cada arquivo (pelo código dele) pode ser pintado: ler o PNG de novo a cada troca de cor é desperdício. */
+const podePintar = new Map<string, boolean>();
+
 // ---------- Envio dos ícones para o Discord ----------
 
-function lerIconesLocais() {
-	const locais: { nome: NomeIcone; nomeNoDiscord: string; dados: Buffer; tipo: string }[] = [];
+interface IconeLocal {
+	nome: NomeIcone;
+	nomeNoDiscord: string;
+	dados: Buffer;
+	tipo: string;
+	/** Pintar na hora de enviar (só os que faltam no Discord são pintados). */
+	pintar: boolean;
+}
+
+/**
+ * Os ícones da pasta emojis/ na cor. O nome no Discord leva um código do arquivo e da cor
+ * (editar_1a2b3c): um PNG novo ou outra cor viram outro emoji. No branco, o código é só do arquivo.
+ */
+function lerIconesLocais(cor: CorDoTema): IconeLocal[] {
+	const hex = CORES_DO_TEMA[cor].hex;
+	const locais: IconeLocal[] = [];
 	for (const nome of Object.keys(ICONES) as NomeIcone[]) {
 		for (const [extensao, tipo] of EXTENSOES) {
 			let dados: Buffer;
@@ -306,8 +443,16 @@ function lerIconesLocais() {
 			} catch {
 				continue;
 			}
-			const hash = createHash('sha1').update(dados).digest('hex').slice(0, 6);
-			locais.push({ nome, nomeNoDiscord: `${nome}_${hash}`, dados, tipo });
+			const hash = createHash('sha1').update(dados);
+			const codigo = hash.copy().digest('hex');
+			let pintar = false;
+			if (cor !== 'branco' && extensao === 'png' && !mantemACor(nome)) {
+				let pode = podePintar.get(codigo);
+				if (pode === undefined) podePintar.set(codigo, (pode = pixelsEmCinza(dados) !== null));
+				pintar = pode;
+			}
+			if (pintar) hash.update(`:${hex}`);
+			locais.push({ nome, nomeNoDiscord: `${nome}_${hash.digest('hex').slice(0, 6)}`, dados, tipo, pintar });
 			break;
 		}
 	}
@@ -325,55 +470,284 @@ export async function recarregarEmojisDoApp() {
 	guardarEmojisDoApp(await listarEmojisDoApp(conexao.rest, conexao.appId));
 }
 
+/** O Discord deixa até 2000 emojis por aplicativo. */
+export const LIMITE_DE_EMOJIS = 2000;
+
+/** A cor dos ícones em uso agora (null antes de o bot preparar os ícones). */
+let corEmUso: CorDoTema | null = null;
+/** A troca de cor em andamento: quantos ícones já foram enviados. */
+let andamento: { cor: CorDoTema; feitos: number; total: number } | null = null;
+/** A última troca de cor que não deu certo. */
+let falhaDaCor: { cor: CorDoTema; motivo: string } | null = null;
+/** Cada pedido de troca ganha um número: um pedido mais novo faz o anterior parar. */
+let pedido = 0;
+let fila: Promise<unknown> = Promise.resolve();
+const aoTrocar: ((cor: CorDoTema) => Promise<void> | void)[] = [];
+
+/** Uma troca de cada vez (as trocas mexem nos mesmos emojis). */
+function naFila<T>(tarefa: () => Promise<T>): Promise<T> {
+	const p = fila.then(tarefa, tarefa);
+	fila = p.catch(() => undefined);
+	return p;
+}
+
+/** Como está a cor dos ícones: em uso, sendo aplicada (quantos de quantos) e o último erro. */
+export function situacaoDosIcones() {
+	return {
+		emUso: corEmUso,
+		andamento: andamento && { ...andamento },
+		falha: falhaDaCor && { ...falhaDaCor },
+	};
+}
+
 /**
- * Deixa os ícones de emojis/ prontos como emojis do aplicativo: envia os que faltam, troca os que
- * mudaram e apaga as versões antigas. Os nomes no Discord levam um código do arquivo
- * (editar_1a2b3c), assim um PNG novo vira um emoji novo.
+ * Quem atualiza mensagens já enviadas (divulgação, sorteios...) quando os ícones mudam de cor.
+ * Roda uma vez por cor nova, depois que todos os ícones dela estão prontos.
+ */
+export function aoTrocarACorDosIcones(f: (cor: CorDoTema) => Promise<void> | void) {
+	aoTrocar.push(f);
+}
+
+export interface ResultadoDaTroca {
+	cor: CorDoTema;
+	/** A cor passou a ser usada (todos os ícones dela estão prontos). */
+	trocou: boolean;
+	enviados: number;
+	falhas: number;
+	semPasta: boolean;
+	motivo?: string;
+	/** A atualização das mensagens já enviadas, quando a cor em uso mudou. */
+	mensagens?: Promise<void>;
+}
+
+/**
+ * Guarda a cor escolhida e pinta os ícones nela, em segundo plano: os painéis continuam com a cor
+ * anterior até todos os ícones da nova estarem no Discord, e então trocam todos de uma vez.
+ */
+export function escolherCorDosIcones(cor: CorDoTema): Promise<ResultadoDaTroca | null> {
+	const tema = lerTemaDosIcones();
+	tema.cor = cor;
+	tema.escolhido = true;
+	salvarTema(tema);
+	falhaDaCor = null;
+	// Antes de o bot ficar online: a preparação dos ícones já usa a cor escolhida
+	if (!conexao) return Promise.resolve(null);
+	const meu = ++pedido;
+	return naFila(() => (meu === pedido ? trocarConjunto(cor, meu, false) : Promise.resolve(null)));
+}
+
+/** Marca que a escolha do tema já apareceu (sem trocar a cor). */
+export function marcarTemaEscolhido() {
+	const tema = lerTemaDosIcones();
+	if (tema.escolhido) return;
+	tema.escolhido = true;
+	salvarTema(tema);
+}
+
+/**
+ * Deixa os ícones de emojis/ prontos como emojis do aplicativo, na cor do tema: envia os que
+ * faltam e apaga as versões antigas que nenhuma cor usa mais.
  */
 export async function sincronizarIcones(rest: REST, appId: string) {
 	conexao = { rest, appId };
-	const locais = lerIconesLocais();
-	const remotos = await listarEmojisDoApp(rest, appId);
+	const meu = ++pedido;
+	const r = await naFila(() => trocarConjunto(lerTemaDosIcones().cor, meu, true));
+	return { prontos: prontos.size, total: Object.keys(ICONES).length, enviados: r.enviados, falhas: r.falhas, semPasta: r.semPasta };
+}
+
+/** O nome no Discord de um emoji do ícone que está na marcação "<:editar_1a2b3c:123>". */
+const nomeNaMarcacao = (m: string) => /^<a?:(\w+):\d+>$/.exec(m)?.[1];
+
+/**
+ * Prepara os ícones de uma cor. Na preparação ao ligar (`inicio`), o que não deu para enviar usa
+ * outra versão que já está no Discord. Numa troca pelo painel, a cor só passa a valer com todos os
+ * ícones prontos; se algum falhar, fica a cor anterior.
+ */
+async function trocarConjunto(cor: CorDoTema, meu: number, inicio: boolean): Promise<ResultadoDaTroca> {
+	const { rest, appId } = conexao!;
+	const locais = lerIconesLocais(cor);
+	// Sem os arquivos não dá para pintar: numa troca pelo painel, avisa (ao ligar, usa o que está no Discord)
+	if (!inicio && !locais.length) {
+		const motivo = 'não achei a pasta emojis/ (os arquivos dos ícones) junto do bot';
+		falhaDaCor = { cor, motivo };
+		return { cor, trocou: false, enviados: 0, falhas: 0, semPasta: true, motivo };
+	}
+	let remotos: APIEmoji[];
+	try {
+		remotos = await listarEmojisDoApp(rest, appId);
+	} catch (e) {
+		if (inicio) throw e;
+		const motivo = e instanceof Error ? e.message : String(e);
+		falhaDaCor = { cor, motivo };
+		return { cor, trocou: false, enviados: 0, falhas: 0, semPasta: !locais.length, motivo };
+	}
 	guardarEmojisDoApp(remotos);
 	const porNome = new Map(remotos.map((e) => [e.name, e]));
 
-	// Ícones sem arquivo aqui (ex.: a pasta emojis/ não foi enviada) usam a versão que já está no Discord
-	for (const e of remotos) {
-		const nome = e.name && iconeDoNome(e.name);
-		if (nome && !prontos.has(nome)) prontos.set(nome, marcacao(e));
+	const tema = lerTemaDosIcones();
+	// Guarda os nomes antes de enviar: o que for enviado nunca é apagado como sobra. Um ícone sem
+	// arquivo aqui continua com o nome que a cor já tinha (a versão que está no Discord)
+	if (locais.length) {
+		const comArquivo = new Set<string>(locais.map((l) => l.nome));
+		const semArquivo = (tema.conjuntos[cor]?.nomes ?? []).filter((n) => {
+			const nome = iconeDoNome(n);
+			return nome && !comArquivo.has(nome);
+		});
+		tema.conjuntos[cor] = { nomes: [...locais.map((l) => l.nomeNoDiscord), ...semArquivo], usadoEm: Date.now() };
 	}
+	const faltam = locais.filter((l) => !porNome.has(l.nomeNoDiscord));
+	let livres = LIMITE_DE_EMOJIS - remotos.length;
+	if (faltam.length > livres) livres += await liberarEspaco(tema, cor, faltam.length - livres, remotos, locais);
+	// Só os conjuntos: a cor escolhida pode ter mudado enquanto isso
+	const atual = lerTemaDosIcones();
+	atual.conjuntos = tema.conjuntos;
+	salvarTema(atual);
 
+	const novos = new Map<NomeIcone, string>();
+	for (const l of locais) {
+		const e = porNome.get(l.nomeNoDiscord);
+		if (e) novos.set(l.nome, marcacao(e));
+	}
 	let enviados = 0;
 	let falhas = 0;
-	for (const local of locais) {
-		let emoji = porNome.get(local.nomeNoDiscord);
-		if (!emoji) {
+	let motivo: string | undefined;
+	const hex = CORES_DO_TEMA[cor].hex;
+	andamento = { cor, feitos: 0, total: faltam.length };
+	try {
+		for (const l of faltam) {
+			// Outra cor foi escolhida: para aqui (o que já foi enviado fica guardado para a próxima vez)
+			if (meu !== pedido) break;
+			if (enviados >= livres) {
+				falhas++;
+				motivo ??= `o aplicativo chegou ao limite de ${LIMITE_DE_EMOJIS} emojis`;
+				continue;
+			}
 			try {
-				emoji = (await rest.post(Routes.applicationEmojis(appId), {
-					body: { name: local.nomeNoDiscord, image: `data:${local.tipo};base64,${local.dados.toString('base64')}` },
+				const dados = (l.pintar && pintarIcone(l.dados, hex)) || l.dados;
+				const emoji = (await rest.post(Routes.applicationEmojis(appId), {
+					body: { name: l.nomeNoDiscord, image: `data:${l.tipo};base64,${dados.toString('base64')}` },
 				})) as APIEmoji;
 				enviados++;
 				if (emoji.id) idsDoApp.add(emoji.id);
+				novos.set(l.nome, marcacao(emoji));
 			} catch (e) {
 				falhas++;
-				console.warn(`⚠️ Não consegui enviar o ícone "${local.nome}":`, e instanceof Error ? e.message : e);
-				continue;
+				motivo ??= e instanceof Error ? e.message : String(e);
+				console.warn(`⚠️ Não consegui enviar o ícone "${l.nome}":`, e instanceof Error ? e.message : e);
+			} finally {
+				andamento.feitos++;
 			}
 		}
-		prontos.set(local.nome, marcacao(emoji));
+	} finally {
+		andamento = null;
 	}
 
-	// Apaga as versões antigas dos ícones que têm arquivo novo
-	const atuais = new Set(locais.map((l) => l.nomeNoDiscord));
+	const interrompido = meu !== pedido;
+	const completo = locais.every((l) => novos.has(l.nome));
+	if (!inicio && (!completo || interrompido)) {
+		if (!interrompido) falhaDaCor = { cor, motivo: motivo ?? 'alguns ícones não foram enviados' };
+		return { cor, trocou: false, enviados, falhas, semPasta: !locais.length, motivo };
+	}
+
+	// Ícones sem arquivo aqui (ou que não deu para enviar agora) usam uma versão que já está no Discord
+	preencherFaltas(novos, remotos, tema, cor);
+	// Troca todos de uma vez
+	prontos.clear();
+	for (const [nome, m] of novos) prontos.set(nome, m);
+	corEmUso = cor;
+	falhaDaCor = completo ? null : { cor, motivo: motivo ?? 'alguns ícones não foram enviados' };
+
+	// Apaga as versões antigas que nenhuma cor usa mais
+	if (locais.length) await apagarSobras(tema, remotos, locais);
+
+	let mensagens: Promise<void> | undefined;
+	const depois = lerTemaDosIcones();
+	if (completo && depois.mensagensNaCor !== cor) {
+		depois.mensagensNaCor = cor;
+		salvarTema(depois);
+		// Fora da fila: atualizar as mensagens pode demorar e não segura a próxima troca
+		mensagens = atualizarMensagens(cor);
+	}
+	return { cor, trocou: true, enviados, falhas, semPasta: !locais.length, motivo, mensagens };
+}
+
+async function atualizarMensagens(cor: CorDoTema) {
+	for (const f of aoTrocar) {
+		try {
+			await f(cor);
+		} catch (e) {
+			console.warn('⚠️ Não consegui atualizar as mensagens com a cor nova:', e instanceof Error ? e.message : e);
+		}
+	}
+}
+
+/** Completa os ícones que faltam com versões que já estão no Discord: da mesma cor, depois as brancas, depois qualquer uma. */
+function preencherFaltas(novos: Map<NomeIcone, string>, remotos: APIEmoji[], tema: TemaDosIcones, cor: CorDoTema) {
+	const preferidos = [new Set(tema.conjuntos[cor]?.nomes), new Set(tema.conjuntos.branco?.nomes), null];
+	for (const nomes of preferidos) {
+		for (const e of remotos) {
+			const nome = e.name && iconeDoNome(e.name);
+			if (!nome || novos.has(nome) || (nomes && !nomes.has(e.name!))) continue;
+			novos.set(nome, marcacao(e));
+		}
+	}
+}
+
+/** Os emojis que alguma cor guardada usa (e os que estão em uso agora), que não podem ser apagados. */
+function nomesGuardados(tema: TemaDosIcones, locais: IconeLocal[]): Set<string> {
+	const nomes = new Set<string>(locais.map((l) => l.nomeNoDiscord));
+	for (const c of Object.values(tema.conjuntos)) for (const n of c?.nomes ?? []) nomes.add(n);
+	for (const m of prontos.values()) {
+		const n = nomeNaMarcacao(m);
+		if (n) nomes.add(n);
+	}
+	return nomes;
+}
+
+/**
+ * Abre espaço para uma cor nova apagando as cores usadas há mais tempo (nunca a escolhida nem a em
+ * uso). Devolve quantos emojis foram apagados.
+ */
+async function liberarEspaco(tema: TemaDosIcones, cor: CorDoTema, precisa: number, remotos: APIEmoji[], locais: IconeLocal[]): Promise<number> {
+	const { rest, appId } = conexao!;
+	const antigas = (Object.keys(tema.conjuntos) as CorDoTema[])
+		.filter((c) => c !== cor && c !== corEmUso)
+		.sort((a, b) => (tema.conjuntos[a]?.usadoEm ?? 0) - (tema.conjuntos[b]?.usadoEm ?? 0));
+	const apagados = new Set<string>();
+	for (const antiga of antigas) {
+		if (apagados.size >= precisa) break;
+		const dela = new Set(tema.conjuntos[antiga]?.nomes);
+		delete tema.conjuntos[antiga];
+		const guardados = nomesGuardados(tema, locais);
+		for (const e of remotos) {
+			if (!e.id || !e.name || !dela.has(e.name) || guardados.has(e.name)) continue;
+			await rest.delete(Routes.applicationEmoji(appId, e.id)).then(
+				() => {
+					idsDoApp.delete(e.id!);
+					apagados.add(e.id!);
+				},
+				() => {},
+			);
+		}
+	}
+	// Os apagados saem da lista (para não tentar apagar de novo nas sobras)
+	const ficam = remotos.filter((e) => !e.id || !apagados.has(e.id));
+	remotos.splice(0, remotos.length, ...ficam);
+	return apagados.size;
+}
+
+/** Apaga as versões antigas dos ícones que têm arquivo aqui e que nenhuma cor guardada usa. */
+async function apagarSobras(tema: TemaDosIcones, remotos: APIEmoji[], locais: IconeLocal[]) {
+	const { rest, appId } = conexao!;
+	const guardados = nomesGuardados(lerTemaDosIcones(), locais);
+	for (const n of nomesGuardados(tema, locais)) guardados.add(n);
 	const comArquivo = new Set<string>(locais.map((l) => l.nome));
 	for (const e of remotos) {
 		const nome = e.name && iconeDoNome(e.name);
-		if (!nome || !comArquivo.has(nome) || atuais.has(e.name!)) continue;
+		if (!nome || !comArquivo.has(nome) || guardados.has(e.name!)) continue;
 		await rest.delete(Routes.applicationEmoji(appId, e.id!)).then(
 			() => idsDoApp.delete(e.id!),
 			() => {},
 		);
 	}
-
-	return { prontos: prontos.size, total: Object.keys(ICONES).length, enviados, falhas, semPasta: locais.length === 0 };
 }

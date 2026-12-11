@@ -16,7 +16,7 @@ import {
 } from 'discord.js';
 import { FUSO, nomeDoFuso } from '../agendamentos/tempo';
 import { listarAgendamentos, listarSorteios, obterBoasVindas, obterConfig } from '../armazenamento';
-import { icone } from '../emojis';
+import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
 import { resumoProdutos } from '../loja/produtos';
 import { estado, portalDoBot } from '../estado';
@@ -37,6 +37,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
+import { ID_TEMA } from '../tema/ids';
 import { ID_CFG, ID_PAINEL, MODAL_CFG } from './ids';
 
 type Permissoes = Readonly<PermissionsBitField>;
@@ -178,11 +179,16 @@ export function painelConfiguracoes(guild: Guild, aviso?: string): Painel {
 	const linhas = [
 		`${icone('cargo')} **Cargos** · Administrador: ${nomesDosCargos(guild, c.cargoAdmin, c.cargoAdminExtra)} · Suporte: ${nomesDosCargos(guild, c.cargoSuporte, c.cargoSuporteExtra)} · Membro: ${nomeDoCargo(guild, c.cargoMembro)}`,
 		`${icone('canal')} **Canais** · Boas-vindas: ${bv?.ativo ? nomeDoCanal(guild, bv.canalId) : 'desligadas'} · Entradas: ${nomeDoCanal(guild, c.canalEntradas)} · Saídas: ${nomeDoCanal(guild, c.canalSaidas)}`,
+		`${icone('aparencia')} **Tema da loja** · Cor dos ícones: ${CORES_DO_TEMA[lerTemaDosIcones().cor].nome}`,
 		`-# ${icone('relogio')} Fuso dos horários: ${nomeDoFuso(FUSO)} (muda no arquivo .env, em FUSO_HORARIO)`,
 	];
 	return painel(
 		container([texto(topo.join('\n')), separador(), texto(linhas.join('\n'))]),
-		linha(botao(ID_CFG.cargos, 'Cargos', { emoji: icone('cargo') }), botao(ID_CFG.canais, 'Canais', { emoji: icone('canal') })),
+		linha(
+			botao(ID_CFG.cargos, 'Cargos', { emoji: icone('cargo') }),
+			botao(ID_CFG.canais, 'Canais', { emoji: icone('canal') }),
+			botao(ID_TEMA.abrir, 'Tema da loja', { emoji: icone('aparencia') }),
+		),
 		linha(botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
 	);
 }

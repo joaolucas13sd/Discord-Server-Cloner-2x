@@ -99,8 +99,8 @@ const comoAparece = (guild: Guild, p: PainelDePedidos, modelo: string, max: numb
 /** O nome do painel nas listas: o título da mensagem (ou o do formulário). */
 const nomeDoPainel = (guild: Guild, p: PainelDePedidos) => comoAparece(guild, p, p.textos.titulo, 60) || trecho(p.formulario.titulo, 60) || 'Sem título';
 
-const SUMIU = `${icone('aviso')} Esse painel não existe mais.`;
-const PAINEL_MUDOU = `${icone('info')} O Pedir estoque mudou: agora dá para ter mais de um painel. Abra o painel que você quer mexer.`;
+const SUMIU = () => `${icone('aviso')} Esse painel não existe mais.`;
+const PAINEL_MUDOU = () => `${icone('info')} O Pedir estoque mudou: agora dá para ter mais de um painel. Abra o painel que você quer mexer.`;
 
 function resumoDoPainel(guild: Guild, p: PainelDePedidos): string {
 	const canal = p.mensagem ? canalDeTexto(guild, p.mensagem.canalId) : undefined;
@@ -150,7 +150,7 @@ export function painelEstoque(guild: Guild, aviso?: string): Painel {
 function telaDoPainel(guild: Guild, id: string, aviso?: string): Painel {
 	const c = lerConfig(guild.id);
 	const p = acharPainel(c, id);
-	if (!p) return painelEstoque(guild, SUMIU);
+	if (!p) return painelEstoque(guild, SUMIU());
 	const logs = canalDeTexto(guild, p.canalLogs);
 	const canalDaMensagem = p.mensagem ? canalDeTexto(guild, p.mensagem.canalId) : undefined;
 	const topo = [`## ${icone('estoque')} Painel ${numeroDoPainel(c, id)} · ${nomeDoPainel(guild, p)}`, '-# Onde os pedidos desse painel chegam, a mensagem com o botão de pedir e os textos dela.'];
@@ -226,7 +226,7 @@ const textosPadrao = (t: TextosDoPedido) => (Object.keys(PADRAO_TEXTOS_PEDIDO) a
 function telaPersonalizar(guild: Guild, id: string, aviso?: string): Painel {
 	const c = lerConfig(guild.id);
 	const p = acharPainel(c, id);
-	if (!p) return painelEstoque(guild, SUMIU);
+	if (!p) return painelEstoque(guild, SUMIU());
 	const t = p.textos;
 	const f = p.formulario;
 	const P = PADRAO_TEXTOS_PEDIDO;
@@ -292,7 +292,7 @@ function telaPersonalizar(guild: Guild, id: string, aviso?: string): Painel {
 
 function telaPrevia(guild: Guild, id: string): Painel {
 	const p = acharPainel(lerConfig(guild.id), id);
-	if (!p) return painelEstoque(guild, SUMIU);
+	if (!p) return painelEstoque(guild, SUMIU());
 	return painel(
 		texto(`${icone('olho')} **Prévia** · é assim que a mensagem aparece no canal (aqui o botão fica desativado).`),
 		containerDePedidos(guild, p, { previa: true }),
@@ -307,7 +307,7 @@ function telaPrevia(guild: Guild, id: string): Painel {
 function telaApagar(guild: Guild, id: string): Painel {
 	const c = lerConfig(guild.id);
 	const p = acharPainel(c, id);
-	if (!p) return painelEstoque(guild, SUMIU);
+	if (!p) return painelEstoque(guild, SUMIU());
 	const canal = p.mensagem ? canalDeTexto(guild, p.mensagem.canalId) : undefined;
 	return painel(
 		container(
@@ -493,6 +493,15 @@ async function atualizarMensagemNoCanal(guild: Guild, p: PainelDePedidos): Promi
 	}
 }
 
+/** Os ícones mudaram de cor (Tema da loja): atualiza as mensagens de pedidos que estão nos canais. Devolve quantas. */
+export async function atualizarMensagensDePedidos(guild: Guild): Promise<number> {
+	let feitas = 0;
+	for (const p of lerConfig(guild.id).paineis) {
+		if ((await atualizarMensagemNoCanal(guild, p)) === 'ok') feitas++;
+	}
+	return feitas;
+}
+
 /**
  * Depois de restaurar um backup: manda de novo as mensagens de pedidos que não existem mais (no
  * servidor novo, os canais são outros). Devolve quantas foram enviadas.
@@ -555,7 +564,7 @@ async function tratarPainel(i: Componente) {
 	const c = lerConfig(i.guildId);
 	const p = id ? acharPainel(c, id) : undefined;
 	// Um painel apagado, ou um botão de antes dos painéis (sem o id)
-	if (!p) return mostrar(i, painelEstoque(i.guild, id ? SUMIU : PAINEL_MUDOU));
+	if (!p) return mostrar(i, painelEstoque(i.guild, id ? SUMIU() : PAINEL_MUDOU()));
 
 	switch (acao) {
 		case ID_EST.abrir:
@@ -700,7 +709,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	const qual = `est:m:${nome}`;
 	const c = lerConfig(i.guildId);
 	const p = id ? acharPainel(c, id) : undefined;
-	if (!p) return mostrar(i, painelEstoque(i.guild, id ? SUMIU : PAINEL_MUDOU));
+	if (!p) return mostrar(i, painelEstoque(i.guild, id ? SUMIU() : PAINEL_MUDOU()));
 
 	if (qual === MODAL_EST.teste) {
 		return mostrar(i, telaPersonalizar(i.guild, id, `${icone('teste')} Era só um teste: nenhum pedido foi enviado. É assim que o cliente vê o formulário.`));

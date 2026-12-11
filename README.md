@@ -24,7 +24,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Produtos** | Posts automáticos da loja (jogos novos e contas novas no estoque) e das atualizações do site |
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
-| **Configurações** | Cargos (Administrador e Membro) e canais (Boas-vindas, Entradas e Saídas) |
+| **Configurações** | Cargos (Administrador, Suporte e Membro), canais (Boas-vindas, Entradas e Saídas) e o Tema da loja |
 | **Proteção** | Moderação e Sistema Anti-Raid |
 | **Ícones** | A lista de ícones do bot para usar nos textos |
 
@@ -44,6 +44,16 @@ Trocar os cargos pede a permissão **Gerenciar cargos** do Discord. O Cargo de A
 - **Saídas**: um aviso vermelho a cada pessoa que sai, com quando ela entrou, quanto tempo ficou, os cargos que tinha e quantos membros sobraram.
 
 Para o aviso de saída mostrar a data de entrada e os cargos de quem entrou antes de o bot ligar, o bot guarda os membros na memória. Isso vale para servidores com até 5.000 membros; nos maiores, essas duas informações aparecem só para quem entrou depois que o bot ligou.
+
+### Tema da loja
+A cor de todos os ícones do bot. Na primeira vez que o dono abre o `/painel`, a escolha do tema aparece antes do painel: um banner com os ícones na cor e, embaixo, as 12 cores (Branco, Cinza, Vermelho, Laranja, Amarelo, Verde, Turquesa, Ciano, Azul, Índigo, Roxo e Rosa). Depois de escolher a cor, o bot pede a chave da API da loja na Ereemby (veja [Como configurar](#3-configurar-e-ligar)); dá para pular e conectar depois em **Produtos → Conectar loja**.
+
+- Todos os ícones mudam para a cor escolhida: nos painéis, nos botões e nas mensagens novas. Só as bolinhas que mostram uma cor (as cores do anúncio e as do próprio tema) ficam como são, senão elas deixariam de mostrar a cor delas.
+- O bot pinta os ícones e os envia ao Discord em segundo plano. Enquanto isso, os painéis continuam com a cor anterior; quando todos ficam prontos, trocam juntos. **Atualizar** mostra quantos já foram.
+- A divulgação, as mensagens do Pedir estoque e os sorteios em andamento são atualizados sozinhos com a cor nova. As outras mensagens já enviadas continuam com a cor de antes (os ícones antigos ficam no Discord para elas não quebrarem).
+- Cada cor usada fica guardada no Discord, então voltar para ela é na hora. Se o aplicativo chegar perto do limite de 2.000 emojis, o bot apaga primeiro a cor usada há mais tempo (nunca a que está em uso nem os emojis que você enviou).
+- Só o dono do servidor e o dono do bot trocam o tema, porque ele vale para o bot inteiro. Quem tem acesso às Configurações vê a tela, mas não muda a cor.
+- Para trocar depois: **Configurações → Tema da loja**.
 
 ## `/anúncio`
 
@@ -276,13 +286,13 @@ Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de audito
 
 ## Ícones
 
-O bot vem com 135 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns. Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+O bot vem com 153 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
 
 - **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
 - Emojis do servidor e os outros emojis do aplicativo também funcionam pelo nome: `:nome_do_emoji:`.
 
-Os ícones são brancos para combinar com o tema escuro, então no tema claro quase não aparecem. Se o seu servidor usa muito o tema claro, gere os ícones em cinza, que aparece nos dois temas:
+Os ícones brancos combinam com o tema escuro do Discord, mas no tema claro quase não aparecem. Se o seu servidor usa muito o tema claro, escolha uma cor no [Tema da loja](#tema-da-loja) (o **Cinza** aparece nos dois temas). Também dá para gerar os arquivos dos ícones já em outra cor:
 
 ```bash
 npm install --no-save lucide-static @resvg/resvg-js
@@ -329,6 +339,8 @@ FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
 EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo painel)
 EREEMBY_THEME_TOKEN=seu_token    # opcional: token do tema do site, para as Atualizações do site (dá para colar pelo painel)
 ```
+
+**Primeiro `/painel`:** na primeira vez que o dono abre o painel, aparece a escolha do [Tema da loja](#tema-da-loja) (a cor dos ícones). Ao escolher a cor, o bot já pede a chave da loja, explicada abaixo.
 
 **Chave da loja (Ereemby):** os Produtos e o Sorteio diário leem a sua loja pela API da Ereemby. No painel da sua loja na Ereemby, na página de API, crie uma chave **v2** com a permissão **`products:read`** (só essa basta). Depois, conecte de um destes jeitos:
 

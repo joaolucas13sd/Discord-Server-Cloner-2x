@@ -24,7 +24,8 @@ import { retomarExclusoes } from './boas-vindas/evento';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
 import { aoMudarVoz, entrarNasCalls, pararCall } from './customizar/call';
 import { iniciarStatus, pararStatus } from './customizar/comando';
-import { sincronizarIcones } from './emojis';
+import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
+import { atualizarMensagensComNovosIcones } from './tema/mensagens';
 import { estado } from './estado';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
@@ -166,6 +167,11 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarAtualizacoes(c);
 		iniciarBackups(c);
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
+		// Tema da loja: quando os ícones mudam de cor, as mensagens que o bot mantém ganham a cor nova
+		aoTrocarACorDosIcones(async () => {
+			const feitas = await atualizarMensagensComNovosIcones(c);
+			if (feitas) console.log(`🎨 ${feitas} mensagem(ns) atualizada(s) com a cor nova dos ícones.`);
+		});
 		// Os ícones vão para o Discord em segundo plano; enquanto isso os painéis usam emojis comuns
 		sincronizarIcones(c.rest, c.application.id)
 			.then((r) => {

@@ -517,14 +517,15 @@ function aplicarEscolha(cfg: ConfigPostagem, cat: Catalogo, pagina: number, valo
 	return { produtos, aviso: avisos.join('\n') };
 }
 
-function modalChave(temChave: boolean) {
+/** O formulário da chave da loja (o Tema da loja usa o mesmo, com outro customId). */
+export function modalChave(temChave: boolean, customId: string = MODAL_PROD.chave) {
 	const linhas = [
 		'Cole a chave da API **v2** da sua loja (painel da Ereemby → API), com a permissão **products:read**.',
 		'-# Eu só leio os produtos: nunca o estoque nem os pedidos. A chave fica guardada só no bot e não aparece em nenhum painel.',
 	];
 	if (temChave) linhas.push('-# Deixe vazio para desconectar a loja.');
 	return new ModalBuilder()
-		.setCustomId(MODAL_PROD.chave)
+		.setCustomId(customId)
 		.setTitle('Conectar a loja da Ereemby')
 		.addTextDisplayComponents(texto(linhas.join('\n')))
 		.addLabelComponents(
@@ -532,8 +533,8 @@ function modalChave(temChave: boolean) {
 		);
 }
 
-const SO_O_DONO = `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta a loja: a chave vale para o bot inteiro.`;
-const CHAVE_NO_ENV = `${icone('info')} A chave em uso está no .env (EREEMBY_API_KEY) e vale mais que a do painel. Para trocar, mude ela lá e reinicie o bot.`;
+const SO_O_DONO = () => `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta a loja: a chave vale para o bot inteiro.`;
+const CHAVE_NO_ENV = () => `${icone('info')} A chave em uso está no .env (EREEMBY_API_KEY) e vale mais que a do painel. Para trocar, mude ela lá e reinicie o bot.`;
 
 function modalCor(tipo: TipoDePost, cor: number, daCapa = false) {
 	if (temAparencia(tipo)) {
@@ -617,8 +618,8 @@ async function tratarPainel(i: Componente) {
 	if (`prod:${acao}` === ID_PROD.inicio) return mostrar(i, painelProdutos(i.guild));
 	if (`prod:${acao}` === ID_PROD.conectar) {
 		if (!i.isButton()) return;
-		if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, painelProdutos(i.guild, SO_O_DONO));
-		if (origemDaChave() === 'env') return mostrar(i, painelProdutos(i.guild, CHAVE_NO_ENV));
+		if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, painelProdutos(i.guild, SO_O_DONO()));
+		if (origemDaChave() === 'env') return mostrar(i, painelProdutos(i.guild, CHAVE_NO_ENV()));
 		return i.showModal(modalChave(origemDaChave() === 'painel'));
 	}
 	if (!ehTipo(tipo)) return;
@@ -798,24 +799,32 @@ async function tratarPainel(i: Componente) {
 	}
 }
 
-/** A chave colada no formulário: confere na Ereemby antes de guardar. Vazio desconecta. */
-async function salvarChave(i: ModalSubmitInteraction<'cached'>) {
-	if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, painelProdutos(i.guild, SO_O_DONO));
-	if (origemDaChave() === 'env') return mostrar(i, painelProdutos(i.guild, CHAVE_NO_ENV));
+/**
+ * A chave colada no formulário: confere na Ereemby antes de guardar. Vazio desconecta. Devolve o
+ * aviso para mostrar no painel (`depois`: o que fazer em seguida, quando a loja conecta).
+ */
+export async function usarChaveDoFormulario(i: ModalSubmitInteraction<'cached'>, depois = ''): Promise<string> {
+	if (!(await ehDonoDoBot(i.client, i.user.id))) return SO_O_DONO();
+	if (origemDaChave() === 'env') return CHAVE_NO_ENV();
 	const chave = i.fields.getTextInputValue('chave').trim();
 	if (!chave) {
-		if (origemDaChave() !== 'painel') return mostrar(i, painelProdutos(i.guild, `${icone('aviso')} Cole a chave da API para conectar a loja.`));
+		if (origemDaChave() !== 'painel') return `${icone('aviso')} Cole a chave da API para conectar a loja.`;
 		desconectarLoja();
-		return mostrar(i, painelProdutos(i.guild, `${icone('cor_vermelho')} Loja desconectada. Os posts de produtos e o sorteio diário param até a loja ser conectada de novo.`));
+		return `${icone('cor_vermelho')} Loja desconectada. Os posts de produtos e o sorteio diário param até a loja ser conectada de novo.`;
 	}
-	if (/\s/.test(chave)) return mostrar(i, painelProdutos(i.guild, `${icone('aviso')} A chave não tem espaços: copie de novo, só a chave.`));
+	if (/\s/.test(chave)) return `${icone('aviso')} A chave não tem espaços: copie de novo, só a chave.`;
 	await i.deferUpdate();
 	try {
 		const loja = await conectarLoja(chave);
-		return mostrar(i, painelProdutos(i.guild, `${icone('sucesso')} Loja **${escapeMarkdown(loja.name.trim() || 'da Ereemby')}** conectada! Agora abra **Jogos** ou **Contas**.`));
+		return `${icone('sucesso')} Loja **${escapeMarkdown(loja.name.trim() || 'da Ereemby')}** conectada!${depois}`;
 	} catch (e) {
-		return mostrar(i, painelProdutos(i.guild, `${icone('aviso')} Não consegui conectar: ${mensagemDoErro(e)}.`));
+		return `${icone('aviso')} Não consegui conectar: ${mensagemDoErro(e)}.`;
 	}
+}
+
+async function salvarChave(i: ModalSubmitInteraction<'cached'>) {
+	const aviso = await usarChaveDoFormulario(i, ' Agora abra **Jogos** ou **Contas**.');
+	return mostrar(i, painelProdutos(i.guild, aviso));
 }
 
 /** Os textos do post de jogo (ou de produto): só o botão é obrigatório. */
