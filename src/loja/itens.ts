@@ -1,5 +1,6 @@
 import type { NomeIcone } from '../emojis';
-import type { AbaDaConta, Rastreador, ResumoDaDescricao } from './descricao';
+import type { AbaDaConta, CampoDaConta, Rastreador, ResumoDaDescricao } from './descricao';
+import { jogoDaConta, type Jogo } from './jogo-da-conta';
 import { disponivel, type Catalogo, type Produto, type Variante } from './ereemby';
 
 export type { AbaDaConta } from './descricao';
@@ -206,7 +207,11 @@ export interface DadoDaConta {
 
 export interface Conta {
 	nome: string;
+	/** O jogo da conta (o estilo do post: as de Minecraft têm a ficha e o cartão da skin). */
+	jogo: Jogo;
 	dados: DadoDaConta[];
+	/** As informações que a loja escreveu na descrição ("País: FI", "Nickname: aapsu"...). */
+	campos: CampoDaConta[];
 	/** O banner da conta, o mesmo do site: a imagem da variação ou a primeira do produto. */
 	banner: string | null;
 	/** Sem banner, a grade do post: os primeiros itens do vestiário, ou as fotos do produto. */
@@ -282,7 +287,8 @@ export function analisarConta(i: ItemDaLoja, categoria?: string | null): Conta {
 	const fotos = [i.variante?.image, ...[...(i.produto.images ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((x) => x.url)];
 	const validas = [...new Set(fotos.filter((u): u is string => !!u && /^https:\/\//.test(u)))];
 	const imagens = comImagem ? comImagem.itens.flatMap((x) => (x.imagem ? [x.imagem] : [])).slice(0, 10) : validas.slice(0, 4);
-	return { nome: nomeDaConta(i), dados, banner: validas[0] ?? null, imagens, abas, rastreador: i.resumo?.rastreador ?? null };
+	const jogo = jogoDaConta(abas.find((a) => a.jogo)?.jogo, i.produto.name, i.variante?.name, categoria);
+	return { nome: nomeDaConta(i), jogo, dados, campos: i.resumo?.campos ?? [], banner: validas[0] ?? null, imagens, abas, rastreador: i.resumo?.rastreador ?? null };
 }
 
 // ---------- Código de identificação ----------

@@ -27,6 +27,8 @@ interface Icone {
 	lucide?: string;
 	/** Ou uma bolinha desta cor. */
 	ponto?: string;
+	/** Ou um desenho próprio no estilo da Lucide: o conteúdo de um SVG 24×24 feito só de traços. */
+	desenho?: string;
 	/** Aparece na galeria "Ícones" do editor, para usar nos anúncios. */
 	grupo?: keyof typeof GRUPOS;
 }
@@ -99,6 +101,12 @@ export const ICONES = {
 	planador: { padrao: '🪂', lucide: 'plane' },
 	espadas: { padrao: '⚔️', lucide: 'swords' },
 	varinha: { padrao: '🪄', lucide: 'wand-sparkles' },
+	// Contas de Minecraft: o bloco no título e a capa (desenho próprio) no botão Ver Capa
+	bloco: { padrao: '🟩', lucide: 'box' },
+	capa: {
+		padrao: '🧣',
+		desenho: '<path d="M8 3.5h8"/><path d="M8 3.5 5 20.5l3.5-1.6 3.5 1.6 3.5-1.6 3.5 1.6-3-17"/><path d="M10 3.5c0 1.6.9 2.8 2 2.8s2-1.2 2-2.8"/>',
+	},
 
 	// Loja e vendas
 	carrinho: { padrao: '🛒', lucide: 'shopping-cart', grupo: 'loja' },

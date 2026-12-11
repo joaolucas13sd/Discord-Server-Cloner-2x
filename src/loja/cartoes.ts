@@ -6,6 +6,7 @@ import { botao, container, linha, separador, texto, trecho, type ItemDoContainer
 import { formatarPreco } from './ereemby';
 import { ID_LOJA } from './ids';
 import { iconeDoDado, type AbaDaConta, type Conta, type ItemDaLoja } from './itens';
+import { infoDoMinecraft, type CartaoGerado, type PedidoDoCartao } from './minecraft';
 import { dataPorExtenso, type Novidade } from './novidades';
 import { itensDaPagina, paginaValida, paginasDaAba, type BannerGerado } from './vestiario-banner';
 
@@ -164,14 +165,29 @@ const paginaDaLoja = (url: string) => {
 	}
 };
 
-/** O post de uma conta: dados, banner, código e os botões (Comprar, preço, abas do vestiário e link da loja). */
-export function mensagemDaConta(item: ItemDaLoja, conta: Conta, codigo: string, estado: EstadoDaConta, d: DadosDoPost) {
-	const itens: ItemDoContainer[] = [texto(`### ${trecho(conta.nome, 200)}`)];
-	if (conta.dados.length) {
-		itens.push(texto(conta.dados.map((x) => `${icone(x.icone)} **${trecho(x.rotulo, 40)}**\n\`${x.valor.replace(/`/g, '').slice(0, 40)}\``).join('\n')));
+/** Respostas só para quem tocou (Components V2). */
+export const PRIVADA = (MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral) as MessageFlags.IsComponentsV2;
+
+/** O valor de uma informação da conta, destacado como `código` (sem crases, que fechariam o destaque). */
+const valorEmCodigo = (valor: string, max: number) => `\`${valor.replace(/`/g, '').trim().slice(0, max) || '—'}\``;
+
+/**
+ * O post de uma conta: dados, banner, código e os botões (Comprar, preço, abas do vestiário e
+ * link da loja). As de Minecraft têm a ficha com as informações da loja, o cartão da skin em 3D
+ * (quando ele fica pronto) e o botão Ver Capa.
+ */
+export function mensagemDaConta(item: ItemDaLoja, conta: Conta, codigo: string, estado: EstadoDaConta, d: DadosDoPost, cartao: CartaoGerado | null = null) {
+	const minecraft = conta.jogo === 'minecraft' ? infoDoMinecraft(conta.campos) : null;
+	const itens: ItemDoContainer[] = [texto(`### ${minecraft ? `${icone('bloco')} ` : ''}${trecho(conta.nome, 200)}`)];
+	if (minecraft?.campos.length) {
+		// A ficha: cada informação que a loja escreveu, com o valor destacado (sem ícones, como no jogo)
+		itens.push(texto(minecraft.campos.map((x) => `**${trecho(x.rotulo, 40)}**\n${valorEmCodigo(x.valor, 60)}`).join('\n')));
+	} else if (conta.dados.length) {
+		itens.push(texto(conta.dados.map((x) => `${icone(x.icone)} **${trecho(x.rotulo, 40)}**\n${valorEmCodigo(x.valor, 40)}`).join('\n')));
 	}
-	// O banner da conta, o mesmo do site; sem ele, a grade do vestiário (ou as fotos do produto)
-	if (conta.banner) itens.push(galeria([conta.banner], trecho(conta.nome, 200)));
+	// O cartão da skin (Minecraft); senão o banner da conta, o mesmo do site; sem ele, a grade do vestiário (ou as fotos do produto)
+	if (cartao) itens.push(galeria([`attachment://${cartao.nome}`], trecho(minecraft?.nick ?? conta.nome, 200)));
+	else if (conta.banner) itens.push(galeria([conta.banner], trecho(conta.nome, 200)));
 	else if (conta.imagens.length) itens.push(galeria(conta.imagens));
 	const rodape = [`Código de Identificação: ${codigo}`];
 	if (estado === 'venda') {
@@ -189,22 +205,51 @@ export function mensagemDaConta(item: ItemDaLoja, conta: Conta, codigo: string, 
 				: botao(`${ID_LOJA.comprar}:${item.id}`, 'Indisponível', { estilo: ButtonStyle.Danger, emoji: icone('cadeado'), desativado: true });
 	// O preço é só para mostrar (botão desativado, como etiqueta)
 	const preco = botao(`${ID_LOJA.preco}:${item.id}`, formatarPreco(item.preco, item.moeda), { estilo: ButtonStyle.Primary, emoji: icone('moedas'), desativado: true });
+	// Ver Capa: o jogador de costas, quando a conta tem capa (no perfil ou no que a loja escreveu)
+	const capa = minecraft?.nick && (cartao?.temCapa || minecraft.capa) ? [botao(`${ID_LOJA.capa}:${item.id}`, 'Ver Capa', { emoji: icone('capa') })] : [];
 	const abas = conta.abas.slice(0, 5).map((a, n) =>
 		botao(`${ID_LOJA.aba}:${item.id}:${a.chave.slice(0, 30)}`, trecho(a.nome, 40) || 'Itens', {
 			estilo: n === 0 ? ButtonStyle.Primary : ButtonStyle.Secondary,
 			emoji: icone(iconeDoDado(`${a.chave} ${a.nome}`)),
 		}),
 	);
+	const extras = [...capa, ...abas];
 	const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(paginaDaLoja(item.url)).setLabel('Ver na loja').setEmoji(icone('loja'))];
 	if (conta.rastreador) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(conta.rastreador.url).setLabel(conta.rastreador.rotulo).setEmoji(icone('grafico')));
 	// Os botões ficam dentro do quadro do post, depois de uma linha
-	itens.push(separador(), linha(principal, preco, ...abas.slice(0, 1)));
-	if (abas.length > 1) itens.push(linha(...abas.slice(1)));
+	itens.push(separador(), linha(principal, preco, ...extras.slice(0, 1)));
+	if (extras.length > 1) itens.push(linha(...extras.slice(1, 6)));
 	itens.push(linha(...links));
-	return comCargo([container(itens, d.cor)], d.cargoId);
+	// O cartão vai junto, como anexo (numa edição, files substitui os anexos antigos: sem cartão, o antigo sai)
+	return { ...comCargo([container(itens, d.cor)], d.cargoId), files: cartao ? [{ attachment: cartao.caminho, name: cartao.nome }] : [] };
 }
 
-export const PRIVADA = (MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral) as MessageFlags.IsComponentsV2;
+const tituloDaCapa = (p: PedidoDoCartao) => texto(`### ${icone('capa')} Capa — ${p.codigo}`);
+
+/** Enquanto o cartão da capa é montado (leva um ou dois segundos na primeira vez). */
+export function mensagemMontandoCapa(p: PedidoDoCartao) {
+	return { components: [container([tituloDaCapa(p), texto(`-# ${icone('ampulheta')} Montando a imagem da capa…`)], p.cor)], flags: PRIVADA, allowedMentions: { parse: [] as never[] } };
+}
+
+/** Resposta (só para quem tocou) do botão Ver Capa: o jogador de costas, com a capa, e os nomes das capas da conta. */
+export function mensagemDaCapa(p: PedidoDoCartao, cartao: CartaoGerado | null) {
+	const nomes = p.capas.length ? p.capas : p.capa ? [p.capa] : [];
+	const legenda = nomes.length ? trecho(nomes.join(', '), 300) : cartao?.temCapa ? 'A capa equipada no perfil do jogador' : 'Essa conta não tem capa.';
+	if (!cartao) {
+		const aviso = `${icone('aviso')} Não consegui montar a imagem da capa agora. Tente de novo em alguns minutos.`;
+		return {
+			components: [container([tituloDaCapa(p), texto(nomes.length ? `${aviso}\n-# ${legenda}` : aviso)], p.cor)],
+			flags: PRIVADA,
+			allowedMentions: { parse: [] as never[] },
+		};
+	}
+	return {
+		components: [container([tituloDaCapa(p), galeria([`attachment://${cartao.nome}`], trecho(`${p.nick} (capa)`, 200)), texto(`-# ${legenda}`)], p.cor)],
+		files: [{ attachment: cartao.caminho, name: cartao.nome }],
+		flags: PRIVADA,
+		allowedMentions: { parse: [] as never[] },
+	};
+}
 
 /** Para os botões ◀ ▶ de uma aba com várias páginas: qual conta e qual página está aberta. */
 export interface PaginaDaAba {

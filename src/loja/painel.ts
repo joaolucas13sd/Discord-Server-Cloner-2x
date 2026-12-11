@@ -46,8 +46,9 @@ import {
 	PALAVRAS_DO_PRODUTO,
 	PRIVADA,
 	mensagemDaAba,
+	mensagemDaCapa,
 	mensagemMontandoAba,
-	mensagemDaConta,
+	mensagemMontandoCapa,
 	mensagemDeCompra,
 	mensagemDoJogo,
 	mensagemExpirada,
@@ -70,6 +71,7 @@ import { situacaoDasAtualizacoes } from './atualizacoes';
 import { bannerDaAba, bannerPronto, paginaValida, type BannerGerado, type PedidoDeBanner } from './vestiario-banner';
 import { ID_ATU, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
+import { cartaoMinecraft, cartaoPronto, pedidoDoCartao } from './minecraft';
 import {
 	INTERVALO_PRODUTOS,
 	TIPOS_DE_POST,
@@ -85,6 +87,7 @@ import {
 	nomeDaLoja,
 	padraoProdutos,
 	pendenciasDosPosts,
+	postDaConta,
 	postarAgora,
 	problemaDoCanal,
 	produtosParaPostar,
@@ -749,6 +752,8 @@ async function tratarPainel(i: Componente) {
 					}
 					const loja = await nomeDaLoja();
 					let post;
+					// O cartão da skin (contas de Minecraft) vai como anexo
+					let anexos: { attachment: string; name: string }[] = [];
 					let sobre = '';
 					if (temAparencia(tipo)) {
 						const dados = dadosDoJogo(i.guild, c[tipo], loja);
@@ -758,9 +763,13 @@ async function tratarPainel(i: Componente) {
 						const imagem = APARENCIA[tipo].imagem;
 						if (dados.corDaCapa) sobre = daCapa !== null ? ` · cor da ${imagem}: \`${corHex(cor)}\`` : ` · não consegui ler a cor da ${imagem}: usei \`${corHex(cor)}\``;
 						post = mensagemDoJogo(item, capa, { ...dados, cor }, i.guild);
-					} else post = mensagemDaConta(item, contaDoItem(item, cat), codigoDoItem(siglaDaLoja(loja), item.id), 'venda', dadosDoPost(i.guild, c.contas, loja));
+					} else {
+						post = await postDaConta(item, contaDoItem(item, cat), codigoDoItem(siglaDaLoja(loja), item.id), 'venda', dadosDoPost(i.guild, c.contas, loja));
+						anexos = post.files;
+					}
 					await i.followUp({
 						components: [texto(`-# ${icone('olho')} Prévia com **${trecho(nomeDoItem(item, tipo), 80)}**${sobre}: é assim que os posts vão aparecer.`), ...post.components],
+						files: anexos,
 						flags: PRIVADA,
 						allowedMentions: { parse: [] },
 					});
@@ -865,11 +874,11 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 
 const avisoPrivado = (conteudo: string) => ({ components: [container([texto(conteudo)])], flags: PRIVADA, allowedMentions: { parse: [] as never[] } });
 
-/** Comprar e as abas do vestiário: a resposta (só para quem tocou) usa a loja de agora. */
+/** Comprar, as abas do vestiário e o Ver Capa: a resposta (só para quem tocou) usa a loja de agora. */
 async function tratarBotaoDoPost(i: ButtonInteraction<'cached'>) {
 	const [, acao, itemId = '', ...resto] = i.customId.split(':');
 	const qual = `loja:${acao}`;
-	if (qual !== ID_LOJA.comprar && qual !== ID_LOJA.aba && qual !== ID_LOJA.pagina) return i.deferUpdate();
+	if (qual !== ID_LOJA.comprar && qual !== ID_LOJA.aba && qual !== ID_LOJA.pagina && qual !== ID_LOJA.capa) return i.deferUpdate();
 	await i.deferUpdate();
 	if (!lojaConfigurada()) return i.followUp(mensagemExpirada('a loja não está mais conectada ao bot.'));
 	let cat: Catalogo;
@@ -882,6 +891,21 @@ async function tratarBotaoDoPost(i: ButtonInteraction<'cached'>) {
 	if (!item) return i.followUp(mensagemExpirada('essa conta não está mais à venda.'));
 	const loja = await nomeDaLoja();
 	const cor = lerProdutos(i.guildId).contas.cor;
+
+	if (qual === ID_LOJA.capa) {
+		// O jogador de costas, com a capa (o cartão é montado na primeira vez e depois fica guardado)
+		const pedido = pedidoDoCartao(contaDoItem(item, cat), codigoDoItem(siglaDaLoja(loja), item.id), cor, true);
+		if (!pedido) return i.followUp(mensagemExpirada('essa conta não tem mais o nick na loja.'));
+		const cartao = () => cartaoMinecraft(pedido).catch(() => null);
+		if (await cartaoPronto(pedido)) return i.followUp(mensagemDaCapa(pedido, await cartao()));
+		const espera = await i.followUp(mensagemMontandoCapa(pedido));
+		const resposta = mensagemDaCapa(pedido, await cartao());
+		try {
+			return await i.editReply({ ...resposta, message: espera, flags: MessageFlags.IsComponentsV2 });
+		} catch {
+			return i.followUp(resposta);
+		}
+	}
 
 	if (qual === ID_LOJA.aba || qual === ID_LOJA.pagina) {
 		// ◀ ▶ trazem a página antes da aba; o botão da aba no post abre a primeira página

@@ -26,6 +26,7 @@ import {
 	mensagemDoJogo,
 	type DadosDoJogo,
 	type DadosDoPost,
+	type EstadoDaConta,
 } from './cartoes';
 import { corDaCapa } from './cor-da-capa';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo, type Produto } from './ereemby';
@@ -43,8 +44,10 @@ import {
 	siglaDaLoja,
 	temEstoque,
 	temImagens,
+	type Conta,
 	type ItemDaLoja,
 } from './itens';
+import { cartaoDaConta } from './minecraft';
 
 /**
  * Produtos: posts automáticos da loja na Ereemby. Produtos: cada produto novo na loja (com
@@ -270,14 +273,23 @@ async function postarJogo(canal: TextChannel | NewsChannel, item: ItemDaLoja, da
 	return { em: Date.now(), nome: item.nome, url: msg.url };
 }
 
+/** O post de uma conta, com o cartão da skin nas de Minecraft (gera ou usa o guardado; sem ele, o post de sempre). */
+export async function postDaConta(item: ItemDaLoja, conta: Conta, codigo: string, estado: EstadoDaConta, d: DadosDoPost) {
+	return mensagemDaConta(item, conta, codigo, estado, d, await cartaoDaConta(conta, codigo, d.cor));
+}
+
+/** O post tem alguma imagem que o Discord pode recusar (o banner, as fotos ou o cartão da skin). */
+const comImagens = (conta: Conta, post: ReturnType<typeof mensagemDaConta>) => temImagens(conta) || post.files.length > 0;
+
 async function postarConta(canal: TextChannel | NewsChannel, item: ItemDaLoja, cat: Catalogo, d: DadosDoPost) {
 	const conta = contaDoItem(item, cat);
 	const codigo = codigoDoItem(siglaDaLoja(d.loja), item.id);
+	const post = await postDaConta(item, conta, codigo, 'venda', d);
 	let msg;
 	try {
-		msg = await canal.send(mensagemDaConta(item, conta, codigo, 'venda', d));
+		msg = await canal.send(post);
 	} catch (e) {
-		if (!temImagens(conta) || !recusado(e)) throw e;
+		if (!comImagens(conta, post) || !recusado(e)) throw e;
 		msg = await canal.send(mensagemDaConta(item, semImagens(conta), codigo, 'venda', d));
 	}
 	return { postado: { em: Date.now(), nome: conta.nome, url: msg.url }, mensagemId: msg.id };
@@ -309,6 +321,14 @@ async function marcarIndisponivel(guild: Guild, post: Post, itemId: string) {
 		const json = msg.components.map((c) => c.toJSON());
 		// A primeira fileira de botões: dentro do quadro (posts novos) ou logo depois dele (posts antigos)
 		const fileiras = json.flatMap((c) => (c.type === ComponentType.Container ? c.components : [c]));
+		// As imagens enviadas junto (o cartão da skin) voltam a apontar para o anexo, que fica no post
+		for (const c of fileiras) {
+			if (c.type !== ComponentType.MediaGallery) continue;
+			for (const m of c.items) {
+				const anexo = m.media.attachment_id ? msg.attachments.get(m.media.attachment_id) : undefined;
+				if (anexo) m.media = { url: `attachment://${anexo.name}` };
+			}
+		}
 		const botoes = fileiras.find((c) => c.type === ComponentType.ActionRow);
 		if (botoes?.type !== ComponentType.ActionRow || botoes.components[0]?.type !== ComponentType.Button) return;
 		// O Comprar (link para o site, ou botão nos posts mais antigos) vira um botão desativado
@@ -449,9 +469,10 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 		if (vista.post && vista.post.qtd !== item.qtd) {
 			const conta = contaDoItem(item, cat);
 			const estado = item.qtd === 0 ? 'vendido' : 'venda';
-			let r = await mudarPost(guild, vista.post, mensagemDaConta(item, conta, codigo(item), estado, d));
+			const post = await postDaConta(item, conta, codigo(item), estado, d);
+			let r = await mudarPost(guild, vista.post, post);
 			// Sem as imagens, se foram elas que o Discord recusou. Recusado de novo, desiste: senão tentaria a cada olhada
-			if (r === 'recusado' && temImagens(conta)) r = await mudarPost(guild, vista.post, mensagemDaConta(item, semImagens(conta), codigo(item), estado, d));
+			if (r === 'recusado' && comImagens(conta, post)) r = await mudarPost(guild, vista.post, mensagemDaConta(item, semImagens(conta), codigo(item), estado, d));
 			if (r === 'sumiu' || (r !== 'erro' && item.qtd === 0)) delete vista.post;
 			else if (r !== 'erro') vista.post.qtd = item.qtd;
 		}

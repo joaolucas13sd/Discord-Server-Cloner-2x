@@ -43,6 +43,8 @@ export const ID_LOJA = {
 	aba: 'loja:aba',
 	/** ◀ ▶ das abas com mais de uma página: + ":<item>:<página>:<aba>" */
 	pagina: 'loja:pagina',
+	/** Ver Capa (contas de Minecraft): + ":<item>" */
+	capa: 'loja:capa',
 } as const;
 
 /** Módulo das Atualizações do site (em data/, por servidor). */

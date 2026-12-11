@@ -7,8 +7,12 @@ import { Tela, brilho, encaixarTexto, lerCor, misturar, retanguloRedondo, type C
 import { lerPngReduzido } from '../util/png';
 import { GravadorJpeg } from '../util/jpeg';
 import { coletarLixo } from '../util/memoria';
+import { naFilaDeImagens } from '../util/fila-de-imagens';
 import { baixarImagem, lerPixels } from './cor-da-capa';
 import type { AbaDaConta, ItemDoVestiario } from './descricao';
+import { jogoDaConta, type Jogo } from './jogo-da-conta';
+
+export { jogoDaConta, type Jogo };
 
 /**
  * O banner de uma aba do vestiário das contas (Trajes, Picaretas...): uma imagem só, com os itens
@@ -31,8 +35,6 @@ const BAIXANDO_JUNTOS = 6;
 const TEMPO_POR_IMAGEM = 8_000;
 /** Depois disso, as imagens que ainda não começaram a baixar ficam de fora (o cartão sai com a inicial). */
 const TEMPO_PARA_BAIXAR = 15_000;
-/** Imagens esperando a vez (cada uma usa uns MB enquanto é desenhada): passando disso, a aba sai sem o banner. */
-const MAX_NA_FILA = 8;
 
 const MARGEM = 40;
 /** Espaço entre os cartões. Com ele, cada linha de cartões começa num múltiplo de 8 (o JPG é feito de faixa em faixa). */
@@ -45,7 +47,6 @@ const ALTURA_COM_NOME = 238;
 const ALTURA_CAPA = 270;
 const FAIXA = 60;
 
-export type Jogo = 'fortnite' | 'valorant' | 'lol' | 'brawl' | 'roblox' | 'minecraft' | 'discord' | 'steam' | 'outro';
 
 interface Tema {
 	/** Nome do jogo no topo da imagem. */
@@ -154,28 +155,6 @@ const normalizar = (t: string) =>
 		.replace(/[̀-ͯ]/g, '')
 		.toLowerCase();
 
-const JOGOS: [Jogo, RegExp][] = [
-	['fortnite', /fortnite/],
-	['valorant', /valorant/],
-	['lol', /\blol\b|league of legends/],
-	['brawl', /brawl/],
-	['roblox', /roblox/],
-	['minecraft', /minecraft/],
-	['discord', /discord|nitro/],
-	['steam', /steam/],
-];
-
-/** O jogo da conta: pela marca do site no vestiário (data-rv-tipo), ou pelo nome da conta e da categoria. */
-export function jogoDaConta(...textos: (string | null | undefined)[]): Jogo {
-	for (const t of textos) {
-		const n = normalizar(t ?? '');
-		if (!n) continue;
-		const achado = JOGOS.find(([, re]) => re.test(n));
-		if (achado) return achado[0];
-	}
-	return 'outro';
-}
-
 /** As cores das raridades mais comuns, para quando o site diz só o nome da raridade. A ordem importa. */
 const RARIDADES: [RegExp, string, string][] = [
 	[/lendas dos jogos|gaming/, '#8078ff', '#0d0027'],
@@ -222,7 +201,7 @@ export function imagemDoCartao(url: string | null): string | null {
 
 const RAIZ = path.join(__dirname, '..', '..');
 let fontes: { titulo: Fonte; nome: Fonte; rotulo: Fonte } | null = null;
-const lerFontes = () =>
+export const lerFontes = () =>
 	(fontes ??= {
 		titulo: Fonte.ler(path.join(RAIZ, 'assets', 'fontes', 'titulo.woff')),
 		nome: Fonte.ler(path.join(RAIZ, 'assets', 'fontes', 'nome.woff')),
@@ -284,13 +263,13 @@ const inverter = (c: Contorno): Contorno => {
 };
 
 /** Uma moldura de cantos redondos (o contorno de fora menos o de dentro). */
-const moldura = (x: number, y: number, w: number, h: number, r: number, espessura: number): Contorno[] => [
+export const moldura = (x: number, y: number, w: number, h: number, r: number, espessura: number): Contorno[] => [
 	retanguloRedondo(x, y, w, h, r),
 	inverter(retanguloRedondo(x + espessura, y + espessura, w - espessura * 2, h - espessura * 2, Math.max(0, r - espessura))),
 ];
 
 /** Uma cor clara o bastante para aparecer em cima da faixa escura. */
-const legivel = (c: Cor): Cor => (brilho(c) < 120 ? misturar(c, [255, 255, 255], 0.45) : c);
+export const legivel = (c: Cor): Cor => (brilho(c) < 120 ? misturar(c, [255, 255, 255], 0.45) : c);
 
 /** As iniciais de um nome ("Peter Griffin" → "PG"). */
 const iniciais = (nome: string) =>
@@ -474,9 +453,6 @@ export interface BannerGerado {
 	nome: string;
 }
 
-const gerando = new Map<string, Promise<BannerGerado | null>>();
-let fila: Promise<unknown> = Promise.resolve();
-let naFila = 0;
 let limpouEm = 0;
 
 const nomeDoArquivo = (p: PedidoDeBanner) => {
@@ -617,22 +593,7 @@ export function bannerDaAba(p: PedidoDeBanner): Promise<BannerGerado | null> {
 	const chave = chaveDoPedido(p);
 	const caminho = path.join(PASTA, `${chave}.jpg`);
 	if (fs.existsSync(caminho)) return Promise.resolve({ caminho, nome: nomeDoArquivo(p) });
-	const andando = gerando.get(chave);
-	if (andando) return andando;
-	if (naFila >= MAX_NA_FILA) return Promise.resolve(null);
-	naFila++;
-	const promessa = fila
-		.then(() => gerar(p, caminho))
-		.catch((e) => {
-			console.warn(`Não consegui montar a imagem do vestiário (${p.aba.nome} ${paginaValida(p.aba, p.pagina ?? 1)}/${paginasDaAba(p.aba)}, ${p.codigo}):`, e instanceof Error ? e.message : e);
-			return null;
-		})
-		.finally(() => {
-			naFila--;
-			gerando.delete(chave);
-			coletarLixo();
-		});
-	fila = promessa;
-	gerando.set(chave, promessa);
-	return promessa;
+	return naFilaDeImagens(`vestiario:${chave}`, () => gerar(p, caminho), (e) =>
+		console.warn(`Não consegui montar a imagem do vestiário (${p.aba.nome} ${paginaValida(p.aba, p.pagina ?? 1)}/${paginasDaAba(p.aba)}, ${p.codigo}):`, e instanceof Error ? e.message : e),
+	);
 }
