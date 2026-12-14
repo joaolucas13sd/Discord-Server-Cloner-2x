@@ -61,7 +61,7 @@
 <section class="relative overflow-hidden bg-black min-h-[88vh] sm:min-h-0 flex items-center">
 
   <!-- Pixel grid -->
-  <div class="absolute inset-0 z-0" style="background-image: linear-gradient(rgba(61,245,255,0.06) 2px, transparent 2px), linear-gradient(90deg, rgba(61,245,255,0.06) 2px, transparent 2px); background-size: 32px 32px;"></div>
+  <div class="absolute inset-0 z-0" style="background-image: linear-gradient(rgba(255,255,255,0.045) 2px, transparent 2px), linear-gradient(90deg, rgba(255,255,255,0.045) 2px, transparent 2px); background-size: 32px 32px;"></div>
 
   <!-- Falling pixels -->
   <div class="absolute inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
@@ -75,7 +75,7 @@
   </div>
 
   <!-- Glow orb — text side -->
-  <div class="absolute z-0 pointer-events-none" style="width:700px;height:700px;left:-220px;top:-220px;border-radius:50%;background:radial-gradient(circle,rgba(255,61,242,0.10) 0%,transparent 65%);animation:heroOrb 7s ease-in-out infinite;"></div>
+  <div class="absolute z-0 pointer-events-none" style="width:700px;height:700px;left:-220px;top:-220px;border-radius:50%;background:radial-gradient(circle,rgba(57,255,136,0.07) 0%,transparent 65%);animation:heroOrb 7s ease-in-out infinite;"></div>
 
   <!-- Glow orb — icon side -->
   <div class="absolute z-0 pointer-events-none" style="width:480px;height:480px;right:-80px;bottom:-80px;border-radius:50%;background:radial-gradient(circle,rgba(57,255,136,0.08) 0%,transparent 65%);animation:heroOrb 9s ease-in-out 3s infinite;"></div>
@@ -104,7 +104,7 @@
 
         <!-- Heading -->
         <h1 class="hu hu2 font-black tracking-tight leading-none text-4xl sm:text-5xl lg:text-[3.6rem]">
-          <span class="text-white" style="text-shadow:4px 4px 0 var(--pixel-pink);">{{ store.name | default: 'Pixel Store' }}</span>
+          <span class="text-white" style="text-shadow:4px 4px 0 var(--pixel-green);">{{ store.name | default: 'Pixel Store' }}</span>
         </h1>
 
         <!-- Accent line -->
@@ -141,7 +141,7 @@
           <!-- Secondary button -->
           <a href="/categories" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 text-sm sm:text-base font-semibold text-neutral-300 overflow-hidden transition-transform duration-100 hover:text-white hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-1 active:translate-y-1" style="background:var(--color-bg-subtle);border:2px solid var(--pixel-cyan);box-shadow:5px 5px 0 0 var(--pixel-ink);">
             <!-- Hover fill -->
-            <span class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" style="background:rgba(61,245,255,0.10);"></span>
+            <span class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" style="background:rgba(255,255,255,0.08);"></span>
             <span class="relative">Categorias</span>
             <svg xmlns="http://www.w3.org/2000/svg" class="relative h-4 w-4 flex-shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" />
