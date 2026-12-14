@@ -4,6 +4,7 @@ import {
 	ButtonStyle,
 	ChannelType,
 	ContainerBuilder,
+	FileBuilder,
 	LabelBuilder,
 	MediaGalleryBuilder,
 	MessageFlags,
@@ -61,6 +62,7 @@ export type ItemDoContainer =
 	| SeparatorBuilder
 	| SectionBuilder
 	| MediaGalleryBuilder
+	| FileBuilder
 	| ActionRowBuilder<MessageActionRowComponentBuilder>;
 
 export function container(itens: ItemDoContainer[], cor?: number | null) {
@@ -71,6 +73,7 @@ export function container(itens: ItemDoContainer[], cor?: number | null) {
 		else if (item instanceof SeparatorBuilder) c.addSeparatorComponents(item);
 		else if (item instanceof SectionBuilder) c.addSectionComponents(item);
 		else if (item instanceof MediaGalleryBuilder) c.addMediaGalleryComponents(item);
+		else if (item instanceof FileBuilder) c.addFileComponents(item);
 		else c.addActionRowComponents(item);
 	}
 	return c;

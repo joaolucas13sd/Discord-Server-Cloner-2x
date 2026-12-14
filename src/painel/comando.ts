@@ -24,6 +24,7 @@ import { estaAcimaDe, funcoesLiberadas, painelSemPermissao, permissoesPerigosas,
 import { painelProtecao } from '../protecao/hub';
 import { painelLeiloes } from '../leilao/comando';
 import { painelSorteios } from '../sorteios/comando';
+import { painelTickets } from '../tickets/comando';
 import { abrirTemaNaPrimeiraVez } from '../tema/painel';
 import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, marcado, mostrar, type Componente, type Interacao, type Painel } from '../util/ui';
 import { ID_CFG, ID_PAINEL, MODAL_CFG } from './ids';
@@ -104,6 +105,8 @@ async function tratarPainel(i: Componente) {
 			return trocar(painelEstoque(i.guild));
 		case 'produtos':
 			return trocar(painelProdutos(i.guild));
+		case 'tickets':
+			return trocar(painelTickets(i.guild));
 		case 'protecao':
 			return trocar(painelProtecao(i.guild));
 		case 'customizar':

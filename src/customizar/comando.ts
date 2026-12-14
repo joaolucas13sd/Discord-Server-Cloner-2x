@@ -109,7 +109,7 @@ function descreverCall(guild: Guild) {
 	return lerCall(guild.id).ativo ? 'entrando…' : 'fora da call';
 }
 
-const descreverStatus = (s: StatusDoBot | null) => (s ? `${TIPOS[s.tipo].prefixo ? `${TIPOS[s.tipo].prefixo} ` : ''}**${escapeMarkdown(trecho(s.texto, 80))}**` : 'não definido');
+const descreverStatus = (s: StatusDoBot | null) => (s ? `${TIPOS[s.tipo].prefixo ? `${TIPOS[s.tipo].prefixo} ` : ''}**${trecho(s.texto, 80)}**` : 'não definido');
 
 // ---------- Painel ----------
 

@@ -14,6 +14,8 @@ import {
 } from 'discord.js';
 import { colocarDadosNoServidor, dadosDoServidor, substituirDadosDoServidor, type DadosDoServidor } from '../armazenamento';
 import { reenviarMensagensDePedidos } from '../estoque/comando';
+import { refazerTicketsRestaurados } from '../tickets/atendimento';
+import { reenviarPaineisDeTicket } from '../tickets/paineis';
 import type { ContaVista } from '../tipos';
 import { explicarErro } from '../util/validacao';
 import {
@@ -49,6 +51,8 @@ export interface RelatorioDaRestauracao {
 	canais: number;
 	feedbacks: number;
 	mensagensDePedidos: number;
+	/** Painéis de ticket enviados de novo (e tickets abertos refeitos). */
+	paineisDeTicket: number;
 	config: boolean;
 	/** O que não deu certo (já explicado). */
 	avisos: string[];
@@ -87,7 +91,7 @@ export function nomeDeWebhook(nome: string): string {
 
 class Restauracao {
 	readonly mapa = new Map<string, string>();
-	readonly relatorio: RelatorioDaRestauracao = { cargos: 0, canais: 0, feedbacks: 0, mensagensDePedidos: 0, config: false, avisos: [] };
+	readonly relatorio: RelatorioDaRestauracao = { cargos: 0, canais: 0, feedbacks: 0, mensagensDePedidos: 0, paineisDeTicket: 0, config: false, avisos: [] };
 	private readonly admin: boolean;
 	private readonly minhas: bigint;
 	readonly mesmo: boolean;
@@ -311,6 +315,8 @@ class Restauracao {
 		else colocarDadosNoServidor(this.guild.id, dados);
 		this.relatorio.config = true;
 		this.relatorio.mensagensDePedidos = await reenviarMensagensDePedidos(this.guild).catch(() => 0);
+		this.relatorio.paineisDeTicket = await reenviarPaineisDeTicket(this.guild).catch(() => 0);
+		await refazerTicketsRestaurados(this.guild).catch(() => 0);
 	}
 
 	/** Reenvia os feedbacks por webhook: o nome e a foto de cada cliente, o texto e as imagens. */

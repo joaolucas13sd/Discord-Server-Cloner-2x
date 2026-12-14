@@ -176,6 +176,7 @@ export function relatorioEmTexto(r: RelatorioDaRestauracao): string[] {
 		`${icone('configuracoes')} ${r.config ? 'Configurações postas com os canais e cargos novos' : 'Configurações: não mexi'}`,
 	];
 	if (r.mensagensDePedidos) linhas.push(`${icone('estoque')} **${r.mensagensDePedidos}** ${r.mensagensDePedidos === 1 ? 'mensagem' : 'mensagens'} de pedir estoque enviadas de novo`);
+	if (r.paineisDeTicket) linhas.push(`${icone('ticket')} **${r.paineisDeTicket}** ${r.paineisDeTicket === 1 ? 'painel de ticket enviado' : 'painéis de ticket enviados'} de novo`);
 	linhas.push(`${icone('webhook')} **${r.feedbacks}** ${r.feedbacks === 1 ? 'feedback reenviado' : 'feedbacks reenviados'}`);
 	if (r.avisos.length) linhas.push(`-# ${icone('aviso')} Não deu certo: ${r.avisos.slice(0, 6).join(' · ')}${r.avisos.length > 6 ? ` (+${r.avisos.length - 6})` : ''}`);
 	return linhas;

@@ -1,6 +1,6 @@
 # Bot do Discord com Painel de Controle
 
-Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, sorteios (inclusive um sorteio diário com produtos da loja), leilões, posts automáticos dos produtos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
+Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, tickets com um assistente virtual (IA) que aprende com a equipe, sorteios (inclusive um sorteio diário com produtos da loja), leilões, posts automáticos dos produtos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
 
 | Comando | O que faz |
 |---|---|
@@ -19,6 +19,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Anúncios** | O editor do `/anúncio` |
 | **Automações** | Mensagens automáticas, Lock-Unlock, Monitorar feedbacks e Invite Tracker |
 | **Boas-vindas** | O painel do `/boas_vindas` |
+| **Tickets** | Painéis de ticket, as configurações do atendimento, a IA de atendimento, os canais de dúvidas e o ranking da equipe |
 | **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
 | **Leilões** | Leilões com lances, dou-lhe e tópico de discussão, e os que estão acontecendo |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
@@ -26,7 +27,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
 | **Configurações** | Cargos (Administrador, Suporte e Membro), canais (Boas-vindas, Entradas e Saídas) e o Tema da loja |
-| **Proteção** | Moderação e Sistema Anti-Raid |
+| **Proteção** | Moderação, Sistema Anti-Raid e Backup |
 | **Ícones** | A lista de ícones do bot para usar nos textos |
 
 Os botões das funções que a pessoa não pode usar aparecem desativados. O rodapé mostra o nome do bot e a versão.
@@ -35,6 +36,8 @@ Os botões das funções que a pessoa não pode usar aparecem desativados. O rod
 
 ### Cargos
 - **Cargo de Administrador**: quem tem esse cargo usa todas as funções do bot, mesmo sem as permissões do Discord (a Proteção é a exceção, veja abaixo). Só o dono do servidor e quem tem a permissão **Administrador** escolhem esse cargo.
+- **Cargo de Suporte**: quem atende os [Tickets](#tickets). Ele vê e atende os tickets das opções que não têm cargos próprios, e a IA aprende com o que ele escreve.
+- **+1 cargo**: mais um Cargo de Administrador e mais um Cargo de Suporte, com as mesmas funções (por exemplo, um cargo de staff e outro de moderação).
 - **Cargo de Membro**: o bot dá esse cargo automaticamente a todo mundo que entra (menos bots). Se o servidor pede para aceitar as regras, o cargo vem depois que a pessoa aceita. O cargo precisa ficar abaixo do cargo do bot, e o bot recusa cargos com permissões de moderação.
 
 Trocar os cargos pede a permissão **Gerenciar cargos** do Discord. O Cargo de Administrador sozinho não basta, senão quem tem esse cargo poderia dá-lo para todo mundo.
@@ -131,6 +134,83 @@ Se o bot reiniciar antes da hora de apagar uma mensagem, ele apaga quando voltar
 `/dm user:@pessoa` abre um formulário com título (opcional), mensagem (até 3.000 caracteres, com `---` e ícones) e a opção de mostrar quem enviou. A mensagem chega no privado da pessoa numa caixa com o nome e o ícone do servidor. Pelo painel, o botão **Enviar DM** abre o mesmo formulário com um campo para escolher a pessoa.
 
 Se a pessoa não aceita mensagens na DM, o bot avisa e guarda o que foi escrito para tentar de novo.
+
+## Tickets
+
+Os clientes escolhem o assunto num painel e o bot abre um canal privado com a equipe. O assistente virtual (IA) pode atender primeiro: ele responde com o que sabe do site e do que a equipe ensinou, aprende sozinho com o jeito da equipe atender e chama alguém quando não sabe ou quando o cliente pede uma pessoa.
+
+No painel, **Tickets** mostra quantos estão abertos, quantos já abriram e fecharam, a nota média e a situação da IA. Embaixo ficam **Criar painel**, **Configurações**, **IA de atendimento** e **Equipe**.
+
+### Painéis
+
+Dá para ter até 10 painéis (por exemplo, um de atendimento e outro de financeiro), cada um com até 25 opções.
+
+1. **Criar painel** já cria um painel com uma opção de exemplo.
+2. **Textos e cor**: o título, a descrição e a cor da barra (vazia = a cor do [Tema da loja](#tema-da-loja)). **Imagem**: um banner, por link ou arquivo.
+3. **Estilo**: um botão para cada opção ou um menu para escolher o assunto. Com mais de 5 opções, o painel usa o menu.
+4. **Canal** e **Enviar painel**. Depois de enviado, **Atualizar no canal** troca a mensagem com o que mudou.
+
+Cada **opção** (o assunto) tem:
+
+- **Textos**: o nome, a descrição, o emoji (um emoji comum ou do servidor) e a mensagem de boas-vindas do ticket.
+- **Quem atende**: os cargos dessa opção. Sem cargos, atende o **Cargo de Suporte** (de [Configurações → Cargos](#cargos)). Só quem atende vê os tickets da opção.
+- **Categoria dos tickets**: onde os canais são criados.
+- **Formulário de abertura**: até 5 perguntas (curtas ou longas, obrigatórias ou não) que o cliente responde ao abrir. As respostas aparecem no começo do ticket e a IA já começa a responder por elas.
+- **Assistente virtual**: a IA atende primeiro nessa opção (ligado por padrão).
+- **Marcar a equipe**: marca quem atende quando o ticket abre ou, com a IA ligada, quando ela chama a equipe.
+- **Subir**, **Descer** e **Remover opção**.
+
+### O ticket
+
+O canal se chama `🎫・assunto-0001` e começa com as boas-vindas, as respostas do formulário e quatro botões:
+
+- **Chamar atendente**: o cliente chama a equipe (uma vez a cada 10 minutos). A IA para de responder.
+- **Assumir**: alguém da equipe pega o ticket; a mensagem passa a mostrar quem atende. Com **Assumir ao responder** (ligado por padrão), quem da equipe responder primeiro assume sozinho.
+- **Gerenciar** (só a equipe): **Largar** o ticket, **Passar para outro**, **Avisar cliente** (uma DM com o link do ticket), **Renomear**, **Adicionar pessoa** e **Tirar pessoa**, **Mudar assunto** (passa para outra opção, com os cargos e a categoria dela), **Criar call** (uma call privada do ticket), **Entregar produto**, **Resumo da IA**, **Ligar IA**/**Desligar IA**, **Transcript** e **Fechar ticket**.
+- **Fechar**: o cliente confirma; a equipe escreve o motivo.
+
+**Entregar produto** manda na DM do cliente o produto, o conteúdo (login, senha, código, link...) e uma observação. O conteúdo vai só para o cliente: não aparece no ticket, no transcript, nos registros e não fica guardado no bot. No ticket fica só o aviso de que o produto foi entregue.
+
+**Quando o ticket fecha**, o cliente recebe na DM o **transcript** (a conversa inteira, com as imagens, num arquivo para abrir no navegador) e o pedido de **avaliação**: uma nota de 1 a 5 e um comentário opcional, por até 7 dias. O canal some 10 segundos depois.
+
+### Configurações dos tickets
+
+- **Canal de registros**: cada ticket aberto e fechado, com o transcript, quem atendeu, a duração e o motivo. Deixe esse canal só para a equipe.
+- **Canal de avaliações**: as notas e os comentários dos clientes (pode ser público, como prova do bom atendimento).
+- **Limites e tempos**: tickets abertos por pessoa (1 a 5; padrão 1), a espera para abrir outro (padrão 2 minutos), em quantas horas o ticket fecha quando o cliente some depois da resposta (padrão 24 h; o cliente é avisado antes) e depois de quantas horas sem resposta o bot lembra a equipe (padrão 2 h).
+- **Horário de atendimento**: fora dele, o cliente é avisado de quando a equipe volta e a IA continua atendendo. Pode passar da meia-noite (ex.: 18:00 às 02:00). Horário de Brasília.
+- **Transcript na DM**, **Pedir avaliação** e **Assumir ao responder**: ligados por padrão.
+- **Bloqueados**: até 25 pessoas que não podem abrir tickets.
+
+**Equipe** mostra quem mais atendeu, a nota média de cada um e os tickets abertos agora. **Zerar** começa o ranking de novo.
+
+### IA de atendimento
+
+A IA usa o Claude, da Anthropic. Para ligar, o **dono do bot** conecta uma chave da API da Anthropic (veja [Chave da IA](#3-configurar-e-ligar)); sem chave, os tickets funcionam normalmente só com a equipe. Ela precisa da **Message Content Intent** para ler as mensagens.
+
+**No ticket:**
+
+- Ela responde o cliente em poucos segundos (se ele escrever várias mensagens seguidas, ela espera e responde tudo junto) e lê as imagens que ele mandar, como prints de erro. As respostas saem com o nome dela embaixo (padrão: *Assistente · assistente virtual*).
+- Quando não sabe, quando o caso precisa da equipe (reembolso, problema na entrega...) ou quando o cliente pede uma pessoa, ela marca quem atende e **para de responder**. Também para quando chega ao limite de respostas do ticket ou se a API ficar fora do ar.
+- Quando alguém da equipe escreve no ticket, ela para na hora (se estava pensando numa resposta, a resposta não sai). A equipe pode ligar a IA de novo em **Gerenciar → Ligar IA**: ela responde o que o cliente escrever depois.
+- Ela nunca inventa preço, prazo ou estoque que não esteja no que sabe, nunca pede senha e nunca promete reembolso.
+- **Resumo da IA** (em Gerenciar) resume o ticket para quem vai assumir.
+
+**O que ela sabe:**
+
+- **O site da loja**: com a [loja conectada](#3-configurar-e-ligar), ela lê os produtos ativos (com preço e link), os posts do blog e até 10 páginas do site (a inicial, perguntas frequentes, termos, garantia, entrega, contato...). Ela lê de novo a cada 6 horas; **Ler o site de novo** atualiza na hora.
+- **Ensinar a IA**: regras e políticas, pagamento, entrega e outras informações. O que a equipe escreve aqui vale mais que o site.
+- **O que aprendeu com a equipe** (com **Aprender com a equipe** ligado): quando fecha um ticket em que a equipe atendeu, ela estuda o atendimento e guarda o **jeito de escrever** da equipe (o tom, o tamanho das mensagens, como cumprimenta) e as **lições** (o problema e como a equipe resolveu). Ela também aprende com as respostas da equipe nos canais de dúvidas. Antes de estudar, o bot tira e-mails, CPF, telefones, logins, senhas, chaves e links com dados dos clientes.
+
+Em **Ver lições** a equipe vê o que ela aprendeu, edita, apaga, escreve lições novas e corrige o jeito de escrever. Ela guarda até 150 lições: quando passa disso, as aprendidas mais antigas saem primeiro (as escritas pela equipe ficam).
+
+**Canais de dúvidas:** em até 5 canais, a IA responde as perguntas dos membros com o que sabe. Quando não sabe, ela responde *"Não consigo responder essa pergunta. Abra um ticket de atendimento em #canal"* (o canal do primeiro painel ou o que você escolher). Ela ignora conversa que não é pergunta, responde quem responde a ela (continuando o assunto) e espera 20 segundos entre as perguntas da mesma pessoa (dá para mudar). Quando alguém da equipe responde uma pergunta (respondendo a mensagem), ela aprende com a resposta.
+
+**Nome e limites:** o nome com que ela se apresenta, quantas respostas ela dá por ticket antes de chamar a equipe (padrão 20) e quantos pedidos ela faz por dia no servidor (padrão 400), para proteger a conta da API. **Modelo** (só o dono do bot): Claude Opus 5.5 (padrão, o mais capaz), Claude Sonnet 5.5 (mais rápido e barato) ou Claude Haiku 5.5 (o mais barato). Se o modelo recusar um pedido, a Anthropic passa o pedido para outro modelo sozinha.
+
+O uso da IA é cobrado na conta da Anthropic dona da chave. O bot guarda o que se repete em todo pedido (as instruções e o que ela sabe) para cada resposta sair bem mais barata.
+
+Para abrir os tickets, o bot precisa de **Gerenciar canais**, **Ver canais**, **Enviar mensagens**, **Ler histórico de mensagens** e **Anexar arquivos**; para adicionar e tirar pessoas e mudar o assunto, também de **Gerenciar cargos**. O painel dos Tickets avisa o que falta. O bot guarda os últimos 300 tickets fechados de cada servidor (para as avaliações e o ranking).
 
 ## Sorteios
 
@@ -307,7 +387,7 @@ O bot precisa da permissão **Gerenciar servidor** para ver os convites.
 
 ## Proteção
 
-Só o dono do servidor e quem tem a permissão **Administrador** do Discord mexem aqui: o Anti-Raid existe para segurar até staff comprometido, então o Cargo de Administrador do bot não basta.
+Moderação, Sistema Anti-Raid e Backup. Só o dono do servidor e quem tem a permissão **Administrador** do Discord mexem aqui: o Anti-Raid existe para segurar até staff comprometido, então o Cargo de Administrador do bot não basta.
 
 ### Moderação
 Três módulos, com um canal de logs em comum. Cada um tem a sua punição: só apagar a mensagem, castigo (de 1 minuto a 28 dias), expulsar ou banir.
@@ -338,6 +418,16 @@ Os limites mudam no menu **Configurar Proteções Individuais**. Quem passa do l
 
 Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de auditoria**, e o cargo dele deve ficar **no topo da lista de cargos**: o bot não consegue punir quem tem um cargo acima do dele.
 
+### Backup
+Guarda o servidor para recriar tudo se ele cair (um ataque, uma conta de staff hackeada ou o servidor apagado).
+
+- **Fazer Backup do Servidor**: guarda os cargos (com as permissões, as cores e os ícones), as categorias e os canais (com as permissões de cada um, os tópicos, os fóruns e as etiquetas), as configurações do bot neste servidor e os feedbacks dos clientes (o nome, a foto, o texto e as imagens; até 1.000).
+- **Backup automático**: o primeiro backup já liga; depois, um backup novo por dia. Se o servidor parece atacado (sumiu metade ou mais dos canais ou dos cargos), o automático não troca o backup bom e avisa o dono na DM.
+- **Restaurar sozinho** (ligado): se o servidor cair e o dono, quem fez o backup ou um administrador adicionar o bot num servidor novo com a permissão **Administrador**, o bot recria os cargos, as categorias e os canais na mesma ordem, troca os canais e cargos nas configurações dele, reenvia os feedbacks por webhook (com o nome e a foto de cada cliente) e os painéis de ticket, e manda o relatório na DM. Os canais que o Discord cria sozinho num servidor novo ("geral" e as categorias padrão) saem.
+- **Restaurar**: escolha o backup e veja antes tudo o que vai ser criado. No mesmo servidor, o bot só recria o que falta.
+
+Para restaurar, o bot precisa da permissão **Administrador** (para criar os cargos e dar as permissões de cada canal).
+
 ## Customizar
 
 - **Nickname, Avatar e Banner**: mudam só neste servidor (o perfil global do bot continua igual). Avatar e banner aceitam arquivo enviado ou link; dá para voltar ao padrão.
@@ -346,7 +436,7 @@ Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de audito
 
 ## Ícones
 
-O bot vem com 156 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+O bot vem com 159 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
 
 - **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
@@ -370,7 +460,7 @@ Para trocar um ícone específico, coloque na pasta `emojis/` uma imagem com o m
 2. Na aba **Bot**, clique em **Reset Token** e copie o token. **Não compartilhe com ninguém.**
 3. Ainda na aba **Bot**, em *Privileged Gateway Intents*, ative e salve:
    - **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída, Invite Tracker.
-   - **Message Content Intent**: anti-invite, self-bot e a análise dos feedbacks.
+   - **Message Content Intent**: a IA dos tickets e dos canais de dúvidas, anti-invite, self-bot e a análise dos feedbacks.
 
    Sem elas, o bot liga mesmo assim e avisa no log o que fica parado. Depois de ativar, clique em **Save Changes** e reinicie o bot.
 
@@ -398,6 +488,7 @@ GUILD_ID=id_do_seu_servidor      # opcional: faz os comandos aparecerem na hora
 FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
 EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo painel)
 EREEMBY_THEME_TOKEN=seu_token    # opcional: token do tema do site, para as Atualizações do site (dá para colar pelo painel)
+ANTHROPIC_API_KEY=sua_chave      # opcional: chave da IA dos tickets (dá para colar pelo painel)
 ```
 
 **Primeiro `/painel`:** na primeira vez que o dono abre o painel, aparece a escolha do [Tema da loja](#tema-da-loja) (a cor dos ícones). Ao escolher a cor, o bot já pede a chave da loja, explicada abaixo.
@@ -415,6 +506,13 @@ Sem a chave, o resto do bot funciona normalmente e essas duas opções explicam 
 - **Pelo `.env`**: coloque o token em `EREEMBY_THEME_TOKEN` e reinicie o bot. O token do `.env` vale mais que o do painel.
 
 O bot usa o token só para ler a página Novidades, mas a Ereemby deixa esse token editar o tema. Guarde-o com o mesmo cuidado da chave: não compartilhe nem mostre em prints. Se ele vazar, gere um novo na Ereemby e troque no bot.
+
+**Chave da IA (Tickets):** a [IA de atendimento](#ia-de-atendimento) usa o Claude, da Anthropic. Entre no [Console da Anthropic](https://console.anthropic.com), crie uma chave em **API Keys** e coloque crédito na conta (o uso é cobrado lá). Depois, conecte de um destes jeitos:
+
+- **Pelo Discord**: no `/painel`, toque em **Tickets → IA de atendimento → Chave da IA** e cole a chave. Só o **dono do bot** consegue. O bot confere a chave na Anthropic antes de guardar; ela não aparece em nenhum painel nem registro. Para desconectar, abra **Chave da IA** de novo e deixe o campo vazio. Em **Modelo**, o dono escolhe entre o Claude Opus 5.5 (padrão), o Sonnet 5.5 e o Haiku 5.5.
+- **Pelo `.env`**: coloque a chave em `ANTHROPIC_API_KEY` e reinicie o bot. A chave do `.env` vale mais que a do painel.
+
+Sem a chave, os tickets funcionam normalmente só com a equipe. Trate a chave como o token: se ela vazar, apague-a no Console da Anthropic e crie outra.
 
 ```bash
 npm run build   # compila o TypeScript para a pasta lib/
@@ -435,14 +533,15 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Função | Quem pode |
 |---|---|
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
-| Boas-vindas, Lock-Unlock, feedbacks, Invite Tracker, Produtos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
+| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Produtos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
+| Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
-| Conectar a loja e o tema do site (a chave e o token valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja, o tema do site e a chave da IA, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
-O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja e o token do tema colados no painel, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja, o token do tema e a chave da IA colados no painel, os backups do servidor, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

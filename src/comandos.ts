@@ -24,6 +24,7 @@ import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
 import * as tema from './tema/painel';
+import * as tickets from './tickets/comando';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 
 /** Todos os comandos de barra do bot. */
@@ -54,6 +55,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	antiraid,
 	backup,
 	customizar,
+	tickets,
 ];
 
 /**
@@ -87,6 +89,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	raid: ['protecao'],
 	bkp: ['protecao'],
 	cust: ['customizar'],
+	tkc: ['tickets'],
+	iac: ['tickets'],
 };
 
 /** A função que falta para usar esse customId, ou null se a pessoa pode usar. */
@@ -128,6 +132,11 @@ export async function tratarInteracao(i: Interaction) {
 		// A pergunta do fim da rodada do sorteio diário também chega na DM
 		if ((i.isButton() || i.isStringSelectMenu()) && i.customId.startsWith('srtdm:')) {
 			await sorteioDiario.tratarDm(i);
+			return;
+		}
+		// A avaliação do atendimento (nota e comentário) chega na DM de quem abriu o ticket
+		if ((i.isButton() || i.isModalSubmit()) && i.customId.startsWith('tktdm:')) {
+			await tickets.tratarDm(i);
 			return;
 		}
 		if (!i.inCachedGuild()) return;

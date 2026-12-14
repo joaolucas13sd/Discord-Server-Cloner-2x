@@ -27,6 +27,7 @@ import { iniciarStatus, pararStatus } from './customizar/comando';
 import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
 import { estado } from './estado';
+import { iniciarBase, pararBase } from './ia/conhecimento';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarCompras, pararCompras } from './compras/canal';
@@ -37,6 +38,8 @@ import { aoRegistroDeAuditoria } from './protecao/antiraid';
 import { aoMensagemModeracao } from './protecao/moderacao';
 import { iniciarSorteioDiario, pararSorteioDiario } from './sorteios/diario';
 import { iniciarSorteador, pararSorteador } from './sorteios/sorteador';
+import { iniciarRelogioDosTickets, pararRelogioDosTickets } from './tickets/atendimento';
+import { aoApagarCanalDosTickets, aoMensagemTickets, iaEmUso } from './tickets/eventos';
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -51,7 +54,7 @@ const mensagemDe = (e: unknown) => (e instanceof Error ? e.message : e);
 interface Privilegiadas {
 	/** Server Members Intent: boas-vindas, Cargo de Membro, entradas e saídas, Invite Tracker. */
 	membros: boolean;
-	/** Message Content Intent: anti-invite, self-bot e alertas de feedback negativo. */
+	/** Message Content Intent: a IA dos tickets e das dúvidas, anti-invite, self-bot e alertas de feedback negativo. */
 	conteudo: boolean;
 }
 
@@ -102,6 +105,8 @@ function pararRelogios() {
 	pararCompras();
 	pararAtualizacoes();
 	pararBackups();
+	pararRelogioDosTickets();
+	pararBase();
 }
 
 async function iniciar(p: Privilegiadas): Promise<void> {
@@ -111,7 +116,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		GatewayIntentBits.Guilds,
 		// Lista de emojis do servidor sempre atualizada (para usar :nome: nos anúncios)
 		GatewayIntentBits.GuildExpressions,
-		// Mensagens novas: monitor de feedbacks e moderação
+		// Mensagens novas: monitor de feedbacks, moderação, tickets e canais de dúvidas
 		GatewayIntentBits.GuildMessages,
 		// Convites criados: Invite Tracker
 		GatewayIntentBits.GuildInvites,
@@ -172,7 +177,9 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarCompras(c);
 		iniciarAtualizacoes(c);
 		iniciarBackups(c);
-		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
+		iniciarRelogioDosTickets(c);
+		iniciarBase(c, () => iaEmUso(c));
+		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões, tickets e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
 		// Tema da loja: quando os ícones mudam de cor, as mensagens que o bot mantém ganham a cor nova
 		aoTrocarACorDosIcones(async () => {
 			const feitas = await atualizarMensagensComNovosIcones(c);
@@ -205,11 +212,24 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	client.on(Events.GuildMemberRemove, (m) => void aoSair(m));
 	client.on(Events.MessageCreate, async (m) => {
 		try {
-			// A moderação vem primeiro: se ela apagou a mensagem, o monitor de feedbacks nem olha
+			// A moderação vem primeiro: se ela apagou a mensagem, o monitor de feedbacks e a IA nem olham
 			if (await aoMensagemModeracao(m)) return;
 			await aoMensagemFeedback(m);
 		} catch (e) {
 			console.error('Erro ao conferir mensagem:', e);
+		}
+		try {
+			await aoMensagemTickets(m);
+		} catch (e) {
+			console.error('Erro na mensagem do ticket:', e);
+		}
+	});
+	// Ticket apagado na mão: sai da lista
+	client.on(Events.ChannelDelete, (canal) => {
+		try {
+			aoApagarCanalDosTickets(canal);
+		} catch (e) {
+			console.error('Erro ao tirar o ticket apagado:', e);
 		}
 	});
 	client.on(Events.InviteCreate, aoCriarConvite);

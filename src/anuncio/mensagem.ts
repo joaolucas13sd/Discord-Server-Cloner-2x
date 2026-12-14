@@ -5,6 +5,7 @@ import {
 	ButtonStyle,
 	EmbedBuilder,
 	MediaGalleryBuilder,
+	type FileBuilder,
 	MessageFlags,
 	SectionBuilder,
 	ThumbnailBuilder,
@@ -51,6 +52,7 @@ export interface MensagemPronta {
 		| SectionBuilder
 		| MediaGalleryBuilder
 		| SeparatorBuilder
+		| FileBuilder
 	)[];
 	/** Envie com enviarNoCanal / enviarPrevia (envio.ts), que mandam os arquivos sem lotar a memória. */
 	arquivos: Anexo[];

@@ -480,6 +480,9 @@ function limparArquivos() {
 		// As imagens enviadas para os leilões (/painel → Leilões)
 		const leiloes = (modulos?.leiloes as { leiloes?: Record<string, { imagem?: { arquivo?: unknown } | null }> } | undefined)?.leiloes;
 		for (const l of Object.values(leiloes ?? {})) if (typeof l?.imagem?.arquivo === 'string') usados.add(l.imagem.arquivo);
+		// As imagens dos painéis de ticket (/painel → Tickets)
+		const paineis = (modulos?.tickets as { paineis?: { imagem?: { arquivo?: unknown } | null }[] } | undefined)?.paineis;
+		for (const p of Array.isArray(paineis) ? paineis : []) if (typeof p?.imagem?.arquivo === 'string') usados.add(p.imagem.arquivo);
 	}
 
 	const agora = Date.now();

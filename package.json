@@ -1,7 +1,7 @@
 {
 	"name": "discord-bot-anuncios",
 	"version": "2.0.0",
-	"description": "Bot do Discord com /painel: anúncios, mensagens automáticas, boas-vindas, sorteios, automações, proteção e mais",
+	"description": "Bot do Discord com /painel: anúncios, mensagens automáticas, boas-vindas, tickets com IA, sorteios, leilões, automações, proteção e mais",
 	"main": "lib/index.js",
 	"private": true,
 	"scripts": {
@@ -16,6 +16,7 @@
 	},
 	"license": "ISC",
 	"dependencies": {
+		"@anthropic-ai/sdk": "^1.20.0",
 		"discord.js": "^14.28.1",
 		"dotenv": "^16.4.5",
 		"jpeg-js": "^0.4.4",

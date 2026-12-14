@@ -1,0 +1,446 @@
+import { MessageFlags, type Client, type DMChannel, type Guild, type Message, type NonThreadGuildBasedChannel } from 'discord.js';
+import { icone } from '../emojis';
+import { anonimizar } from '../ia/anonimizar';
+import { aprender, valeAprender, type FalaParaAprender } from '../ia/aprendizado';
+import { decidirNaDuvida, decidirNoTicket, pediuHumano, type DecisaoNaDuvida, type DecisaoNoTicket, type FalaDoTicket } from '../ia/atendente';
+import { iaConfigurada, traduzirErro, type TipoDeErroDaIa } from '../ia/claude';
+import { contarPedido, dentroDoLimiteDiario, lerIa, salvarIa, verIa, type ConfigIa } from '../ia/dados';
+import { trecho } from '../util/ui';
+import { explicarErro } from '../util/validacao';
+import { aoApagarCanal, atualizarAbertura, chamarEquipe, ehDaEquipe, estaFechando, iaDisponivel, mudarTicket } from './atendimento';
+import {
+	acharOpcao,
+	acharPainel,
+	dentroDoHorario,
+	descreverHorario,
+	numeroDoTicket,
+	verTickets,
+	type DadosTickets,
+	type MotivoDaIaParar,
+	type OpcaoDeTicket,
+	type Ticket,
+} from './dados';
+import { avisoNoTicket } from './mensagens';
+
+/**
+ * As mensagens nos tickets e nos canais de dúvidas:
+ * - no ticket, a equipe escrevendo para a IA (e pode assumir o ticket sozinha); o cliente
+ *   escrevendo faz a IA responder (depois de alguns segundos, para juntar mensagens seguidas);
+ * - no canal de dúvidas, a IA responde as perguntas, avisa para abrir um ticket quando não
+ *   sabe e aprende com as respostas da equipe.
+ */
+
+/** Espera depois da última mensagem do cliente (ele costuma mandar várias seguidas). */
+export const ESPERA_DA_IA = 4000;
+/** Erros passageiros (muitos pedidos, a Anthropic fora): tenta de novo uma vez, depois disso. */
+export const ESPERA_DEPOIS_DO_ERRO = 30_000;
+/** As esperas em uso (os testes encurtam). */
+const esperas = { daIa: ESPERA_DA_IA, depoisDoErro: ESPERA_DEPOIS_DO_ERRO };
+/** Mensagens do ticket lidas para a IA responder. */
+const MENSAGENS_LIDAS = 40;
+const MAX_POR_MENSAGEM = 2000;
+const TIPOS_DE_IMAGEM = /^image\/(png|jpe?g|gif|webp)\b/i;
+const MAX_IMAGEM = 5 * 1024 * 1024;
+
+const rodapeDaIa = (c: Readonly<ConfigIa>) => `-# ${icone('robo')} ${trecho(c.nome, 32)} · assistente virtual`;
+/** O texto da mensagem sem o rodapé da IA. */
+const semRodape = (texto: string) => texto.replace(/\n-# .*$/s, '').trim();
+
+/** As imagens que a pessoa mandou (até 3 por mensagem, até 5 MB cada). */
+export function imagensDa(m: Message): string[] {
+	return [...m.attachments.values()]
+		.filter((a) => !!a.contentType && TIPOS_DE_IMAGEM.test(a.contentType) && a.size <= MAX_IMAGEM)
+		.slice(0, 3)
+		.map((a) => a.url);
+}
+
+/** Uma mensagem nova num servidor: é de um ticket ou de um canal de dúvidas? */
+export async function aoMensagemTickets(m: Message): Promise<void> {
+	if (!m.inGuild() || m.author.bot || m.webhookId || m.system) return;
+	const d = verTickets(m.guildId);
+	const t = d?.abertos[m.channelId];
+	if (d && t) return noTicket(m, d as DadosTickets, t as Ticket);
+	const c = verModuloDeDuvidas(m.guildId);
+	if (c) return naDuvida(m, c);
+}
+
+/** A configuração da IA, se esse canal for um canal de dúvidas com a IA ligada. */
+function verModuloDeDuvidas(guildId: string): Readonly<ConfigIa> | null {
+	const c = verIa(guildId);
+	return c.ligada && c.duvidas.canais.length ? c : null;
+}
+
+// ---------- No ticket ----------
+
+const ehClienteDoTicket = (m: Message<true>, t: Readonly<Ticket>, o: OpcaoDeTicket | undefined) =>
+	m.author.id === t.donoId || (t.adicionados.includes(m.author.id) && !(m.member && ehDaEquipe(m.member, o)));
+
+async function noTicket(m: Message<true>, d: Readonly<DadosTickets>, t: Readonly<Ticket>) {
+	if (estaFechando(t.canalId)) return;
+	const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId);
+	const agora = Date.now();
+	if (!ehClienteDoTicket(m, t, o)) {
+		// Só o cliente, quem foi adicionado e a equipe veem o ticket: quem sobra é da equipe
+		if (m.member && !ehDaEquipe(m.member, o)) return;
+		cancelarRespostaDaIa(t.canalId);
+		const assumir = d.config.assumirAoResponder && !t.assumidoPor;
+		const iaEstava = t.ia.ligada;
+		mudarTicket(
+			m.guildId,
+			t.canalId,
+			(x) => {
+				x.ultimaDaEquipe = agora;
+				x.lembrouEm = 0;
+				x.avisadoInativo = false;
+				if (assumir) x.assumidoPor = m.author.id;
+				// A equipe entrou: a IA para de vez neste ticket
+				if (x.ia.ligada) {
+					x.ia.ligada = false;
+					x.ia.parou = { tipo: 'equipe', em: agora };
+				}
+			},
+			{ logo: assumir || iaEstava },
+		);
+		if (assumir) await m.channel.send(avisoNoTicket(`-# ${icone('suporte')} <@${m.author.id}> assumiu o atendimento.`)).catch(() => {});
+		if (assumir || iaEstava) await atualizarAbertura(m.guild, t.canalId);
+		return;
+	}
+	mudarTicket(
+		m.guildId,
+		t.canalId,
+		(x) => {
+			x.ultimaDoCliente = agora;
+			x.avisadoInativo = false;
+		},
+		{ logo: false },
+	);
+	if (t.ia.ligada && o?.ia && iaDisponivel(m.guildId)) agendarRespostaDaIa(m.guild, t.canalId);
+}
+
+const esperando = new Map<string, NodeJS.Timeout>();
+const ocupados = new Set<string>();
+const deNovo = new Set<string>();
+const tentouDeNovo = new Set<string>();
+/** A última resposta da IA em cada ticket: até onde ela tinha lido e a mensagem que mandou. */
+const ultimaResposta = new Map<string, { lidoAte: bigint; resposta: bigint }>();
+
+/** A IA responde daqui a pouco (se o cliente escrever de novo antes, ela espera mais). */
+export function agendarRespostaDaIa(guild: Guild, canalId: string, espera = esperas.daIa) {
+	const antes = esperando.get(canalId);
+	if (antes) clearTimeout(antes);
+	const vez = setTimeout(() => {
+		esperando.delete(canalId);
+		void responderNoTicket(guild, canalId).catch((e) => console.warn('Erro na resposta da IA no ticket:', explicarErro(e)));
+	}, espera);
+	vez.unref();
+	esperando.set(canalId, vez);
+}
+
+/** A equipe entrou (ou o ticket fechou): a resposta que estava para sair não sai mais. */
+export function cancelarRespostaDaIa(canalId: string) {
+	const vez = esperando.get(canalId);
+	if (vez) clearTimeout(vez);
+	esperando.delete(canalId);
+	deNovo.delete(canalId);
+	tentouDeNovo.delete(canalId);
+	ultimaResposta.delete(canalId);
+}
+
+/** Uma resposta por vez em cada ticket; o que o cliente escrever enquanto isso entra na próxima. */
+async function responderNoTicket(guild: Guild, canalId: string) {
+	if (ocupados.has(canalId)) {
+		deNovo.add(canalId);
+		return;
+	}
+	ocupados.add(canalId);
+	try {
+		await umaResposta(guild, canalId);
+	} finally {
+		ocupados.delete(canalId);
+		if (deNovo.delete(canalId)) agendarRespostaDaIa(guild, canalId, Math.min(esperas.daIa, 1500));
+	}
+}
+
+/**
+ * O que chegou enquanto a IA pensava aparece antes da resposta dela no canal, mas ela ainda não tinha lido:
+ * na conversa, isso vem depois da resposta (e é respondido em seguida).
+ */
+export function depoisDaResposta(mensagens: Message[], vez: { lidoAte: bigint; resposta: bigint } | undefined): Message[] {
+	if (!vez) return mensagens;
+	const durante = (m: Message) => {
+		const id = BigInt(m.id);
+		return id > vez.lidoAte && id < vez.resposta;
+	};
+	const atrasadas = mensagens.filter(durante);
+	if (!atrasadas.length) return mensagens;
+	const resto = mensagens.filter((m) => !durante(m));
+	const i = resto.findIndex((m) => BigInt(m.id) === vez.resposta);
+	if (i < 0) return mensagens;
+	return [...resto.slice(0, i + 1), ...atrasadas, ...resto.slice(i + 1)];
+}
+
+/** O ticket continua aberto com a IA atendendo? (a equipe pode ter entrado enquanto ela pensava) */
+function aindaAtende(guildId: string, canalId: string): boolean {
+	const t = verTickets(guildId)?.abertos[canalId];
+	return !!t && t.ia.ligada && !estaFechando(canalId);
+}
+
+/** A conversa do ticket para a IA: o cliente de um lado; a IA e a equipe do outro. */
+export function conversaDoTicket(guild: Guild, t: Readonly<Ticket>, o: OpcaoDeTicket | undefined, mensagens: Message[]): FalaDoTicket[] {
+	const meuId = guild.client.user.id;
+	const falas: FalaDoTicket[] = [];
+	for (const m of mensagens) {
+		if (m.system) continue;
+		if (m.author.id === meuId) {
+			// As respostas da IA são texto; os avisos do bot (painéis) ficam de fora
+			if (m.flags.has(MessageFlags.IsComponentsV2) || !m.content.trim()) continue;
+			falas.push({ papel: 'atendimento', texto: semRodape(m.content).slice(0, MAX_POR_MENSAGEM), em: m.createdTimestamp });
+			continue;
+		}
+		if (m.author.bot || m.webhookId) continue;
+		const texto = m.content.trim().slice(0, MAX_POR_MENSAGEM);
+		const imagens = imagensDa(m);
+		if (!texto && !imagens.length) continue;
+		const cliente = m.author.id === t.donoId || (t.adicionados.includes(m.author.id) && !(m.member && ehDaEquipe(m.member, o)));
+		// O que a equipe escreveu passa sem dados sensíveis (logins, chaves, e-mails...)
+		if (cliente) falas.push({ papel: 'cliente', texto, imagens: imagens.length ? imagens : undefined, em: m.createdTimestamp });
+		else if (texto) falas.push({ papel: 'atendimento', texto: anonimizar(texto), em: m.createdTimestamp });
+	}
+	return falas;
+}
+
+/** Como a decisão da IA vira o motivo de ela parar. */
+const MOTIVO_DA_IA: Record<Exclude<DecisaoNoTicket['motivo'], 'nenhum'>, MotivoDaIaParar['tipo']> = {
+	pediu_humano: 'pediu-humano',
+	nao_sabe: 'nao-sabe',
+	precisa_da_equipe: 'precisa-equipe',
+};
+
+/** O que aparece para a equipe (marcada) quando a IA chama. */
+const FRASE_AO_CHAMAR: Partial<Record<MotivoDaIaParar['tipo'], (dono: string) => string>> = {
+	'pediu-humano': (dono) => `<@${dono}> pediu para falar com uma pessoa. Alguém da equipe continua o atendimento por aqui.`,
+	'nao-sabe': () => 'o assistente virtual não soube responder. Alguém da equipe continua o atendimento por aqui.',
+	'precisa-equipe': () => 'este caso precisa da equipe. Alguém vai continuar o atendimento por aqui.',
+	limite: () => 'o assistente virtual chegou ao limite de respostas. Alguém da equipe continua o atendimento por aqui.',
+	erro: () => 'o assistente virtual ficou fora do ar. Alguém da equipe continua o atendimento por aqui.',
+};
+
+/** Erros que passam sozinhos (vale tentar de novo daqui a pouco). */
+const PASSAGEIROS: ReadonlySet<TipoDeErroDaIa> = new Set(['limite', 'ocupada', 'fora']);
+
+/** Pede à IA; se uma imagem não puder ser aberta (a Anthropic recusa o pedido), pede de novo sem as imagens. */
+async function semImagensSePrecisar<T>(pedir: (comImagens: boolean) => Promise<T>, temImagens: boolean): Promise<T> {
+	try {
+		return await pedir(true);
+	} catch (e) {
+		const erro = traduzirErro(e);
+		if (erro.tipo === 'pedido' && temImagens) return pedir(false);
+		throw erro;
+	}
+}
+
+async function umaResposta(guild: Guild, canalId: string) {
+	const d = verTickets(guild.id);
+	const t = d?.abertos[canalId];
+	if (!d || !t || !aindaAtende(guild.id, canalId)) return;
+	const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId);
+	const canal = guild.channels.cache.get(canalId);
+	if (!o?.ia || !iaDisponivel(guild.id) || !canal?.isTextBased() || !('send' in canal)) return;
+	const c = verIa(guild.id);
+	const chamar = async (motivo: MotivoDaIaParar['tipo']) => {
+		const frase = FRASE_AO_CHAMAR[motivo]?.(t.donoId) ?? 'alguém da equipe continua o atendimento por aqui.';
+		await chamarEquipe(guild, canalId, motivo, frase, { marcar: o.marcarEquipe });
+		const ci = lerIa(guild.id);
+		ci.estatisticas.chamouEquipe++;
+		salvarIa(guild.id, ci, { logo: false });
+	};
+
+	const lidas = await canal.messages.fetch({ limit: MENSAGENS_LIDAS }).catch(() => null);
+	if (!lidas || !aindaAtende(guild.id, canalId)) return;
+	const emOrdem = [...lidas.values()].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+	const lidoAte = emOrdem.length ? BigInt(emOrdem[emOrdem.length - 1].id) : 0n;
+	const conversa = conversaDoTicket(guild, t as Ticket, o, depoisDaResposta(emOrdem, ultimaResposta.get(canalId)));
+	// Só responde se o cliente falou por último (ou, no começo, se ele respondeu o formulário).
+	// Religada pela equipe, ela responde só o que o cliente escrever depois disso.
+	const religada = t.ia.ligadaEm ?? 0;
+	const ultima = conversa.at(-1);
+	if (ultima ? ultima.papel !== 'cliente' || (ultima.em ?? 0) < religada : !t.respostas.length) return;
+	let daUltimaResposta = conversa.length - 1;
+	while (daUltimaResposta >= 0 && conversa[daUltimaResposta].papel === 'cliente') daUltimaResposta--;
+	const novas = conversa.slice(daUltimaResposta + 1).filter((f) => (f.em ?? 0) >= religada);
+	// Pediu uma pessoa: chama a equipe sem gastar um pedido à IA
+	if (novas.some((f) => pediuHumano(f.texto))) return chamar('pediu-humano');
+	if (t.ia.respostas >= c.limites.porTicket || !dentroDoLimiteDiario(guild.id)) return chamar('limite');
+
+	const h = d.config.horario;
+	const dono = guild.members.cache.get(t.donoId);
+	const contexto = {
+		servidor: guild.name,
+		numero: numeroDoTicket(t.numero),
+		assunto: o.nome,
+		cliente: dono?.displayName ?? 'cliente',
+		respostas: t.respostas,
+		foraDoHorario: h.ligado && !dentroDoHorario(h) ? descreverHorario(h) : null,
+	};
+	const temImagens = conversa.some((f) => f.imagens?.length);
+	contarPedido(guild.id);
+	void canal.sendTyping().catch(() => {});
+	let decisao: DecisaoNoTicket;
+	try {
+		decisao = await semImagensSePrecisar((comImagens) => decidirNoTicket(guild.id, contexto, comImagens ? conversa : conversa.map((f) => ({ ...f, imagens: undefined }))), temImagens);
+	} catch (e) {
+		const erro = traduzirErro(e);
+		console.warn(`A IA não respondeu no ticket #${t.numero} de ${guild.name}:`, erro.message);
+		if (!aindaAtende(guild.id, canalId)) return;
+		if (PASSAGEIROS.has(erro.tipo) && !tentouDeNovo.has(canalId)) {
+			tentouDeNovo.add(canalId);
+			agendarRespostaDaIa(guild, canalId, esperas.depoisDoErro);
+			return;
+		}
+		tentouDeNovo.delete(canalId);
+		return chamar(erro.tipo === 'recusou' ? 'nao-sabe' : 'erro');
+	}
+	tentouDeNovo.delete(canalId);
+	// A equipe entrou enquanto a IA pensava: a resposta não sai
+	if (!aindaAtende(guild.id, canalId)) return;
+	if (decisao.mensagem) {
+		const enviada = await canal.send({ content: `${decisao.mensagem}\n${rodapeDaIa(c)}`, allowedMentions: { parse: [] } }).catch((e) => {
+			console.warn(`Não consegui mandar a resposta da IA no ticket #${t.numero}:`, explicarErro(e));
+			return null;
+		});
+		if (enviada) ultimaResposta.set(canalId, { lidoAte, resposta: BigInt(enviada.id) });
+		if (enviada && decisao.acao === 'responder') {
+			const agora = Date.now();
+			mudarTicket(
+				guild.id,
+				canalId,
+				(x) => {
+					x.ia.respostas++;
+					// A resposta da IA conta como resposta do atendimento (o cliente sumir depois dela fecha o ticket)
+					x.ultimaDaEquipe = agora;
+					x.lembrouEm = 0;
+				},
+				{ logo: false },
+			);
+			const ci = lerIa(guild.id);
+			ci.estatisticas.respostas++;
+			salvarIa(guild.id, ci, { logo: false });
+		}
+	}
+	if (decisao.acao === 'chamar_equipe') return chamar(MOTIVO_DA_IA[decisao.motivo as keyof typeof MOTIVO_DA_IA] ?? 'nao-sabe');
+}
+
+// ---------- No canal de dúvidas ----------
+
+const ultimaDuvida = new Map<string, number>();
+
+/** O canal onde se abre ticket: o escolhido para citar, ou o do primeiro painel enviado. */
+export function canalDoAtendimento(guild: Guild, c: Readonly<ConfigIa>): string | null {
+	if (c.duvidas.citarId && guild.channels.cache.has(c.duvidas.citarId)) return c.duvidas.citarId;
+	const p = verTickets(guild.id)?.paineis.find((x) => x.canalId && x.mensagemId && guild.channels.cache.has(x.canalId));
+	return p?.canalId ?? null;
+}
+
+/** O aviso quando a IA não sabe responder a dúvida. */
+export function textoNaoSei(guild: Guild, c: Readonly<ConfigIa>): string {
+	const canal = canalDoAtendimento(guild, c);
+	return `${icone('info')} Não consigo responder essa pergunta. Abra um ticket de atendimento${canal ? ` em <#${canal}>` : ''} que a equipe te ajuda.`;
+}
+
+async function naDuvida(m: Message<true>, c: Readonly<ConfigIa>) {
+	if (!c.duvidas.canais.includes(m.channelId) || !m.member) return;
+	// A equipe respondendo alguém: a IA aprende com a resposta (e não responde a equipe)
+	if (ehDaEquipe(m.member)) return aprenderComAEquipe(m);
+	if (!iaDisponivel(m.guildId)) return;
+	const texto = m.content.trim().slice(0, MAX_POR_MENSAGEM);
+	const imagens = imagensDa(m);
+	if (texto.replace(/<a?:\w+:\d+>|\p{Extended_Pictographic}|\s/gu, '').length < 3 && !imagens.length) return;
+	// Respondendo outra pessoa: é conversa entre membros. Respondendo a IA: continua a dúvida
+	let anterior = '';
+	if (m.reference?.messageId) {
+		const ref = await m.fetchReference().catch(() => null);
+		if (!ref || ref.author.id !== m.client.user.id) return;
+		anterior = semRodape(ref.content).slice(0, 1500);
+	}
+	const chave = `${m.guildId}:${m.author.id}`;
+	const agora = Date.now();
+	if (agora - (ultimaDuvida.get(chave) ?? 0) < c.duvidas.espera * 1000) return;
+	ultimaDuvida.set(chave, agora);
+	if (ultimaDuvida.size > 5000) ultimaDuvida.clear();
+
+	let decisao: DecisaoNaDuvida = { acao: 'nao_sei', mensagem: '' };
+	if (dentroDoLimiteDiario(m.guildId)) {
+		contarPedido(m.guildId);
+		void m.channel.sendTyping().catch(() => {});
+		const pergunta = anterior ? `(Respondendo à resposta anterior do assistente: "${anterior}")\n${texto}` : texto;
+		try {
+			decisao = await semImagensSePrecisar((comImagens) => decidirNaDuvida(m.guildId, m.guild.name, m.member!.displayName, pergunta, comImagens ? imagens : []), imagens.length > 0);
+		} catch (e) {
+			console.warn(`A IA não respondeu a dúvida em ${m.guild.name}:`, traduzirErro(e).message);
+		}
+	}
+	if (decisao.acao === 'ignorar') return;
+	const ci = lerIa(m.guildId);
+	const resposta = decisao.acao === 'responder' ? `${decisao.mensagem}\n${rodapeDaIa(ci)}` : textoNaoSei(m.guild, ci);
+	if (decisao.acao === 'responder') ci.estatisticas.duvidas++;
+	else ci.estatisticas.naoSoube++;
+	salvarIa(m.guildId, ci, { logo: false });
+	await m.reply({ content: resposta, allowedMentions: { parse: [], repliedUser: true } }).catch((e) => console.warn('Não consegui responder a dúvida:', explicarErro(e)));
+}
+
+/** Alguém da equipe respondeu uma pergunta (ou corrigiu a IA) no canal de dúvidas: a IA estuda a resposta. */
+async function aprenderComAEquipe(m: Message<true>) {
+	if (!m.reference?.messageId || m.content.trim().length < 20) return;
+	const ref = await m.fetchReference().catch(() => null);
+	if (!ref || ref.webhookId) return;
+	const falas: FalaParaAprender[] = [];
+	if (ref.author.id === m.client.user.id) {
+		// A equipe completou ou corrigiu a IA: a pergunta é a mensagem que a IA respondeu
+		const pergunta = ref.reference?.messageId ? await ref.fetchReference().catch(() => null) : null;
+		if (!pergunta || pergunta.author.bot) return;
+		falas.push({ quem: 'cliente', texto: pergunta.content }, { quem: 'ia', texto: semRodape(ref.content) });
+	} else {
+		if (ref.author.bot || (ref.member && ehDaEquipe(ref.member))) return;
+		falas.push({ quem: 'cliente', texto: ref.content });
+	}
+	falas.push({ quem: 'equipe', texto: m.content });
+	if (!valeAprender(m.guildId, falas)) return;
+	aprender(m.guildId, falas, 'duvida').catch((e) => console.warn('A IA não conseguiu estudar a resposta da equipe:', explicarErro(e)));
+}
+
+// ---------- Canais apagados ----------
+
+/** Um canal foi apagado: se era um ticket (ou a call de um), sai da lista. */
+export function aoApagarCanalDosTickets(canal: DMChannel | NonThreadGuildBasedChannel) {
+	if (canal.isDMBased()) return;
+	cancelarRespostaDaIa(canal.id);
+	aoApagarCanal(canal.guild, canal.id);
+}
+
+/** Só para os testes: encurta as esperas. */
+export function _mudarEsperas(daIa: number, depoisDoErro: number) {
+	esperas.daIa = daIa;
+	esperas.depoisDoErro = depoisDoErro;
+}
+
+/** Só para os testes: esquece as esperas e as dúvidas recentes. */
+export function _esquecerEventos() {
+	for (const vez of esperando.values()) clearTimeout(vez);
+	esperando.clear();
+	ocupados.clear();
+	deNovo.clear();
+	tentouDeNovo.clear();
+	ultimaResposta.clear();
+	ultimaDuvida.clear();
+}
+
+/** Algum servidor usa a IA agora? (para ler o site da loja de tempos em tempos só quando precisa) */
+export function iaEmUso(client: Client<true>): boolean {
+	if (!iaConfigurada()) return false;
+	for (const g of client.guilds.cache.values()) {
+		const c = verIa(g.id);
+		if (!c.ligada) continue;
+		if (c.duvidas.canais.length || verTickets(g.id)?.paineis.some((p) => p.opcoes.some((o) => o.ia))) return true;
+	}
+	return false;
+}

@@ -1,0 +1,134 @@
+import { DiscordAPIError, PermissionFlagsBits, RESTJSONErrorCodes, type Guild } from 'discord.js';
+import { canalDeTexto } from '../util/ui';
+import { explicarErro } from '../util/validacao';
+import { iaDisponivel } from './atendimento';
+import { acharPainel, lerTickets, salvarTickets, verTickets, type DadosTickets, type PainelDeTicket } from './dados';
+import { mensagemDoPainel } from './mensagens';
+
+/**
+ * Os painéis de ticket nos canais: mandar, atualizar (quando a aparência, as opções, o horário
+ * ou a IA mudam) e mandar de novo depois de restaurar um backup.
+ */
+
+/** O assistente virtual atende em alguma opção desse painel? */
+export const iaNoPainel = (guildId: string, p: PainelDeTicket) => iaDisponivel(guildId) && p.opcoes.some((o) => o.ia);
+
+/** O que falta ao bot para mandar o painel nesse canal (null = nada). */
+export function faltaNoCanal(guild: Guild, canalId: string | null, p?: PainelDeTicket): string | null {
+	const canal = canalDeTexto(guild, canalId);
+	const eu = guild.members.me;
+	if (!canal || !eu) return null;
+	const perm = canal.permissionsFor(eu);
+	const falta = [
+		!perm.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
+		!perm.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens',
+		p?.imagem && 'arquivo' in p.imagem && !perm.has(PermissionFlagsBits.AttachFiles) && 'Anexar arquivos',
+	].filter((x): x is string => !!x);
+	return falta.length ? `não consigo mandar em ${canal}: falta a permissão ${falta.join(' e ')}` : null;
+}
+
+export type ResultadoDoEnvio = { canalId: string; mensagemId: string; nova: boolean } | { erro: string };
+
+/** Manda o painel no canal escolhido, ou atualiza a mensagem que já está lá. */
+export async function enviarPainel(guild: Guild, painelId: string): Promise<ResultadoDoEnvio> {
+	const d = verTickets(guild.id) as DadosTickets | undefined;
+	const p = d && acharPainel(d, painelId);
+	if (!d || !p) return { erro: 'esse painel não existe mais' };
+	if (!p.opcoes.length) return { erro: 'o painel precisa de pelo menos uma opção' };
+	const canal = canalDeTexto(guild, p.canalId);
+	if (!canal) return { erro: p.canalId ? 'o canal do painel foi apagado: escolha outro' : 'escolha o canal do painel' };
+	const falta = faltaNoCanal(guild, canal.id, p);
+	if (falta) return { erro: falta };
+	const msg = mensagemDoPainel(p, d.config.horario, iaNoPainel(guild.id, p), guild);
+
+	if (p.mensagemId) {
+		try {
+			// attachments: [] tira a imagem antiga; a de agora vai de novo em files
+			await canal.messages.edit(p.mensagemId, { components: msg.components, files: msg.files, attachments: [], allowedMentions: msg.allowedMentions });
+			return { canalId: canal.id, mensagemId: p.mensagemId, nova: false };
+		} catch (e) {
+			// A mensagem foi apagada: manda outra
+			if (!(e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownMessage)) return { erro: `não consegui atualizar a mensagem (${explicarErro(e)})` };
+		}
+	}
+	try {
+		const enviada = await canal.send(msg);
+		const atual = lerTickets(guild.id);
+		const x = acharPainel(atual, painelId);
+		if (x) {
+			x.canalId = canal.id;
+			x.mensagemId = enviada.id;
+			salvarTickets(guild.id, atual);
+		}
+		return { canalId: canal.id, mensagemId: enviada.id, nova: true };
+	} catch (e) {
+		return { erro: `não consegui mandar o painel (${explicarErro(e)})` };
+	}
+}
+
+/** Apaga a mensagem do painel no canal (ao trocar de canal ou apagar o painel). */
+export async function apagarMensagemDoPainel(guild: Guild, p: Pick<PainelDeTicket, 'canalId' | 'mensagemId'>) {
+	const canal = canalDeTexto(guild, p.canalId);
+	if (canal && p.mensagemId) await canal.messages.delete(p.mensagemId).catch(() => {});
+}
+
+/** Atualiza as mensagens de todos os painéis já enviados (cor nova, horário, IA ligada ou desligada). */
+export async function atualizarPaineisDeTicket(guild: Guild): Promise<number> {
+	let feitas = 0;
+	for (const p of verTickets(guild.id)?.paineis ?? []) {
+		if (!p.mensagemId || !canalDeTexto(guild, p.canalId)) continue;
+		const r = await enviarPainel(guild, p.id);
+		if ('erro' in r) console.warn(`Não consegui atualizar o painel de ticket "${p.nome}" em ${guild.name}: ${r.erro}`);
+		else feitas++;
+	}
+	return feitas;
+}
+
+/** Junta pedidos de atualização seguidos (ex.: várias mudanças no painel) numa atualização só. */
+const agendadas = new Map<string, NodeJS.Timeout>();
+function agendar(chave: string, espera: number, fazer: () => Promise<unknown>) {
+	const antes = agendadas.get(chave);
+	if (antes) clearTimeout(antes);
+	agendadas.set(
+		chave,
+		setTimeout(() => {
+			agendadas.delete(chave);
+			void fazer().catch(() => {});
+		}, espera).unref(),
+	);
+}
+
+/** Atualiza todos os painéis já enviados daqui a pouco (horário, IA ligada ou desligada). */
+export const atualizarPaineisEmBreve = (guild: Guild, espera = 3000) => agendar(guild.id, espera, () => atualizarPaineisDeTicket(guild));
+
+/** Atualiza a mensagem de um painel já enviado daqui a pouco (depois de mexer nele no /painel). */
+export function atualizarPainelEmBreve(guild: Guild, painelId: string, espera = 2000) {
+	const p = acharPainel((verTickets(guild.id) ?? { paineis: [] }) as DadosTickets, painelId);
+	if (!p?.mensagemId || !canalDeTexto(guild, p.canalId)) return;
+	agendar(`${guild.id}:${painelId}`, espera, async () => {
+		const r = await enviarPainel(guild, painelId);
+		if ('erro' in r) console.warn(`Não consegui atualizar o painel de ticket em ${guild.name}: ${r.erro}`);
+	});
+}
+
+/**
+ * Depois de restaurar um backup: manda de novo os painéis cuja mensagem não existe mais (no
+ * servidor novo, os canais são outros). Devolve quantos foram enviados.
+ */
+export async function reenviarPaineisDeTicket(guild: Guild): Promise<number> {
+	let enviados = 0;
+	for (const p of verTickets(guild.id)?.paineis ?? []) {
+		if (!p.mensagemId) continue;
+		const canal = canalDeTexto(guild, p.canalId);
+		const existe = canal ? await canal.messages.fetch({ message: p.mensagemId, cache: false }).then(() => true, () => false) : false;
+		if (existe) continue;
+		const atual = lerTickets(guild.id);
+		const x = acharPainel(atual, p.id);
+		if (!x) continue;
+		x.mensagemId = null;
+		if (!canal) x.canalId = null;
+		salvarTickets(guild.id, atual);
+		if (canal && !('erro' in (await enviarPainel(guild, p.id)))) enviados++;
+	}
+	return enviados;
+}

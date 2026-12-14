@@ -20,6 +20,7 @@ import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
 import { resumoLeiloes } from '../leilao/comando';
 import { resumoProdutos } from '../loja/produtos';
+import { resumoTickets } from '../tickets/comando';
 import { estado, portalDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { podeMudarCargos, podeUsar, type Funcao } from '../permissoes';
@@ -74,6 +75,7 @@ export const DESTINOS = {
 	leiloes: ['leiloes'],
 	estoque: ['estoque'],
 	produtos: ['produtos'],
+	tickets: ['tickets'],
 	protecao: ['protecao'],
 	customizar: ['customizar'],
 	icones: null,
@@ -109,6 +111,7 @@ function resumo(guild: Guild): string[] {
 		`${icone('martelo')} **Leilões** · ${resumoLeiloes(guild.id)}`,
 		`${icone('estoque')} **Pedir estoque** · ${resumoEstoque(guild)}`,
 		`${icone('sacola')} **Produtos** · ${resumoProdutos(guild)}`,
+		`${icone('ticket')} **Tickets** · ${resumoTickets(guild)}`,
 	];
 }
 
@@ -116,7 +119,7 @@ function resumo(guild: Guild): string[] {
 function avisoDeIntents(appId: string): string | null {
 	const faltam = [
 		!estado.intentMembros && { nome: 'Server Members Intent', para: 'boas-vindas, Cargo de Membro, entradas/saídas e Invite Tracker' },
-		!estado.intentConteudo && { nome: 'Message Content Intent', para: 'alertas de feedback negativo, anti-invite e self-bot' },
+		!estado.intentConteudo && { nome: 'Message Content Intent', para: 'a IA dos tickets e das dúvidas, alertas de feedback negativo, anti-invite e self-bot' },
 	].filter((f) => f !== false);
 	if (!faltam.length) return null;
 	const nomes = faltam.map((f) => `**${f.nome}**`).join(' e ');
@@ -145,6 +148,7 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 				botao(ir('anuncios'), 'Anúncios', { estilo: ButtonStyle.Success, emoji: icone('anuncio'), desativado: bloqueado('anuncios') }),
 				botao(ir('automacoes'), 'Automações', { estilo: ButtonStyle.Primary, emoji: icone('automacao'), desativado: bloqueado('automacoes') }),
 				botao(ir('boas_vindas'), 'Boas-vindas', { estilo: ButtonStyle.Primary, emoji: icone('boas_vindas'), desativado: bloqueado('boas_vindas') }),
+				botao(ir('tickets'), 'Tickets', { estilo: ButtonStyle.Success, emoji: icone('ticket'), desativado: bloqueado('tickets') }),
 			),
 			linha(
 				botao(ir('sorteios'), 'Sorteios', { estilo: ButtonStyle.Success, emoji: icone('sorteio'), desativado: bloqueado('sorteios') }),

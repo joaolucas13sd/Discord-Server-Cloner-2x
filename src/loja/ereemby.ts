@@ -1,5 +1,5 @@
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
-import { resumirDescricao, type ResumoDaDescricao } from './descricao';
+import { decodificarEntidades, resumirDescricao, textoDaDescricao, type ResumoDaDescricao } from './descricao';
 
 /**
  * Leitura da loja na Ereemby (API v2): dados da loja, categorias, produtos e variações.
@@ -429,6 +429,41 @@ export async function buscarComprasPagas(depois: number): Promise<Compra[]> {
 /** Confere se a chave lê os pedidos (pede um só). */
 export async function conferirPedidos(): Promise<void> {
 	await pedir('/orders', { page_size: 1 }, chaveDaLoja(), 'orders:read');
+}
+
+// ---------- Blog (base de conhecimento da IA de atendimento) ----------
+
+export interface PostDoBlog {
+	titulo: string;
+	slug: string;
+	resumo: string | null;
+	/** O texto do post, sem o HTML, cortado no tamanho pedido. */
+	texto: string;
+}
+
+const textoOuNada = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/**
+ * Os posts publicados do blog da loja, do mais novo para o mais antigo. Só leitura (permissão
+ * blog:read): rascunhos e posts agendados ficam de fora.
+ */
+export async function buscarPostsDoBlog(max = 30, tamanho = 3000): Promise<PostDoBlog[]> {
+	const pagina = await pedir<{ items?: Record<string, unknown>[] }>(
+		'/blog/posts',
+		{ page_size: Math.min(100, Math.max(1, max)), status: 'published', 'expand[]': 'content' },
+		chaveDaLoja(),
+		'blog:read',
+	);
+	const posts: PostDoBlog[] = [];
+	for (const p of pagina.items ?? []) {
+		if (posts.length >= max) break;
+		if (p.status !== undefined && p.status !== 'published') continue;
+		const titulo = decodificarEntidades(textoOuNada(p.title)).trim();
+		if (!titulo) continue;
+		const resumo = textoDaDescricao(textoOuNada(p.excerpt)).slice(0, 300).trim();
+		posts.push({ titulo, slug: textoOuNada(p.slug), resumo: resumo || null, texto: textoDaDescricao(textoOuNada(p.content)).slice(0, tamanho) });
+	}
+	return posts;
 }
 
 // ---------- Formatação ----------

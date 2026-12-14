@@ -218,8 +218,8 @@ function resumoDosItens(itens: ItemMostrado[]): string {
 	if (!itens.length) return 'um pedido';
 	const [primeiro] = itens;
 	const resto = itens.length - 1;
-	const variacao = primeiro.variante ? ` (${escapeMarkdown(trecho(primeiro.variante, 40))})` : '';
-	return `**${escapeMarkdown(trecho(primeiro.nome, 80))}**${variacao}${resto ? ` e mais ${resto} ${resto === 1 ? 'item' : 'itens'}` : ''}`;
+	const variacao = primeiro.variante ? ` (${trecho(primeiro.variante, 40)})` : '';
+	return `**${trecho(primeiro.nome, 80)}**${variacao}${resto ? ` e mais ${resto} ${resto === 1 ? 'item' : 'itens'}` : ''}`;
 }
 
 /** A mensagem do canal: o comprovante, uma linha de texto e os links para a loja. */

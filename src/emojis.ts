@@ -186,6 +186,10 @@ export const ICONES = {
 	chat: { padrao: '💬', lucide: 'message-circle', grupo: 'comunidade' },
 	suporte: { padrao: '🎧', lucide: 'headphones', grupo: 'comunidade' },
 	ajuda: { padrao: '❓', lucide: 'circle-help', grupo: 'comunidade' },
+	// Tickets e IA de atendimento
+	robo: { padrao: '🤖', lucide: 'bot', grupo: 'comunidade' },
+	cerebro: { padrao: '🧠', lucide: 'brain' },
+	livro: { padrao: '📖', lucide: 'book-open' },
 	regras: { padrao: '📋', lucide: 'clipboard-list', grupo: 'comunidade' },
 	escudo: { padrao: '🛡️', lucide: 'shield-check', grupo: 'comunidade' },
 	cadeado: { padrao: '🔒', lucide: 'lock', grupo: 'comunidade' },
