@@ -208,7 +208,8 @@
   .pixel-product-frame.pixel-product-frame { border-color: var(--color-border) !important; }
 
   /* Fontes mais legíveis: título em Pixelify Sans, o resto em Nunito */
-  .ps-details, .ps-details *:not(svg):not(path) { font-family: 'Nunito', system-ui, sans-serif !important; letter-spacing: 0 !important; }
+  .ps-product-page, .ps-product-page *:not(svg):not(path), #share-root *:not(svg):not(path), #toast * { font-family: 'Nunito', system-ui, sans-serif !important; letter-spacing: 0 !important; }
+  .ps-product-page h2, .ps-product-page h3 { font-weight: 800 !important; }
   .ps-details h1[data-liquid="title"] {
     font-family: 'Pixelify Sans', system-ui, sans-serif !important;
     font-weight: 700 !important;
@@ -254,14 +255,14 @@
   .variant-btn.border-neutral-600 { border-color: var(--pixel-green) !important; }
   .product-thumb.active-thumb, .product-thumb.border-white { border-color: var(--pixel-green) !important; }
 
-  #btn-buy-now:not([disabled]), #btn-add-cart:not([disabled]) { font-family: var(--pixel-font-display); font-weight: 700; font-size: .9rem !important; text-transform: uppercase; }
+  #btn-buy-now:not([disabled]), #btn-add-cart:not([disabled]) { font-weight: 800; font-size: .95rem !important; }
   #btn-add-cart:not([disabled]):hover { border-color: var(--pixel-green) !important; }
 
-  .product-tab { font-family: var(--pixel-font-display); font-weight: 700; font-size: .85rem !important; text-transform: uppercase; }
+  .product-tab { font-weight: 800; font-size: .95rem !important; }
   .product-tab.border-white { border-bottom-color: var(--pixel-green) !important; color: var(--pixel-green) !important; }
 </style>
 
-<div class="min-h-screen bg-black">
+<div class="ps-product-page min-h-screen bg-black">
 
   <!-- Product Section -->
   <div class="max-w-7xl mx-auto p-4 sm:p-6">
