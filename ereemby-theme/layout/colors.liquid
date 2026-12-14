@@ -234,6 +234,20 @@
   }
   .ps-card-flag { left: .6rem; background: rgba(19,20,22,.85); color: #fff; }
   .ps-card-off  { right: .6rem; background: var(--pixel-green); color: var(--color-bg-base); }
+  @media (max-width: 639px) {
+    .ps-card { border-radius: 1.15rem; padding: .35rem; border-width: 1px; }
+    .ps-card-img { border-radius: .85rem; }
+    .ps-card > div:last-child { padding: .55rem .45rem .5rem !important; }
+    .ps-card-name { font-size: .82rem; line-height: 1.25; }
+    .ps-card-name + div { padding-top: .4rem !important; }
+    .ps-card-from { font-size: .7rem; margin-bottom: 0; }
+    .ps-card-price { font-size: 1rem; }
+    .ps-card-price-row { gap: .25rem; }
+    .ps-card-pix { font-size: .62rem; }
+    .ps-card-flag, .ps-card-off { top: .35rem; font-size: .6rem; padding: .15rem .45rem; }
+    .ps-card-flag { left: .35rem; }
+    .ps-card-off  { right: .35rem; }
+  }
 
   /* -- Scrollbar / seleção ----------------------------------------- */
   ::-webkit-scrollbar { width: 10px; height: 10px; }

@@ -352,7 +352,7 @@
                   </div>
 
                   {% if sub.products.size > 0 %}
-                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+                    <div class="grid grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-5">
                       {% for product in sub.products %}
                         {% render 'product-card', product: product %}
                       {% endfor %}
@@ -370,7 +370,7 @@
             </div>
 
           {% elsif current_category.products.size > 0 %}
-            <div id="products-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+            <div id="products-grid" class="grid grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-5">
               {% for product in current_category.products %}
                 <div class="product-card-item min-w-0">
                   {% render 'product-card', product: product %}
