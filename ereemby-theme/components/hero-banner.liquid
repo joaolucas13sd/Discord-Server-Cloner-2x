@@ -5,10 +5,11 @@
   cada 24h, horário de Brasília). Embaixo: grade de vantagens.
 
   CUPOM EM DESTAQUE: preencha o código abaixo (ele precisa existir no painel)
-  para exibir a caixa "Você ganhou um cupom". Vazio = caixa escondida.
+  para exibir a caixa do cupom; o texto de cima fica em ps_coupon_label.
+  Vazio = caixa escondida. NATAL26 = 10% de desconto, criado em 14/12/2026.
 {%- endcomment -%}
-{% assign ps_coupon_code = '' %}
-{% assign ps_coupon_label = 'Você ganhou um cupom' %}
+{% assign ps_coupon_code = 'NATAL26' %}
+{% assign ps_coupon_label = 'Ganhe 10% OFF' %}
 
 {%- comment -%} Dia atual (Brasília) para trocar os jogos a cada 24h {%- endcomment -%}
 {% assign ps_now = "now" | date: "%s" | plus: 0 | minus: 10800 %}
@@ -197,6 +198,14 @@
   .psf-item b { display: block; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .9rem; line-height: 1.2; }
   .psf-item small { display: block; margin-top: 2px; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .74rem; line-height: 1.25; color: #a7a9ae; }
 
+  @media (max-width: 380px) {
+    .psh-coupon { gap: 10px; padding: 9px 9px 9px 10px; }
+    .psh-coupon-ic { width: 38px; height: 38px; }
+    .psh-copy-btn { padding: 0 11px; }
+  }
+  @media (max-width: 340px) {
+    .psh-coupon-ic { display: none; }
+  }
   @media (min-width: 640px) {
     .psh { padding-top: 20px; }
     .psh-card { border-radius: 32px; padding: 44px 40px 0; }
