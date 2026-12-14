@@ -48,9 +48,9 @@
   .psb-info { position: relative; z-index: 2; padding: 0 16px; margin-top: -34px; }
   .psb-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
   .psb-chip { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; font-size: .78rem; line-height: 1; letter-spacing: .05em; text-transform: uppercase; padding: 5px 9px 4px; border-radius: 7px; }
-  .psb-chip-genre { background: var(--pixel-green, #39ff88); color: #0b0c0d; }
+  .psb-chip-genre { background: var(--pixel-green, #4fa83d); color: #0b0c0d; }
   .psb-chip-off { background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.18); }
-  .psb-chip-day { color: var(--pixel-green, #39ff88); padding-left: 2px; }
+  .psb-chip-day { color: var(--pixel-green, #4fa83d); padding-left: 2px; }
 
   .psb-name { font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800 !important; font-size: clamp(1.9rem, 7.5vw, 3.4rem) !important; line-height: 1.05 !important; letter-spacing: -.01em !important; color: #fff; text-transform: none; margin: 0; text-shadow: 0 2px 18px rgba(0,0,0,.6);
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -60,22 +60,22 @@
   .psb-from s { color: #8f9096; }
   .psb-por { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
   .psb-por > .psb-por-label { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; color: #fff; font-size: 1rem; }
-  .psb-price { font-family: 'Nunito', system-ui, sans-serif; font-size: clamp(1.9rem, 8vw, 2.5rem); font-weight: 900; line-height: 1.1; color: #0b0c0d; background: var(--pixel-green, #39ff88); padding: 3px 11px 1px; border-radius: 9px; transform: rotate(-2.5deg); display: inline-block; box-shadow: 3px 3px 0 #0b0c0d, 0 10px 28px -10px rgba(57,255,136,.8); white-space: nowrap; }
+  .psb-price { font-family: 'Nunito', system-ui, sans-serif; font-size: clamp(1.9rem, 8vw, 2.5rem); font-weight: 900; line-height: 1.1; color: #0b0c0d; background: var(--pixel-green, #4fa83d); padding: 3px 11px 1px; border-radius: 9px; transform: rotate(-2.5deg); display: inline-block; box-shadow: 3px 3px 0 #0b0c0d, 0 10px 28px -10px rgba(79,168,61,.8); white-space: nowrap; }
   .psb-price small { font-size: .5em; margin-right: 3px; }
-  .psb-cta { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; font-family: 'Nunito', system-ui, sans-serif; font-size: 1.05rem; font-weight: 800; line-height: 1; text-transform: none; letter-spacing: 0; color: #0b0c0d !important; background: var(--pixel-green, #39ff88); padding: 14px 18px 12px; border-radius: 9999px; box-shadow: 0 10px 30px -12px rgba(57,255,136,.8); transition: transform .15s, box-shadow .15s; }
-  .psb-cta:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -12px rgba(57,255,136,.95); }
+  .psb-cta { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; font-family: 'Nunito', system-ui, sans-serif; font-size: 1.05rem; font-weight: 800; line-height: 1; text-transform: none; letter-spacing: 0; color: #0b0c0d !important; background: var(--pixel-green, #4fa83d); padding: 14px 18px 12px; border-radius: 9999px; box-shadow: 0 10px 30px -12px rgba(79,168,61,.8); transition: transform .15s, box-shadow .15s; }
+  .psb-cta:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -12px rgba(79,168,61,.95); }
   .psb-cta svg { width: 20px; height: 20px; }
 
   .psb-nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 12px 10px; }
   .psb-arrow { width: 40px; height: 40px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #1d1e22; border: 1px solid #2a2b30; flex-shrink: 0; transition: border-color .15s, background .15s; }
-  .psb-arrow:hover { border-color: var(--pixel-green, #39ff88); }
+  .psb-arrow:hover { border-color: var(--pixel-green, #4fa83d); }
   .psb-arrow svg { width: 18px; height: 18px; }
   .psb-dots { display: flex; align-items: flex-end; }
   .psb-dot { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; font-size: 1.05rem; line-height: 1; color: #5d5e64; padding: 4px 5px 9px; position: relative; background: none; border: 0; cursor: pointer; transition: color .15s, font-size .15s; }
   .psb-dot:hover { color: #a0a1a6; }
   .psb-dot.is-active { color: #fff; font-size: 1.3rem; }
   .psb-dot.is-active::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: #2a2b30; }
-  .psb-dot.is-active::before { content: ""; position: absolute; left: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: var(--pixel-green, #39ff88); z-index: 1; animation: psbBar var(--psb-time, 7s) linear forwards; }
+  .psb-dot.is-active::before { content: ""; position: absolute; left: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: var(--pixel-green, #4fa83d); z-index: 1; animation: psbBar var(--psb-time, 7s) linear forwards; }
   .psb.is-paused .psb-dot.is-active::before { animation-play-state: paused; }
   @keyframes psbBar { from { width: 0; } to { width: calc(100% - 10px); } }
 
@@ -104,7 +104,7 @@
   .psb-media.is-playing .psb-sound { display: inline-flex; }
   .psb-sound svg { width: 18px; height: 18px; }
   .psb-sound .psb-ico-on { display: none; }
-  .psb-sound.is-on { background: var(--pixel-green, #39ff88); color: #0b0c0d; border-color: transparent; }
+  .psb-sound.is-on { background: var(--pixel-green, #4fa83d); color: #0b0c0d; border-color: transparent; }
   .psb-sound.is-on .psb-ico-on { display: block; }
   .psb-sound.is-on .psb-ico-off { display: none; }
   @media (min-width: 1024px) { .psb-sound { bottom: 14px; right: 14px; } }
