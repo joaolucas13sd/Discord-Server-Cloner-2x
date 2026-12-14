@@ -91,7 +91,7 @@
     {% if current_category %}
       <!-- Breadcrumb -->
        
-      <nav class="flex items-center space-x-2 text-sm text-neutral-500 sm:mb-6 mb-4">
+      <nav class="flex items-center space-x-2 text-sm text-neutral-500 sm:mb-4 mb-3">
         <a href="/" class="hover:text-white transition-colors">Início</a>
         <svg class="w-4 h-4 min-w-[16px] min-h-[16px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
         <a href="/categories" class="hover:text-white transition-colors">Categorias</a>
@@ -250,12 +250,14 @@
         <div class="flex-1 min-w-0">
 
           <!-- Category Header & Banner -->
-          <div class="mb-6">
-            <div class="flex flex-col gap-4">
+          <div class="mb-4">
+            <div class="flex flex-col gap-3">
 
-              <div class="flex-1">
-                <p class="text-xs font-bold uppercase tracking-[0.2em] mb-2" style="color:var(--pixel-pink)">&#9654; Coleção</p>
-                <h1 class="pixel-cat-title text-[16px] sm:text-[24px] font-black text-white tracking-tight">{{ current_category.name }}</h1>
+              <div class="ps-sec" style="margin-bottom:0">
+                <div class="ps-sec-text">
+                  <p class="ps-sec-kicker">Categoria</p>
+                  <h1 class="ps-sec-title">{{ current_category.name }}</h1>
+                </div>
               </div>
 
               {% if current_category.banner != blank %}
@@ -334,14 +336,13 @@
           {% if current_category.sub_categories.size > 0 %}
 
             <!-- Subcategory Sections -->
-            <div class="flex flex-col gap-10">
+            <div class="flex flex-col gap-6 sm:gap-8">
               {% for sub in current_category.sub_categories %}
                 <div>
-                  <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between mb-4 sm:mb-6 gap-3 sm:gap-4">
+                  <div class="flex flex-row items-end justify-between mb-3 sm:mb-5 gap-3">
                     <div>
-                      <p class="text-neutral-500 text-xs font-bold uppercase tracking-[0.2em] mb-1">Catálogo</p>
-                      <h2 class="pixel-sub-title text-xl sm:text-2xl font-extrabold text-white">{{ sub.name | default: 'Sem nome' }}</h2>
-                      <p class="mt-1 text-neutral-400 text-sm">Confira nossa seleção especial de produtos.</p>
+                      <p class="ps-sec-kicker">Catálogo</p>
+                      <h2 class="ps-sec-title">{{ sub.name | default: 'Sem nome' }}</h2>
                     </div>
                     <span class="inline-flex items-center gap-1.5 text-xs sm:text-sm text-neutral-500 flex-shrink-0">
                       <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">

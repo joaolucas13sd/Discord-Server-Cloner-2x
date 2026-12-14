@@ -95,12 +95,12 @@
       }
     </style>
 
-    <section id="categorias" class="pt-6 sm:pt-10 pb-0 bg-black">
+    <section id="categorias" class="pt-3 sm:pt-6 pb-0 bg-black">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {% render 'section-title', kicker: 'Explore', title: 'Todas as categorias', link: '/categories', link_label: 'Ver todas' %}
 
         <div class="categories-nav-wrapper">
-          <div class="swiper categories-swiper !pb-10">
+          <div class="swiper categories-swiper !pb-6">
             <div class="swiper-wrapper">
               {% for category in catalog.categories %}
                 {% if category.icon != '' and category.icon != null %}
@@ -166,8 +166,8 @@
   {% endif %}
 
   <!-- ===================== PRODUTOS EM DESTAQUE ===================== -->
-  <section id="produtos" class="pt-6 pb-10 sm:pt-10 sm:pb-16 bg-black">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8 sm:gap-10">
+  <section id="produtos" class="pt-3 pb-8 sm:pt-6 sm:pb-12 bg-black">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6 sm:gap-8">
       <!-- Título da seção -->
       {% for category in catalog.categories %}
         <div>

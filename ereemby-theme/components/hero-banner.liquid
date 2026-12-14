@@ -55,7 +55,7 @@
   .psb-name { font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800 !important; font-size: clamp(1.9rem, 7.5vw, 3.4rem) !important; line-height: 1.05 !important; letter-spacing: -.01em !important; color: #fff; text-transform: none; margin: 0; text-shadow: 0 2px 18px rgba(0,0,0,.6);
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-  .psb-buy { margin-top: 12px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .psb-buy { margin-top: 10px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
   .psb-from { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 1rem; color: #8f9096; margin: 0; }
   .psb-from s { color: #8f9096; }
   .psb-por { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
@@ -66,7 +66,7 @@
   .psb-cta:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -12px rgba(57,255,136,.95); }
   .psb-cta svg { width: 20px; height: 20px; }
 
-  .psb-nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 16px 12px 18px; }
+  .psb-nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 12px 10px; }
   .psb-arrow { width: 40px; height: 40px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #1d1e22; border: 1px solid #2a2b30; flex-shrink: 0; transition: border-color .15s, background .15s; }
   .psb-arrow:hover { border-color: var(--pixel-green, #39ff88); }
   .psb-arrow svg { width: 18px; height: 18px; }
@@ -88,14 +88,14 @@
   /* desktop: arte à direita, texto à esquerda, fundo com a arte desfocada */
   @media (min-width: 1024px) {
     .psb-bg { opacity: .7; }
-    .psb-inner { max-width: 80rem; margin: 0 auto; padding: 44px 24px 6px; grid-template-columns: 1fr 1.2fr; gap: 56px; }
+    .psb-inner { max-width: 80rem; margin: 0 auto; padding: 28px 24px 4px; grid-template-columns: 1fr 1.2fr; gap: 56px; }
     .psb-media { order: 2; border-radius: 18px; box-shadow: 0 30px 70px -25px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06); }
     .psb-media::after { background: linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(0,0,0,.25) 100%); }
     .psb-info { margin-top: 0; padding: 0; }
     .psb-name { font-size: clamp(2.4rem, 3.6vw, 3.6rem) !important; -webkit-line-clamp: 3; }
     .psb-buy { margin-top: 22px; justify-content: flex-start; gap: 32px; align-items: flex-end; }
     .psb-cta { font-size: 1.15rem; padding: 17px 28px; }
-    .psb-nav { padding: 18px 24px 26px; }
+    .psb-nav { padding: 12px 24px 14px; }
   }
   .psb-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s ease; z-index: 0; background: #000; }
   .psb-media.is-playing .psb-video { opacity: 1; }
