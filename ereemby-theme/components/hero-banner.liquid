@@ -1,13 +1,20 @@
-{% comment %}
-  PIXEL STORE — Banner de jogos em destaque.
-  Um jogo de cada produto (gênero) da categoria "Jogos Steam".
-  O jogo escolhido muda a cada 24h (vira à meia-noite de Brasília).
-  Se o gênero tiver jogos com estoque, escolhe só entre eles.
-{% endcomment %}
+{%- comment -%}
+  HERO da home (jacashop)
+  Cartão verde com título, selos reais da loja, cupom opcional, botões e uma
+  vitrine de capas de jogos que rola sozinha (2 jogos por gênero, trocados a
+  cada 24h, horário de Brasília). Embaixo: grade de vantagens.
 
+  CUPOM EM DESTAQUE: preencha o código abaixo (ele precisa existir no painel)
+  para exibir a caixa "Você ganhou um cupom". Vazio = caixa escondida.
+{%- endcomment -%}
+{% assign ps_coupon_code = '' %}
+{% assign ps_coupon_label = 'Você ganhou um cupom' %}
+
+{%- comment -%} Dia atual (Brasília) para trocar os jogos a cada 24h {%- endcomment -%}
 {% assign ps_now = "now" | date: "%s" | plus: 0 | minus: 10800 %}
 {% assign ps_day = ps_now | divided_by: 86400 | floor %}
 
+{%- comment -%} Categoria Jogos Steam {%- endcomment -%}
 {% assign ps_cat = nil %}
 {% for c in catalog.categories %}
   {% assign ps_cn = c.name | downcase | strip %}
@@ -17,331 +24,463 @@
   {% endif %}
 {% endfor %}
 
-{% assign ps_slides = 0 %}
-{% if ps_cat %}
-  {% for p in ps_cat.products %}
-    {% if p.variants.size > 0 %}{% assign ps_slides = ps_slides | plus: 1 %}{% endif %}
-  {% endfor %}
+{%- comment -%} Menor preço da loja e quantos produtos têm entrega automática {%- endcomment -%}
+{% assign ps_min = 0 %}
+{% assign ps_auto = 0 %}
+{% assign ps_total = 0 %}
+{% for p in catalog.products %}
+  {% assign ps_total = ps_total | plus: 1 %}
+  {% assign ps_is_auto = p.automatic %}
+  {% if p.variants.size > 0 and p.variants[0].automatic %}{% assign ps_is_auto = true %}{% endif %}
+  {% if ps_is_auto %}{% assign ps_auto = ps_auto | plus: 1 %}{% endif %}
+  {% assign ps_pp = p.variants_values.min.price | default: p.price | default: 0 %}
+  {% if ps_pp > 0 %}
+    {% if ps_min == 0 or ps_pp < ps_min %}{% assign ps_min = ps_pp %}{% endif %}
+  {% endif %}
+{% endfor %}
+{% assign ps_auto_x2 = ps_auto | times: 2 %}
+
+{%- comment -%} Canais de suporte (Discord > WhatsApp > Telegram) {%- endcomment -%}
+{% assign ps_support = '' %}
+{% assign ps_ch = '' %}
+{% if social.whatsapp != blank %}
+  {% assign ps_ch = ps_ch | append: 'WhatsApp|' %}
+  {% assign ps_wpp = social.whatsapp | strip %}
+  {% if ps_wpp contains 'http' %}
+    {% assign ps_wpp_link = ps_wpp %}
+  {% elsif ps_wpp contains 'wa.me' %}
+    {% assign ps_wpp_link = 'https://' | append: ps_wpp %}
+  {% else %}
+    {% assign ps_wpp = ps_wpp | remove: '+' | remove: ' ' | remove: '-' | remove: '(' | remove: ')' %}
+    {% assign ps_wpp_link = 'https://wa.me/' | append: ps_wpp %}
+  {% endif %}
 {% endif %}
+{% if social.discord != blank %}{% assign ps_ch = ps_ch | append: 'Discord|' %}{% endif %}
+{% if social.telegram != blank %}{% assign ps_ch = ps_ch | append: 'Telegram|' %}{% endif %}
+{% if social.discord != blank %}
+  {% assign ps_support = social.discord %}
+{% elsif social.whatsapp != blank %}
+  {% assign ps_support = ps_wpp_link %}
+{% elsif social.telegram != blank %}
+  {% assign ps_support = social.telegram %}
+{% endif %}
+{% assign ps_ch_arr = ps_ch | split: '|' %}
+{% assign ps_ch_txt = '' %}
+{% case ps_ch_arr.size %}
+  {% when 1 %}{% assign ps_ch_txt = 'Pelo ' | append: ps_ch_arr[0] %}
+  {% when 2 %}{% assign ps_ch_txt = ps_ch_arr[0] | append: ' e ' | append: ps_ch_arr[1] %}
+  {% when 3 %}{% assign ps_ch_txt = ps_ch_arr[0] | append: ', ' | append: ps_ch_arr[1] | append: ' e ' | append: ps_ch_arr[2] %}
+{% endcase %}
 
-{% if ps_slides > 0 %}
 <style>
-  .psb { position: relative; overflow: hidden; background: var(--color-bg-base, #131416); isolation: isolate; }
-  .psb-track { display: grid; }
-  .psb-slide { grid-area: 1 / 1; position: relative; opacity: 0; visibility: hidden; transition: opacity .55s ease, visibility 0s linear .55s; }
-  .psb-slide.is-active { opacity: 1; visibility: visible; transition: opacity .55s ease, visibility 0s; z-index: 1; }
+  .psh { padding: 14px 0 6px; }
+  .psh-card {
+    position: relative; overflow: hidden; isolation: isolate;
+    border-radius: 26px; padding: 26px 18px 0;
+    background:
+      radial-gradient(120% 80% at 100% 0%, rgba(0,255,104,.28), transparent 55%),
+      radial-gradient(90% 70% at 0% 100%, rgba(0,255,104,.16), transparent 60%),
+      linear-gradient(160deg, #0a7a35 0%, #075a28 42%, #04391a 100%);
+    border: 1px solid rgba(0,255,104,.28);
+    box-shadow: 0 30px 60px -30px rgba(0,255,104,.35), inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  .psh-card.has-lights { padding-top: 46px; }
+  .psh-card::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background-image: radial-gradient(rgba(255,255,255,.09) 1px, transparent 1.3px);
+    background-size: 16px 16px;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 75%); mask-image: linear-gradient(180deg, #000 0%, transparent 75%);
+  }
+  .psh-copy { position: relative; z-index: 2; max-width: 620px; }
 
-  /* fundo desfocado (aparece no desktop) */
-  .psb-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: blur(40px) saturate(1.4); transform: scale(1.3); opacity: 0; }
-  .psb-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 70% 40%, rgba(19,20,22,.2) 0%, rgba(19,20,22,.85) 65%, #131416 100%); }
+  /* luzes de natal (só em dezembro) */
+  .psh-lights { position: absolute; left: 0; right: 0; top: 0; height: 40px; display: flex; z-index: 3; pointer-events: none; }
+  .psh-bulb { position: relative; flex: 1 1 0; height: 100%; }
+  .psh-bulb--wide { display: none; }
+  .psh-bulb svg { position: absolute; left: 0; top: 0; width: 100%; height: 24px; overflow: visible; }
+  .psh-bulb path { fill: none; stroke: rgba(0,0,0,.6); stroke-width: 2; }
+  .psh-bulb i {
+    position: absolute; left: 50%; top: 13px; width: 9px; height: 13px; margin-left: -4.5px;
+    border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+    background: #00ff68; box-shadow: 0 0 10px 2px rgba(0,255,104,.75);
+    animation: pshTwinkle 2.4s ease-in-out infinite;
+  }
+  .psh-bulb i::before { content: ""; position: absolute; left: 2px; top: -4px; width: 5px; height: 5px; border-radius: 1px; background: #1d1f22; }
+  .psh-bulb:nth-child(3n) i { background: #fff; box-shadow: 0 0 10px 2px rgba(255,255,255,.7); animation-delay: .8s; }
+  .psh-bulb:nth-child(3n+1) i { animation-delay: 1.6s; }
+  @keyframes pshTwinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
-  .psb-inner { position: relative; z-index: 1; display: grid; align-items: center; }
+  .psh-title {
+    margin: 4px 0 0; font-family: 'Anton', 'Rubik', system-ui, sans-serif !important; font-weight: 400 !important;
+    font-size: clamp(2.65rem, 12.4vw, 5.6rem) !important; line-height: .98 !important; letter-spacing: .005em !important;
+    text-transform: uppercase; color: #fff;
+    text-shadow: 0 3px 0 #03381a, 0 6px 0 #022a13, 0 14px 26px rgba(0,0,0,.45);
+  }
+  .psh-title span { display: block; color: var(--pixel-green); }
+  .psh-desc {
+    margin: 14px 0 0; max-width: 34rem; color: rgba(255,255,255,.9);
+    font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: 1rem; line-height: 1.5;
+  }
 
-  /* arte do jogo: de ponta a ponta no celular */
-  .psb-media { position: relative; display: block; aspect-ratio: 460 / 215; overflow: hidden; background: #0b0c0d; }
-  .psb-media img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.02); }
-  .psb-slide.is-active .psb-media img { animation: psbZoom 9s ease-out both; }
-  @keyframes psbZoom { from { transform: scale(1.1); } to { transform: scale(1.02); } }
-  .psb-media::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(180deg, rgba(19,20,22,.25) 0%, rgba(19,20,22,0) 22%, rgba(19,20,22,0) 55%, rgba(19,20,22,.75) 85%, #131416 100%); }
+  .psh-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .psh-badge {
+    display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 7px 14px 7px 8px;
+    border-radius: 14px; background: #fff; color: #0b0c0d; text-decoration: none;
+    box-shadow: 0 10px 24px -14px rgba(0,0,0,.55);
+  }
+  .psh-badge[hidden] { display: none !important; }
+  .psh-badge-ic {
+    display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0;
+    border-radius: 10px; background: #0b0c0d; color: var(--pixel-green);
+  }
+  .psh-badge-ic svg { width: 18px; height: 18px; }
+  .psh-badge b { display: block; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .92rem; line-height: 1.15; }
+  .psh-badge small { display: block; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 700; font-size: .72rem; line-height: 1.2; color: #4b4f56; }
+  .psh-stars { color: #00b84a; letter-spacing: 1px; }
 
-  .psb-info { position: relative; z-index: 2; padding: 0 16px; margin-top: -34px; }
-  .psb-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-  .psb-chip { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; font-size: .78rem; line-height: 1; letter-spacing: .05em; text-transform: uppercase; padding: 5px 9px 4px; border-radius: 7px; }
-  .psb-chip-genre { background: var(--pixel-green, #4fa83d); color: #0b0c0d; }
-  .psb-chip-off { background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.18); }
-  .psb-chip-day { color: var(--pixel-green, #4fa83d); padding-left: 2px; }
+  .psh-coupon {
+    display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 10px 10px 12px;
+    border-radius: 16px; border: 2px dashed rgba(255,255,255,.55); background: rgba(0,0,0,.22);
+  }
+  .psh-coupon-ic { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; background: var(--pixel-green); color: #0b0c0d; }
+  .psh-coupon-ic svg { width: 22px; height: 22px; }
+  .psh-coupon-txt { min-width: 0; flex: 1; }
+  .psh-coupon-txt small { display: block; color: rgba(255,255,255,.85); font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 700; font-size: .78rem; }
+  .psh-coupon-txt strong { display: block; color: #fff; font-family: 'Anton', 'Rubik', sans-serif !important; font-weight: 400; font-size: 1.7rem; line-height: 1.05; letter-spacing: .03em; }
+  .psh-copy-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 11px;
+    background: #fff; color: #0b0c0d; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800; font-size: .9rem; flex-shrink: 0;
+  }
+  .psh-copy-btn svg { width: 16px; height: 16px; }
 
-  .psb-name { font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800 !important; font-size: clamp(1.9rem, 7.5vw, 3.4rem) !important; line-height: 1.05 !important; letter-spacing: -.01em !important; color: #fff; text-transform: none; margin: 0; text-shadow: 0 2px 18px rgba(0,0,0,.6);
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .psh-ctas { display: flex; align-items: center; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
+  .psh-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 18px;
+    border-radius: 14px; background: var(--pixel-green); color: #0b0c0d !important; text-decoration: none;
+    font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: 1.02rem;
+    box-shadow: 0 12px 26px -12px rgba(0,255,104,.8); transition: transform .15s, box-shadow .2s;
+  }
+  .psh-btn:hover { transform: translateY(-1px); box-shadow: 0 16px 30px -12px rgba(0,255,104,.95); }
+  .psh-btn svg { width: 18px; height: 18px; }
+  .psh-link {
+    color: #fff !important; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800; font-size: 1.02rem;
+    text-decoration: underline; text-decoration-color: var(--pixel-green); text-decoration-thickness: 2px; text-underline-offset: 6px;
+  }
+  .psh-link:hover { color: var(--pixel-green) !important; }
 
-  .psb-buy { margin-top: 10px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
-  .psb-from { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 1rem; color: #8f9096; margin: 0; }
-  .psb-from s { color: #8f9096; }
-  .psb-por { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
-  .psb-por > .psb-por-label { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; color: #fff; font-size: 1rem; }
-  .psb-price { font-family: 'Nunito', system-ui, sans-serif; font-size: clamp(1.9rem, 8vw, 2.5rem); font-weight: 900; line-height: 1.1; color: #0b0c0d; background: var(--pixel-green, #4fa83d); padding: 3px 11px 1px; border-radius: 9px; transform: rotate(-2.5deg); display: inline-block; box-shadow: 3px 3px 0 #0b0c0d, 0 10px 28px -10px rgba(79,168,61,.8); white-space: nowrap; }
-  .psb-price small { font-size: .5em; margin-right: 3px; }
-  .psb-cta { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; font-family: 'Nunito', system-ui, sans-serif; font-size: 1.05rem; font-weight: 800; line-height: 1; text-transform: none; letter-spacing: 0; color: #0b0c0d !important; background: var(--pixel-green, #4fa83d); padding: 14px 18px 12px; border-radius: 9999px; box-shadow: 0 10px 30px -12px rgba(79,168,61,.8); transition: transform .15s, box-shadow .15s; }
-  .psb-cta:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -12px rgba(79,168,61,.95); }
-  .psb-cta svg { width: 20px; height: 20px; }
+  /* vitrine de capas */
+  .psh-shelf { position: relative; margin: 22px -18px 0; padding: 6px 0 22px; }
+  .psh-swoosh { position: absolute; left: 0; right: 0; bottom: 0; height: 78%; width: 100%; z-index: 0; pointer-events: none; }
+  .psh-track {
+    position: relative; z-index: 1; display: flex; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain;
+    padding: 8px 18px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; outline: none;
+  }
+  .psh-track::-webkit-scrollbar { display: none; }
+  .psh-cover {
+    position: relative; flex: 0 0 auto; width: 104px; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden;
+    background: #062a14; border: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 14px 26px -14px rgba(0,0,0,.8); transition: transform .2s, border-color .2s;
+  }
+  .psh-cover:hover, .psh-cover:focus-visible { transform: translateY(-4px); border-color: var(--pixel-green); }
+  .psh-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-  .psb-nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 12px 10px; }
-  .psb-arrow { width: 40px; height: 40px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #1d1e22; border: 1px solid #2a2b30; flex-shrink: 0; transition: border-color .15s, background .15s; }
-  .psb-arrow:hover { border-color: var(--pixel-green, #4fa83d); }
-  .psb-arrow svg { width: 18px; height: 18px; }
-  .psb-dots { display: flex; align-items: flex-end; }
-  .psb-dot { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; font-size: 1.05rem; line-height: 1; color: #5d5e64; padding: 4px 5px 9px; position: relative; background: none; border: 0; cursor: pointer; transition: color .15s, font-size .15s; }
-  .psb-dot:hover { color: #a0a1a6; }
-  .psb-dot.is-active { color: #fff; font-size: 1.3rem; }
-  .psb-dot.is-active::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: #2a2b30; }
-  .psb-dot.is-active::before { content: ""; position: absolute; left: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: var(--pixel-green, #4fa83d); z-index: 1; animation: psbBar var(--psb-time, 7s) linear forwards; }
-  .psb.is-paused .psb-dot.is-active::before { animation-play-state: paused; }
-  @keyframes psbBar { from { width: 0; } to { width: calc(100% - 10px); } }
+  /* grade de vantagens */
+  .psf {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 12px;
+    border-radius: 20px; overflow: hidden; background: #2a2b30; border: 1px solid #2a2b30;
+  }
+  .psf-item { display: flex; align-items: center; gap: 10px; padding: 13px 11px; background: #151618; color: #fff; text-decoration: none; min-width: 0; }
+  a.psf-item:hover { background: #1b1c1f; }
+  .psf-item:last-child:nth-child(odd) { grid-column: span 2; }
+  .psf-ic { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 12px; border: 1.5px solid rgba(0,255,104,.45); background: rgba(0,255,104,.08); color: var(--pixel-green); }
+  .psf-ic svg { width: 19px; height: 19px; }
+  .psf-item b { display: block; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .9rem; line-height: 1.2; }
+  .psf-item small { display: block; margin-top: 2px; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .74rem; line-height: 1.25; color: #a7a9ae; }
 
   @media (min-width: 640px) {
-    .psb-info { padding: 0 24px; }
-    .psb-dot { padding: 4px 8px 9px; font-size: 1.1rem; }
-    .psb-dot.is-active { font-size: 1.4rem; }
+    .psh { padding-top: 20px; }
+    .psh-card { border-radius: 32px; padding: 44px 40px 0; }
+    .psh-card.has-lights { padding-top: 56px; }
+    .psh-desc { font-size: 1.08rem; }
+    .psh-ctas { gap: 18px; }
+    .psh-btn { padding: 0 26px; }
+    .psf-ic { width: 42px; height: 42px; }
+    .psf-ic svg { width: 21px; height: 21px; }
+    .psh-shelf { margin: 30px -40px 0; padding-bottom: 30px; }
+    .psh-track { gap: 14px; padding: 10px 40px 8px; }
+    .psh-cover { width: 150px; border-radius: 14px; }
+    .psf-item { padding: 18px 20px; gap: 14px; }
+    .psf-item b { font-size: 1rem; }
+    .psf-item small { font-size: .8rem; }
   }
-
-  /* desktop: arte à direita, texto à esquerda, fundo com a arte desfocada */
+  @media (min-width: 768px) { .psh-bulb--wide { display: block; } }
   @media (min-width: 1024px) {
-    .psb-bg { opacity: .7; }
-    .psb-inner { max-width: 80rem; margin: 0 auto; padding: 28px 24px 4px; grid-template-columns: 1fr 1.2fr; gap: 56px; }
-    .psb-media { order: 2; border-radius: 18px; box-shadow: 0 30px 70px -25px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06); }
-    .psb-media::after { background: linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(0,0,0,.25) 100%); }
-    .psb-info { margin-top: 0; padding: 0; }
-    .psb-name { font-size: clamp(2.4rem, 3.6vw, 3.6rem) !important; -webkit-line-clamp: 3; }
-    .psb-buy { margin-top: 22px; justify-content: flex-start; gap: 32px; align-items: flex-end; }
-    .psb-cta { font-size: 1.15rem; padding: 17px 28px; }
-    .psb-nav { padding: 12px 24px 14px; }
+    .psh-card { padding: 54px 56px 0; }
+    .psh-card.has-lights { padding-top: 64px; }
+    .psh-shelf { margin: 36px -56px 0; }
+    .psh-track { padding: 10px 56px 8px; }
+    .psh-cover { width: 168px; }
+    .psf { grid-template-columns: repeat(var(--psf-n, 4), minmax(0, 1fr)); }
+    .psf-item:last-child:nth-child(odd) { grid-column: auto; }
   }
-  .psb-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s ease; z-index: 0; background: #000; }
-  .psb-media.is-playing .psb-video { opacity: 1; }
-  .psb-media.is-playing img { animation: none !important; }
-  .psb-sound { position: absolute; right: 12px; bottom: 44px; z-index: 3; width: 38px; height: 38px; border-radius: 9999px; display: none; align-items: center; justify-content: center; color: #fff; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); backdrop-filter: blur(6px); cursor: pointer; }
-  .psb-media.is-playing .psb-sound { display: inline-flex; }
-  .psb-sound svg { width: 18px; height: 18px; }
-  .psb-sound .psb-ico-on { display: none; }
-  .psb-sound.is-on { background: var(--pixel-green, #4fa83d); color: #0b0c0d; border-color: transparent; }
-  .psb-sound.is-on .psb-ico-on { display: block; }
-  .psb-sound.is-on .psb-ico-off { display: none; }
-  @media (min-width: 1024px) { .psb-sound { bottom: 14px; right: 14px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .psh-bulb i { animation: none; }
+  }
 </style>
 
-<section class="psb" id="ps-banner" aria-roledescription="carrossel" aria-label="Jogos em destaque">
-  <div class="psb-track">
-    {% assign ps_i = 0 %}
-    {% for p in ps_cat.products %}
-      {% if p.variants.size > 0 %}
-        {% assign ps_avail = "" %}
-        {% for v in p.variants %}
-          {% if v.stock_amount > 0 or v.type == 'texto' %}
-            {% assign ps_avail = ps_avail | append: forloop.index0 | append: "," %}
-          {% endif %}
-        {% endfor %}
-        {% assign ps_avail_arr = ps_avail | split: "," %}
-        {% assign ps_off13 = forloop.index0 | times: 13 %}
-        {% assign ps_seed = ps_day | times: 31 | plus: ps_off13 %}
-        {% if ps_avail_arr.size > 0 %}
-          {% assign ps_k = ps_seed | modulo: ps_avail_arr.size %}
-          {% assign ps_idx = ps_avail_arr[ps_k] | plus: 0 %}
-        {% else %}
-          {% assign ps_idx = ps_seed | modulo: p.variants.size %}
-        {% endif %}
-        {% assign v = p.variants[ps_idx] %}
-        {% assign ps_img = v.images[0] | default: v.icon | default: p.images[0] %}
-        {% assign ps_genre = p.name | remove: "Jogos de " | remove: "Jogos " %}
-        {% assign ps_i = ps_i | plus: 1 %}
-        <article class="psb-slide{% if ps_i == 1 %} is-active{% endif %}" data-slide="{{ ps_i }}" aria-label="{{ ps_i }} de {{ ps_slides }}">
-          <div class="psb-bg" style="background-image:url('{{ ps_img }}')"></div>
-          <div class="psb-inner">
-            <a class="psb-media" href="/product/{{ p.slug | default: p.id }}/{{ v.id }}" aria-label="{{ v.name | escape }}">
-              <img src="{{ ps_img }}" alt="{{ v.name | escape }}" {% if ps_i > 1 %}loading="lazy"{% endif %}>
-            </a>
-            <div class="psb-info">
-              <div class="psb-chips">
-                <span class="psb-chip psb-chip-genre">{{ ps_genre }}</span>
-                {% if v.comparison > v.price %}
-                  {% assign ps_off = v.price | times: 100 | divided_by: v.comparison | round %}
-                  {% assign ps_off = 100 | minus: ps_off %}
-                  <span class="psb-chip psb-chip-off">-{{ ps_off }}%</span>
-                {% endif %}
-                <span class="psb-chip psb-chip-day">&#9654; Jogo do dia</span>
-              </div>
-              <h2 class="psb-name">{{ v.name }}</h2>
-              <div class="psb-buy">
-                <div>
-                  {% if v.comparison > v.price %}
-                    <p class="psb-from">de <s>{{ v.comparison | priceFormatter }}</s></p>
-                  {% endif %}
-                  <div class="psb-por">
-                    <span class="psb-por-label">por</span>
-                    <span class="psb-price">{{ v.price | priceFormatter | replace: "R$", "<small>R$</small>" }}</span>
-                  </div>
-                </div>
-                <a class="psb-cta" href="/product/{{ p.slug | default: p.id }}/{{ v.id }}">
-                  Ver oferta
-                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14m-6-6l6 6-6 6" /></svg>
-                </a>
-              </div>
-            </div>
-          </div>
-        </article>
+<section class="psh" aria-label="Destaques da loja">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="psh-card{% if dates.month == 12 %} has-lights{% endif %}" id="ps-hero">
+      {% if dates.month == 12 %}
+        <div class="psh-lights" aria-hidden="true">
+          {%- for i in (1..16) -%}
+            <span class="psh-bulb{% if i > 8 %} psh-bulb--wide{% endif %}"><svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M0 4 Q50 26 100 4" vector-effect="non-scaling-stroke"/></svg><i></i></span>
+          {%- endfor -%}
+        </div>
       {% endif %}
-    {% endfor %}
-  </div>
 
-  {% if ps_slides > 1 %}
-    <div class="psb-nav">
-      <button type="button" class="psb-arrow" data-psb="prev" aria-label="Anterior">
-        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 12H5m6 6l-6-6 6-6" /></svg>
-      </button>
-      <div class="psb-dots">
-        {% for n in (1..ps_slides) %}
-          <button type="button" class="psb-dot{% if n == 1 %} is-active{% endif %}" data-go="{{ n }}" aria-label="Jogo {{ n }}">{% if n < 10 %}0{% endif %}{{ n }}</button>
-        {% endfor %}
+      <div class="psh-copy">
+        <h1 class="psh-title">Mais jogo,<span>menos gasto.</span></h1>
+        <p class="psh-desc">Keys de jogos da Steam, assinaturas e produtos para Discord com preço que cabe no bolso. Pague no Pix e receba sem complicação.</p>
+
+        <div class="psh-badges">
+          {% if options.feedback_status %}
+            <div class="psh-badge" data-psh-rating hidden>
+              <span class="psh-badge-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.58 4.46 1.08 6.3L12 17.24l-5.65 2.97 1.08-6.3L2.85 9.45l6.32-.92L12 2.8z"/></svg>
+              </span>
+              <span><b><span data-psh-avg>5,0</span> <span class="psh-stars" aria-hidden="true">★★★★★</span></b><small data-psh-count>avaliações de clientes</small></span>
+            </div>
+          {% endif %}
+          <div class="psh-badge" data-psh-fallback>
+            <span class="psh-badge-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 18.4A2 2 0 0 0 2 19.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".9" fill="currentColor"/></svg>
+            </span>
+            <span><b>Keys oficiais Steam</b><small>Ative na sua conta</small></span>
+          </div>
+          {% if ps_min > 0 %}
+            <div class="psh-badge">
+              <span class="psh-badge-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r=".9" fill="currentColor"/></svg>
+              </span>
+              <span><b>A partir de {{ ps_min | priceFormatter }}</b><small>Jogos, assinaturas e mais</small></span>
+            </div>
+          {% endif %}
+        </div>
+
+        {% if ps_coupon_code != '' %}
+          <div class="psh-coupon">
+            <span class="psh-coupon-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+            </span>
+            <span class="psh-coupon-txt"><small>{{ ps_coupon_label }}</small><strong>{{ ps_coupon_code }}</strong></span>
+            <button type="button" class="psh-copy-btn" data-psh-copy="{{ ps_coupon_code | escape }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/></svg>
+              <span>Copiar</span>
+            </button>
+          </div>
+        {% endif %}
+
+        <div class="psh-ctas">
+          <a href="#produtos" class="psh-btn">
+            Explorar a loja
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </a>
+          <a href="/categories" class="psh-link">Ver categorias</a>
+        </div>
       </div>
-      <button type="button" class="psb-arrow" data-psb="next" aria-label="Próximo">
-        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14m-6-6l6 6-6 6" /></svg>
-      </button>
+
+      {% assign ps_covers = '' %}
+      {% if ps_cat %}
+        {% capture ps_covers %}
+          {%- assign ps_ci = 0 -%}
+          {%- for p in ps_cat.products -%}
+            {%- assign ps_gi = forloop.index0 -%}
+            {%- if p.variants.size > 0 -%}
+              {%- assign ps_pool = '' -%}
+              {%- for v in p.variants -%}
+                {%- if v.stock_amount > 0 or v.type == 'texto' -%}{%- assign ps_pool = ps_pool | append: forloop.index0 | append: ',' -%}{%- endif -%}
+              {%- endfor -%}
+              {%- assign ps_pool_arr = ps_pool | split: ',' -%}
+              {%- if ps_pool_arr.size < 2 -%}
+                {%- assign ps_pool = '' -%}
+                {%- for v in p.variants -%}{%- assign ps_pool = ps_pool | append: forloop.index0 | append: ',' -%}{%- endfor -%}
+                {%- assign ps_pool_arr = ps_pool | split: ',' -%}
+              {%- endif -%}
+              {%- assign ps_half = ps_pool_arr.size | divided_by: 2 | floor -%}
+              {%- assign ps_off = ps_gi | times: 13 -%}
+              {%- assign ps_seed = ps_day | times: 31 | plus: ps_off -%}
+              {%- for ps_j in (0..1) -%}
+                {%- if ps_j == 1 and ps_pool_arr.size < 2 -%}{%- continue -%}{%- endif -%}
+                {%- assign ps_sh = ps_half | times: ps_j -%}
+                {%- assign ps_k = ps_seed | plus: ps_sh | modulo: ps_pool_arr.size -%}
+                {%- assign ps_idx = ps_pool_arr[ps_k] | plus: 0 -%}
+                {%- assign v = p.variants[ps_idx] -%}
+                {%- assign ps_img = v.images[0] | default: v.icon | default: p.images[0] -%}
+                {%- assign ps_app = '' -%}
+                {%- if ps_img contains '/apps/' -%}{%- assign ps_app = ps_img | split: '/apps/' | last | split: '/' | first -%}{%- endif -%}
+                {%- assign ps_ci = ps_ci | plus: 1 %}
+                <a class="psh-cover" href="/product/{{ p.slug | default: p.id }}/{{ v.id }}" title="{{ v.name | escape }}"><img data-app="{{ ps_app }}" data-fallback="{{ ps_img }}" alt="{{ v.name | escape }}" width="600" height="900" decoding="async"{% if ps_ci > 6 %} loading="lazy"{% endif %}></a>
+              {%- endfor -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {% endcapture %}
+      {% endif %}
+      {% assign ps_covers_s = ps_covers | strip %}
+      {% if ps_covers_s != '' %}
+        <div class="psh-shelf">
+          <svg class="psh-swoosh" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="pshSw" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#00ff68" stop-opacity=".05"/>
+                <stop offset=".5" stop-color="#00ff68" stop-opacity=".32"/>
+                <stop offset="1" stop-color="#00ff68" stop-opacity=".08"/>
+              </linearGradient>
+            </defs>
+            <path d="M0 170 C 260 60, 520 300, 820 150 S 1120 80, 1200 120 L1200 300 L0 300 Z" fill="url(#pshSw)"/>
+            <path d="M0 170 C 260 60, 520 300, 820 150 S 1120 80, 1200 120" fill="none" stroke="#00ff68" stroke-opacity=".55" stroke-width="3" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="psh-track" role="region" aria-label="Jogos em destaque hoje" tabindex="0">
+            {{ ps_covers_s }}
+          </div>
+        </div>
+      {% else %}
+        <div style="height: 26px"></div>
+      {% endif %}
     </div>
-  {% endif %}
+
+    {%- comment -%} Grade de vantagens {%- endcomment -%}
+    {% assign ps_fn = 2 %}
+    {% if cashback.can_earn_balance %}{% assign ps_fn = ps_fn | plus: 1 %}{% endif %}
+    {% if ps_support != '' %}{% assign ps_fn = ps_fn | plus: 1 %}{% endif %}
+    <div class="psf" style="--psf-n: {{ ps_fn }}">
+      <div class="psf-item">
+        <span class="psf-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.1 12.7a.5.5 0 0 0 .4.8H11l-1 8.5 8.9-10.7a.5.5 0 0 0-.4-.8H13z"/></svg>
+        </span>
+        <span><b>Pix na hora</b><small>Aprovação rápida</small></span>
+      </div>
+      {% if ps_auto_x2 >= ps_total and ps_total > 0 %}
+        <div class="psf-item">
+          <span class="psf-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 21.7a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.3 9 5.1"/></svg>
+          </span>
+          <span><b>Entrega automática</b><small>Na maioria dos produtos</small></span>
+        </div>
+      {% else %}
+        <div class="psf-item">
+          <span class="psf-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 18.4A2 2 0 0 0 2 19.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".9" fill="currentColor"/></svg>
+          </span>
+          <span><b>Keys oficiais</b><small>Ative na sua conta Steam</small></span>
+        </div>
+      {% endif %}
+      {% if cashback.can_earn_balance %}
+        <a class="psf-item" href="/account/cashback">
+          <span class="psf-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18"/><path d="M7 6h1v4"/><path d="m16.7 13.9.7.7-2.8 2.8"/></svg>
+          </span>
+          <span>
+            <b>{% if cashback.reward_type == 'fixed' %}{{ cashback.reward_value | priceFormatter }}{% else %}{{ cashback.reward_value }}%{% endif %} de cashback</b>
+            <small>Vira {{ cashback.balance_name | default: 'saldo' }} para a próxima</small>
+          </span>
+        </a>
+      {% endif %}
+      {% if ps_support != '' %}
+        <a class="psf-item" href="{{ ps_support }}" target="_blank" rel="noopener">
+          <span class="psf-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+          </span>
+          <span><b>Suporte humano</b><small>{{ ps_ch_txt }}</small></span>
+        </a>
+      {% endif %}
+    </div>
+  </div>
 </section>
 
-<script src="{{ 'steam-trailers.js' | asset_url }}"></script>
+<script src="{{ 'steam-covers.js' | asset_url }}"></script>
 <script>
   (function () {
-    var root = document.getElementById('ps-banner');
+    var root = document.getElementById('ps-hero');
     if (!root) return;
-    var slides = root.querySelectorAll('.psb-slide');
-    var dots = root.querySelectorAll('.psb-dot');
-    var total = slides.length, cur = 0, timer = null;
-    var TIME = 12000;              // tempo de cada jogo (com trailer)
-    var START_AT = 3;              // pula as logos do começo do trailer
-    var BASE = 'https://video.akamai.steamstatic.com/store_trailers/';
-    var END = '/hls_264_master.m3u8';
-    var TRAILERS = window.PS_TRAILERS || {};
-    var muted = true, hls = null, hlsLoader = null;
-    var conn = navigator.connection || {};
-    var allowVideo = !conn.saveData && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    root.style.setProperty('--psb-time', (TIME / 1000) + 's');
 
-    function loadHls() {
-      if (window.Hls) return Promise.resolve(window.Hls);
-      if (!hlsLoader) hlsLoader = new Promise(function (res, rej) {
-        var sc = document.createElement('script');
-        sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
-        sc.onload = function () { res(window.Hls); }; sc.onerror = rej;
-        document.head.appendChild(sc);
+    /* capas verticais da Steam (usa a imagem do produto se não houver) */
+    var COV = window.PS_COVERS || {};
+    var BASE = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/';
+    root.querySelectorAll('img[data-fallback]').forEach(function (img) {
+      var app = img.getAttribute('data-app'), fb = img.getAttribute('data-fallback');
+      function useFallback() { img.onerror = null; img.src = fb; }
+      if (app && COV[app]) { img.onerror = useFallback; img.src = BASE + app + '/' + COV[app]; }
+      else useFallback();
+    });
+
+    /* vitrine: rola sozinha, pausa ao tocar ou passar o mouse e volta depois */
+    var track = root.querySelector('.psh-track');
+    if (track && track.children.length > 1) {
+      Array.prototype.slice.call(track.children).forEach(function (el) {
+        var c = el.cloneNode(true);
+        c.setAttribute('aria-hidden', 'true'); c.setAttribute('tabindex', '-1');
+        track.appendChild(c);
       });
-      return hlsLoader;
-    }
-
-    function trailerFor(slide) {
-      var img = slide.querySelector('.psb-media img');
-      var m = img && img.getAttribute('src').match(/\/apps\/(\d+)\//);
-      return m && TRAILERS[m[1]] ? BASE + TRAILERS[m[1]] + END : null;
-    }
-
-    function stopVideo() {
-      if (hls) { hls.destroy(); hls = null; }
-      root.querySelectorAll('.psb-video').forEach(function (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); });
-      root.querySelectorAll('.psb-media.has-video').forEach(function (m) { m.classList.remove('has-video', 'is-playing'); });
-    }
-
-    function syncSound() {
-      root.querySelectorAll('.psb-sound').forEach(function (b) {
-        b.classList.toggle('is-on', !muted);
-        b.setAttribute('aria-label', muted ? 'Ativar som' : 'Desativar som');
-      });
-      var v = root.querySelector('.psb-video');
-      if (v) v.muted = muted;
-    }
-
-    function playVideo(slide) {
-      stopVideo();
-      if (!allowVideo) return;
-      var url = trailerFor(slide);
-      var media = slide.querySelector('.psb-media');
-      if (!url || !media) return;
-
-      var v = document.createElement('video');
-      v.className = 'psb-video';
-      v.muted = muted; v.loop = true; v.autoplay = true; v.playsInline = true;
-      v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-      media.insertBefore(v, media.querySelector('.psb-sound'));
-      media.classList.add('has-video');
-
-      var started = false;
-      v.addEventListener('loadedmetadata', function () {
-        if (!started && v.duration > START_AT + 8) { try { v.currentTime = START_AT; } catch (e) {} }
-        started = true;
-      });
-      v.addEventListener('playing', function () { media.classList.add('is-playing'); });
-      var fail = function () { if (v.parentNode) { stopVideo(); } };
-      var play = function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); };
-
-      if (v.canPlayType('application/vnd.apple.mpegurl')) {
-        v.src = url; v.addEventListener('error', fail); play(); return;
+      var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var SPEED = 26, pos = 0, last = 0, held = false, resumeAt = 0, visible = true;
+      function half() { return track.scrollWidth / 2; }
+      function hold() { held = true; }
+      function release() { held = false; resumeAt = performance.now() + 2200; }
+      ['pointerdown', 'touchstart', 'mouseenter', 'focusin'].forEach(function (ev) { track.addEventListener(ev, hold, { passive: true }); });
+      ['pointerup', 'pointercancel', 'touchend', 'mouseleave', 'focusout'].forEach(function (ev) { track.addEventListener(ev, release, { passive: true }); });
+      track.addEventListener('wheel', function () { resumeAt = performance.now() + 2200; }, { passive: true });
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(function (en) { visible = en[0].isIntersecting; }).observe(track);
       }
-      loadHls().then(function (Hls) {
-        if (!v.parentNode) return;
-        if (!Hls || !Hls.isSupported()) return fail();
-        hls = new Hls({ capLevelToPlayerSize: true, startLevel: 1, maxBufferLength: 15 });
-        hls.on(Hls.Events.ERROR, function (_, d) { if (d && d.fatal) fail(); });
-        hls.loadSource(url); hls.attachMedia(v);
-        hls.on(Hls.Events.MANIFEST_PARSED, play);
-      }).catch(fail);
-    }
-
-    // botão de som em cada arte
-    slides.forEach(function (s) {
-      var media = s.querySelector('.psb-media');
-      if (!media || !trailerFor(s)) return;
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'psb-sound'; b.setAttribute('aria-label', 'Ativar som');
-      b.innerHTML = '<svg class="psb-ico-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M23 9l-6 6M17 9l6 6"/></svg><svg class="psb-ico-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg>';
-      media.appendChild(b);
-    });
-
-    function go(i) {
-      cur = (i + total) % total;
-      slides.forEach(function (s, k) { s.classList.toggle('is-active', k === cur); });
-      dots.forEach(function (d, k) {
-        d.classList.remove('is-active');
-        if (k === cur) { void d.offsetWidth; d.classList.add('is-active'); }
-      });
-      playVideo(slides[cur]);
-      restart();
-    }
-    function restart() {
-      clearTimeout(timer);
-      if (total > 1 && !root.classList.contains('is-paused') && muted) timer = setTimeout(function () { go(cur + 1); }, TIME);
-    }
-
-    root.addEventListener('click', function (e) {
-      var snd = e.target.closest('.psb-sound');
-      if (snd) {
-        e.preventDefault(); e.stopPropagation();
-        muted = !muted; syncSound();
-        root.classList.toggle('is-paused', !muted);   // com som ligado, não troca de jogo sozinho
-        restart();
-        return;
+      function frame(t) {
+        var dt = last ? Math.min(t - last, 64) : 0; last = t;
+        var h = half();
+        if (!reduce && visible && !held && t >= resumeAt && !document.hidden) {
+          if (Math.abs(track.scrollLeft - pos) > 2) pos = track.scrollLeft; /* o cliente arrastou */
+          pos += SPEED * dt / 1000;
+          if (h > 0 && pos >= h) pos -= h;
+          track.scrollLeft = pos;
+        } else {
+          pos = track.scrollLeft;
+          if (h > 0 && pos >= h) { pos -= h; track.scrollLeft = pos; }
+        }
+        requestAnimationFrame(frame);
       }
-      var b = e.target.closest('[data-psb],[data-go]');
-      if (!b) return;
-      if (b.dataset.go) go(parseInt(b.dataset.go, 10) - 1);
-      else go(cur + (b.dataset.psb === 'next' ? 1 : -1));
-    });
-    root.addEventListener('mouseenter', function () { root.classList.add('is-paused'); clearTimeout(timer); });
-    root.addEventListener('mouseleave', function () { if (muted) root.classList.remove('is-paused'); restart(); });
+      requestAnimationFrame(frame);
+    }
 
-    var x0 = null, y0 = null;
-    root.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-    root.addEventListener('touchend', function (e) {
-      if (x0 === null) return;
-      var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1));
-      x0 = null;
+    /* copiar cupom */
+    root.querySelectorAll('[data-psh-copy]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.getAttribute('data-psh-copy');
+        var label = btn.querySelector('span');
+        function done() { if (label) { label.textContent = 'Copiado!'; setTimeout(function () { label.textContent = 'Copiar'; }, 1800); } }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, done);
+        else { var i = document.createElement('input'); i.value = code; document.body.appendChild(i); i.select(); try { document.execCommand('copy'); } catch (e) {} i.remove(); done(); }
+      });
     });
 
-    // só carrega vídeo quando o banner está na tela
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (en) {
-        en.forEach(function (x) {
-          if (x.isIntersecting) { if (!root.querySelector('.psb-video')) playVideo(slides[cur]); }
-          else { var v = root.querySelector('.psb-video'); if (v) v.pause(); }
-        });
-      }, { threshold: 0.25 }).observe(root);
-    } else { playVideo(slides[cur]); }
-    document.addEventListener('visibilitychange', function () {
-      var v = root.querySelector('.psb-video');
-      if (!v) return;
-      if (document.hidden) v.pause(); else { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
-    });
-    restart();
+    /* nota real da loja: média das avaliações aprovadas (só aparece com 3+ avaliações e média 4+) */
+    var rb = root.querySelector('[data-psh-rating]');
+    if (rb && typeof window.getFeedbacksPaginationRequest === 'function') {
+      Promise.all([1, 2, 3, 4, 5].map(function (s) {
+        return Promise.resolve()
+          .then(function () { return window.getFeedbacksPaginationRequest({ page: 1, star: s, order: 'recent', comment: false }); })
+          .then(function (r) { return (r && r.pagination && Number(r.pagination.total)) || 0; })
+          .catch(function () { return 0; });
+      })).then(function (c) {
+        var n = 0, sum = 0;
+        c.forEach(function (k, i) { n += k; sum += k * (i + 1); });
+        if (n < 3) return;
+        var avg = sum / n;
+        if (avg < 4) return;
+        rb.querySelector('[data-psh-avg]').textContent = avg.toFixed(1).replace('.', ',');
+        rb.querySelector('[data-psh-count]').textContent = n.toLocaleString('pt-BR') + ' avaliações reais';
+        var fb = root.querySelector('[data-psh-fallback]');
+        if (fb) fb.hidden = true;
+        rb.hidden = false;
+      });
+    }
   })();
 </script>
-{% endif %}

@@ -203,6 +203,11 @@
             </div>
           {% endif %}
         </div>
+        {%- comment -%} Logo abaixo das Assinaturas: top 10 dos streamings {%- endcomment -%}
+        {% assign ps_cat_n = category.name | downcase | strip %}
+        {% if ps_cat_n == 'assinaturas' %}
+          {% render 'streaming-top', category: category %}
+        {% endif %}
       {% endfor %}
     </div>
   </section>

@@ -1,0 +1,253 @@
+{%- comment -%}
+  EM ALTA NOS STREAMINGS: top 10 do momento, um título por streaming
+  (mostrado logo abaixo da categoria "Assinaturas" na home).
+  Seleção feita com dados do TVmaze em 14/12/2026: títulos com episódios
+  recentes, populares e com a melhor nota do público em cada serviço.
+  Os pôsteres ficam em assets/streaming-posters.js (carregado só quando a
+  seção chega perto da tela). Para atualizar a lista, peça uma nova seleção.
+
+  Uso: {% render 'streaming-top', category: category %}  (category = Assinaturas)
+{%- endcomment -%}
+{% assign pss_cat = '/category/' | append: category.slug %}
+{% if category.slug == blank %}{% assign pss_cat = '/category/' | append: category.id %}{% endif %}
+
+{%- comment -%} Liga cada streaming ao produto da loja, quando a loja vende {%- endcomment -%}
+{% assign pss_l_none = '' %}
+{% assign pss_l_netflix = '' %}
+{% assign pss_l_prime = '' %}
+{% assign pss_l_disney = '' %}
+{% assign pss_l_hbo = '' %}
+{% assign pss_l_crunchy = '' %}
+{% assign pss_l_yt = '' %}
+{% for p in category.products %}
+  {% assign pss_n = p.name | downcase %}
+  {% assign pss_u = '/product/' | append: p.slug %}
+  {% if p.slug == blank %}{% assign pss_u = '/product/' | append: p.id %}{% endif %}
+  {% if pss_n contains 'combo' %}{% continue %}{% endif %}
+  {% if pss_n contains 'netflix' %}{% assign pss_l_netflix = pss_u %}{% endif %}
+  {% if pss_n contains 'prime video' %}{% assign pss_l_prime = pss_u %}{% endif %}
+  {% if pss_n contains 'disney' %}{% assign pss_l_disney = pss_u %}{% endif %}
+  {% if pss_n contains 'hbo' %}{% assign pss_l_hbo = pss_u %}{% endif %}
+  {% if pss_n contains 'crunchyroll' %}{% assign pss_l_crunchy = pss_u %}{% endif %}
+  {% if pss_n contains 'youtube' or pss_n contains 'yotube' %}{% assign pss_l_yt = pss_u %}{% endif %}
+{% endfor %}
+
+<style>
+  .pss-swiper { padding: 12px 0 34px !important; }
+  .pss-slide {
+    position: relative; display: block; width: 186px !important; aspect-ratio: 2 / 3; border-radius: 18px; overflow: hidden;
+    background: linear-gradient(135deg, #1d1e22, #111214); border: 1px solid rgba(255,255,255,.09);
+    box-shadow: 0 24px 40px -22px rgba(0,0,0,.95); text-decoration: none; color: #fff;
+    transition: border-color .35s, box-shadow .35s;
+  }
+  .pss-slide::after { content: ""; position: absolute; inset: 0; background: rgba(8,9,10,.38); transition: opacity .35s; pointer-events: none; }
+  .pss-slide.swiper-slide-active { border-color: rgba(0,255,104,.7); box-shadow: 0 26px 50px -18px rgba(0,255,104,.4); }
+  .pss-slide.swiper-slide-active::after { opacity: 0; }
+  .pss-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .45s; }
+  .pss-poster img.is-on { opacity: 1; }
+  .pss-svc, .pss-rate {
+    position: absolute; top: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 9px; border-radius: 999px; background: rgba(10,11,12,.82);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.1);
+    color: #fff; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .7rem; line-height: 1; white-space: nowrap;
+  }
+  .pss-svc { left: 10px; max-width: calc(100% - 78px); overflow: hidden; }
+  .pss-svc i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .pss-rate { right: 10px; }
+  .pss-rate b { color: var(--pixel-green); font-size: .8rem; }
+  .pss-rate--tag { background: var(--pixel-green); color: #0b0c0d; border-color: transparent; }
+  .pss-info {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 46px 12px 12px;
+    background: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.72) 40%, rgba(0,0,0,.92) 100%);
+  }
+  .pss-rank { display: block; font-family: 'Anton', 'Rubik', sans-serif !important; font-size: 1.55rem; line-height: 1; color: var(--pixel-green); text-shadow: 0 2px 0 rgba(0,0,0,.6); }
+  .pss-info strong { display: block; margin-top: 3px; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .9rem; line-height: 1.15; }
+  .pss-info small { display: block; margin-top: 3px; color: #c9cbd0; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 700; font-size: .7rem; line-height: 1.25; }
+  .pss-cta { display: inline-block; margin-top: 7px; color: var(--pixel-green); font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .72rem; }
+  .pss-note { margin: 2px 0 0; color: #8a8d93; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .74rem; }
+  .pss-note a { color: #b9bbc0; text-decoration: underline; text-underline-offset: 2px; }
+  .pss-swiper:not(.swiper-initialized) .swiper-wrapper { gap: 12px; overflow: hidden; }
+  .pss-swiper .swiper-pagination { bottom: 4px !important; }
+  @media (min-width: 640px) {
+    .pss-slide { width: 220px !important; border-radius: 20px; }
+    .pss-info strong { font-size: 1rem; }
+    .pss-info small { font-size: .76rem; }
+    .pss-rank { font-size: 1.8rem; }
+  }
+  @media (min-width: 1024px) { .pss-slide { width: 236px !important; } }
+</style>
+
+<div class="pss" id="ps-streaming">
+  {% render 'section-title', kicker: 'Onde assistir', title: 'Em alta nos streamings', link: pss_cat, link_label: 'Ver assinaturas' %}
+  <div class="swiper pss-swiper" aria-label="Top 10 do momento nos streamings">
+    <div class="swiper-wrapper">
+      <a class="swiper-slide pss-slide" href="{{ pss_l_none | default: pss_cat }}" aria-label="#1 Dexter: Resurrection, no Paramount+, nota 8,4">
+        <span class="pss-poster"><img data-key="dexter" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/649/1623432.jpg" alt="Pôster de Dexter: Resurrection" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#2f7bff" aria-hidden="true"></i>Paramount+</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">8,4 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#1</span>
+          <strong>Dexter: Resurrection</strong>
+          <small>2ª temporada · Crime e suspense</small>
+          {% if pss_l_none != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_none | default: pss_cat }}" aria-label="#2 Ted Lasso, no Apple TV, nota 8,1">
+        <span class="pss-poster"><img data-key="tedlasso" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/634/1585930.jpg" alt="Pôster de Ted Lasso" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#e9e9ea" aria-hidden="true"></i>Apple TV</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">8,1 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#2</span>
+          <strong>Ted Lasso</strong>
+          <small>4ª temporada · Comédia</small>
+          {% if pss_l_none != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_netflix | default: pss_cat }}" aria-label="#3 The Diplomat, no Netflix, nota 7,9">
+        <span class="pss-poster"><img data-key="diplomat" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/646/1615567.jpg" alt="Pôster de The Diplomat" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#e50914" aria-hidden="true"></i>Netflix</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,9 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#3</span>
+          <strong>The Diplomat</strong>
+          <small>4ª temporada · Drama político</small>
+          {% if pss_l_netflix != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_crunchy | default: pss_cat }}" aria-label="#4 Diários de uma Apotecária, no Crunchyroll, nota 7,8">
+        <span class="pss-poster"><img data-key="apothecary" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/557/1394574.jpg" alt="Pôster de Diários de uma Apotecária" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#f47521" aria-hidden="true"></i>Crunchyroll</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,8 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#4</span>
+          <strong>Diários de uma Apotecária</strong>
+          <small>3ª temporada · Anime</small>
+          {% if pss_l_crunchy != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_prime | default: pss_cat }}" aria-label="#5 The Terminal List, no Prime Video, nota 7,7">
+        <span class="pss-poster"><img data-key="terminal" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/646/1617453.jpg" alt="Pôster de The Terminal List" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#1fa3e8" aria-hidden="true"></i>Prime Video</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,7 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#5</span>
+          <strong>The Terminal List</strong>
+          <small>2ª temporada · Ação</small>
+          {% if pss_l_prime != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_hbo | default: pss_cat }}" aria-label="#6 The Gilded Age, no HBO Max, nota 7,5">
+        <span class="pss-poster"><img data-key="gilded" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/648/1622443.jpg" alt="Pôster de The Gilded Age" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#7b5cff" aria-hidden="true"></i>HBO Max</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,5 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#6</span>
+          <strong>The Gilded Age</strong>
+          <small>4ª temporada · Drama de época</small>
+          {% if pss_l_hbo != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_disney | default: pss_cat }}" aria-label="#7 VisionQuest, no Disney+, nota 7,3">
+        <span class="pss-poster"><img data-key="visionquest" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/636/1592334.jpg" alt="Pôster de VisionQuest" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#2b6bff" aria-hidden="true"></i>Disney+</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,3 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#7</span>
+          <strong>VisionQuest</strong>
+          <small>Série Marvel · Ficção científica</small>
+          {% if pss_l_disney != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_none | default: pss_cat }}" aria-label="#8 The Westies, no MGM+, nota 7,3">
+        <span class="pss-poster"><img data-key="westies" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/632/1580381.jpg" alt="Pôster de The Westies" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#c9a646" aria-hidden="true"></i>MGM+</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,3 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#8</span>
+          <strong>The Westies</strong>
+          <small>1ª temporada · Crime</small>
+          {% if pss_l_none != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_yt | default: pss_cat }}" aria-label="#9 Hot Ones, no YouTube, nota 7,0">
+        <span class="pss-poster"><img data-key="hotones" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/616/1541436.jpg" alt="Pôster de Hot Ones" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#ff2a2a" aria-hidden="true"></i>YouTube</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,0 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#9</span>
+          <strong>Hot Ones</strong>
+          <small>Talk show · Gastronomia</small>
+          {% if pss_l_yt != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+      <a class="swiper-slide pss-slide" href="{{ pss_l_none | default: pss_cat }}" aria-label="#10 Quem Ama Cuida, no Globoplay">
+        <span class="pss-poster"><img data-key="quemama" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/626/1565297.jpg" alt="Pôster de Quem Ama Cuida" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#ff3d7f" aria-hidden="true"></i>Globoplay</span>
+        <span class="pss-rate pss-rate--tag">Novela das 9</span>
+        <span class="pss-info">
+          <span class="pss-rank">#10</span>
+          <strong>Quem Ama Cuida</strong>
+          <small>Novela · Drama</small>
+          {% if pss_l_none != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+        </span>
+      </a>
+    </div>
+    <div class="swiper-pagination pss-pagination"></div>
+  </div>
+  <p class="pss-note">Um destaque de cada streaming, com a nota do público. Notas e pôsteres: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> · lista de dez/2026.</p>
+</div>
+
+<script>
+  (function () {
+    var sec = document.getElementById('ps-streaming');
+    if (!sec) return;
+    var SRC = '{{ 'streaming-posters.js' | asset_url }}';
+    var state = 0; /* 0 = não pediu, 1 = carregando, 2 = pronto, 3 = falhou */
+
+    function show(img, src) {
+      if (!src || img.getAttribute('src') === src) return;
+      img.onload = function () { img.classList.add('is-on'); };
+      img.src = src;
+    }
+    function apply() {
+      var P = window.PS_POSTERS || {};
+      sec.querySelectorAll('img[data-key]').forEach(function (img) {
+        show(img, state === 2 ? (P[img.getAttribute('data-key')] || img.getAttribute('data-fb')) : img.getAttribute('data-fb'));
+      });
+    }
+    function load() {
+      if (state) return;
+      state = 1;
+      var s = document.createElement('script');
+      s.src = SRC; s.async = true;
+      s.onload = function () { state = 2; apply(); };
+      s.onerror = function () { state = 3; apply(); };
+      document.head.appendChild(s);
+    }
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (en) {
+        if (en.some(function (e) { return e.isIntersecting; })) { io.disconnect(); load(); }
+      }, { rootMargin: '900px 0px' });
+      io.observe(sec);
+    } else load();
+
+    (function initSwiper() {
+      if (typeof Swiper === 'undefined') return setTimeout(initSwiper, 60);
+      var el = sec.querySelector('.pss-swiper');
+      var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      new Swiper(el, {
+        effect: 'coverflow',
+        centeredSlides: true,
+        slidesPerView: 'auto',
+        loop: true,
+        grabCursor: true,
+        speed: 650,
+        slideToClickedSlide: false,
+        coverflowEffect: { rotate: 0, stretch: 0, depth: 170, modifier: 1, scale: 0.9, slideShadows: false },
+        autoplay: reduce ? false : { delay: 3400, disableOnInteraction: false, pauseOnMouseEnter: true },
+        pagination: { el: el.querySelector('.pss-pagination'), clickable: true },
+        on: { afterInit: function () { if (state >= 2) apply(); }, loopFix: function () { if (state >= 2) apply(); } }
+      });
+    })();
+  })();
+</script>
