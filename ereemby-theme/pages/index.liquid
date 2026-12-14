@@ -220,7 +220,7 @@
     .ps-products-swiper .swiper-slide { height: auto; }
     .ps-products-swiper .swiper-pagination { bottom: 0 !important; }
     .ps-products-swiper:not(.swiper-initialized) .swiper-wrapper { display: flex; gap: 14px; overflow: hidden; }
-    .ps-products-swiper:not(.swiper-initialized) .swiper-slide { flex: 0 0 calc((100% - 14px) / 1.6); }
+    .ps-products-swiper:not(.swiper-initialized) .swiper-slide { flex: 0 0 calc((100% - 14px) / 1.25); }
     @media (min-width: 640px)  { .ps-products-swiper:not(.swiper-initialized) .swiper-slide { flex-basis: calc((100% - 18px) / 2); } }
     @media (min-width: 1024px) { .ps-products-swiper:not(.swiper-initialized) .swiper-slide { flex-basis: calc((100% - 40px) / 3); } }
     @media (min-width: 1280px) { .ps-products-swiper:not(.swiper-initialized) .swiper-slide { flex-basis: calc((100% - 60px) / 4); } }
@@ -230,7 +230,7 @@
       if (typeof Swiper === 'undefined') return setTimeout(initProductSwipers, 50);
       document.querySelectorAll('.ps-products-swiper').forEach(function (el) {
         new Swiper(el, {
-          slidesPerView: 1.6,
+          slidesPerView: 1.25,
           spaceBetween: 14,
           grabCursor: true,
           watchOverflow: true,

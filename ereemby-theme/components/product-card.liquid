@@ -53,7 +53,7 @@
         {% endif %}
         {% assign ps_price = product.price %}
       {% endif %}
-      <p class="flex flex-col">
+      <p class="ps-card-price-row">
         {% if ps_price == 0 and product.type != 'variante' %}
           <span class="ps-card-price">Grátis</span>
         {% else %}
