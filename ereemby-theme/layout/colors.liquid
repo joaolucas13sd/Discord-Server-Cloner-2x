@@ -1,6 +1,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     /* ── Backgrounds ─────────────────────────────────────── */
@@ -66,7 +66,7 @@
     --pixel-cyan:    #ffffff;   /* paleta 2 cores: branco */
     --pixel-yellow:  #39ff88;   /* paleta 2 cores: verde */
     --pixel-ink:     #08090a;
-    --pixel-font-display: 'Press Start 2P', 'Pixelify Sans', monospace;
+    --pixel-font-display: 'Silkscreen', 'Pixelify Sans', monospace;
     --pixel-font-body:    'Pixelify Sans', ui-monospace, monospace;
   }
 
@@ -184,15 +184,15 @@
   h1, h2,
   .font-black, .font-extrabold {
     font-family: var(--pixel-font-display) !important;
-    font-weight: 400 !important;
+    font-weight: 700 !important;
     line-height: 1.35 !important;
     letter-spacing: 0 !important;
   }
-  /* Press Start 2P é larga: reduz os títulos grandes */
-  h1.text-4xl, h1.sm\:text-5xl { font-size: clamp(1.4rem, 4.2vw, 2.6rem) !important; }
-  h2.text-2xl, h2.text-3xl, h2.sm\:text-3xl { font-size: clamp(0.95rem, 2.4vw, 1.35rem) !important; }
-  h2.text-xl, h2.sm\:text-2xl { font-size: clamp(0.85rem, 2vw, 1.1rem) !important; }
-  .font-extrabold.text-lg, .font-extrabold.text-base { font-size: 0.8rem !important; }
+  /* Tamanhos dos títulos (fonte Silkscreen) */
+  h1.text-4xl, h1.sm\:text-5xl { font-size: clamp(2rem, 5.5vw, 3.6rem) !important; }
+  h2.text-2xl, h2.text-3xl, h2.sm\:text-3xl { font-size: clamp(1.3rem, 3vw, 1.9rem) !important; }
+  h2.text-xl, h2.sm\:text-2xl { font-size: clamp(1.15rem, 2.4vw, 1.5rem) !important; }
+  .font-extrabold.text-lg, .font-extrabold.text-base { font-size: 1.05rem !important; }
 
   /* -- Cards: hover com borda verde -------------------------------- */
   a.bg-neutral-950.border:hover { border-color: var(--pixel-green) !important; }
@@ -217,7 +217,7 @@
   .pixel-tag {
     display: inline-flex; align-items: center; gap: .4rem;
     padding: .45rem .8rem; border-radius: 999px;
-    font-family: var(--pixel-font-display); font-size: .55rem; text-transform: uppercase;
+    font-family: var(--pixel-font-display); font-size: .75rem; text-transform: uppercase;
     background: var(--color-bg-subtle); color: var(--color-text-primary);
     border: 1px solid currentColor;
   }
@@ -231,8 +231,8 @@
   .ps-header .ps-row { height: 88px; }
   .ps-logo-img { width: 56px; height: 56px; border-radius: 16px; object-fit: cover; }
   .ps-logo-name {
-    font-family: var(--pixel-font-display); font-size: clamp(.75rem, 1.6vw, 1.15rem);
-    color: #fff; text-shadow: 3px 3px 0 var(--pixel-green); line-height: 1.3;
+    font-family: var(--pixel-font-display); font-weight: 700; font-size: clamp(1rem, 2vw, 1.5rem);
+    color: #fff; line-height: 1.2;
   }
   .ps-search {
     height: 52px; border-radius: 999px !important;
@@ -266,18 +266,18 @@
     min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px !important;
     background: var(--color-bg-base) !important; color: var(--pixel-green) !important;
     border: 2px solid var(--pixel-green) !important;
-    font-family: var(--pixel-font-display); font-size: .6rem !important; line-height: 1;
+    font-family: var(--pixel-font-display); font-weight: 700; font-size: .8rem !important; line-height: 1;
     align-items: center; justify-content: center; box-shadow: none !important;
   }
   .ps-login-btn {
     height: 52px; padding: 0 1.4rem; border-radius: 999px !important;
     background: var(--pixel-green) !important; color: var(--color-bg-base) !important;
-    font-family: var(--pixel-font-display); font-size: .65rem; text-transform: uppercase;
+    font-family: var(--pixel-font-display); font-weight: 700; font-size: .9rem; text-transform: uppercase;
   }
   @media (max-width: 639px) {
     .ps-header .ps-row { height: 72px; }
     .ps-logo-img { width: 44px; height: 44px; border-radius: 12px; }
-    .ps-logo-name { font-size: .7rem; text-shadow: 2px 2px 0 var(--pixel-green); }
+    .ps-logo-name { font-size: 1rem; }
     .ps-icon-btn { width: 44px; height: 44px; }
     .ps-cart-btn { width: 50px; height: 50px; }
   }
