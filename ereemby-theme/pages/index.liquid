@@ -21,11 +21,11 @@
 
     <style>
       .categories-swiper .swiper-pagination-bullet {
-        background: #444 !important;
+        background: var(--color-bg-faint) !important;
         opacity: 1;
       }
       .categories-swiper .swiper-pagination-bullet-active {
-        background: #fff !important;
+        background: var(--pixel-green) !important;
       }
       .categories-nav-wrapper {
         position: relative;
@@ -99,7 +99,7 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex items-center justify-between mb-6 sm:mb-10">
           <div>
-            <p class="text-neutral-500 text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1">Explore</p>
+            <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1" style="color:var(--pixel-pink)">&#9654; Explore</p>
             <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Categorias</h2>
           </div>
         </div>
@@ -178,7 +178,7 @@
         <div>
           <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between mb-6 sm:mb-10 gap-3 sm:gap-4">
             <div>
-              <p class="text-neutral-500 text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1">Catálogo</p>
+              <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1" style="color:var(--pixel-cyan)">&#9654; Catálogo</p>
               <h2 class="text-xl sm:text-2xl font-extrabold text-white">{{ category.name | default: 'Sem nome' }}</h2>
               <p class="mt-1 sm:mt-2 text-sm sm:text-base text-neutral-400">
                 Confira nossa seleção especial de produtos.
@@ -230,7 +230,7 @@
           >
           <div class="absolute inset-0 flex flex-col items-center justify-center text-center p-4">
             <p class="text-xs sm:text-sm text-neutral-400 font-semibold uppercase tracking-widest mb-1 sm:mb-2">
-              Conheça
+              &#9654; Conheça
             </p>
             <h3 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white line-clamp-2">{{ store.name }}</h3>
             {% if store.description %}

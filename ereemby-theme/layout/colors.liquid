@@ -1,61 +1,73 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     /* ── Backgrounds ─────────────────────────────────────── */
-    --color-bg-base:       #000000;   /* bg-black  — fundo principal das páginas */
-    --color-bg-surface:    #0a0a0a;   /* bg-neutral-950 — cards, painéis */
-    --color-bg-subtle:     #171717;   /* bg-neutral-900 — inputs, preço, variantes */
-    --color-bg-muted:      #262626;   /* bg-neutral-800 — hover, badges, thumbs */
-    --color-bg-faint:      #404040;   /* bg-neutral-700 — bordas de foco, quantity */
+    --color-bg-base:       #0b0a1a;   /* bg-black  — fundo principal das páginas */
+    --color-bg-surface:    #13112b;   /* bg-neutral-950 — cards, painéis */
+    --color-bg-subtle:     #1c1840;   /* bg-neutral-900 — inputs, preço, variantes */
+    --color-bg-muted:      #2a2458;   /* bg-neutral-800 — hover, badges, thumbs */
+    --color-bg-faint:      #3b336f;   /* bg-neutral-700 — bordas de foco, quantity */
 
     /* ── Borders ─────────────────────────────────────────── */
-    --color-border:        #262626;   /* border-neutral-800 — borda padrão */
-    --color-border-subtle: #404040;   /* border-neutral-700 — borda secundária */
-    --color-border-focus:  #737373;   /* border-neutral-500 — hover/focus */
+    --color-border:        #2f2863;   /* border-neutral-800 — borda padrão */
+    --color-border-subtle: #463d85;   /* border-neutral-700 — borda secundária */
+    --color-border-focus:  #39ff88;   /* border-neutral-500 — hover/focus */
 
     /* ── Text ────────────────────────────────────────────── */
     --color-text-primary:  #ffffff;   /* text-white — título, preço, destaque */
-    --color-text-secondary:#d4d4d4;   /* text-neutral-300 — texto de suporte */
-    --color-text-muted:    #a3a3a3;   /* text-neutral-400 — descrições, labels */
-    --color-text-faint:    #737373;   /* text-neutral-500 — textos discretos */
-    --color-text-disabled: #525252;   /* text-neutral-600 — desabilitado */
+    --color-text-secondary:#d9d4ff;   /* text-neutral-300 — texto de suporte */
+    --color-text-muted:    #a39cd6;   /* text-neutral-400 — descrições, labels */
+    --color-text-faint:    #7d76b3;   /* text-neutral-500 — textos discretos */
+    --color-text-disabled: #574f8f;   /* text-neutral-600 — desabilitado */
 
     /* ── CTA / Ação principal ────────────────────────────── */
-    --color-cta-bg:        #ffffff;   /* bg-white — botão primário */
-    --color-cta-bg-hover:  #e5e5e5;   /* hover:bg-neutral-200 */
-    --color-cta-text:      #000000;   /* text-black — texto no botão primário */
+    --color-cta-bg:        #39ff88;   /* bg-white — botão primário */
+    --color-cta-bg-hover:  #7dffb3;   /* hover:bg-neutral-200 */
+    --color-cta-text:      #0b0a1a;   /* text-black — texto no botão primário */
 
     /* ── Botão secundário ────────────────────────────────── */
-    --color-btn-secondary-bg:       #171717;  /* bg-neutral-900 */
-    --color-btn-secondary-bg-hover: #262626;  /* hover:bg-neutral-800 */
+    --color-btn-secondary-bg:       #1c1840;  /* bg-neutral-900 */
+    --color-btn-secondary-bg-hover: #2a2458;  /* hover:bg-neutral-800 */
     --color-btn-secondary-text:     #ffffff;
 
     /* ── Acentos semânticos ──────────────────────────────── */
     --color-success:  #4ade80;   /* text-green-400  — estoque, confirmações */
-    --color-warning:  #facc15;   /* text-yellow-400 — estrelas de avaliação */
-    --color-error:    #ef4444;   /* text-red-500    — erros, alertas */
-    --color-info:     #60a5fa;   /* text-blue-400   — informações */
+    --color-warning:  #ffd23d;   /* text-yellow-400 — estrelas de avaliação */
+    --color-error:    #ff4d6d;   /* text-red-500    — erros, alertas */
+    --color-info:     #3df5ff;   /* text-blue-400   — informações */
 
     /* ── Overlay / Glassmorphism ─────────────────────────── */
-    --color-overlay:        rgba(0,0,0,0.80);   /* bg-black/80 — modais */
-    --color-surface-alpha:  rgba(23,23,23,0.40); /* bg-neutral-900/40 — cards translúcidos */
-    --color-surface-alpha2: rgba(23,23,23,0.60); /* bg-neutral-900/60 — headers de card */
+    --color-overlay:        rgba(11,10,26,0.85);   /* bg-black/80 — modais */
+    --color-surface-alpha:  rgba(28,24,64,0.45); /* bg-neutral-900/40 — cards translúcidos */
+    --color-surface-alpha2: rgba(28,24,64,0.65); /* bg-neutral-900/60 — headers de card */
 
     /* ── Gradientes ──────────────────────────────────────── */
     --gradient-overlay-bottom: linear-gradient(to top, rgba(0,0,0,0.90), rgba(0,0,0,0.30), transparent);
     --gradient-overlay-right:  linear-gradient(to right, #000000, rgba(0,0,0,0.80), transparent);
 
     /* ── Sombras ─────────────────────────────────────────── */
-    --shadow-card:   0 20px 25px -5px rgba(0,0,0,0.4), 0 8px 10px -6px rgba(0,0,0,0.4);
-    --shadow-cta:    0 10px 15px -3px rgba(255,255,255,0.05);
+    --shadow-card:   6px 6px 0 0 #05040d;
+    --shadow-cta:    4px 4px 0 0 #05040d;
 
     /* ── Border Radius ───────────────────────────────────── */
-    --radius-sm:   0.5rem;    /* rounded-lg  — 8px */
-    --radius-md:   0.75rem;   /* rounded-xl  — 12px */
-    --radius-lg:   1rem;      /* rounded-2xl — 16px */
-    --radius-xl:   1.5rem;    /* rounded-3xl — 24px */
+    --radius-sm:   0;    /* rounded-lg  — 8px */
+    --radius-md:   0;   /* rounded-xl  — 12px */
+    --radius-lg:   0;      /* rounded-2xl — 16px */
+    --radius-xl:   0;    /* rounded-3xl — 24px */
 
     /* ── Transição padrão ────────────────────────────────── */
-    --transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition: 120ms steps(3, end);
+
+    /* ── Pixel Store: acentos neon ───────────────────────── */
+    --pixel-green:   #39ff88;
+    --pixel-pink:    #ff3df2;
+    --pixel-cyan:    #3df5ff;
+    --pixel-yellow:  #ffd23d;
+    --pixel-ink:     #05040d;
+    --pixel-font-display: 'Press Start 2P', 'Pixelify Sans', monospace;
+    --pixel-font-body:    'Pixelify Sans', ui-monospace, monospace;
   }
 
   /* ================================================================
@@ -159,7 +171,98 @@
   .text-yellow-400 { color: var(--color-warning) !important; }
 
   /* -- Sidebar active indicator (category page) -------------------- */
-  .sidebar-link::before { background: var(--color-text-primary); }
-  .sidebar-link.active  { background: rgba(255,255,255,0.06); }
+  .sidebar-link::before { background: var(--pixel-green); }
+  .sidebar-link.active  { background: rgba(57,255,136,0.10); }
   .sidebar-link:hover   { background: rgba(255,255,255,0.04); }
+
+  /* ================================================================
+     PIXEL STORE — camada de estilo pixel art
+     ================================================================ */
+
+  /* -- Tipografia -------------------------------------------------- */
+  body, #__ecommerce { font-family: var(--pixel-font-body) !important; letter-spacing: 0.01em; }
+  h1, h2,
+  .font-black, .font-extrabold {
+    font-family: var(--pixel-font-display) !important;
+    font-weight: 400 !important;
+    line-height: 1.35 !important;
+    letter-spacing: 0 !important;
+  }
+  /* Press Start 2P é larga: reduz os títulos grandes */
+  h1.text-4xl, h1.sm\:text-5xl { font-size: clamp(1.4rem, 4.2vw, 2.6rem) !important; }
+  h2.text-2xl, h2.text-3xl, h2.sm\:text-3xl { font-size: clamp(0.95rem, 2.4vw, 1.35rem) !important; }
+  h2.text-xl, h2.sm\:text-2xl { font-size: clamp(0.85rem, 2vw, 1.1rem) !important; }
+  .font-extrabold.text-lg, .font-extrabold.text-base { font-size: 0.8rem !important; }
+
+  /* -- Cantos retos em tudo ---------------------------------------- */
+  [class*="rounded"], .swiper-pagination-bullet, input, select, textarea, button { border-radius: 0 !important; }
+
+  /* -- Fundo com grade de pixels ----------------------------------- */
+  body, main.bg-black {
+    background-color: var(--color-bg-base) !important;
+    background-image:
+      linear-gradient(rgba(61,245,255,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(61,245,255,0.035) 1px, transparent 1px) !important;
+    background-size: 16px 16px !important;
+  }
+
+  /* -- Cards e painéis: borda grossa + sombra dura ----------------- */
+  .bg-neutral-950.border, .bg-neutral-900.border {
+    border-width: 2px !important;
+    box-shadow: var(--shadow-card) !important;
+  }
+  a.bg-neutral-950.border:hover {
+    border-color: var(--pixel-green) !important;
+    transform: translate(-2px, -2px);
+    box-shadow: 8px 8px 0 0 var(--pixel-pink) !important;
+  }
+
+  /* -- Botões de ação: bloco neon com sombra dura ------------------ */
+  .bg-white:not(img):not(.w-5):not(.h-5) {
+    box-shadow: var(--shadow-cta) !important;
+    border: 2px solid var(--pixel-ink) !important;
+  }
+  a.bg-white:hover, button.bg-white:hover, .group:hover > .bg-white {
+    transform: translate(-1px, -1px);
+    box-shadow: 5px 5px 0 0 var(--pixel-pink) !important;
+  }
+  a.bg-white:active, button.bg-white:active { transform: translate(3px, 3px); box-shadow: 0 0 0 0 transparent !important; }
+
+  /* -- Inputs ------------------------------------------------------ */
+  input:focus, textarea:focus, select:focus {
+    outline: 2px solid var(--pixel-cyan) !important;
+    outline-offset: 0 !important;
+  }
+
+  /* -- Selos / preços em destaque ---------------------------------- */
+  .text-green-400 { text-shadow: 0 0 6px rgba(57,255,136,0.45); }
+
+  /* -- Swipers ----------------------------------------------------- */
+  .swiper-pagination-bullet { width: 10px !important; height: 10px !important; }
+  .swiper-pagination-bullet-active { background: var(--pixel-green) !important; }
+
+  /* -- Scrollbar pixelada ------------------------------------------ */
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track { background: var(--color-bg-base); }
+  ::-webkit-scrollbar-thumb { background: var(--color-bg-faint); border: 2px solid var(--color-bg-base); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--pixel-green); }
+  ::selection { background: var(--pixel-pink); color: var(--pixel-ink); }
+
+  /* -- Utilitários Pixel Store ------------------------------------- */
+  .pixel-tag {
+    display: inline-flex; align-items: center; gap: .4rem;
+    padding: .35rem .6rem;
+    font-family: var(--pixel-font-display); font-size: .55rem; text-transform: uppercase;
+    background: var(--color-bg-subtle); color: var(--color-text-primary);
+    border: 2px solid currentColor; box-shadow: 3px 3px 0 0 var(--pixel-ink);
+  }
+  .pixel-tag--green  { color: var(--pixel-green); }
+  .pixel-tag--pink   { color: var(--pixel-pink); }
+  .pixel-tag--cyan   { color: var(--pixel-cyan); }
+  .pixel-blink { animation: pixelBlink 1s steps(1, end) infinite; }
+  @keyframes pixelBlink { 50% { opacity: 0; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pixel-blink { animation: none; }
+  }
 </style>
