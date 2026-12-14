@@ -33,46 +33,19 @@
   .hu4 { animation-delay: 0.39s; }
   .hu5 { animation-delay: 0.50s; }
 
-  @keyframes pixelFall {
-    from { transform: translateY(-40px); opacity: 0; }
-    10%  { opacity: 1; }
-    to   { transform: translateY(110vh); opacity: 0.9; }
-  }
-  .hero-pixel {
-    position: absolute; top: 0; width: 8px; height: 8px;
-    animation: pixelFall linear infinite;
-  }
   .hero-frame {
-    position: relative; padding: 10px;
+    position: relative; padding: 10px; border-radius: 2rem;
     background: var(--color-bg-subtle);
-    border: 4px solid var(--pixel-green);
-    box-shadow: 10px 10px 0 0 var(--pixel-pink), 0 0 0 4px var(--pixel-ink);
+    border: 2px solid var(--pixel-green);
+    box-shadow: 0 20px 60px -15px rgba(57,255,136,0.35);
   }
-  .hero-frame::before, .hero-frame::after {
-    content: ''; position: absolute; width: 12px; height: 12px; background: var(--pixel-yellow);
-  }
-  .hero-frame::before { top: -12px; left: -12px; }
-  .hero-frame::after  { bottom: -12px; right: -12px; }
+  .hero-frame img { border-radius: 1.5rem; }
   @media (prefers-reduced-motion: reduce) {
-    .hero-pixel, .hu { animation: none !important; }
+    .hu { animation: none !important; }
   }
 </style>
 
 <section class="relative overflow-hidden bg-black min-h-[88vh] sm:min-h-0 flex items-center">
-
-  <!-- Pixel grid -->
-  <div class="absolute inset-0 z-0" style="background-image: linear-gradient(rgba(255,255,255,0.045) 2px, transparent 2px), linear-gradient(90deg, rgba(255,255,255,0.045) 2px, transparent 2px); background-size: 32px 32px;"></div>
-
-  <!-- Falling pixels -->
-  <div class="absolute inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
-    <span class="hero-pixel" style="left:6%;background:var(--pixel-green);animation-duration:9s;animation-delay:0s;"></span>
-    <span class="hero-pixel" style="left:18%;background:var(--pixel-pink);animation-duration:12s;animation-delay:2s;"></span>
-    <span class="hero-pixel" style="left:33%;background:var(--pixel-cyan);animation-duration:10s;animation-delay:5s;"></span>
-    <span class="hero-pixel" style="left:47%;background:var(--pixel-yellow);animation-duration:14s;animation-delay:1s;"></span>
-    <span class="hero-pixel" style="left:61%;background:var(--pixel-green);animation-duration:11s;animation-delay:4s;"></span>
-    <span class="hero-pixel" style="left:74%;background:var(--pixel-pink);animation-duration:8s;animation-delay:3s;"></span>
-    <span class="hero-pixel" style="left:88%;background:var(--pixel-cyan);animation-duration:13s;animation-delay:6s;"></span>
-  </div>
 
   <!-- Glow orb — text side -->
   <div class="absolute z-0 pointer-events-none" style="width:700px;height:700px;left:-220px;top:-220px;border-radius:50%;background:radial-gradient(circle,rgba(57,255,136,0.07) 0%,transparent 65%);animation:heroOrb 7s ease-in-out infinite;"></div>
@@ -104,16 +77,11 @@
 
         <!-- Heading -->
         <h1 class="hu hu2 font-black tracking-tight leading-none text-4xl sm:text-5xl lg:text-[3.6rem]">
-          <span class="text-white" style="text-shadow:4px 4px 0 var(--pixel-green);">{{ store.name | default: 'Pixel Store' }}</span>
+          <span class="text-white">{{ store.name | default: 'Pixel Store' }}</span>
         </h1>
 
         <!-- Accent line -->
-        <div class="hu hu2 mt-6 flex gap-1" aria-hidden="true">
-          <span style="width:12px;height:12px;background:var(--pixel-green)"></span>
-          <span style="width:12px;height:12px;background:var(--pixel-cyan)"></span>
-          <span style="width:12px;height:12px;background:var(--pixel-pink)"></span>
-          <span style="width:12px;height:12px;background:var(--pixel-yellow)"></span>
-        </div>
+        <div class="hu hu2 mt-6 w-12 h-1 rounded-full" style="background:var(--pixel-green)" aria-hidden="true"></div>
 
         <!-- Description -->
         <p class="hu hu3 mt-5 text-sm sm:text-lg leading-relaxed text-neutral-400 max-w-lg">
@@ -131,7 +99,7 @@
         <div class="hu hu4 mt-8 sm:mt-10 flex flex-wrap gap-3">
 
           <!-- Primary button -->
-          <a href="#produtos" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 text-sm sm:text-base font-semibold overflow-hidden transition-transform duration-100 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-1 active:translate-y-1" style="background:var(--pixel-green);color:var(--pixel-ink);border:2px solid var(--pixel-ink);box-shadow:5px 5px 0 0 var(--pixel-pink);">
+          <a href="#produtos" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 rounded-full text-sm sm:text-base font-semibold overflow-hidden transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97]" style="background:var(--pixel-green);color:var(--color-bg-base);box-shadow:0 10px 28px -8px rgba(57,255,136,0.55);">
             <!-- Shine sweep on hover -->
             <span class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300" style="background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,0.45) 50%,transparent 60%);"></span>
             <svg class="relative h-4 sm:h-[18px] w-4 sm:w-[18px] flex-shrink-0 transition-transform duration-200 group-hover:scale-110" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 256 256"><path d="M236,96a12,12,0,0,0-.44-3.3L221.2,42.51A20.08,20.08,0,0,0,202,28H54A20.08,20.08,0,0,0,34.8,42.51L20.46,92.7A12,12,0,0,0,20,96h0v16a43.94,43.94,0,0,0,16,33.92V216a12,12,0,0,0,12,12H208a12,12,0,0,0,12-12V145.92A43.94,43.94,0,0,0,236,112V96ZM57.05,52H199l9.14,32H47.91Zm91,56v4a20,20,0,0,1-40,0v-4ZM53,128.71A20,20,0,0,1,44,112v-4H84v4a20,20,0,0,1-20,20,19.76,19.76,0,0,1-9.07-2.2A11.54,11.54,0,0,0,53,128.71ZM196,204H60V155.81c1.32.12,2.65.19,4,.19a43.86,43.86,0,0,0,32-13.85,43.89,43.89,0,0,0,64,0A43.86,43.86,0,0,0,192,156c1.35,0,2.68-.07,4-.19Zm16-92a20,20,0,0,1-9,16.71,11.66,11.66,0,0,0-1.88,1.09A20,20,0,0,1,172,112v-4h40Z"></path></svg>
@@ -139,7 +107,7 @@
           </a>
 
           <!-- Secondary button -->
-          <a href="/categories" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 text-sm sm:text-base font-semibold text-neutral-300 overflow-hidden transition-transform duration-100 hover:text-white hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-1 active:translate-y-1" style="background:var(--color-bg-subtle);border:2px solid var(--pixel-cyan);box-shadow:5px 5px 0 0 var(--pixel-ink);">
+          <a href="/categories" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 rounded-full text-sm sm:text-base font-semibold text-neutral-300 overflow-hidden transition-all duration-200 hover:text-white hover:-translate-y-0.5 active:scale-[0.97]" style="background:var(--color-bg-subtle);border:1px solid var(--color-border-subtle);">
             <!-- Hover fill -->
             <span class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" style="background:rgba(255,255,255,0.08);"></span>
             <span class="relative">Categorias</span>

@@ -202,79 +202,38 @@
 </style>
 
 <style>
-  /* ================= PIXEL STORE — página de produto ================= */
-  .pixel-product-frame.pixel-product-frame {
-    border: 4px solid var(--pixel-green) !important;
-    box-shadow: 8px 8px 0 0 var(--pixel-pink), 0 0 0 4px var(--pixel-ink) !important;
-    overflow: visible !important;
-  }
-  .pixel-product-frame::before, .pixel-product-frame::after {
-    content: ''; position: absolute; z-index: 5; width: 12px; height: 12px; background: var(--pixel-yellow);
-  }
-  .pixel-product-frame::before { top: -14px; left: -14px; }
-  .pixel-product-frame::after  { bottom: -14px; right: -14px; }
+  /* ================= PIXEL STORE — página de produto (fontes pixel) ================= */
+  .pixel-product-frame.pixel-product-frame { border-color: var(--color-border) !important; }
 
   h1[data-liquid="title"] {
     font-family: var(--pixel-font-display) !important;
     font-weight: 400 !important;
     font-size: clamp(0.95rem, 2.2vw, 1.3rem) !important;
     line-height: 1.5 !important;
-    text-shadow: 3px 3px 0 var(--pixel-green);
-  }
-
-  #pixel-price-box {
-    border: 2px dashed var(--pixel-green) !important;
-    box-shadow: none !important;
-    position: relative;
-  }
-  #pixel-price-box::before {
-    content: '\25B6  PREÇO';
-    position: absolute; top: -10px; left: 12px; padding: 0 6px;
-    font-family: var(--pixel-font-display); font-size: .5rem; line-height: 18px;
-    color: var(--pixel-ink); background: var(--pixel-green);
   }
   [data-liquid="price"] {
     font-family: var(--pixel-font-display) !important;
     font-weight: 400 !important;
     font-size: clamp(1.1rem, 2.6vw, 1.6rem) !important;
     color: var(--pixel-green) !important;
-    text-shadow: 3px 3px 0 var(--pixel-ink);
   }
   .text-emerald-300 { color: var(--pixel-green) !important; }
 
-  #delivery-marker { border-width: 2px !important; box-shadow: 3px 3px 0 0 var(--pixel-ink); text-transform: uppercase; letter-spacing: .04em; }
-  .text-blue-300   { color: var(--pixel-cyan) !important; }
-  .border-blue-500\/25 { border-color: var(--pixel-cyan) !important; }
-  .text-yellow-300 { color: var(--pixel-yellow) !important; }
-  .border-yellow-500\/25 { border-color: var(--pixel-yellow) !important; }
+  .text-blue-300   { color: #ffffff !important; }
+  .border-blue-500\/25 { border-color: rgba(255,255,255,.25) !important; }
+  .bg-blue-500\/10 { background-color: rgba(255,255,255,.06) !important; }
+  .text-yellow-300 { color: var(--pixel-green) !important; }
+  .border-yellow-500\/25 { border-color: rgba(57,255,136,.3) !important; }
+  .bg-yellow-500\/10 { background-color: rgba(57,255,136,.08) !important; }
 
-  .variant-btn { border-width: 2px !important; transition: transform 100ms steps(2, end) !important; }
-  .variant-btn.border-neutral-600 {
-    border-color: var(--pixel-green) !important;
-    box-shadow: 4px 4px 0 0 var(--pixel-pink);
-    transform: translate(-2px, -2px);
-  }
-  .variant-btn:not(.border-neutral-600):hover { border-color: var(--pixel-cyan) !important; }
+  .variant-btn.border-neutral-600 { border-color: var(--pixel-green) !important; }
+  .product-thumb.active-thumb, .product-thumb.border-white { border-color: var(--pixel-green) !important; }
 
-  .product-thumb.active-thumb, .product-thumb.border-white { border-color: var(--pixel-green) !important; box-shadow: 3px 3px 0 0 var(--pixel-pink); }
+  #btn-buy-now:not([disabled]), #btn-add-cart:not([disabled]) { font-family: var(--pixel-font-display); font-size: .65rem !important; text-transform: uppercase; }
+  #btn-add-cart:not([disabled]):hover { border-color: var(--pixel-green) !important; }
 
-  #btn-decrease, #btn-increase { font-family: var(--pixel-font-display); font-size: .9rem !important; }
-  #btn-decrease:hover, #btn-increase:hover { background: var(--pixel-green) !important; color: var(--pixel-ink) !important; }
-
-  #btn-buy-now:not([disabled]) { font-family: var(--pixel-font-display); font-size: .7rem !important; text-transform: uppercase; }
-  #btn-add-cart:not([disabled]) {
-    border: 2px solid var(--pixel-cyan) !important;
-    box-shadow: 4px 4px 0 0 var(--pixel-ink) !important;
-    font-family: var(--pixel-font-display); font-size: .7rem !important; text-transform: uppercase;
-  }
-  #btn-add-cart:not([disabled]):hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 0 var(--pixel-cyan) !important; }
-  #btn-add-cart:not([disabled]):active { transform: translate(3px, 3px); box-shadow: none !important; }
-
-  .product-tab { font-family: var(--pixel-font-display); font-size: .6rem !important; text-transform: uppercase; border-bottom-width: 4px !important; }
+  .product-tab { font-family: var(--pixel-font-display); font-size: .6rem !important; text-transform: uppercase; }
   .product-tab.border-white { border-bottom-color: var(--pixel-green) !important; color: var(--pixel-green) !important; }
-
-  #btn-wishlist:hover { color: var(--pixel-pink) !important; }
-  #btn-share:hover    { color: var(--pixel-cyan) !important; }
 </style>
 
 <div class="min-h-screen bg-black">

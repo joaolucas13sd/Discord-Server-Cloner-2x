@@ -119,16 +119,16 @@
   })();
 </script>
 
-<header class="bg-black border-b border-neutral-800 shadow-lg sticky top-0 z-40">
+<header class="ps-header bg-black border-b border-neutral-800 shadow-lg sticky top-0 z-40">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <div class="flex justify-between h-16">
+    <div class="ps-row flex justify-between items-center gap-3">
       <div class="flex">
         <div class="flex items-center">
-          <a href="/" class="flex items-center gap-2 pr-4">
+          <a href="/" class="flex items-center gap-3 pr-2 sm:pr-4">
             {% if store.icon %}
-              <img src="{{ store.icon }}" alt="{{ store.name }}" class="w-7 h-7 rounded-lg object-cover flex-shrink-0">
+              <img src="{{ store.icon }}" alt="{{ store.name }}" class="ps-logo-img flex-shrink-0">
             {% endif %}
-            <span class="text-[12px] sm:text-[16px] text-white line-clamp-2">
+            <span class="ps-logo-name line-clamp-2">
               {{- store.name | default: 'nome da loja' -}}
             </span>
           </a>
@@ -136,12 +136,12 @@
       </div>
 
       <div class="hidden sm:flex flex-1 items-center justify-center px-4">
-        <div class="max-w-lg w-full lg:max-w-xs relative group">
+        <div class="max-w-xl w-full relative group">
           <label for="search" class="sr-only">Pesquisar produtos</label>
           <div class="relative text-neutral-400 focus-within:text-white transition-all duration-300">
-            <div class="pointer-events-none absolute inset-y-0 left-0 pl-3 flex items-center">
+            <div class="ps-search-icon pointer-events-none absolute inset-y-0 left-0 pl-3 flex items-center">
               <svg
-                class="w-5 h-5 text-neutral-500 group-focus-within:text-white transition-colors"
+                class="w-6 h-6 text-neutral-500 group-focus-within:text-white transition-colors"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -152,8 +152,8 @@
             <input
               id="search-input"
               name="search"
-              class="block w-full bg-neutral-900/50 border border-neutral-800 rounded-xl py-2 pl-10 pr-10 text-sm placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-white/30 focus:border-white/50 focus:bg-black transition-all"
-              placeholder="Pesquisar produtos..."
+              class="ps-search block w-full bg-neutral-900/50 border border-neutral-800 rounded-xl py-2 pl-10 pr-10 text-sm placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-white/30 focus:border-white/50 focus:bg-black transition-all"
+              placeholder="Buscar..."
               type="text"
               autocomplete="off"
             >
@@ -199,18 +199,30 @@
         <!-- Mobile Search Button -->
         <button
           id="mobile-search-btn"
-          class="sm:hidden p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/80 transition-all duration-200"
+          class="ps-icon-btn sm:hidden"
           aria-label="Pesquisar"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
           </svg>
         </button>
+        <!-- Support Button -->
+        {% assign ps_support = social.discord | default: social.whatsapp | default: social.telegram %}
+        {% if ps_support %}
+          <a href="{{ ps_support }}" target="_blank" rel="noopener" class="ps-icon-btn hidden sm:inline-flex" aria-label="Suporte" title="Suporte">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+              <path d="M3 14v-2a9 9 0 0 1 18 0v2"/>
+              <path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"/>
+              <path d="M3 15a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"/>
+              <path d="M18 17v1a3 3 0 0 1-3 3h-2"/>
+            </svg>
+          </a>
+        {% endif %}
         <!-- Wishlist Button -->
         <div class="relative" id="wishlist-wrapper" style="display:none">
           <button
             id="wishlist-btn"
-            class="relative group p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/80 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-neutral-600"
+            class="ps-icon-btn relative group focus:outline-none"
             aria-label="Favoritos"
           >
             <svg
@@ -279,20 +291,24 @@
         <div class="relative" id="cart-wrapper">
           <button
             id="cart-btn"
-            class="relative group p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/80 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-neutral-600"
+            class="ps-cart-btn relative group focus:outline-none"
             aria-label="Carrinho"
           >
             <svg
-              class="w-6 h-6 transition-transform duration-200 group-hover:scale-110"
+              class="w-7 h-7"
               fill="none"
               stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               viewBox="0 0 24 24"
             >
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+              <path d="M6 7h12l-1 13H7L6 7z"/>
+              <path d="M9 10V6a3 3 0 0 1 6 0v4"/>
             </svg>
             <span
               id="cart-badge"
-              class="hidden absolute -top-1 -right-1 items-center justify-center w-5 h-5 text-[10px] font-extrabold text-black bg-white rounded-full shadow-lg shadow-white/20 border-2 border-black"
+              class="hidden ps-cart-badge"
               >0</span
             >
           </button>
@@ -372,7 +388,7 @@
           <div class="relative" id="user-wrapper">
             <button
               id="user-btn"
-              class="flex items-center gap-2 p-1.5 sm:pl-2 sm:pr-2.5 rounded-xl text-neutral-300 hover:text-white hover:bg-neutral-800/80 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-neutral-600"
+              class="flex items-center gap-2 p-1.5 sm:pl-2 sm:pr-3 h-[52px] rounded-full border border-neutral-700 text-neutral-300 hover:text-white hover:bg-neutral-800/80 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-neutral-600"
               aria-label="Perfil"
               aria-haspopup="menu"
               aria-expanded="false"
@@ -507,7 +523,7 @@
           <!-- Mobile: login icon (links direto p/ /login) -->
           <a
             href="/login"
-            class="sm:hidden p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/80 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-neutral-600"
+            class="ps-icon-btn sm:hidden"
             aria-label="Entrar"
           >
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -516,7 +532,7 @@
           </a>
           <!-- Desktop: botão "Entrar" -->
           <a href="/login" class="hidden sm:flex sm:items-center">
-            <button class="bg-white p-1 rounded-full text-black hover:bg-neutral-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-black focus:ring-white px-4 py-2 text-sm transition-colors font-semibold">
+            <button class="ps-login-btn focus:outline-none">
               Entrar
             </button>
           </a>

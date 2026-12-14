@@ -41,7 +41,7 @@
     width: 3px;
     height: 60%;
     background: var(--pixel-green);
-    border-radius: 0;
+    border-radius: 0 4px 4px 0;
     transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   }
   .sidebar-link:hover::before,
@@ -77,44 +77,12 @@
   }
 
 
-  /* ================= PIXEL STORE — página de categoria ================= */
-  .sidebar-link { transition: background 100ms steps(2, end), color 100ms steps(2, end) !important; }
-  .sidebar-link::before {
-    width: 6px !important; height: 100% !important;
-    transition: transform 100ms steps(3, end) !important;
-  }
-  .sidebar-link:hover { color: var(--pixel-cyan) !important; }
-  .category-sidebar::-webkit-scrollbar { width: 8px; }
-  .category-sidebar::-webkit-scrollbar-thumb { border-radius: 0 !important; background: var(--color-bg-faint); }
-  .category-sidebar::-webkit-scrollbar-thumb:hover { background: var(--pixel-green); }
-
-  .pixel-cat-title {
-    font-size: clamp(1rem, 2.6vw, 1.5rem) !important;
-    text-shadow: 3px 3px 0 var(--pixel-green);
-  }
-  .pixel-sub-title::before { content: '\25B6  '; color: var(--pixel-cyan); font-size: .7em; vertical-align: middle; }
-
-  .pixel-cat-banner.pixel-cat-banner {
-    border: 4px solid var(--pixel-green) !important;
-    box-shadow: 8px 8px 0 0 var(--pixel-pink), 0 0 0 4px var(--pixel-ink) !important;
-  }
-
-  #search-products {
-    border-width: 2px !important;
-    box-shadow: 3px 3px 0 0 var(--pixel-ink);
-  }
-  #search-products:focus { border-color: var(--pixel-cyan) !important; }
-  .sort-button-trigger {
-    border-width: 2px !important;
-    box-shadow: 3px 3px 0 0 var(--pixel-ink);
-  }
-  .sort-button-trigger:hover { border-color: var(--pixel-cyan) !important; }
-  #sort-dropdown { border-width: 2px !important; box-shadow: 5px 5px 0 0 var(--pixel-ink) !important; }
+  /* ================= PIXEL STORE — página de categoria (fontes pixel) ================= */
+  .pixel-cat-title { font-size: clamp(1rem, 2.6vw, 1.5rem) !important; }
+  .sidebar-link.active { color: var(--pixel-green) !important; }
+  .sidebar-link:hover { color: #ffffff !important; }
+  #search-products:focus { border-color: var(--pixel-green) !important; }
   .sort-option:hover { color: var(--pixel-green) !important; }
-
-  #sidebar-mobile-toggle { border-width: 2px !important; box-shadow: 3px 3px 0 0 var(--pixel-ink); }
-  #sidebar-mobile { border-right: 4px solid var(--pixel-green) !important; }
-  .sidebar-overlay { backdrop-filter: none !important; }
 </style>
 
 <div class="bg-black text-white">

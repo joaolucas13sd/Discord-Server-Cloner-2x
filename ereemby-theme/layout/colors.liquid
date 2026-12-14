@@ -48,17 +48,17 @@
     --gradient-overlay-right:  linear-gradient(to right, #000000, rgba(0,0,0,0.80), transparent);
 
     /* ── Sombras ─────────────────────────────────────────── */
-    --shadow-card:   6px 6px 0 0 #08090a;
-    --shadow-cta:    4px 4px 0 0 #08090a;
+    --shadow-card:   0 20px 25px -5px rgba(0,0,0,0.4), 0 8px 10px -6px rgba(0,0,0,0.4);
+    --shadow-cta:    0 10px 24px -6px rgba(57,255,136,0.35);
 
     /* ── Border Radius ───────────────────────────────────── */
-    --radius-sm:   0;    /* rounded-lg  — 8px */
-    --radius-md:   0;   /* rounded-xl  — 12px */
-    --radius-lg:   0;      /* rounded-2xl — 16px */
-    --radius-xl:   0;    /* rounded-3xl — 24px */
+    --radius-sm:   0.5rem;    /* rounded-lg  — 8px */
+    --radius-md:   0.75rem;   /* rounded-xl  — 12px */
+    --radius-lg:   1rem;      /* rounded-2xl — 16px */
+    --radius-xl:   1.5rem;    /* rounded-3xl — 24px */
 
     /* ── Transição padrão ────────────────────────────────── */
-    --transition: 120ms steps(3, end);
+    --transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
 
     /* ── Pixel Store: acentos neon ───────────────────────── */
     --pixel-green:   #39ff88;
@@ -176,10 +176,10 @@
   .sidebar-link:hover   { background: rgba(255,255,255,0.04); }
 
   /* ================================================================
-     PIXEL STORE — camada de estilo pixel art
+     PIXEL STORE — só as FONTES são pixel; o resto é visual moderno
      ================================================================ */
 
-  /* -- Tipografia -------------------------------------------------- */
+  /* -- Tipografia pixel -------------------------------------------- */
   body, #__ecommerce { font-family: var(--pixel-font-body) !important; letter-spacing: 0.01em; }
   h1, h2,
   .font-black, .font-extrabold {
@@ -194,73 +194,93 @@
   h2.text-xl, h2.sm\:text-2xl { font-size: clamp(0.85rem, 2vw, 1.1rem) !important; }
   .font-extrabold.text-lg, .font-extrabold.text-base { font-size: 0.8rem !important; }
 
-  /* -- Cantos retos em tudo ---------------------------------------- */
-  [class*="rounded"], .swiper-pagination-bullet, input, select, textarea, button { border-radius: 0 !important; }
+  /* -- Cards: hover com borda verde -------------------------------- */
+  a.bg-neutral-950.border:hover { border-color: var(--pixel-green) !important; }
 
-  /* -- Fundo com grade de pixels ----------------------------------- */
-  body, main.bg-black {
-    background-color: var(--color-bg-base) !important;
-    background-image:
-      linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px) !important;
-    background-size: 16px 16px !important;
-  }
-
-  /* -- Cards e painéis: borda grossa + sombra dura ----------------- */
-  .bg-neutral-950.border, .bg-neutral-900.border {
-    border-width: 2px !important;
-    box-shadow: var(--shadow-card) !important;
-  }
-  a.bg-neutral-950.border:hover {
-    border-color: var(--pixel-green) !important;
-    transform: translate(-2px, -2px);
-    box-shadow: 8px 8px 0 0 var(--pixel-pink) !important;
-  }
-
-  /* -- Botões de ação: bloco neon com sombra dura ------------------ */
-  .bg-white:not(img):not(.w-5):not(.h-5) {
-    box-shadow: var(--shadow-cta) !important;
-    border: 2px solid var(--pixel-ink) !important;
-  }
-  a.bg-white:hover, button.bg-white:hover, .group:hover > .bg-white {
-    transform: translate(-1px, -1px);
-    box-shadow: 5px 5px 0 0 var(--pixel-pink) !important;
-  }
-  a.bg-white:active, button.bg-white:active { transform: translate(3px, 3px); box-shadow: 0 0 0 0 transparent !important; }
+  /* -- Botão principal verde --------------------------------------- */
+  a.bg-white:hover, button.bg-white:hover { box-shadow: var(--shadow-cta) !important; }
 
   /* -- Inputs ------------------------------------------------------ */
-  input:focus, textarea:focus, select:focus {
-    outline: 2px solid var(--pixel-cyan) !important;
-    outline-offset: 0 !important;
-  }
-
-  /* -- Selos / preços em destaque ---------------------------------- */
-  .text-green-400 { text-shadow: 0 0 6px rgba(57,255,136,0.45); }
+  input:focus, textarea:focus, select:focus { border-color: var(--pixel-green) !important; }
 
   /* -- Swipers ----------------------------------------------------- */
-  .swiper-pagination-bullet { width: 10px !important; height: 10px !important; }
   .swiper-pagination-bullet-active { background: var(--pixel-green) !important; }
 
-  /* -- Scrollbar pixelada ------------------------------------------ */
-  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  /* -- Scrollbar / seleção ----------------------------------------- */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: var(--color-bg-base); }
-  ::-webkit-scrollbar-thumb { background: var(--color-bg-faint); border: 2px solid var(--color-bg-base); }
+  ::-webkit-scrollbar-thumb { background: var(--color-bg-faint); border: 2px solid var(--color-bg-base); border-radius: 999px; }
   ::-webkit-scrollbar-thumb:hover { background: var(--pixel-green); }
-  ::selection { background: var(--pixel-pink); color: var(--pixel-ink); }
+  ::selection { background: var(--pixel-green); color: var(--color-bg-base); }
 
-  /* -- Utilitários Pixel Store ------------------------------------- */
+  /* -- Selos (tags) ------------------------------------------------ */
   .pixel-tag {
     display: inline-flex; align-items: center; gap: .4rem;
-    padding: .35rem .6rem;
+    padding: .45rem .8rem; border-radius: 999px;
     font-family: var(--pixel-font-display); font-size: .55rem; text-transform: uppercase;
     background: var(--color-bg-subtle); color: var(--color-text-primary);
-    border: 2px solid currentColor; box-shadow: 3px 3px 0 0 var(--pixel-ink);
+    border: 1px solid currentColor;
   }
   .pixel-tag--green  { color: var(--pixel-green); }
-  .pixel-tag--pink   { color: var(--pixel-pink); }
-  .pixel-tag--cyan   { color: var(--pixel-cyan); }
+  .pixel-tag--pink, .pixel-tag--cyan { color: #ffffff; }
   .pixel-blink { animation: pixelBlink 1s steps(1, end) infinite; }
   @keyframes pixelBlink { 50% { opacity: 0; } }
+
+  /* -- TOPO (header) ----------------------------------------------- */
+  .ps-header { background: var(--color-bg-base) !important; border-bottom: 1px solid var(--color-border) !important; box-shadow: none !important; }
+  .ps-header .ps-row { height: 88px; }
+  .ps-logo-img { width: 56px; height: 56px; border-radius: 16px; object-fit: cover; }
+  .ps-logo-name {
+    font-family: var(--pixel-font-display); font-size: clamp(.75rem, 1.6vw, 1.15rem);
+    color: #fff; text-shadow: 3px 3px 0 var(--pixel-green); line-height: 1.3;
+  }
+  .ps-search {
+    height: 52px; border-radius: 999px !important;
+    background: var(--color-bg-subtle) !important; border: 1px solid var(--color-border-subtle) !important;
+    font-size: 1rem !important; padding-left: 3.25rem !important; color: #fff !important;
+  }
+  .ps-search::placeholder { color: var(--color-text-faint); }
+  .ps-search:focus { border-color: var(--pixel-green) !important; box-shadow: 0 0 0 3px rgba(57,255,136,.15) !important; }
+  .ps-search-icon { left: 1.15rem !important; padding-left: 0 !important; }
+  .ps-icon-btn {
+    width: 52px; height: 52px; border-radius: 999px !important;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent !important; color: #fff !important;
+    border: 1px solid var(--color-border-subtle) !important;
+    transition: border-color .2s, background .2s;
+  }
+  @media (min-width: 640px) { .ps-icon-btn.sm\:hidden { display: none !important; } }
+  @media (max-width: 639px) { .ps-icon-btn.hidden { display: none !important; } }
+  .ps-icon-btn:hover { border-color: var(--pixel-green) !important; background: var(--color-bg-subtle) !important; }
+  .ps-cart-btn {
+    width: 60px; height: 60px; border-radius: 999px !important;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--pixel-green) !important; color: var(--color-bg-base) !important;
+    box-shadow: 0 8px 24px -6px rgba(57,255,136,.45);
+    transition: transform .15s, box-shadow .2s;
+  }
+  .ps-cart-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -6px rgba(57,255,136,.6); }
+  .ps-cart-btn svg { color: var(--color-bg-base) !important; }
+  .ps-cart-badge {
+    position: absolute; top: -6px; right: -6px;
+    min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px !important;
+    background: var(--color-bg-base) !important; color: var(--pixel-green) !important;
+    border: 2px solid var(--pixel-green) !important;
+    font-family: var(--pixel-font-display); font-size: .6rem !important; line-height: 1;
+    align-items: center; justify-content: center; box-shadow: none !important;
+  }
+  .ps-login-btn {
+    height: 52px; padding: 0 1.4rem; border-radius: 999px !important;
+    background: var(--pixel-green) !important; color: var(--color-bg-base) !important;
+    font-family: var(--pixel-font-display); font-size: .65rem; text-transform: uppercase;
+  }
+  @media (max-width: 639px) {
+    .ps-header .ps-row { height: 72px; }
+    .ps-logo-img { width: 44px; height: 44px; border-radius: 12px; }
+    .ps-logo-name { font-size: .7rem; text-shadow: 2px 2px 0 var(--pixel-green); }
+    .ps-icon-btn { width: 44px; height: 44px; }
+    .ps-cart-btn { width: 50px; height: 50px; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .pixel-blink { animation: none; }
