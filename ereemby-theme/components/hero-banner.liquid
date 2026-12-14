@@ -26,47 +26,77 @@
 
 {% if ps_slides > 0 %}
 <style>
-  .psb { position: relative; overflow: hidden; background: var(--color-bg-base, #131416); }
-  .psb-track { position: relative; }
-  .psb-slide { display: none; position: relative; }
-  .psb-slide.is-active { display: block; animation: psbIn .45s ease-out both; }
-  @keyframes psbIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
-  .psb-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: blur(28px) saturate(1.3); transform: scale(1.25); opacity: .45; }
-  .psb-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(19,20,22,.35) 0%, rgba(19,20,22,.85) 70%, #131416 100%); }
-  .psb-inner { position: relative; z-index: 1; max-width: 80rem; margin: 0 auto; padding: 18px 16px 8px; display: grid; gap: 16px; align-items: center; }
-  @media (min-width: 1024px) { .psb-inner { grid-template-columns: 1fr 1.15fr; gap: 48px; padding: 44px 24px 16px; } .psb-media { order: 2; } }
+  .psb { position: relative; overflow: hidden; background: var(--color-bg-base, #131416); isolation: isolate; }
+  .psb-track { display: grid; }
+  .psb-slide { grid-area: 1 / 1; position: relative; opacity: 0; visibility: hidden; transition: opacity .55s ease, visibility 0s linear .55s; }
+  .psb-slide.is-active { opacity: 1; visibility: visible; transition: opacity .55s ease, visibility 0s; z-index: 1; }
 
-  .psb-media { position: relative; border-radius: 18px; overflow: hidden; aspect-ratio: 460 / 215; background: #0b0c0d; border: 2px solid rgba(57,255,136,.35); box-shadow: 0 18px 50px -18px rgba(57,255,136,.35); }
-  .psb-media img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: auto; }
-  .psb-genre { position: absolute; top: 10px; left: 10px; font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.15rem; line-height: 1; letter-spacing: .04em; text-transform: uppercase; color: #0b0c0d; background: var(--pixel-green, #39ff88); padding: 6px 10px 5px; border-radius: 8px; }
-  .psb-off { position: absolute; top: 10px; right: 10px; font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.15rem; line-height: 1; color: #fff; background: rgba(0,0,0,.7); border: 1px solid rgba(255,255,255,.25); padding: 6px 9px 5px; border-radius: 8px; }
+  /* fundo desfocado (aparece no desktop) */
+  .psb-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: blur(40px) saturate(1.4); transform: scale(1.3); opacity: 0; }
+  .psb-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 70% 40%, rgba(19,20,22,.2) 0%, rgba(19,20,22,.85) 65%, #131416 100%); }
 
-  .psb-kicker { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.2rem; letter-spacing: .06em; color: var(--pixel-green, #39ff88); text-transform: uppercase; margin-bottom: 2px; }
-  .psb-name { font-family: 'Jersey 10', 'Pixelify Sans', monospace !important; font-weight: 400 !important; font-size: clamp(2.3rem, 7.5vw, 4.2rem) !important; line-height: .92 !important; letter-spacing: .01em !important; color: #fff; text-transform: uppercase; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .psb-inner { position: relative; z-index: 1; display: grid; align-items: center; }
 
-  .psb-buy { margin-top: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .psb-from { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 1.05rem; color: #a0a1a6; }
-  .psb-from s { color: #a0a1a6; }
+  /* arte do jogo: de ponta a ponta no celular */
+  .psb-media { position: relative; display: block; aspect-ratio: 460 / 215; overflow: hidden; background: #0b0c0d; }
+  .psb-media img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.02); }
+  .psb-slide.is-active .psb-media img { animation: psbZoom 9s ease-out both; }
+  @keyframes psbZoom { from { transform: scale(1.1); } to { transform: scale(1.02); } }
+  .psb-media::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(19,20,22,.25) 0%, rgba(19,20,22,0) 22%, rgba(19,20,22,0) 55%, rgba(19,20,22,.75) 85%, #131416 100%); }
+
+  .psb-info { position: relative; z-index: 2; padding: 0 16px; margin-top: -34px; }
+  .psb-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .psb-chip { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.05rem; line-height: 1; letter-spacing: .05em; text-transform: uppercase; padding: 5px 9px 4px; border-radius: 7px; }
+  .psb-chip-genre { background: var(--pixel-green, #39ff88); color: #0b0c0d; }
+  .psb-chip-off { background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.18); }
+  .psb-chip-day { color: var(--pixel-green, #39ff88); padding-left: 2px; }
+
+  .psb-name { font-family: 'Jersey 10', 'Pixelify Sans', monospace !important; font-weight: 400 !important; font-size: clamp(2.3rem, 9.5vw, 4.4rem) !important; line-height: .9 !important; letter-spacing: .01em !important; color: #fff; text-transform: uppercase; margin: 0; text-shadow: 0 2px 18px rgba(0,0,0,.6);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  .psb-buy { margin-top: 12px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .psb-from { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 1rem; color: #8f9096; margin: 0; }
+  .psb-from s { color: #8f9096; }
   .psb-por { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
-  .psb-por > span { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; color: #fff; font-size: 1.05rem; }
-  .psb-por > .psb-price, .psb-price { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: clamp(2.6rem, 8vw, 3.4rem); line-height: 1; color: #0b0c0d; background: var(--pixel-green, #39ff88); padding: 4px 12px 2px; border-radius: 10px; transform: rotate(-2deg); display: inline-block; box-shadow: 4px 4px 0 rgba(0,0,0,.55); }
-  .psb-por > .psb-price small { font-size: .55em; margin-right: 2px; }
-  .psb-cta { display: inline-flex; align-items: center; gap: 10px; font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.6rem; line-height: 1; text-transform: uppercase; letter-spacing: .03em; color: #0b0c0d !important; background: var(--pixel-green, #39ff88); padding: 14px 22px 12px; border-radius: 9999px; box-shadow: 0 10px 30px -10px rgba(57,255,136,.7); transition: transform .15s; }
-  .psb-cta:hover { transform: translateY(-2px); }
-  .psb-cta svg { width: 22px; height: 22px; }
+  .psb-por > .psb-por-label { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; color: #fff; font-size: 1rem; }
+  .psb-price { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: clamp(2.4rem, 10vw, 3.2rem); line-height: 1; color: #0b0c0d; background: var(--pixel-green, #39ff88); padding: 3px 11px 1px; border-radius: 9px; transform: rotate(-2.5deg); display: inline-block; box-shadow: 3px 3px 0 #0b0c0d, 0 10px 28px -10px rgba(57,255,136,.8); white-space: nowrap; }
+  .psb-price small { font-size: .5em; margin-right: 3px; }
+  .psb-cta { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.45rem; line-height: 1; text-transform: uppercase; letter-spacing: .03em; color: #0b0c0d !important; background: var(--pixel-green, #39ff88); padding: 14px 18px 12px; border-radius: 9999px; box-shadow: 0 10px 30px -12px rgba(57,255,136,.8); transition: transform .15s, box-shadow .15s; }
+  .psb-cta:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -12px rgba(57,255,136,.95); }
+  .psb-cta svg { width: 20px; height: 20px; }
 
-  .psb-nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px 22px; }
-  .psb-arrow { width: 46px; height: 46px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #202125; border: 1px solid #2a2b30; flex-shrink: 0; transition: border-color .15s; }
+  .psb-nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 16px 12px 18px; }
+  .psb-arrow { width: 40px; height: 40px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #1d1e22; border: 1px solid #2a2b30; flex-shrink: 0; transition: border-color .15s, background .15s; }
   .psb-arrow:hover { border-color: var(--pixel-green, #39ff88); }
-  .psb-arrow svg { width: 20px; height: 20px; }
-  .psb-dots { display: flex; gap: 2px; overflow: hidden; }
-  .psb-dot { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.6rem; line-height: 1; color: #6b6c72; padding: 6px 7px 8px; position: relative; background: none; border: 0; cursor: pointer; transition: color .15s; }
-  .psb-dot.is-active { color: #fff; font-size: 2rem; }
-  .psb-dot.is-active::after { content: ""; position: absolute; left: 7px; right: 7px; bottom: 2px; height: 3px; border-radius: 3px; background: #2a2b30; overflow: hidden; }
-  .psb-dot.is-active::before { content: ""; position: absolute; left: 7px; bottom: 2px; height: 3px; border-radius: 3px; background: var(--pixel-green, #39ff88); z-index: 1; animation: psbBar var(--psb-time, 7s) linear forwards; }
+  .psb-arrow svg { width: 18px; height: 18px; }
+  .psb-dots { display: flex; align-items: flex-end; }
+  .psb-dot { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.35rem; line-height: 1; color: #5d5e64; padding: 4px 5px 9px; position: relative; background: none; border: 0; cursor: pointer; transition: color .15s, font-size .15s; }
+  .psb-dot:hover { color: #a0a1a6; }
+  .psb-dot.is-active { color: #fff; font-size: 1.75rem; }
+  .psb-dot.is-active::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: #2a2b30; }
+  .psb-dot.is-active::before { content: ""; position: absolute; left: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: var(--pixel-green, #39ff88); z-index: 1; animation: psbBar var(--psb-time, 7s) linear forwards; }
   .psb.is-paused .psb-dot.is-active::before { animation-play-state: paused; }
-  @keyframes psbBar { from { width: 0; } to { width: calc(100% - 14px); } }
-  @media (max-width: 380px) { .psb-dot { padding: 6px 5px 8px; font-size: 1.35rem; } .psb-dot.is-active { font-size: 1.7rem; } }
+  @keyframes psbBar { from { width: 0; } to { width: calc(100% - 10px); } }
+
+  @media (min-width: 640px) {
+    .psb-info { padding: 0 24px; }
+    .psb-dot { padding: 4px 8px 9px; font-size: 1.5rem; }
+    .psb-dot.is-active { font-size: 1.9rem; }
+  }
+
+  /* desktop: arte à direita, texto à esquerda, fundo com a arte desfocada */
+  @media (min-width: 1024px) {
+    .psb-bg { opacity: .7; }
+    .psb-inner { max-width: 80rem; margin: 0 auto; padding: 44px 24px 6px; grid-template-columns: 1fr 1.2fr; gap: 56px; }
+    .psb-media { order: 2; border-radius: 18px; box-shadow: 0 30px 70px -25px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06); }
+    .psb-media::after { background: linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(0,0,0,.25) 100%); }
+    .psb-info { margin-top: 0; padding: 0; }
+    .psb-name { font-size: clamp(3rem, 4.6vw, 4.6rem) !important; -webkit-line-clamp: 3; }
+    .psb-buy { margin-top: 22px; justify-content: flex-start; gap: 32px; align-items: flex-end; }
+    .psb-cta { font-size: 1.6rem; padding: 16px 26px 14px; }
+    .psb-nav { padding: 18px 24px 26px; }
+  }
 </style>
 
 <section class="psb" id="ps-banner" aria-roledescription="carrossel" aria-label="Jogos em destaque">
@@ -98,15 +128,17 @@
           <div class="psb-inner">
             <a class="psb-media" href="/product/{{ p.slug | default: p.id }}/{{ v.id }}" aria-label="{{ v.name | escape }}">
               <img src="{{ ps_img }}" alt="{{ v.name | escape }}" {% if ps_i > 1 %}loading="lazy"{% endif %}>
-              <span class="psb-genre">{{ ps_genre }}</span>
-              {% if v.comparison > v.price %}
-                {% assign ps_off = v.price | times: 100 | divided_by: v.comparison | round %}
-                {% assign ps_off = 100 | minus: ps_off %}
-                <span class="psb-off">-{{ ps_off }}%</span>
-              {% endif %}
             </a>
             <div class="psb-info">
-              <p class="psb-kicker">&#9654; Jogo do dia &middot; key Steam</p>
+              <div class="psb-chips">
+                <span class="psb-chip psb-chip-genre">{{ ps_genre }}</span>
+                {% if v.comparison > v.price %}
+                  {% assign ps_off = v.price | times: 100 | divided_by: v.comparison | round %}
+                  {% assign ps_off = 100 | minus: ps_off %}
+                  <span class="psb-chip psb-chip-off">-{{ ps_off }}%</span>
+                {% endif %}
+                <span class="psb-chip psb-chip-day">&#9654; Jogo do dia</span>
+              </div>
               <h2 class="psb-name">{{ v.name }}</h2>
               <div class="psb-buy">
                 <div>
@@ -114,7 +146,7 @@
                     <p class="psb-from">de <s>{{ v.comparison | priceFormatter }}</s></p>
                   {% endif %}
                   <div class="psb-por">
-                    <span>por</span>
+                    <span class="psb-por-label">por</span>
                     <span class="psb-price">{{ v.price | priceFormatter | replace: "R$", "<small>R$</small>" }}</span>
                   </div>
                 </div>
