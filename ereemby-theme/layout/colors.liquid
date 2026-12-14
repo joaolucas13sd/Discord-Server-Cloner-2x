@@ -203,8 +203,37 @@
   /* -- Inputs ------------------------------------------------------ */
   input:focus, textarea:focus, select:focus { border-color: var(--pixel-green) !important; }
 
-  /* -- Swipers ----------------------------------------------------- */
-  .swiper-pagination-bullet-active { background: var(--pixel-green) !important; }
+  /* -- Swipers: paginação em pílula -------------------------------- */
+  .swiper-pagination-bullet {
+    width: 10px !important; height: 10px !important; border-radius: 999px !important;
+    background: #4a4b50 !important; opacity: 1 !important;
+    transition: width .25s ease, background .25s ease;
+  }
+  .swiper-pagination-bullet-active { width: 32px !important; background: var(--pixel-green) !important; }
+
+  /* -- Card de produto --------------------------------------------- */
+  .ps-card {
+    background: var(--color-bg-surface);
+    border: 1.5px solid var(--color-border);
+    border-radius: 1.75rem;
+    padding: .55rem;
+    transition: border-color .2s, transform .2s, box-shadow .2s;
+  }
+  .ps-card:hover { border-color: var(--pixel-green); transform: translateY(-2px); box-shadow: 0 16px 36px -18px rgba(57,255,136,.35); }
+  .ps-card-img { border-radius: 1.25rem; background: var(--color-bg-subtle); }
+  .ps-card-name { color: #fff; font-size: clamp(.95rem, 1.6vw, 1.15rem); line-height: 1.3; font-weight: 500; }
+  .ps-card-from { color: var(--color-text-faint); font-size: .9rem; line-height: 1.2; margin-bottom: .15rem; }
+  .ps-card-price {
+    color: #fff; font-family: var(--pixel-font-display); font-weight: 700;
+    font-size: clamp(1.15rem, 2vw, 1.5rem); line-height: 1.2; white-space: nowrap;
+  }
+  .ps-card-pix { color: var(--color-text-faint); font-size: .9rem; white-space: nowrap; }
+  .ps-card-flag, .ps-card-off {
+    position: absolute; top: .6rem; padding: .25rem .6rem; border-radius: 999px;
+    font-family: var(--pixel-font-display); font-weight: 700; font-size: .7rem; line-height: 1.2;
+  }
+  .ps-card-flag { left: .6rem; background: rgba(19,20,22,.85); color: #fff; }
+  .ps-card-off  { right: .6rem; background: var(--pixel-green); color: var(--color-bg-base); }
 
   /* -- Scrollbar / seleção ----------------------------------------- */
   ::-webkit-scrollbar { width: 10px; height: 10px; }
