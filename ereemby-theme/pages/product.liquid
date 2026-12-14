@@ -166,11 +166,11 @@
     display: none !important;
   }
   .related-products-swiper .swiper-pagination-bullet {
-    background: #444 !important;
+    background: var(--color-bg-faint) !important;
     opacity: 1;
   }
   .related-products-swiper .swiper-pagination-bullet-active {
-    background: #fff !important;
+    background: var(--pixel-green) !important;
   }
   .related-products-swiper .swiper-slide {
     height: auto !important;
@@ -199,6 +199,82 @@
       flex: 0 0 calc(25% - 18px);
     }
   }
+</style>
+
+<style>
+  /* ================= PIXEL STORE — página de produto ================= */
+  .pixel-product-frame.pixel-product-frame {
+    border: 4px solid var(--pixel-green) !important;
+    box-shadow: 8px 8px 0 0 var(--pixel-pink), 0 0 0 4px var(--pixel-ink) !important;
+    overflow: visible !important;
+  }
+  .pixel-product-frame::before, .pixel-product-frame::after {
+    content: ''; position: absolute; z-index: 5; width: 12px; height: 12px; background: var(--pixel-yellow);
+  }
+  .pixel-product-frame::before { top: -14px; left: -14px; }
+  .pixel-product-frame::after  { bottom: -14px; right: -14px; }
+
+  h1[data-liquid="title"] {
+    font-family: var(--pixel-font-display) !important;
+    font-weight: 400 !important;
+    font-size: clamp(0.95rem, 2.2vw, 1.3rem) !important;
+    line-height: 1.5 !important;
+    text-shadow: 3px 3px 0 var(--pixel-pink);
+  }
+
+  #pixel-price-box {
+    border: 2px dashed var(--pixel-green) !important;
+    box-shadow: none !important;
+    position: relative;
+  }
+  #pixel-price-box::before {
+    content: '\25B6  PREÇO';
+    position: absolute; top: -10px; left: 12px; padding: 0 6px;
+    font-family: var(--pixel-font-display); font-size: .5rem; line-height: 18px;
+    color: var(--pixel-ink); background: var(--pixel-green);
+  }
+  [data-liquid="price"] {
+    font-family: var(--pixel-font-display) !important;
+    font-weight: 400 !important;
+    font-size: clamp(1.1rem, 2.6vw, 1.6rem) !important;
+    color: var(--pixel-green) !important;
+    text-shadow: 3px 3px 0 var(--pixel-ink);
+  }
+  .text-emerald-300 { color: var(--pixel-green) !important; }
+
+  #delivery-marker { border-width: 2px !important; box-shadow: 3px 3px 0 0 var(--pixel-ink); text-transform: uppercase; letter-spacing: .04em; }
+  .text-blue-300   { color: var(--pixel-cyan) !important; }
+  .border-blue-500\/25 { border-color: var(--pixel-cyan) !important; }
+  .text-yellow-300 { color: var(--pixel-yellow) !important; }
+  .border-yellow-500\/25 { border-color: var(--pixel-yellow) !important; }
+
+  .variant-btn { border-width: 2px !important; transition: transform 100ms steps(2, end) !important; }
+  .variant-btn.border-neutral-600 {
+    border-color: var(--pixel-green) !important;
+    box-shadow: 4px 4px 0 0 var(--pixel-pink);
+    transform: translate(-2px, -2px);
+  }
+  .variant-btn:not(.border-neutral-600):hover { border-color: var(--pixel-cyan) !important; }
+
+  .product-thumb.active-thumb, .product-thumb.border-white { border-color: var(--pixel-green) !important; box-shadow: 3px 3px 0 0 var(--pixel-pink); }
+
+  #btn-decrease, #btn-increase { font-family: var(--pixel-font-display); font-size: .9rem !important; }
+  #btn-decrease:hover, #btn-increase:hover { background: var(--pixel-green) !important; color: var(--pixel-ink) !important; }
+
+  #btn-buy-now:not([disabled]) { font-family: var(--pixel-font-display); font-size: .7rem !important; text-transform: uppercase; }
+  #btn-add-cart:not([disabled]) {
+    border: 2px solid var(--pixel-cyan) !important;
+    box-shadow: 4px 4px 0 0 var(--pixel-ink) !important;
+    font-family: var(--pixel-font-display); font-size: .7rem !important; text-transform: uppercase;
+  }
+  #btn-add-cart:not([disabled]):hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 0 var(--pixel-cyan) !important; }
+  #btn-add-cart:not([disabled]):active { transform: translate(3px, 3px); box-shadow: none !important; }
+
+  .product-tab { font-family: var(--pixel-font-display); font-size: .6rem !important; text-transform: uppercase; border-bottom-width: 4px !important; }
+  .product-tab.border-white { border-bottom-color: var(--pixel-green) !important; color: var(--pixel-green) !important; }
+
+  #btn-wishlist:hover { color: var(--pixel-pink) !important; }
+  #btn-share:hover    { color: var(--pixel-cyan) !important; }
 </style>
 
 <div class="min-h-screen bg-black">
@@ -236,7 +312,7 @@
         <!-- Image Gallery -->
         <div class="p-4 sm:p-6 lg:p-10">
           <!-- Main Image -->
-          <div class="relative rounded-xl overflow-hidden bg-neutral-950 shadow-md mb-4 border border-neutral-800" style="aspect-ratio: 16 / 9;">
+          <div class="pixel-product-frame relative rounded-xl overflow-hidden bg-neutral-950 shadow-md mb-4 border border-neutral-800" style="aspect-ratio: 16 / 9;">
             {% if product.images[0] %}
               <img
                 id="main-product-image"
@@ -327,7 +403,7 @@
           </div>
 
           <!-- Price -->
-          <div class="bg-neutral-900 rounded-xl p-4 mb-4 border border-neutral-800">
+          <div id="pixel-price-box" class="bg-neutral-900 rounded-xl p-4 mb-4 border border-neutral-800">
             {% if display_comparison > display_price %}
               <span data-liquid="original-price" class="block text-base text-neutral-400 line-through mb-1">{{ display_comparison | priceFormatter }}</span>
             {% else %}
