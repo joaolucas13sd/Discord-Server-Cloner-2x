@@ -269,6 +269,17 @@
   .pixel-blink { animation: pixelBlink 1s steps(1, end) infinite; }
   @keyframes pixelBlink { 50% { opacity: 0; } }
 
+  /* -- Categorias: compactas no celular ---------------------------- */
+  @media (max-width: 639px) {
+    .ps-cat-card { border-radius: .9rem !important; }
+    .ps-master-cat { padding: .6rem !important; gap: .7rem !important; border-radius: 1rem !important; }
+    .ps-master-cat > div.relative.shrink-0 { width: 3.5rem !important; height: 3.5rem !important; border-radius: .7rem !important; }
+    .ps-master-cat h3 { font-size: .8rem !important; }
+    .ps-master-cat p { display: none !important; }
+    .ps-master-cat span.inline-flex { padding: .25rem .6rem !important; font-size: .7rem !important; border-radius: 999px !important; }
+    .ps-master-cat .flex-col { gap: .35rem !important; }
+  }
+
   /* -- TOPO (header) ----------------------------------------------- */
   .ps-header { background: var(--color-bg-base) !important; border-bottom: 1px solid var(--color-border) !important; box-shadow: none !important; }
   .ps-header .ps-row { height: 88px; }

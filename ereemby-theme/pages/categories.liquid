@@ -27,12 +27,12 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-4">
           {% for category in catalog.categories_all %}
             {% if category.sub_categories and category.sub_categories.size > 0 %}
               <a
                 href="/category/{{ category.slug | default: category.id }}"
-                class="group relative flex items-center gap-4 p-4 bg-neutral-950 border border-neutral-800 hover:border-neutral-500 rounded-2xl overflow-hidden transition-all duration-300 hover:shadow-xl hover:shadow-black/30 hover:-translate-y-1"
+                class="ps-master-cat group relative flex items-center gap-4 p-4 bg-neutral-950 border border-neutral-800 hover:border-neutral-500 rounded-2xl overflow-hidden transition-all duration-300 hover:shadow-xl hover:shadow-black/30 hover:-translate-y-1"
               >
                 {% if category.banner %}
                   <div
@@ -96,12 +96,12 @@
           </div>
         </div>
 
-        <div class="grid gap-3 sm:gap-4 grid-cols-2 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+        <div class="grid gap-2 sm:gap-4 grid-cols-3 min-[480px]:grid-cols-4 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
           {% for category in catalog.categories %}
             <a
               href="/category/{{ category.slug | default: category.id }}"
               style="aspect-ratio: 180 / 250;"
-              class="swiper-slide block w-full group relative bg-neutral-950 border border-neutral-800 hover:border-neutral-500 rounded-2xl overflow-hidden transition-all duration-300 hover:shadow-lg hover:shadow-black/30 hover:-translate-y-1"
+              class="ps-cat-card swiper-slide block w-full group relative bg-neutral-950 border border-neutral-800 hover:border-neutral-500 rounded-2xl overflow-hidden transition-all duration-300 hover:shadow-lg hover:shadow-black/30 hover:-translate-y-1"
             >
               {% if category.icon != '' and category.icon != null %}
                 <img
