@@ -13,7 +13,7 @@
     /* ── Borders ─────────────────────────────────────────── */
     --color-border:        #2a2b30;   /* border-neutral-800 — borda padrão */
     --color-border-subtle: #3a3b40;   /* border-neutral-700 — borda secundária */
-    --color-border-focus:  #4fa83d;   /* border-neutral-500 — hover/focus */
+    --color-border-focus:  #00ff68;   /* border-neutral-500 — hover/focus */
 
     /* ── Text ────────────────────────────────────────────── */
     --color-text-primary:  #ffffff;   /* text-white — título, preço, destaque */
@@ -23,8 +23,8 @@
     --color-text-disabled: #5c5c5c;   /* text-neutral-600 — desabilitado */
 
     /* ── CTA / Ação principal ────────────────────────────── */
-    --color-cta-bg:        #4fa83d;   /* bg-white — botão primário */
-    --color-cta-bg-hover:  #7dffb3;   /* hover:bg-neutral-200 */
+    --color-cta-bg:        #00ff68;   /* bg-white — botão primário */
+    --color-cta-bg-hover:  #5dff9b;   /* hover:bg-neutral-200 */
     --color-cta-text:      #131416;   /* text-black — texto no botão primário */
 
     /* ── Botão secundário ────────────────────────────────── */
@@ -33,8 +33,8 @@
     --color-btn-secondary-text:     #ffffff;
 
     /* ── Acentos semânticos ──────────────────────────────── */
-    --color-success:  #4fa83d;   /* text-green-400  — estoque, confirmações */
-    --color-warning:  #4fa83d;   /* text-yellow-400 — estrelas de avaliação */
+    --color-success:  #00ff68;   /* text-green-400  — estoque, confirmações */
+    --color-warning:  #00ff68;   /* text-yellow-400 — estrelas de avaliação */
     --color-error:    #ff4d6d;   /* text-red-500    — erros, alertas */
     --color-info:     #ffffff;   /* text-blue-400   — informações */
 
@@ -49,7 +49,7 @@
 
     /* ── Sombras ─────────────────────────────────────────── */
     --shadow-card:   0 20px 25px -5px rgba(0,0,0,0.4), 0 8px 10px -6px rgba(0,0,0,0.4);
-    --shadow-cta:    0 10px 24px -6px rgba(79,168,61,0.35);
+    --shadow-cta:    0 10px 24px -6px rgba(0,255,104,0.35);
 
     /* ── Border Radius ───────────────────────────────────── */
     --radius-sm:   0.5rem;    /* rounded-lg  — 8px */
@@ -61,10 +61,10 @@
     --transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
 
     /* ── Pixel Store: acentos neon ───────────────────────── */
-    --pixel-green:   #4fa83d;
+    --pixel-green:   #00ff68;
     --pixel-pink:    #ffffff;   /* paleta 2 cores: branco */
     --pixel-cyan:    #ffffff;   /* paleta 2 cores: branco */
-    --pixel-yellow:  #4fa83d;   /* paleta 2 cores: verde */
+    --pixel-yellow:  #00ff68;   /* paleta 2 cores: verde */
     --pixel-ink:     #08090a;
     --pixel-font-display: 'Nunito', system-ui, sans-serif;
     --pixel-font-body:    'Nunito', system-ui, sans-serif;
@@ -172,7 +172,7 @@
 
   /* -- Sidebar active indicator (category page) -------------------- */
   .sidebar-link::before { background: var(--pixel-green); }
-  .sidebar-link.active  { background: rgba(79,168,61,0.10); }
+  .sidebar-link.active  { background: rgba(0,255,104,0.10); }
   .sidebar-link:hover   { background: rgba(255,255,255,0.04); }
 
   /* ================================================================
@@ -220,7 +220,7 @@
     padding: .55rem;
     transition: border-color .2s, transform .2s, box-shadow .2s;
   }
-  .ps-card:hover { border-color: var(--pixel-green); transform: translateY(-2px); box-shadow: 0 16px 36px -18px rgba(79,168,61,.35); }
+  .ps-card:hover { border-color: var(--pixel-green); transform: translateY(-2px); box-shadow: 0 16px 36px -18px rgba(0,255,104,.35); }
   .ps-card-img { border-radius: 1.25rem; background: var(--color-bg-subtle); }
   .ps-card, .ps-card * { font-family: 'Nunito', system-ui, sans-serif !important; letter-spacing: 0 !important; }
   .ps-card-name { color: #fff; font-size: clamp(1rem, 1.6vw, 1.2rem); line-height: 1.3; font-weight: 600 !important; }
@@ -312,7 +312,7 @@
     flex: 1 1 auto; min-width: 0; height: 44px; display: flex; align-items: center; gap: 9px;
     padding: 0 14px; border-radius: 999px; background: #0b0c0d; cursor: text; text-align: left;
     border: 2px solid var(--pixel-green);
-    box-shadow: 0 0 0 3px rgba(79,168,61,.16), 0 0 16px -3px rgba(79,168,61,.5);
+    box-shadow: 0 0 0 3px rgba(0,255,104,.16), 0 0 16px -3px rgba(0,255,104,.5);
     color: #9b9ea4; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .98rem;
   }
   .ps-search-pill svg { width: 18px; height: 18px; color: var(--pixel-green); flex-shrink: 0; }
@@ -326,13 +326,13 @@
   .ps-search {
     height: 48px; border-radius: 999px !important; background: #0b0c0d !important;
     border: 2px solid var(--pixel-green) !important;
-    box-shadow: 0 0 0 3px rgba(79,168,61,.14), 0 0 18px -4px rgba(79,168,61,.5) !important;
+    box-shadow: 0 0 0 3px rgba(0,255,104,.14), 0 0 18px -4px rgba(0,255,104,.5) !important;
     font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600;
     font-size: 1rem !important; padding-left: 3.1rem !important; color: #fff !important;
     transition: box-shadow .2s;
   }
   .ps-search::placeholder { color: #9b9ea4; opacity: 1; }
-  .ps-search:focus { box-shadow: 0 0 0 4px rgba(79,168,61,.22), 0 0 22px -2px rgba(79,168,61,.6) !important; }
+  .ps-search:focus { box-shadow: 0 0 0 4px rgba(0,255,104,.22), 0 0 22px -2px rgba(0,255,104,.6) !important; }
   .ps-search-icon { left: 1.15rem !important; padding-left: 0 !important; }
   .ps-search-icon svg { width: 20px; height: 20px; color: var(--pixel-green) !important; }
   .ps-caret--input { position: absolute; left: 3.05rem; top: 50%; margin: -.6em 0 0; pointer-events: none; }
@@ -358,10 +358,10 @@
     width: 44px; height: 52px; border-radius: 999px !important;
     display: inline-flex; align-items: center; justify-content: center;
     background: var(--pixel-green) !important; color: #0b0c0d !important;
-    box-shadow: 0 8px 22px -6px rgba(79,168,61,.6);
+    box-shadow: 0 8px 22px -6px rgba(0,255,104,.6);
     transition: transform .15s, box-shadow .2s;
   }
-  .ps-cart-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -6px rgba(79,168,61,.7); }
+  .ps-cart-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -6px rgba(0,255,104,.7); }
   .ps-cart-btn svg { width: 22px; height: 22px; color: #0b0c0d !important; }
   .ps-cart-badge {
     position: absolute; top: -8px; right: -9px;
@@ -426,11 +426,11 @@
   /* -- Títulos de seção (kicker + barra listrada + "Ver todas") ------ */
   .ps-sec { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: .85rem; }
   .ps-sec-text { min-width: 0; }
-  .ps-sec-kicker { display: flex; align-items: center; gap: 12px; margin: 0 0 5px; font-family: 'Rubik', system-ui, sans-serif !important; font-size: .82rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--pixel-green, #4fa83d); }
-  .ps-sec-kicker::before { content: ""; width: 24px; height: 4px; border-radius: 9999px; background: var(--pixel-green, #4fa83d); flex-shrink: 0; }
+  .ps-sec-kicker { display: flex; align-items: center; gap: 12px; margin: 0 0 5px; font-family: 'Rubik', system-ui, sans-serif !important; font-size: .82rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--pixel-green, #00ff68); }
+  .ps-sec-kicker::before { content: ""; width: 24px; height: 4px; border-radius: 9999px; background: var(--pixel-green, #00ff68); flex-shrink: 0; }
   h1.ps-sec-title, h2.ps-sec-title { margin: 0; padding: 0; color: #fff; font-family: 'Rubik', system-ui, sans-serif !important; font-weight: 800 !important; font-size: clamp(1.4rem, 5.6vw, 2.2rem) !important; line-height: 1.1 !important; letter-spacing: -.01em !important; text-transform: none !important; }
   .ps-sec-link { flex-shrink: 0; display: inline-flex; align-items: center; gap: 10px; padding: 9px 15px; border-radius: 9999px; background: #151618; border: 1px solid #2a2b30; color: #fff !important; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .9rem; white-space: nowrap; transition: border-color .15s, background .15s; }
-  .ps-sec-link:hover { border-color: var(--pixel-green, #4fa83d); background: #202125; }
+  .ps-sec-link:hover { border-color: var(--pixel-green, #00ff68); background: #202125; }
   .ps-sec-link svg { width: 16px; height: 16px; }
   @media (min-width: 640px) {
     .ps-sec { margin-bottom: 1.25rem; }
