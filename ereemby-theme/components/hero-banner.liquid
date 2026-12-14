@@ -97,6 +97,17 @@
     .psb-cta { font-size: 1.6rem; padding: 16px 26px 14px; }
     .psb-nav { padding: 18px 24px 26px; }
   }
+  .psb-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s ease; z-index: 0; background: #000; }
+  .psb-media.is-playing .psb-video { opacity: 1; }
+  .psb-media.is-playing img { animation: none !important; }
+  .psb-sound { position: absolute; right: 12px; bottom: 44px; z-index: 3; width: 38px; height: 38px; border-radius: 9999px; display: none; align-items: center; justify-content: center; color: #fff; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); backdrop-filter: blur(6px); cursor: pointer; }
+  .psb-media.is-playing .psb-sound { display: inline-flex; }
+  .psb-sound svg { width: 18px; height: 18px; }
+  .psb-sound .psb-ico-on { display: none; }
+  .psb-sound.is-on { background: var(--pixel-green, #39ff88); color: #0b0c0d; border-color: transparent; }
+  .psb-sound.is-on .psb-ico-on { display: block; }
+  .psb-sound.is-on .psb-ico-off { display: none; }
+  @media (min-width: 1024px) { .psb-sound { bottom: 14px; right: 14px; } }
 </style>
 
 <section class="psb" id="ps-banner" aria-roledescription="carrossel" aria-label="Jogos em destaque">
@@ -179,15 +190,101 @@
   {% endif %}
 </section>
 
+<script src="{{ 'steam-trailers.js' | asset_url }}"></script>
 <script>
   (function () {
     var root = document.getElementById('ps-banner');
     if (!root) return;
     var slides = root.querySelectorAll('.psb-slide');
     var dots = root.querySelectorAll('.psb-dot');
-    var total = slides.length, cur = 0, timer = null, TIME = 7000;
-    if (total < 2) return;
+    var total = slides.length, cur = 0, timer = null;
+    var TIME = 12000;              // tempo de cada jogo (com trailer)
+    var START_AT = 3;              // pula as logos do começo do trailer
+    var BASE = 'https://video.akamai.steamstatic.com/store_trailers/';
+    var END = '/hls_264_master.m3u8';
+    var TRAILERS = window.PS_TRAILERS || {};
+    var muted = true, hls = null, hlsLoader = null;
+    var conn = navigator.connection || {};
+    var allowVideo = !conn.saveData && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     root.style.setProperty('--psb-time', (TIME / 1000) + 's');
+
+    function loadHls() {
+      if (window.Hls) return Promise.resolve(window.Hls);
+      if (!hlsLoader) hlsLoader = new Promise(function (res, rej) {
+        var sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
+        sc.onload = function () { res(window.Hls); }; sc.onerror = rej;
+        document.head.appendChild(sc);
+      });
+      return hlsLoader;
+    }
+
+    function trailerFor(slide) {
+      var img = slide.querySelector('.psb-media img');
+      var m = img && img.getAttribute('src').match(/\/apps\/(\d+)\//);
+      return m && TRAILERS[m[1]] ? BASE + TRAILERS[m[1]] + END : null;
+    }
+
+    function stopVideo() {
+      if (hls) { hls.destroy(); hls = null; }
+      root.querySelectorAll('.psb-video').forEach(function (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); });
+      root.querySelectorAll('.psb-media.has-video').forEach(function (m) { m.classList.remove('has-video', 'is-playing'); });
+    }
+
+    function syncSound() {
+      root.querySelectorAll('.psb-sound').forEach(function (b) {
+        b.classList.toggle('is-on', !muted);
+        b.setAttribute('aria-label', muted ? 'Ativar som' : 'Desativar som');
+      });
+      var v = root.querySelector('.psb-video');
+      if (v) v.muted = muted;
+    }
+
+    function playVideo(slide) {
+      stopVideo();
+      if (!allowVideo) return;
+      var url = trailerFor(slide);
+      var media = slide.querySelector('.psb-media');
+      if (!url || !media) return;
+
+      var v = document.createElement('video');
+      v.className = 'psb-video';
+      v.muted = muted; v.loop = true; v.autoplay = true; v.playsInline = true;
+      v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+      media.insertBefore(v, media.querySelector('.psb-sound'));
+      media.classList.add('has-video');
+
+      var started = false;
+      v.addEventListener('loadedmetadata', function () {
+        if (!started && v.duration > START_AT + 8) { try { v.currentTime = START_AT; } catch (e) {} }
+        started = true;
+      });
+      v.addEventListener('playing', function () { media.classList.add('is-playing'); });
+      var fail = function () { if (v.parentNode) { stopVideo(); } };
+      var play = function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); };
+
+      if (v.canPlayType('application/vnd.apple.mpegurl')) {
+        v.src = url; v.addEventListener('error', fail); play(); return;
+      }
+      loadHls().then(function (Hls) {
+        if (!v.parentNode) return;
+        if (!Hls || !Hls.isSupported()) return fail();
+        hls = new Hls({ capLevelToPlayerSize: true, startLevel: 1, maxBufferLength: 15 });
+        hls.on(Hls.Events.ERROR, function (_, d) { if (d && d.fatal) fail(); });
+        hls.loadSource(url); hls.attachMedia(v);
+        hls.on(Hls.Events.MANIFEST_PARSED, play);
+      }).catch(fail);
+    }
+
+    // botão de som em cada arte
+    slides.forEach(function (s) {
+      var media = s.querySelector('.psb-media');
+      if (!media || !trailerFor(s)) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'psb-sound'; b.setAttribute('aria-label', 'Ativar som');
+      b.innerHTML = '<svg class="psb-ico-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M23 9l-6 6M17 9l6 6"/></svg><svg class="psb-ico-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg>';
+      media.appendChild(b);
+    });
 
     function go(i) {
       cur = (i + total) % total;
@@ -196,22 +293,30 @@
         d.classList.remove('is-active');
         if (k === cur) { void d.offsetWidth; d.classList.add('is-active'); }
       });
-      var dot = dots[cur];
-      if (dot && dot.parentNode.scrollWidth > dot.parentNode.clientWidth) {
-        dot.parentNode.scrollLeft = dot.offsetLeft - dot.parentNode.clientWidth / 2 + dot.clientWidth / 2;
-      }
+      playVideo(slides[cur]);
       restart();
     }
-    function restart() { clearTimeout(timer); if (!root.classList.contains('is-paused')) timer = setTimeout(function () { go(cur + 1); }, TIME); }
+    function restart() {
+      clearTimeout(timer);
+      if (total > 1 && !root.classList.contains('is-paused') && muted) timer = setTimeout(function () { go(cur + 1); }, TIME);
+    }
 
     root.addEventListener('click', function (e) {
+      var snd = e.target.closest('.psb-sound');
+      if (snd) {
+        e.preventDefault(); e.stopPropagation();
+        muted = !muted; syncSound();
+        root.classList.toggle('is-paused', !muted);   // com som ligado, não troca de jogo sozinho
+        restart();
+        return;
+      }
       var b = e.target.closest('[data-psb],[data-go]');
       if (!b) return;
       if (b.dataset.go) go(parseInt(b.dataset.go, 10) - 1);
       else go(cur + (b.dataset.psb === 'next' ? 1 : -1));
     });
     root.addEventListener('mouseenter', function () { root.classList.add('is-paused'); clearTimeout(timer); });
-    root.addEventListener('mouseleave', function () { root.classList.remove('is-paused'); restart(); });
+    root.addEventListener('mouseleave', function () { if (muted) root.classList.remove('is-paused'); restart(); });
 
     var x0 = null, y0 = null;
     root.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -220,6 +325,21 @@
       var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
       if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1));
       x0 = null;
+    });
+
+    // só carrega vídeo quando o banner está na tela
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (en) {
+        en.forEach(function (x) {
+          if (x.isIntersecting) { if (!root.querySelector('.psb-video')) playVideo(slides[cur]); }
+          else { var v = root.querySelector('.psb-video'); if (v) v.pause(); }
+        });
+      }, { threshold: 0.25 }).observe(root);
+    } else { playVideo(slides[cur]); }
+    document.addEventListener('visibilitychange', function () {
+      var v = root.querySelector('.psb-video');
+      if (!v) return;
+      if (document.hidden) v.pause(); else { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
     });
     restart();
   })();
