@@ -66,12 +66,14 @@
      ancorados ao viewport (não ao botão), evitando que estourem a tela. */
   @media (max-width: 639px) {
     #cart-dropdown,
-    #wishlist-dropdown {
+    #wishlist-dropdown,
+    #user-dropdown {
       position: fixed !important;
-      top: 68px !important;
+      top: 86px !important;
       left: 12px !important;
       right: 12px !important;
       width: auto !important;
+      max-width: none !important;
       margin-top: 0 !important;
     }
   }
@@ -119,47 +121,71 @@
   })();
 </script>
 
-<header class="ps-header bg-black border-b border-neutral-800 shadow-lg sticky top-0 z-40">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <div class="ps-row flex justify-between items-center gap-3">
-      <div class="flex">
-        <div class="flex items-center">
-          <a href="/" class="flex items-center gap-3 pr-2 sm:pr-4">
-            {% if store.icon %}
-              <img src="{{ store.icon }}" alt="{{ store.name }}" class="ps-logo-img flex-shrink-0">
-            {% endif %}
-            <span class="ps-logo-name line-clamp-2">
-              {{- store.name | default: 'nome da loja' -}}
-            </span>
-          </a>
-        </div>
-      </div>
+{%- comment -%} Marca exibida no topo (troque aqui se o nome mudar) {%- endcomment -%}
+{% assign ps_brand_a = 'jaca' %}
+{% assign ps_brand_b = 'shop' %}
 
-      <div class="hidden sm:flex flex-1 items-center justify-center px-4">
+{%- comment -%} Link de suporte: Discord > WhatsApp (número ou URL) > Telegram {%- endcomment -%}
+{% assign ps_support = '' %}
+{% if social.discord != blank %}
+  {% assign ps_support = social.discord %}
+{% elsif social.whatsapp != blank %}
+  {% assign ps_wpp = social.whatsapp | strip %}
+  {% if ps_wpp contains 'http' %}
+    {% assign ps_support = ps_wpp %}
+  {% elsif ps_wpp contains 'wa.me' %}
+    {% assign ps_support = 'https://' | append: ps_wpp %}
+  {% else %}
+    {% assign ps_wpp = ps_wpp | remove: '+' | remove: ' ' | remove: '-' | remove: '(' | remove: ')' %}
+    {% assign ps_support = 'https://wa.me/' | append: ps_wpp %}
+  {% endif %}
+{% elsif social.telegram != blank %}
+  {% assign ps_support = social.telegram %}
+{% endif %}
+
+<header class="ps-header">
+  <div class="ps-header-inner">
+    <div class="ps-row">
+      <a href="/" class="ps-brand" aria-label="{{ ps_brand_a }}{{ ps_brand_b }}: página inicial">
+        {% if store.icon != blank %}
+          <img src="{{ store.icon }}" alt="" class="ps-logo-img">
+        {% endif %}
+        <span class="ps-wordmark{% if store.icon != blank %} ps-wordmark--with-icon{% endif %}">{{ ps_brand_a }}<b>{{ ps_brand_b }}</b></span>
+      </a>
+
+      <!-- Busca (celular): abre a busca em tela cheia -->
+      <button id="mobile-search-btn" type="button" class="ps-search-pill sm:hidden" aria-label="Pesquisar produtos">
+        <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/>
+          <path d="m20 20-3.6-3.6"/>
+        </svg>
+        <i class="ps-caret" aria-hidden="true"></i><span class="ps-search-ph">Buscar...</span>
+      </button>
+
+      <!-- Busca (computador) -->
+      <div class="ps-search-wrap hidden sm:flex">
         <div class="max-w-xl w-full relative group">
-          <label for="search" class="sr-only">Pesquisar produtos</label>
-          <div class="relative text-neutral-400 focus-within:text-white transition-all duration-300">
-            <div class="ps-search-icon pointer-events-none absolute inset-y-0 left-0 pl-3 flex items-center">
-              <svg
-                class="w-6 h-6 text-neutral-500 group-focus-within:text-white transition-colors"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          <label for="search-input" class="sr-only">Pesquisar produtos</label>
+          <div class="relative">
+            <div class="ps-search-icon pointer-events-none absolute inset-y-0 left-0 flex items-center">
+              <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/>
+                <path d="m20 20-3.6-3.6"/>
               </svg>
             </div>
             <input
               id="search-input"
               name="search"
-              class="ps-search block w-full bg-neutral-900/50 border border-neutral-800 rounded-xl py-2 pl-10 pr-10 text-sm placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-white/30 focus:border-white/50 focus:bg-black transition-all"
+              class="ps-search block w-full pr-10 focus:outline-none"
               placeholder="Buscar..."
               type="text"
               autocomplete="off"
             >
+            <i class="ps-caret ps-caret--input" aria-hidden="true"></i>
             <button
               id="search-clear"
-              class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-neutral-500 hover:text-white transition-colors"
+              class="hidden absolute inset-y-0 right-0 pr-4 flex items-center text-neutral-500 hover:text-white transition-colors"
+              aria-label="Limpar busca"
             >
               <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
@@ -169,7 +195,7 @@
           <!-- Search Results Dropdown -->
           <div
             id="search-results"
-            class="hidden absolute left-0 sm:left-auto sm:right-0 mt-3 w-[calc(100vw-32px)] sm:w-96 bg-neutral-950 border border-neutral-800 rounded-2xl shadow-2xl shadow-black/80 backdrop-blur-md overflow-hidden z-50 transform origin-top transition-all duration-200"
+            class="hidden absolute left-0 right-0 mt-3 bg-neutral-950 border border-neutral-800 rounded-2xl shadow-2xl shadow-black/80 backdrop-blur-md overflow-hidden z-50 transform origin-top transition-all duration-200"
           >
             <div class="px-4 py-2 border-b border-neutral-900 bg-neutral-900/40">
               <span class="text-[10px] font-bold text-neutral-500 uppercase tracking-widest"
@@ -195,26 +221,12 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2 sm:gap-3">
-        <!-- Mobile Search Button -->
-        <button
-          id="mobile-search-btn"
-          class="ps-icon-btn sm:hidden"
-          aria-label="Pesquisar"
-        >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-          </svg>
-        </button>
-        <!-- Support Button -->
-        {% assign ps_support = social.discord | default: social.whatsapp | default: social.telegram %}
-        {% if ps_support %}
-          <a href="{{ ps_support }}" target="_blank" rel="noopener" class="ps-icon-btn hidden sm:inline-flex" aria-label="Suporte" title="Suporte">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-              <path d="M3 14v-2a9 9 0 0 1 18 0v2"/>
-              <path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"/>
-              <path d="M3 15a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"/>
-              <path d="M18 17v1a3 3 0 0 1-3 3h-2"/>
+      <div class="ps-actions">
+        <!-- Suporte (no celular some quando o cliente está logado, para caber o perfil) -->
+        {% if ps_support != '' %}
+          <a href="{{ ps_support }}" target="_blank" rel="noopener" class="ps-icon-btn{% if user.name %} hidden sm:inline-flex{% endif %}" aria-label="Suporte" title="Suporte">
+            <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>
             </svg>
           </a>
         {% endif %}
@@ -295,16 +307,17 @@
             aria-label="Carrinho"
           >
             <svg
-              class="w-7 h-7"
               fill="none"
               stroke="currentColor"
-              stroke-width="2.2"
+              stroke-width="2.3"
               stroke-linecap="round"
               stroke-linejoin="round"
               viewBox="0 0 24 24"
+              aria-hidden="true"
             >
-              <path d="M6 7h12l-1 13H7L6 7z"/>
-              <path d="M9 10V6a3 3 0 0 1 6 0v4"/>
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/>
+              <path d="M3 6h18"/>
+              <path d="M16 10a4 4 0 0 1-8 0"/>
             </svg>
             <span
               id="cart-badge"
@@ -388,7 +401,7 @@
           <div class="relative" id="user-wrapper">
             <button
               id="user-btn"
-              class="flex items-center gap-2 p-1.5 sm:pl-2 sm:pr-3 h-[52px] rounded-full border border-neutral-700 text-neutral-300 hover:text-white hover:bg-neutral-800/80 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-neutral-600"
+              class="ps-user-btn focus:outline-none"
               aria-label="Perfil"
               aria-haspopup="menu"
               aria-expanded="false"
@@ -520,7 +533,8 @@
             })();
           </script>
         {% else %}
-          <!-- Mobile: login icon (links direto p/ /login) -->
+          <!-- Celular: ícone de entrar só quando não há link de suporte (o topo fica com 4 itens, como no modelo) -->
+          {% if ps_support == '' %}
           <a
             href="/login"
             class="ps-icon-btn sm:hidden"
@@ -530,12 +544,9 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
             </svg>
           </a>
+          {% endif %}
           <!-- Desktop: botão "Entrar" -->
-          <a href="/login" class="hidden sm:flex sm:items-center">
-            <button class="ps-login-btn focus:outline-none">
-              Entrar
-            </button>
-          </a>
+          <a href="/login" class="ps-login-btn hidden sm:inline-flex">Entrar</a>
         {% endif %}
       </div>
     </div>

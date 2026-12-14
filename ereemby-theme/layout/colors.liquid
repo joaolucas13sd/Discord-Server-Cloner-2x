@@ -1,6 +1,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Rubik:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Anton&family=Rubik:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
   :root {
     /* ── Backgrounds ─────────────────────────────────────── */
@@ -280,62 +280,144 @@
     .ps-master-cat .flex-col { gap: .35rem !important; }
   }
 
-  /* -- TOPO (header) ----------------------------------------------- */
-  .ps-header { background: var(--color-bg-base) !important; border-bottom: 1px solid var(--color-border) !important; box-shadow: none !important; }
-  .ps-header .ps-row { height: 72px; }
-  .ps-logo-img { width: 46px; height: 46px; border-radius: 13px; object-fit: cover; }
-  .ps-logo-name {
-    font-family: var(--pixel-font-display); font-weight: 700; font-size: clamp(1rem, 2vw, 1.5rem);
-    color: #fff; line-height: 1.2;
+  /* -- TOPO: barra flutuante de vidro fosco ------------------------ */
+  .ps-header {
+    position: sticky !important; top: 10px; z-index: 40;
+    width: calc(100% - 20px); max-width: 1248px; margin: 10px auto 0;
+    border-radius: 20px; background: transparent !important;
+    border: 0 !important; box-shadow: none !important;
   }
+  /* o desfoque fica no ::before para não prender os menus "fixed" dentro do topo */
+  .ps-header::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    border-radius: inherit;
+    background: linear-gradient(180deg, rgba(16,17,19,.80), rgba(9,10,11,.72));
+    -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+    border: 1px solid rgba(255,255,255,.075);
+    box-shadow: 0 16px 36px -12px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .ps-header-inner { padding: 0 16px 0 18px; }
+  .ps-row { display: flex; align-items: center; gap: 10px; height: 66px; }
+  .ps-brand { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; text-decoration: none; }
+  .ps-logo-img { width: 40px; height: 40px; border-radius: 12px; object-fit: cover; flex-shrink: 0; }
+  .ps-wordmark {
+    font-family: 'Rubik', system-ui, sans-serif !important; font-weight: 800; font-size: 1.42rem;
+    letter-spacing: -.035em; line-height: 1; color: #fff; white-space: nowrap;
+  }
+  .ps-wordmark b { font-weight: 800; color: var(--pixel-green); }
+  .ps-wordmark--with-icon { display: none; }
+
+  /* busca: pílula com contorno verde e cursor piscando */
+  .ps-search-pill {
+    flex: 1 1 auto; min-width: 0; height: 44px; display: flex; align-items: center; gap: 9px;
+    padding: 0 14px; border-radius: 999px; background: #0b0c0d; cursor: text; text-align: left;
+    border: 2px solid var(--pixel-green);
+    box-shadow: 0 0 0 3px rgba(79,168,61,.16), 0 0 16px -3px rgba(79,168,61,.5);
+    color: #9b9ea4; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .98rem;
+  }
+  .ps-search-pill svg { width: 18px; height: 18px; color: var(--pixel-green); flex-shrink: 0; }
+  .ps-search-ph { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ps-caret {
+    display: inline-block; flex-shrink: 0; width: 2px; height: 1.2em; margin-right: -6px;
+    background: #fff; border-radius: 1px; animation: psCaret 1.05s steps(1) infinite;
+  }
+  @keyframes psCaret { 50% { opacity: 0; } }
+  .ps-search-wrap { flex: 1 1 auto; min-width: 0; align-items: center; justify-content: center; padding: 0 8px; }
   .ps-search {
-    height: 46px; border-radius: 999px !important;
-    background: var(--color-bg-subtle) !important; border: 1px solid var(--color-border-subtle) !important;
-    font-size: 1rem !important; padding-left: 3.25rem !important; color: #fff !important;
+    height: 48px; border-radius: 999px !important; background: #0b0c0d !important;
+    border: 2px solid var(--pixel-green) !important;
+    box-shadow: 0 0 0 3px rgba(79,168,61,.14), 0 0 18px -4px rgba(79,168,61,.5) !important;
+    font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600;
+    font-size: 1rem !important; padding-left: 3.1rem !important; color: #fff !important;
+    transition: box-shadow .2s;
   }
-  .ps-search::placeholder { color: var(--color-text-faint); }
-  .ps-search:focus { border-color: var(--pixel-green) !important; box-shadow: 0 0 0 3px rgba(79,168,61,.15) !important; }
+  .ps-search::placeholder { color: #9b9ea4; opacity: 1; }
+  .ps-search:focus { box-shadow: 0 0 0 4px rgba(79,168,61,.22), 0 0 22px -2px rgba(79,168,61,.6) !important; }
   .ps-search-icon { left: 1.15rem !important; padding-left: 0 !important; }
+  .ps-search-icon svg { width: 20px; height: 20px; color: var(--pixel-green) !important; }
+  .ps-caret--input { position: absolute; left: 3.05rem; top: 50%; margin: -.6em 0 0; pointer-events: none; }
+  .ps-search:focus ~ .ps-caret--input,
+  .ps-search:not(:placeholder-shown) ~ .ps-caret--input { display: none; }
+
+  /* botões redondos escuros (suporte, entrar, perfil) */
+  .ps-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .ps-icon-btn {
-    width: 46px; height: 46px; border-radius: 999px !important;
+    width: 42px; height: 42px; flex-shrink: 0; border-radius: 999px !important;
     display: inline-flex; align-items: center; justify-content: center;
-    background: transparent !important; color: #fff !important;
-    border: 1px solid var(--color-border-subtle) !important;
+    background: #121315 !important; color: #fff !important;
+    border: 1px solid #24262a !important;
     transition: border-color .2s, background .2s;
   }
+  .ps-icon-btn svg { width: 20px; height: 20px; }
   @media (min-width: 640px) { .ps-icon-btn.sm\:hidden { display: none !important; } }
   @media (max-width: 639px) { .ps-icon-btn.hidden { display: none !important; } }
-  .ps-icon-btn:hover { border-color: var(--pixel-green) !important; background: var(--color-bg-subtle) !important; }
+  .ps-icon-btn:hover { border-color: var(--pixel-green) !important; background: #17181b !important; }
+
+  /* carrinho: cápsula verde com contador */
   .ps-cart-btn {
-    width: 52px; height: 52px; border-radius: 999px !important;
+    width: 44px; height: 52px; border-radius: 999px !important;
     display: inline-flex; align-items: center; justify-content: center;
-    background: var(--pixel-green) !important; color: var(--color-bg-base) !important;
-    box-shadow: 0 8px 24px -6px rgba(79,168,61,.45);
+    background: var(--pixel-green) !important; color: #0b0c0d !important;
+    box-shadow: 0 8px 22px -6px rgba(79,168,61,.6);
     transition: transform .15s, box-shadow .2s;
   }
-  .ps-cart-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -6px rgba(79,168,61,.6); }
-  .ps-cart-btn svg { color: var(--color-bg-base) !important; }
+  .ps-cart-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -6px rgba(79,168,61,.7); }
+  .ps-cart-btn svg { width: 22px; height: 22px; color: #0b0c0d !important; }
   .ps-cart-badge {
-    position: absolute; top: -6px; right: -6px;
-    min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px !important;
-    background: var(--color-bg-base) !important; color: var(--pixel-green) !important;
-    border: 2px solid var(--pixel-green) !important;
-    font-family: var(--pixel-font-display); font-weight: 700; font-size: .8rem !important; line-height: 1;
+    position: absolute; top: -8px; right: -9px;
+    min-width: 24px; height: 24px; padding: 0 5px; border-radius: 999px !important;
+    background: var(--pixel-green) !important; color: #0b0c0d !important;
+    border: 2.5px solid #0b0c0d !important;
+    font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .78rem !important; line-height: 1;
     align-items: center; justify-content: center; box-shadow: none !important;
   }
+  .ps-user-btn {
+    display: inline-flex; align-items: center; gap: 8px; height: 42px; min-width: 42px; padding: 0 6px;
+    justify-content: center; border-radius: 999px; background: #121315; color: #d4d4d4;
+    border: 1px solid #24262a; transition: border-color .2s, background .2s;
+  }
+  .ps-user-btn:hover { border-color: var(--pixel-green); color: #fff; }
   .ps-login-btn {
-    height: 46px; padding: 0 1.25rem; border-radius: 999px !important;
-    background: var(--pixel-green) !important; color: var(--color-bg-base) !important;
-    font-family: var(--pixel-font-display); font-weight: 700; font-size: .9rem; text-transform: uppercase;
+    height: 46px; padding: 0 1.3rem; border-radius: 999px !important;
+    align-items: center; justify-content: center;
+    background: #fff !important; color: #0b0c0d !important;
+    font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800; font-size: .95rem;
+    transition: background .2s;
   }
+  .ps-login-btn:hover { background: #e9e9e9 !important; }
+
   @media (max-width: 639px) {
-    .ps-header .ps-row { height: 60px; }
-    .ps-logo-img { width: 38px; height: 38px; border-radius: 11px; }
-    .ps-logo-name { font-size: 1rem; }
-    .ps-icon-btn { width: 40px; height: 40px; }
-    .ps-cart-btn { width: 44px; height: 44px; }
-    .ps-cart-badge { min-width: 22px; height: 22px; top: -5px; right: -5px; font-size: .72rem !important; }
+    /* no celular: logo | busca | botão escuro | carrinho (o carrinho sempre por último) */
+    #cart-wrapper { order: 9; }
   }
+  @media (max-width: 430px) {
+    .ps-header-inner { padding: 0 14px 0 16px; }
+    .ps-row { gap: 8px; }
+    .ps-wordmark { font-size: 1.3rem; }
+    .ps-search-pill { padding: 0 12px; gap: 8px; }
+  }
+  @media (max-width: 380px) {
+    .ps-header-inner { padding: 0 12px 0 14px; }
+    .ps-wordmark { font-size: 1.18rem; }
+    .ps-search-pill { padding: 0 10px; gap: 7px; font-size: .92rem; }
+    .ps-search-pill svg { width: 16px; height: 16px; }
+    .ps-actions { gap: 6px; }
+  }
+  @media (min-width: 640px) {
+    .ps-search-pill { display: none !important; }
+    .ps-header { top: 12px; margin-top: 12px; width: calc(100% - 32px); border-radius: 24px; }
+    .ps-header-inner { padding: 0 18px 0 26px; }
+    .ps-row { height: 76px; gap: 14px; }
+    .ps-wordmark { font-size: 1.7rem; }
+    .ps-wordmark--with-icon { display: inline; }
+    .ps-logo-img { width: 44px; height: 44px; }
+    .ps-actions { gap: 10px; }
+    .ps-icon-btn { width: 46px; height: 46px; }
+    .ps-cart-btn { width: 48px; height: 56px; }
+    .ps-cart-btn svg { width: 24px; height: 24px; }
+    .ps-user-btn { height: 46px; padding: 0 12px 0 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ps-caret { animation: none; } }
 
   @media (prefers-reduced-motion: reduce) {
     .pixel-blink { animation: none; }
