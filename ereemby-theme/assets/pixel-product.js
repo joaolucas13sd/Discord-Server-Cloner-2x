@@ -221,6 +221,10 @@
 
     function initTrailer() {
         if (!VARIANTS.length) return;
+        // Abriu o link de um jogo específico (ex.: banner da home): mostra o trailer.
+        const last = window.location.pathname.split('/').filter(Boolean).pop();
+        const linked = VARIANTS.find(v => String(v.id) === last);
+        if (linked && appIdOf(linked)) setTimeout(() => showTrailer(linked), 300);
         document.addEventListener('click', e => {
             const t = e.target;
             if (t.closest && t.closest('.product-thumb')) { removeTrailer(); return; }

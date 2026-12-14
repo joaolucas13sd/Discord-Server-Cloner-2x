@@ -1,164 +1,195 @@
+{% comment %}
+  PIXEL STORE — Banner de jogos em destaque.
+  Um jogo de cada produto (gênero) da categoria "Jogos Steam".
+  O jogo escolhido muda a cada 24h (vira à meia-noite de Brasília).
+  Se o gênero tiver jogos com estoque, escolhe só entre eles.
+{% endcomment %}
 
+{% assign ps_now = "now" | date: "%s" | plus: 0 | minus: 10800 %}
+{% assign ps_day = ps_now | divided_by: 86400 | floor %}
+
+{% assign ps_cat = nil %}
+{% for c in catalog.categories %}
+  {% assign ps_cn = c.name | downcase | strip %}
+  {% if ps_cn == 'jogos steam' %}
+    {% assign ps_cat = c %}
+    {% break %}
+  {% endif %}
+{% endfor %}
+
+{% assign ps_slides = 0 %}
+{% if ps_cat %}
+  {% for p in ps_cat.products %}
+    {% if p.variants.size > 0 %}{% assign ps_slides = ps_slides | plus: 1 %}{% endif %}
+  {% endfor %}
+{% endif %}
+
+{% if ps_slides > 0 %}
 <style>
-  @keyframes heroSlideUp {
-    from { opacity: 0; transform: translateY(22px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes heroFloat {
-    0%, 100% { transform: translateY(0px); }
-    50%       { transform: translateY(-13px); }
-  }
-  @keyframes heroOrb {
-    0%, 100% { opacity: 0.6; transform: scale(1); }
-    50%       { opacity: 1;   transform: scale(1.12); }
-  }
-  @keyframes heroIconShine {
-    0%, 100% { box-shadow: 0 0 30px 6px rgba(255,255,255,0.05); }
-    50%       { box-shadow: 0 0 60px 14px rgba(255,255,255,0.10); }
-  }
-  @keyframes heroOrbit {
-    from { transform: rotate(0deg); }
-    to   { transform: rotate(360deg); }
-  }
-  @keyframes heroPing {
-    0%   { transform: scale(1); opacity: 0.7; }
-    70%  { transform: scale(2); opacity: 0; }
-    100% { transform: scale(2); opacity: 0; }
-  }
+  .psb { position: relative; overflow: hidden; background: var(--color-bg-base, #131416); }
+  .psb-track { position: relative; }
+  .psb-slide { display: none; position: relative; }
+  .psb-slide.is-active { display: block; animation: psbIn .45s ease-out both; }
+  @keyframes psbIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+  .psb-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: blur(28px) saturate(1.3); transform: scale(1.25); opacity: .45; }
+  .psb-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(19,20,22,.35) 0%, rgba(19,20,22,.85) 70%, #131416 100%); }
+  .psb-inner { position: relative; z-index: 1; max-width: 80rem; margin: 0 auto; padding: 18px 16px 8px; display: grid; gap: 16px; align-items: center; }
+  @media (min-width: 1024px) { .psb-inner { grid-template-columns: 1fr 1.15fr; gap: 48px; padding: 44px 24px 16px; } .psb-media { order: 2; } }
 
-  .hu { animation: heroSlideUp 0.65s ease-out both; }
-  .hu1 { animation-delay: 0.05s; }
-  .hu2 { animation-delay: 0.17s; }
-  .hu3 { animation-delay: 0.28s; }
-  .hu4 { animation-delay: 0.39s; }
-  .hu5 { animation-delay: 0.50s; }
+  .psb-media { position: relative; border-radius: 18px; overflow: hidden; aspect-ratio: 460 / 215; background: #0b0c0d; border: 2px solid rgba(57,255,136,.35); box-shadow: 0 18px 50px -18px rgba(57,255,136,.35); }
+  .psb-media img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: auto; }
+  .psb-genre { position: absolute; top: 10px; left: 10px; font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.15rem; line-height: 1; letter-spacing: .04em; text-transform: uppercase; color: #0b0c0d; background: var(--pixel-green, #39ff88); padding: 6px 10px 5px; border-radius: 8px; }
+  .psb-off { position: absolute; top: 10px; right: 10px; font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.15rem; line-height: 1; color: #fff; background: rgba(0,0,0,.7); border: 1px solid rgba(255,255,255,.25); padding: 6px 9px 5px; border-radius: 8px; }
 
-  .hero-frame {
-    position: relative; padding: 10px; border-radius: 2rem;
-    background: var(--color-bg-subtle);
-    border: 2px solid var(--pixel-green);
-    box-shadow: 0 20px 60px -15px rgba(57,255,136,0.35);
-  }
-  .hero-frame img { border-radius: 1.5rem; }
-  @media (prefers-reduced-motion: reduce) {
-    .hu { animation: none !important; }
-  }
+  .psb-kicker { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.2rem; letter-spacing: .06em; color: var(--pixel-green, #39ff88); text-transform: uppercase; margin-bottom: 2px; }
+  .psb-name { font-family: 'Jersey 10', 'Pixelify Sans', monospace !important; font-weight: 400 !important; font-size: clamp(2.3rem, 7.5vw, 4.2rem) !important; line-height: .92 !important; letter-spacing: .01em !important; color: #fff; text-transform: uppercase; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  .psb-buy { margin-top: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .psb-from { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 1.05rem; color: #a0a1a6; }
+  .psb-from s { color: #a0a1a6; }
+  .psb-por { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .psb-por > span { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; color: #fff; font-size: 1.05rem; }
+  .psb-por > .psb-price, .psb-price { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: clamp(2.6rem, 8vw, 3.4rem); line-height: 1; color: #0b0c0d; background: var(--pixel-green, #39ff88); padding: 4px 12px 2px; border-radius: 10px; transform: rotate(-2deg); display: inline-block; box-shadow: 4px 4px 0 rgba(0,0,0,.55); }
+  .psb-por > .psb-price small { font-size: .55em; margin-right: 2px; }
+  .psb-cta { display: inline-flex; align-items: center; gap: 10px; font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.6rem; line-height: 1; text-transform: uppercase; letter-spacing: .03em; color: #0b0c0d !important; background: var(--pixel-green, #39ff88); padding: 14px 22px 12px; border-radius: 9999px; box-shadow: 0 10px 30px -10px rgba(57,255,136,.7); transition: transform .15s; }
+  .psb-cta:hover { transform: translateY(-2px); }
+  .psb-cta svg { width: 22px; height: 22px; }
+
+  .psb-nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px 22px; }
+  .psb-arrow { width: 46px; height: 46px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #202125; border: 1px solid #2a2b30; flex-shrink: 0; transition: border-color .15s; }
+  .psb-arrow:hover { border-color: var(--pixel-green, #39ff88); }
+  .psb-arrow svg { width: 20px; height: 20px; }
+  .psb-dots { display: flex; gap: 2px; overflow: hidden; }
+  .psb-dot { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.6rem; line-height: 1; color: #6b6c72; padding: 6px 7px 8px; position: relative; background: none; border: 0; cursor: pointer; transition: color .15s; }
+  .psb-dot.is-active { color: #fff; font-size: 2rem; }
+  .psb-dot.is-active::after { content: ""; position: absolute; left: 7px; right: 7px; bottom: 2px; height: 3px; border-radius: 3px; background: #2a2b30; overflow: hidden; }
+  .psb-dot.is-active::before { content: ""; position: absolute; left: 7px; bottom: 2px; height: 3px; border-radius: 3px; background: var(--pixel-green, #39ff88); z-index: 1; animation: psbBar var(--psb-time, 7s) linear forwards; }
+  .psb.is-paused .psb-dot.is-active::before { animation-play-state: paused; }
+  @keyframes psbBar { from { width: 0; } to { width: calc(100% - 14px); } }
+  @media (max-width: 380px) { .psb-dot { padding: 6px 5px 8px; font-size: 1.35rem; } .psb-dot.is-active { font-size: 1.7rem; } }
 </style>
 
-<section class="relative overflow-hidden bg-black flex items-center">
-
-  <!-- Glow orb — text side -->
-  <div class="absolute z-0 pointer-events-none" style="width:700px;height:700px;left:-220px;top:-220px;border-radius:50%;background:radial-gradient(circle,rgba(57,255,136,0.07) 0%,transparent 65%);animation:heroOrb 7s ease-in-out infinite;"></div>
-
-  <!-- Glow orb — icon side -->
-  <div class="absolute z-0 pointer-events-none" style="width:480px;height:480px;right:-80px;bottom:-80px;border-radius:50%;background:radial-gradient(circle,rgba(57,255,136,0.08) 0%,transparent 65%);animation:heroOrb 9s ease-in-out 3s infinite;"></div>
-
-  <!-- Banner image (ultra-subtle texture) -->
-  {% if store.banner %}
-  <div class="absolute inset-0 z-0">
-    <img fetchpriority="high" src="{{ store.banner }}" alt="" class="w-full h-full object-cover" style="opacity:0.055;filter:blur(3px) saturate(0);" />
-  </div>
-  {% endif %}
-
-  <!-- Bottom fade -->
-  <div class="absolute inset-x-0 bottom-0 h-28 z-0 pointer-events-none" style="background:linear-gradient(to top,var(--color-bg-base) 0%,transparent 100%);"></div>
-
-  <!-- ── Content ── -->
-  <div class="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8 sm:pt-16 sm:pb-12 lg:pt-20 lg:pb-14">
-    <div class="grid lg:grid-cols-2 gap-14 lg:gap-20 items-center">
-
-      <!-- Left: text -->
-      <div>
-
-        <!-- Badge -->
-        <div class="hu hu1 mb-6">
-          <span class="pixel-tag pixel-tag--green">&#9654; Press start <span class="pixel-blink">_</span></span>
-        </div>
-
-        <!-- Heading -->
-        <h1 class="hu hu2 font-black tracking-tight leading-none text-4xl sm:text-5xl lg:text-[3.6rem]">
-          <span class="text-white">{{ store.name | default: 'Pixel Store' }}</span>
-        </h1>
-
-        <!-- Accent line -->
-        <div class="hu hu2 mt-6 w-12 h-1 rounded-full" style="background:var(--pixel-green)" aria-hidden="true"></div>
-
-        <!-- Description -->
-        <p class="hu hu3 mt-5 text-sm sm:text-lg leading-relaxed text-neutral-400 max-w-lg">
-          {{ store.description | default: 'Streamings, jogos e produtos Discord por um preço que cabe no bolso. Assine fácil, economize de verdade.' }}
-        </p>
-
-        <!-- Niches -->
-        <div class="hu hu3 mt-6 flex flex-wrap gap-3">
-          <span class="pixel-tag pixel-tag--pink">&#9654; Streamings</span>
-          <span class="pixel-tag pixel-tag--cyan">&#9733; Jogos</span>
-          <span class="pixel-tag pixel-tag--green">&#9670; Discord</span>
-        </div>
-
-        <!-- CTAs -->
-        <div class="hu hu4 mt-8 sm:mt-10 flex flex-wrap gap-3">
-
-          <!-- Primary button -->
-          <a href="#produtos" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 rounded-full text-sm sm:text-base font-semibold overflow-hidden transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97]" style="background:var(--pixel-green);color:var(--color-bg-base);box-shadow:0 10px 28px -8px rgba(57,255,136,0.55);">
-            <!-- Shine sweep on hover -->
-            <span class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300" style="background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,0.45) 50%,transparent 60%);"></span>
-            <svg class="relative h-4 sm:h-[18px] w-4 sm:w-[18px] flex-shrink-0 transition-transform duration-200 group-hover:scale-110" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 256 256"><path d="M236,96a12,12,0,0,0-.44-3.3L221.2,42.51A20.08,20.08,0,0,0,202,28H54A20.08,20.08,0,0,0,34.8,42.51L20.46,92.7A12,12,0,0,0,20,96h0v16a43.94,43.94,0,0,0,16,33.92V216a12,12,0,0,0,12,12H208a12,12,0,0,0,12-12V145.92A43.94,43.94,0,0,0,236,112V96ZM57.05,52H199l9.14,32H47.91Zm91,56v4a20,20,0,0,1-40,0v-4ZM53,128.71A20,20,0,0,1,44,112v-4H84v4a20,20,0,0,1-20,20,19.76,19.76,0,0,1-9.07-2.2A11.54,11.54,0,0,0,53,128.71ZM196,204H60V155.81c1.32.12,2.65.19,4,.19a43.86,43.86,0,0,0,32-13.85,43.89,43.89,0,0,0,64,0A43.86,43.86,0,0,0,192,156c1.35,0,2.68-.07,4-.19Zm16-92a20,20,0,0,1-9,16.71,11.66,11.66,0,0,0-1.88,1.09A20,20,0,0,1,172,112v-4h40Z"></path></svg>
-            <span class="relative">Ver Produtos</span>
-          </a>
-
-          <!-- Secondary button -->
-          <a href="/categories" class="group relative inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 rounded-full text-sm sm:text-base font-semibold text-neutral-300 overflow-hidden transition-all duration-200 hover:text-white hover:-translate-y-0.5 active:scale-[0.97]" style="background:var(--color-bg-subtle);border:1px solid var(--color-border-subtle);">
-            <!-- Hover fill -->
-            <span class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" style="background:rgba(255,255,255,0.08);"></span>
-            <span class="relative">Categorias</span>
-            <svg xmlns="http://www.w3.org/2000/svg" class="relative h-4 w-4 flex-shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" viewBox="0 0 20 20" fill="currentColor">
-              <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" />
-            </svg>
-          </a>
-
-        </div>
-
-      </div>
-
-      <!-- Right: icon showcase (desktop only) -->
-      {% if store.icon %}
-      <div class="hidden lg:flex items-center justify-center" style="animation:heroSlideUp 0.8s 0.25s ease-out both;">
-        <div class="relative flex items-center justify-center" style="width:360px;height:360px;">
-
-          <!-- Radial glow -->
-          <div class="absolute inset-0 rounded-full pointer-events-none" style="animation:heroOrb 5s ease-in-out infinite;"></div>
-
-          <!-- Outer orbit ring with spinning dot -->
-          <div class="absolute rounded-full border border-neutral-800/70" style="width:340px;height:340px;"></div>
-          <div style="position:absolute;width:340px;height:340px;top:50%;left:50%;margin:-170px;animation:heroOrbit 22s linear infinite;">
-            <div style="position:absolute;width:8px;height:8px;border-radius:50%;background:var(--pixel-green);top:-4px;left:50%;margin-left:-4px;box-shadow:0 0 8px 2px rgba(57,255,136,0.5);"></div>
-          </div>
-
-          <!-- Inner ring with reverse orbit -->
-          <div class="absolute rounded-full border border-neutral-800/50" style="width:276px;height:276px;"></div>
-          <div style="position:absolute;width:276px;height:276px;top:50%;left:50%;margin:-138px;animation:heroOrbit 32s linear infinite reverse;">
-            <div style="position:absolute;width:5px;height:5px;border-radius:50%;background:var(--pixel-pink);bottom:-2.5px;left:50%;margin-left:-2.5px;"></div>
-          </div>
-
-          <!-- Floating icon card -->
-          <div class="relative z-10" style="animation:heroFloat 5s ease-in-out infinite;">
-
-            <!-- Card -->
-            <div class="hero-frame">
-              <img
-                src="{{ store.icon }}"
-                alt="{{ store.name }}"
-                class="relative z-10 w-52 h-52 object-cover"
-              />
+<section class="psb" id="ps-banner" aria-roledescription="carrossel" aria-label="Jogos em destaque">
+  <div class="psb-track">
+    {% assign ps_i = 0 %}
+    {% for p in ps_cat.products %}
+      {% if p.variants.size > 0 %}
+        {% assign ps_avail = "" %}
+        {% for v in p.variants %}
+          {% if v.stock_amount > 0 or v.type == 'texto' %}
+            {% assign ps_avail = ps_avail | append: forloop.index0 | append: "," %}
+          {% endif %}
+        {% endfor %}
+        {% assign ps_avail_arr = ps_avail | split: "," %}
+        {% assign ps_off13 = forloop.index0 | times: 13 %}
+        {% assign ps_seed = ps_day | times: 31 | plus: ps_off13 %}
+        {% if ps_avail_arr.size > 0 %}
+          {% assign ps_k = ps_seed | modulo: ps_avail_arr.size %}
+          {% assign ps_idx = ps_avail_arr[ps_k] | plus: 0 %}
+        {% else %}
+          {% assign ps_idx = ps_seed | modulo: p.variants.size %}
+        {% endif %}
+        {% assign v = p.variants[ps_idx] %}
+        {% assign ps_img = v.images[0] | default: v.icon | default: p.images[0] %}
+        {% assign ps_genre = p.name | remove: "Jogos de " | remove: "Jogos " %}
+        {% assign ps_i = ps_i | plus: 1 %}
+        <article class="psb-slide{% if ps_i == 1 %} is-active{% endif %}" data-slide="{{ ps_i }}" aria-label="{{ ps_i }} de {{ ps_slides }}">
+          <div class="psb-bg" style="background-image:url('{{ ps_img }}')"></div>
+          <div class="psb-inner">
+            <a class="psb-media" href="/product/{{ p.slug | default: p.id }}/{{ v.id }}" aria-label="{{ v.name | escape }}">
+              <img src="{{ ps_img }}" alt="{{ v.name | escape }}" {% if ps_i > 1 %}loading="lazy"{% endif %}>
+              <span class="psb-genre">{{ ps_genre }}</span>
+              {% if v.comparison > v.price %}
+                {% assign ps_off = v.price | times: 100 | divided_by: v.comparison | round %}
+                {% assign ps_off = 100 | minus: ps_off %}
+                <span class="psb-off">-{{ ps_off }}%</span>
+              {% endif %}
+            </a>
+            <div class="psb-info">
+              <p class="psb-kicker">&#9654; Jogo do dia &middot; key Steam</p>
+              <h2 class="psb-name">{{ v.name }}</h2>
+              <div class="psb-buy">
+                <div>
+                  {% if v.comparison > v.price %}
+                    <p class="psb-from">de <s>{{ v.comparison | priceFormatter }}</s></p>
+                  {% endif %}
+                  <div class="psb-por">
+                    <span>por</span>
+                    <span class="psb-price">{{ v.price | priceFormatter | replace: "R$", "<small>R$</small>" }}</span>
+                  </div>
+                </div>
+                <a class="psb-cta" href="/product/{{ p.slug | default: p.id }}/{{ v.id }}">
+                  Ver oferta
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14m-6-6l6 6-6 6" /></svg>
+                </a>
+              </div>
             </div>
-
           </div>
-
-        </div>
-      </div>
+        </article>
       {% endif %}
-
-    </div>
+    {% endfor %}
   </div>
 
+  {% if ps_slides > 1 %}
+    <div class="psb-nav">
+      <button type="button" class="psb-arrow" data-psb="prev" aria-label="Anterior">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 12H5m6 6l-6-6 6-6" /></svg>
+      </button>
+      <div class="psb-dots">
+        {% for n in (1..ps_slides) %}
+          <button type="button" class="psb-dot{% if n == 1 %} is-active{% endif %}" data-go="{{ n }}" aria-label="Jogo {{ n }}">{% if n < 10 %}0{% endif %}{{ n }}</button>
+        {% endfor %}
+      </div>
+      <button type="button" class="psb-arrow" data-psb="next" aria-label="Próximo">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14m-6-6l6 6-6 6" /></svg>
+      </button>
+    </div>
+  {% endif %}
 </section>
+
+<script>
+  (function () {
+    var root = document.getElementById('ps-banner');
+    if (!root) return;
+    var slides = root.querySelectorAll('.psb-slide');
+    var dots = root.querySelectorAll('.psb-dot');
+    var total = slides.length, cur = 0, timer = null, TIME = 7000;
+    if (total < 2) return;
+    root.style.setProperty('--psb-time', (TIME / 1000) + 's');
+
+    function go(i) {
+      cur = (i + total) % total;
+      slides.forEach(function (s, k) { s.classList.toggle('is-active', k === cur); });
+      dots.forEach(function (d, k) {
+        d.classList.remove('is-active');
+        if (k === cur) { void d.offsetWidth; d.classList.add('is-active'); }
+      });
+      var dot = dots[cur];
+      if (dot && dot.parentNode.scrollWidth > dot.parentNode.clientWidth) {
+        dot.parentNode.scrollLeft = dot.offsetLeft - dot.parentNode.clientWidth / 2 + dot.clientWidth / 2;
+      }
+      restart();
+    }
+    function restart() { clearTimeout(timer); if (!root.classList.contains('is-paused')) timer = setTimeout(function () { go(cur + 1); }, TIME); }
+
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-psb],[data-go]');
+      if (!b) return;
+      if (b.dataset.go) go(parseInt(b.dataset.go, 10) - 1);
+      else go(cur + (b.dataset.psb === 'next' ? 1 : -1));
+    });
+    root.addEventListener('mouseenter', function () { root.classList.add('is-paused'); clearTimeout(timer); });
+    root.addEventListener('mouseleave', function () { root.classList.remove('is-paused'); restart(); });
+
+    var x0 = null, y0 = null;
+    root.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    root.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1));
+      x0 = null;
+    });
+    restart();
+  })();
+</script>
+{% endif %}
