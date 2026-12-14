@@ -47,12 +47,12 @@
 
   .psb-info { position: relative; z-index: 2; padding: 0 16px; margin-top: -34px; }
   .psb-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-  .psb-chip { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.05rem; line-height: 1; letter-spacing: .05em; text-transform: uppercase; padding: 5px 9px 4px; border-radius: 7px; }
+  .psb-chip { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; font-size: .78rem; line-height: 1; letter-spacing: .05em; text-transform: uppercase; padding: 5px 9px 4px; border-radius: 7px; }
   .psb-chip-genre { background: var(--pixel-green, #39ff88); color: #0b0c0d; }
   .psb-chip-off { background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.18); }
   .psb-chip-day { color: var(--pixel-green, #39ff88); padding-left: 2px; }
 
-  .psb-name { font-family: 'Jersey 10', 'Pixelify Sans', monospace !important; font-weight: 400 !important; font-size: clamp(2.3rem, 9.5vw, 4.4rem) !important; line-height: .9 !important; letter-spacing: .01em !important; color: #fff; text-transform: uppercase; margin: 0; text-shadow: 0 2px 18px rgba(0,0,0,.6);
+  .psb-name { font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800 !important; font-size: clamp(1.9rem, 7.5vw, 3.4rem) !important; line-height: 1.05 !important; letter-spacing: -.01em !important; color: #fff; text-transform: none; margin: 0; text-shadow: 0 2px 18px rgba(0,0,0,.6);
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
   .psb-buy { margin-top: 12px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
@@ -60,9 +60,9 @@
   .psb-from s { color: #8f9096; }
   .psb-por { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
   .psb-por > .psb-por-label { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; color: #fff; font-size: 1rem; }
-  .psb-price { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: clamp(2.4rem, 10vw, 3.2rem); line-height: 1; color: #0b0c0d; background: var(--pixel-green, #39ff88); padding: 3px 11px 1px; border-radius: 9px; transform: rotate(-2.5deg); display: inline-block; box-shadow: 3px 3px 0 #0b0c0d, 0 10px 28px -10px rgba(57,255,136,.8); white-space: nowrap; }
+  .psb-price { font-family: 'Nunito', system-ui, sans-serif; font-size: clamp(1.9rem, 8vw, 2.5rem); font-weight: 900; line-height: 1.1; color: #0b0c0d; background: var(--pixel-green, #39ff88); padding: 3px 11px 1px; border-radius: 9px; transform: rotate(-2.5deg); display: inline-block; box-shadow: 3px 3px 0 #0b0c0d, 0 10px 28px -10px rgba(57,255,136,.8); white-space: nowrap; }
   .psb-price small { font-size: .5em; margin-right: 3px; }
-  .psb-cta { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.45rem; line-height: 1; text-transform: uppercase; letter-spacing: .03em; color: #0b0c0d !important; background: var(--pixel-green, #39ff88); padding: 14px 18px 12px; border-radius: 9999px; box-shadow: 0 10px 30px -12px rgba(57,255,136,.8); transition: transform .15s, box-shadow .15s; }
+  .psb-cta { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; font-family: 'Nunito', system-ui, sans-serif; font-size: 1.05rem; font-weight: 800; line-height: 1; text-transform: none; letter-spacing: 0; color: #0b0c0d !important; background: var(--pixel-green, #39ff88); padding: 14px 18px 12px; border-radius: 9999px; box-shadow: 0 10px 30px -12px rgba(57,255,136,.8); transition: transform .15s, box-shadow .15s; }
   .psb-cta:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -12px rgba(57,255,136,.95); }
   .psb-cta svg { width: 20px; height: 20px; }
 
@@ -71,9 +71,9 @@
   .psb-arrow:hover { border-color: var(--pixel-green, #39ff88); }
   .psb-arrow svg { width: 18px; height: 18px; }
   .psb-dots { display: flex; align-items: flex-end; }
-  .psb-dot { font-family: 'Jersey 10', 'Pixelify Sans', monospace; font-size: 1.35rem; line-height: 1; color: #5d5e64; padding: 4px 5px 9px; position: relative; background: none; border: 0; cursor: pointer; transition: color .15s, font-size .15s; }
+  .psb-dot { font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; font-size: 1.05rem; line-height: 1; color: #5d5e64; padding: 4px 5px 9px; position: relative; background: none; border: 0; cursor: pointer; transition: color .15s, font-size .15s; }
   .psb-dot:hover { color: #a0a1a6; }
-  .psb-dot.is-active { color: #fff; font-size: 1.75rem; }
+  .psb-dot.is-active { color: #fff; font-size: 1.3rem; }
   .psb-dot.is-active::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: #2a2b30; }
   .psb-dot.is-active::before { content: ""; position: absolute; left: 5px; bottom: 2px; height: 3px; border-radius: 3px; background: var(--pixel-green, #39ff88); z-index: 1; animation: psbBar var(--psb-time, 7s) linear forwards; }
   .psb.is-paused .psb-dot.is-active::before { animation-play-state: paused; }
@@ -81,8 +81,8 @@
 
   @media (min-width: 640px) {
     .psb-info { padding: 0 24px; }
-    .psb-dot { padding: 4px 8px 9px; font-size: 1.5rem; }
-    .psb-dot.is-active { font-size: 1.9rem; }
+    .psb-dot { padding: 4px 8px 9px; font-size: 1.1rem; }
+    .psb-dot.is-active { font-size: 1.4rem; }
   }
 
   /* desktop: arte à direita, texto à esquerda, fundo com a arte desfocada */
@@ -92,9 +92,9 @@
     .psb-media { order: 2; border-radius: 18px; box-shadow: 0 30px 70px -25px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06); }
     .psb-media::after { background: linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(0,0,0,.25) 100%); }
     .psb-info { margin-top: 0; padding: 0; }
-    .psb-name { font-size: clamp(3rem, 4.6vw, 4.6rem) !important; -webkit-line-clamp: 3; }
+    .psb-name { font-size: clamp(2.4rem, 3.6vw, 3.6rem) !important; -webkit-line-clamp: 3; }
     .psb-buy { margin-top: 22px; justify-content: flex-start; gap: 32px; align-items: flex-end; }
-    .psb-cta { font-size: 1.6rem; padding: 16px 26px 14px; }
+    .psb-cta { font-size: 1.15rem; padding: 17px 28px; }
     .psb-nav { padding: 18px 24px 26px; }
   }
   .psb-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s ease; z-index: 0; background: #000; }
