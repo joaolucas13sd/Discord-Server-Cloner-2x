@@ -129,6 +129,8 @@
 <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 <script src="{{ 'product.js' | asset_url }}"></script>
 <script src="{{ 'feedback.js' | asset_url }}"></script>
+<script src="{{ 'steam-trailers.js' | asset_url }}"></script>
+<script src="{{ 'pixel-product.js' | asset_url }}"></script>
 
 <style>
   .related-products-nav-wrapper {
@@ -205,18 +207,41 @@
   /* ================= PIXEL STORE — página de produto (fontes pixel) ================= */
   .pixel-product-frame.pixel-product-frame { border-color: var(--color-border) !important; }
 
-  h1[data-liquid="title"] {
-    font-family: var(--pixel-font-display) !important;
+  /* Fontes mais legíveis: título em Pixelify Sans, o resto em Nunito */
+  .ps-details, .ps-details *:not(svg):not(path) { font-family: 'Nunito', system-ui, sans-serif !important; letter-spacing: 0 !important; }
+  .ps-details h1[data-liquid="title"] {
+    font-family: 'Pixelify Sans', system-ui, sans-serif !important;
     font-weight: 700 !important;
-    font-size: clamp(1.3rem, 2.8vw, 1.75rem) !important;
-    line-height: 1.5 !important;
+    font-size: clamp(1.5rem, 3vw, 2rem) !important;
+    line-height: 1.2 !important;
+    letter-spacing: .01em !important;
+    text-transform: none !important;
   }
-  [data-liquid="price"] {
-    font-family: var(--pixel-font-display) !important;
-    font-weight: 700 !important;
-    font-size: clamp(1.6rem, 3.4vw, 2.2rem) !important;
+  .ps-details [data-liquid="price"] {
+    font-weight: 800 !important;
+    font-size: clamp(2rem, 4.2vw, 2.5rem) !important;
+    line-height: 1.1 !important;
     color: var(--pixel-green) !important;
   }
+  .ps-details [data-liquid="original-price"] { font-weight: 600 !important; }
+  .ps-details #discount-label { font-weight: 800 !important; font-size: .9rem; }
+  .ps-details .variant-btn p { font-weight: 700 !important; font-size: .92rem !important; }
+  .ps-details #btn-buy-now:not([disabled]), .ps-details #btn-add-cart:not([disabled]) { font-weight: 800 !important; font-size: .95rem !important; }
+
+  /* Busca de jogos */
+  .ps-vsearch { position: relative; margin-bottom: .6rem; }
+  .ps-vsearch svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: #9a9ba0; pointer-events: none; }
+  .ps-vsearch input {
+    width: 100%; height: 46px; padding: 0 16px 0 42px; border-radius: 9999px;
+    background: var(--color-bg-subtle, #202125); border: 1px solid var(--color-border, #2a2b30);
+    color: #fff; font-size: .95rem; font-weight: 600; outline: none; transition: border-color .15s;
+  }
+  .ps-vsearch input::placeholder { color: #8a8b90; font-weight: 500; }
+  .ps-vsearch input:focus { border-color: var(--pixel-green); }
+  .ps-vsearch input::-webkit-search-cancel-button { filter: invert(1); }
+
+  /* Trailer no lugar do banner */
+  .ps-trailer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; z-index: 2; }
   .text-emerald-300 { color: var(--pixel-green) !important; }
 
   .text-blue-300   { color: #ffffff !important; }
@@ -330,7 +355,7 @@
         </div>
 
         <!-- Product Details -->
-        <div class="p-4 sm:p-6 lg:p-8 flex flex-col">
+        <div class="ps-details p-4 sm:p-6 lg:p-8 flex flex-col">
 
           <!-- Brand & Title -->
           <div class="mb-4">
@@ -415,8 +440,15 @@
             <div class="mb-6">
               <div class="flex items-center justify-between mb-3">
                 <span class="text-sm font-semibold text-neutral-300">Variantes</span>
-                <span class="text-xs text-neutral-600">{{ product.variants.size }} opções</span>
+                <span id="ps-vsearch-count" class="text-xs text-neutral-600">{{ product.variants.size }} opções</span>
               </div>
+              {% if product.variants.size > 6 %}
+                <div class="ps-vsearch">
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" /></svg>
+                  <input id="ps-variant-search" type="search" placeholder="Buscar jogo pelo nome..." autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Buscar jogo">
+                </div>
+                <p id="ps-vsearch-empty" class="hidden text-sm text-neutral-500 px-1 py-3">Nenhum jogo encontrado. Tente outro nome.</p>
+              {% endif %}
               <div id="variants-list" class="flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-1">
                 {% for variant in product.variants %}
                   {% if variant.type == 'texto' %}
