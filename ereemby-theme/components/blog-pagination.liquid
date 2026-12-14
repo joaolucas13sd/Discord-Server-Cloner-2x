@@ -1,0 +1,70 @@
+{% comment %}
+  Navegação de páginas do blog. Recebe:
+    pagination  com page (página atual), pages (total de páginas) e total (total de itens)
+    base        o endereço desta página sem o page, já com os filtros. Use o pagination.base
+                (ex.: '/blog', '/blog?category=3', '/blog/authors/ana-souza')
+  A navegação é montada a partir de page e pages. Os links são base?page=N, ou base&page=N
+  quando o base já tem ? (a página 1 é só o base). Só links, sem JavaScript.
+{% endcomment %}
+{% if base contains '?' %}{% assign sep = '&' %}{% else %}{% assign sep = '?' %}{% endif %}
+{% assign page = pagination.page %}
+{% assign pages = pagination.pages %}
+{% if pages > 1 %}
+  {% comment %} janela de 2 de cada lado da atual {% endcomment %}
+  {% assign start = page | minus: 2 %}
+  {% if start < 1 %}{% assign start = 1 %}{% endif %}
+  {% assign end = page | plus: 2 %}
+  {% if end > pages %}{% assign end = pages %}{% endif %}
+  {% assign prev = page | minus: 1 %}
+  {% assign next = page | plus: 1 %}
+  {% assign pages_minus_1 = pages | minus: 1 %}
+
+  <nav class="mt-10 flex items-center justify-center gap-1.5" aria-label="Paginação">
+    {% comment %} anterior {% endcomment %}
+    {% if page > 1 %}
+      <a href="{% if prev > 1 %}{{ base }}{{ sep }}page={{ prev }}{% else %}{{ base }}{% endif %}" class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-300 hover:text-white hover:border-white/30 transition-all" aria-label="Página anterior">
+        <svg class="w-4 h-4" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"></path></svg>
+      </a>
+    {% else %}
+      <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-neutral-950 border border-neutral-900 text-neutral-700 cursor-not-allowed">
+        <svg class="w-4 h-4" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"></path></svg>
+      </span>
+    {% endif %}
+
+    {% comment %} primeira + reticências {% endcomment %}
+    {% if start > 1 %}
+      <a href="{{ base }}" class="inline-flex items-center justify-center min-w-10 h-10 px-3 rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-300 hover:text-white hover:border-white/30 transition-all text-sm font-medium">1</a>
+      {% if start > 2 %}
+        <span class="inline-flex items-center justify-center w-8 h-10 text-neutral-600">…</span>
+      {% endif %}
+    {% endif %}
+
+    {% comment %} janela de números {% endcomment %}
+    {% for p in (start..end) %}
+      {% if p == page %}
+        <span aria-current="page" class="inline-flex items-center justify-center min-w-10 h-10 px-3 rounded-xl bg-white text-black text-sm font-bold">{{ p }}</span>
+      {% else %}
+        <a href="{% if p > 1 %}{{ base }}{{ sep }}page={{ p }}{% else %}{{ base }}{% endif %}" class="inline-flex items-center justify-center min-w-10 h-10 px-3 rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-300 hover:text-white hover:border-white/30 transition-all text-sm font-medium">{{ p }}</a>
+      {% endif %}
+    {% endfor %}
+
+    {% comment %} reticências + última {% endcomment %}
+    {% if end < pages %}
+      {% if end < pages_minus_1 %}
+        <span class="inline-flex items-center justify-center w-8 h-10 text-neutral-600">…</span>
+      {% endif %}
+      <a href="{{ base }}{{ sep }}page={{ pages }}" class="inline-flex items-center justify-center min-w-10 h-10 px-3 rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-300 hover:text-white hover:border-white/30 transition-all text-sm font-medium">{{ pages }}</a>
+    {% endif %}
+
+    {% comment %} próxima {% endcomment %}
+    {% if page < pages %}
+      <a href="{{ base }}{{ sep }}page={{ next }}" class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-neutral-950 border border-neutral-800 text-neutral-300 hover:text-white hover:border-white/30 transition-all" aria-label="Próxima página">
+        <svg class="w-4 h-4" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"></path></svg>
+      </a>
+    {% else %}
+      <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-neutral-950 border border-neutral-900 text-neutral-700 cursor-not-allowed">
+        <svg class="w-4 h-4" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"></path></svg>
+      </span>
+    {% endif %}
+  </nav>
+{% endif %}

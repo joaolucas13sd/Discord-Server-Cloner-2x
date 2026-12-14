@@ -1,0 +1,66 @@
+{% comment %}
+  Página da lista do blog. Variáveis que você pode usar aqui:
+    blog.posts       os posts desta página (percorra com for; cada post é desenhado pelo componente blog-post-card)
+    blog.categories  as categorias, para os atalhos de categoria (cada uma tem id e name)
+    blog.pagination  a paginação desta lista (desenhada pelo componente blog-pagination)
+{% endcomment %}
+<section class="bg-black text-white">
+  <div class="max-w-6xl mx-auto p-4 sm:p-6">
+
+    <nav class="flex items-center space-x-2 text-sm text-neutral-500 mb-6">
+      <a href="/" class="hover:text-white transition-colors">Início</a>
+      <svg class="w-4 h-4 min-w-[16px] min-h-[16px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+      <span class="text-neutral-200 font-medium">Blog</span>
+    </nav>
+
+    <header class="mb-8 pb-6 border-b border-neutral-800">
+      <p class="text-neutral-500 text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1">Conteúdo</p>
+      <h1 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">Blog</h1>
+      <p class="mt-2 text-neutral-400 text-sm sm:text-base">Novidades, guias e artigos da loja.</p>
+    </header>
+
+    <!-- Busca + filtro de categorias -->
+    <div class="mb-8 flex flex-col gap-4">
+      <form method="get" action="/blog" class="relative max-w-md">
+        <div class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center">
+          <svg class="w-5 h-5 text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        </div>
+        <input
+          type="text"
+          name="search"
+          placeholder="Buscar no blog..."
+          class="w-full bg-neutral-900/50 border border-neutral-800 rounded-xl py-2.5 pl-11 pr-4 text-sm text-white placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-white/30 focus:border-white/50 focus:bg-black transition-all"
+        >
+      </form>
+
+      {% if blog.categories.size > 0 %}
+        <div class="flex flex-wrap items-center gap-2">
+          <a href="/blog" class="inline-flex items-center px-3.5 py-1.5 rounded-full text-sm font-medium transition-all bg-white text-black">Todos</a>
+          {% for category in blog.categories %}
+            <a href="/blog/categories/{% if category.slug %}{{ category.slug }}{% else %}{{ category.id }}{% endif %}" class="inline-flex items-center px-3.5 py-1.5 rounded-full text-sm font-medium transition-all bg-neutral-900 text-neutral-400 border border-neutral-800 hover:text-white hover:border-white/30">{{ category.name }}</a>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Grade de posts -->
+    {% if blog.posts.size > 0 %}
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+        {% for post in blog.posts %}
+          {% render 'blog-post-card', post: post %}
+        {% endfor %}
+      </div>
+
+      {% render 'blog-pagination', pagination: blog.pagination, base: blog.pagination.base %}
+    {% else %}
+      <div class="flex flex-col items-center justify-center py-20 sm:py-28 text-center">
+        <svg class="w-12 h-12 text-neutral-700 mb-4" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+          <path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,160H40V56H216V200ZM184,96a8,8,0,0,1-8,8H80a8,8,0,0,1,0-16h96A8,8,0,0,1,184,96Zm0,32a8,8,0,0,1-8,8H80a8,8,0,0,1,0-16h96A8,8,0,0,1,184,128Zm0,32a8,8,0,0,1-8,8H80a8,8,0,0,1,0-16h96A8,8,0,0,1,184,160Z"></path>
+        </svg>
+        <h2 class="text-base sm:text-lg font-semibold text-neutral-300 mb-1.5">Nenhum post publicado</h2>
+        <p class="text-neutral-500 text-sm max-w-[280px]">Esta loja ainda não publicou nada no blog.</p>
+      </div>
+    {% endif %}
+
+  </div>
+</section>

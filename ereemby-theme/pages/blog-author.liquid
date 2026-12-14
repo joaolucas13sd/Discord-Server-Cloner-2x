@@ -1,0 +1,64 @@
+{% comment %}
+  Página de um autor. Variáveis:
+    blog.author             o autor: id, name, slug, bio, avatar (vem vazio quando não existe)
+    blog.author_posts       os posts dele nesta página (desenhe com o componente blog-post-card)
+    blog.author_pagination  a paginação dos posts do autor (componente blog-pagination)
+{% endcomment %}
+{% assign author = blog.author %}
+
+{% if author == null or author == empty %}
+  <section class="bg-black text-white">
+    <div class="max-w-3xl mx-auto px-4 py-20 sm:py-28 text-center">
+      <svg class="w-12 h-12 text-neutral-700 mx-auto mb-4" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"></path></svg>
+      <h1 class="text-2xl font-bold text-white mb-2">Autor não encontrado</h1>
+      <p class="text-neutral-500 text-sm max-w-xs mx-auto mb-8">Este autor não existe ou foi removido.</p>
+      <a href="/blog" class="inline-flex items-center gap-2 px-5 py-2.5 bg-white hover:bg-neutral-200 text-black text-sm font-semibold rounded-xl transition-all">Voltar para o blog</a>
+    </div>
+  </section>
+{% else %}
+  <section class="bg-black text-white">
+    <div class="max-w-5xl mx-auto p-4 sm:p-6">
+
+      <nav class="flex items-center gap-2 text-sm text-neutral-500 mb-6">
+        <a href="/" class="hover:text-white transition-colors">Início</a>
+        <svg class="w-4 h-4 min-w-[16px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        <a href="/blog" class="hover:text-white transition-colors">Blog</a>
+        <svg class="w-4 h-4 min-w-[16px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        <a href="/blog/authors" class="hover:text-white transition-colors">Autores</a>
+        <svg class="w-4 h-4 min-w-[16px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        <span class="text-neutral-200 font-medium line-clamp-1">{{ author.name | default: 'Autor' }}</span>
+      </nav>
+
+      <header class="mb-8 pb-6 border-b border-neutral-800 flex flex-col sm:flex-row items-start sm:items-center gap-5">
+        {% if author.avatar %}
+          <img src="{{ author.avatar }}" alt="{{ author.name }}" class="w-20 h-20 rounded-full object-cover border border-neutral-800 flex-shrink-0">
+        {% else %}
+          <span class="w-20 h-20 rounded-full bg-neutral-800 flex items-center justify-center text-2xl font-bold text-neutral-300 flex-shrink-0">{{ author.name | slice: 0 | upcase }}</span>
+        {% endif %}
+        <div class="min-w-0">
+          <p class="text-neutral-500 text-xs font-semibold uppercase tracking-widest mb-1">Autor</p>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{{ author.name | default: 'Autor' }}</h1>
+          {% if author.bio %}
+            <p class="mt-2 text-neutral-400 text-sm sm:text-base max-w-2xl">{{ author.bio }}</p>
+          {% endif %}
+        </div>
+      </header>
+
+      {% if blog.author_posts.size > 0 %}
+        <p class="text-neutral-500 text-xs font-semibold uppercase tracking-widest mb-5">{{ blog.author_pagination.total }} post{% if blog.author_pagination.total != 1 %}s{% endif %}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+          {% for post in blog.author_posts %}
+            {% render 'blog-post-card', post: post %}
+          {% endfor %}
+        </div>
+        {% render 'blog-pagination', pagination: blog.author_pagination, base: blog.author_pagination.base %}
+      {% else %}
+        <div class="flex flex-col items-center justify-center py-14 sm:py-20 text-center">
+          <h2 class="text-base sm:text-lg font-semibold text-neutral-300 mb-1.5">Nenhum post ainda</h2>
+          <p class="text-neutral-500 text-sm max-w-[280px]">{{ author.name | default: 'Este autor' }} ainda não publicou posts no blog.</p>
+        </div>
+      {% endif %}
+
+    </div>
+  </section>
+{% endif %}
