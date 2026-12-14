@@ -25,7 +25,7 @@ Convide o bot com a permissão **Administrator** (OAuth2 → URL Generator → s
 
 ### Chave da loja (Produtos e Sorteio diário)
 
-Os Produtos e o Sorteio diário leem a sua loja na Ereemby. Crie uma chave **v2** com a permissão `products:read` no painel da Ereemby (página de API) e, com o bot ligado, cole no Discord: `/painel` → **Produtos** → **Conectar loja** (só o dono do bot vê o formulário funcionar). Não precisa mexer no zip nem reiniciar.
+Os Produtos e o Sorteio diário leem a sua loja na Ereemby. Crie uma chave **v2** com a permissão `products:read` no painel da Ereemby (página de API); para o Canal de compras, marque também `orders:read` (e `customers:read`, se quiser mostrar quem comprou) e, com o bot ligado, cole no Discord: `/painel` → **Produtos** → **Conectar loja** (só o dono do bot vê o formulário funcionar). Não precisa mexer no zip nem reiniciar.
 
 Se preferir, coloque a chave em `EREEMBY_API_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. A chave do `.env` vale mais que a do painel.
 

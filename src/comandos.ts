@@ -7,6 +7,7 @@ import * as automacoes from './automacoes/hub';
 import * as lock from './automacoes/lock';
 import * as backup from './backup/painel';
 import * as boasVindas from './boas-vindas/comando';
+import * as compras from './compras/painel';
 import * as customizar from './customizar/comando';
 import * as dm from './dm/comando';
 import { icone } from './emojis';
@@ -41,6 +42,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	produtos,
 	atualizacoes,
 	divulgacao,
+	compras,
 	automacoes,
 	lock,
 	feedbacks,
@@ -72,6 +74,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	prod: ['produtos'],
 	atu: ['produtos'],
 	div: ['produtos'],
+	cmp: ['produtos'],
 	auto: ['automaticas', 'automacoes'],
 	lock: ['automacoes'],
 	fb: ['automacoes'],

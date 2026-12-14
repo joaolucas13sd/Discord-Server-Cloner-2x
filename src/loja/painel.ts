@@ -67,6 +67,8 @@ import {
 	type Catalogo,
 	type Produto,
 } from './ereemby';
+import { situacaoDasCompras } from '../compras/canal';
+import { ID_CMP } from '../compras/ids';
 import { situacaoDasAtualizacoes } from './atualizacoes';
 import { situacaoDaDivulgacao } from './divulgacao';
 import { bannerDaAba, bannerPronto, paginaValida, type BannerGerado, type PedidoDeBanner } from './vestiario-banner';
@@ -151,7 +153,7 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 	const loja = buscarLoja.agora()?.name.trim();
 	const topo = [
 		`## ${icone('sacola')} Produtos`,
-		`-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: a divulgação, produtos novos, jogos novos, contas novas no estoque e as atualizações do site.`,
+		`-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: a divulgação, as compras, produtos novos, jogos novos, contas novas no estoque e as atualizações do site.`,
 	];
 	if (aviso) topo.push(aviso);
 	const itens: ItemDoContainer[] = [
@@ -161,6 +163,10 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 		secao(
 			`${icone('anuncio')} **Divulgação** · ${situacaoDaDivulgacao(guild)}\n-# Uma mensagem com todos os produtos da loja, montada por mim e postada de novo de tempos em tempos.`,
 			botao(ID_DIV.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
+		),
+		secao(
+			`${icone('carrinho')} **Canal de compras** · ${situacaoDasCompras(guild)}\n-# Cada compra aprovada na loja aparece no canal escolhido, com um comprovante na cor do tema da loja.`,
+			botao(ID_CMP.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
 		),
 	];
 	for (const tipo of TIPOS_DE_POST) {
@@ -520,8 +526,8 @@ function aplicarEscolha(cfg: ConfigPostagem, cat: Catalogo, pagina: number, valo
 /** O formulário da chave da loja (o Tema da loja usa o mesmo, com outro customId). */
 export function modalChave(temChave: boolean, customId: string = MODAL_PROD.chave) {
 	const linhas = [
-		'Cole a chave da API **v2** da sua loja (painel da Ereemby → API), com a permissão **products:read**.',
-		'-# Eu só leio os produtos: nunca o estoque nem os pedidos. A chave fica guardada só no bot e não aparece em nenhum painel.',
+		'Cole a chave da API **v2** da sua loja (painel da Ereemby → API), com a permissão **products:read**. Para o **Canal de compras**, também **orders:read** (e **customers:read** para mostrar quem comprou).',
+		'-# Eu só leio: nunca mexo nos produtos, no estoque ou nos pedidos. O que foi entregue aos clientes eu descarto na hora. A chave fica guardada só no bot e não aparece em nenhum painel.',
 	];
 	if (temChave) linhas.push('-# Deixe vazio para desconectar a loja.');
 	return new ModalBuilder()

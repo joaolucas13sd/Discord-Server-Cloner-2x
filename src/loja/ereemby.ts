@@ -4,7 +4,8 @@ import { resumirDescricao, type ResumoDaDescricao } from './descricao';
 /**
  * Leitura da loja na Ereemby (API v2): dados da loja, categorias, produtos e variações.
  *
- * Só leitura, com a chave da API (v2, permissão products:read): a do .env (EREEMBY_API_KEY) ou a
+ * Só leitura, com a chave da API (v2, permissão products:read; para o canal de compras, também
+ * orders:read e, se quiser mostrar quem comprou, customers:read): a do .env (EREEMBY_API_KEY) ou a
  * que o dono do bot colou no painel. Nunca lê o estoque: as linhas de estoque são as contas e
  * códigos entregues aos clientes. A quantidade disponível vem do próprio produto.
  *
@@ -24,7 +25,8 @@ const COMPLETO_A_CADA = 60 * 60_000;
 const POR_PAGINA = 50;
 const MAX_PAGINAS = 60;
 
-export type TipoDeErro = 'sem_chave' | 'chave' | 'limite' | 'fora';
+/** permissao: a chave vale, mas não tem a permissão de uma rota (ex.: orders:read). */
+export type TipoDeErro = 'sem_chave' | 'chave' | 'permissao' | 'limite' | 'fora';
 
 export class ErroDaLoja extends Error {
 	constructor(
@@ -133,7 +135,7 @@ export interface Catalogo {
 	buscadoEm: number;
 }
 
-async function pedir<T>(rota: string, params: Record<string, string | number> = {}, chave = chaveDaLoja()): Promise<T> {
+async function pedir<T>(rota: string, params: Record<string, string | number> = {}, chave = chaveDaLoja(), permissao = 'products:read'): Promise<T> {
 	if (!chave) throw new ErroDaLoja('a loja não está conectada (falta a chave da API da Ereemby)', 'sem_chave');
 	const url = new URL(BASE + rota);
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
@@ -143,6 +145,10 @@ async function pedir<T>(rota: string, params: Record<string, string | number> = 
 	} catch (e) {
 		const motivo = e instanceof Error && e.name === 'TimeoutError' ? 'demorou demais' : e instanceof Error ? e.message : String(e);
 		throw new ErroDaLoja(`não consegui falar com a Ereemby (${motivo})`, 'fora');
+	}
+	// 403 com uma chave que lê a loja: falta a permissão dessa rota (ex.: orders:read para os pedidos)
+	if (r.status === 403 && permissao !== 'products:read') {
+		throw new ErroDaLoja(`a chave da API não tem a permissão ${permissao}`, 'permissao');
 	}
 	if (r.status === 401 || r.status === 403) {
 		throw new ErroDaLoja('a Ereemby recusou a chave da API (ela precisa ser uma chave v2 com a permissão products:read)', 'chave');
@@ -322,6 +328,107 @@ export async function conectarLoja(chave: string): Promise<Loja> {
 export function desconectarLoja() {
 	salvarModulo(GLOBAL, MODULO_LOJA, { chave: null } satisfies ConfigLoja);
 	esquecerLoja();
+}
+
+// ---------- Pedidos (canal de compras) ----------
+
+export type MetodoDePagamento = 'pix' | 'card' | 'ltc' | 'other';
+
+/** Um item comprado. O que foi entregue (as contas e códigos) nunca é lido para cá. */
+export interface ItemComprado {
+	produtoId: string | null;
+	varianteId: string | null;
+	nome: string;
+	/** Preço de uma unidade, em centavos. */
+	preco: number;
+	quantidade: number;
+}
+
+/** Uma compra aprovada, só com o que o canal de compras mostra. */
+export interface Compra {
+	id: string;
+	/** Quando o pagamento foi aprovado (ms). */
+	pagoEm: number;
+	/** Total pago, em centavos. */
+	total: number;
+	moeda: string;
+	metodo: MetodoDePagamento | null;
+	itens: ItemComprado[];
+	/**
+	 * Quem comprou: só vem com a permissão customers:read. Nunca o e-mail, o CPF, o telefone, o IP,
+	 * o endereço ou o código Pix (que a Ereemby também manda).
+	 */
+	cliente: { discordId: string | null; nome: string | null };
+}
+
+const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const inteiro = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+const METODOS: readonly MetodoDePagamento[] = ['pix', 'card', 'ltc', 'other'];
+
+/**
+ * Tira do pedido da Ereemby só o que o canal mostra. O resto (o e-mail, os dados pessoais, o
+ * código Pix, os campos do checkout e, principalmente, o que foi entregue) fica para trás.
+ */
+export function lerCompra(bruto: unknown): Compra | null {
+	if (!bruto || typeof bruto !== 'object') return null;
+	const p = bruto as Record<string, unknown>;
+	const id = texto(p.id);
+	const pagoEm = Date.parse(texto(p.paid_at) ?? '');
+	const total = inteiro(p.amount_total);
+	if (!id || p.payment_status !== 'paid' || !Number.isFinite(pagoEm) || total === null) return null;
+	const itens: ItemComprado[] = [];
+	for (const i of Array.isArray(p.line_items) ? p.line_items : []) {
+		if (!i || typeof i !== 'object') continue;
+		const item = i as Record<string, unknown>;
+		itens.push({
+			produtoId: texto(item.product_id),
+			varianteId: texto(item.variant_id),
+			nome: texto(item.name) ?? 'Produto',
+			preco: Math.max(0, inteiro(item.unit_amount) ?? 0),
+			quantidade: Math.max(1, inteiro(item.quantity) ?? 1),
+		});
+	}
+	const c = p.customer && typeof p.customer === 'object' ? (p.customer as Record<string, unknown>) : {};
+	const discordId = texto(c.discord_id);
+	const metodo = texto(p.payment_method);
+	return {
+		id,
+		pagoEm,
+		total: Math.max(0, total),
+		moeda: texto(p.currency) ?? 'BRL',
+		metodo: METODOS.includes(metodo as MetodoDePagamento) ? (metodo as MetodoDePagamento) : null,
+		itens,
+		cliente: { discordId: discordId && /^\d{5,25}$/.test(discordId) ? discordId : null, nome: texto(c.name) },
+	};
+}
+
+/** Páginas de pedidos lidas por vez (100 em cada). */
+const MAX_PAGINAS_DE_PEDIDOS = 3;
+
+/**
+ * As compras aprovadas depois de `depois` (ms), da mais antiga para a mais nova. Só leitura
+ * (permissão orders:read): nunca marca pedido como pago nem mexe nas entregas.
+ */
+export async function buscarComprasPagas(depois: number): Promise<Compra[]> {
+	const compras: Compra[] = [];
+	let cursor: string | undefined;
+	for (let n = 0; n < MAX_PAGINAS_DE_PEDIDOS; n++) {
+		const params: Record<string, string | number> = { payment_status: 'paid', order_by: '-paid_at', paid_after: new Date(depois).toISOString(), page_size: 100 };
+		if (cursor) params.cursor = cursor;
+		const pagina = await pedir<{ items?: unknown[]; next_cursor?: string | null }>('/orders', params, chaveDaLoja(), 'orders:read');
+		for (const bruto of pagina.items ?? []) {
+			const c = lerCompra(bruto);
+			if (c) compras.push(c);
+		}
+		cursor = pagina.next_cursor ?? undefined;
+		if (!cursor || !pagina.items?.length) break;
+	}
+	return compras.sort((a, b) => a.pagoEm - b.pagoEm);
+}
+
+/** Confere se a chave lê os pedidos (pede um só). */
+export async function conferirPedidos(): Promise<void> {
+	await pedir('/orders', { page_size: 1 }, chaveDaLoja(), 'orders:read');
 }
 
 // ---------- Formatação ----------

@@ -1,0 +1,401 @@
+import {
+	ButtonBuilder,
+	ButtonStyle,
+	MediaGalleryBuilder,
+	MessageFlags,
+	PermissionFlagsBits,
+	escapeMarkdown,
+	type Client,
+	type Guild,
+	type MediaGalleryItemBuilder,
+	type User,
+} from 'discord.js';
+import { FUSO } from '../agendamentos/tempo';
+import { GLOBAL, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
+import { corDoTema, icone, lerTemaDosIcones, type CorDoTema } from '../emojis';
+import { baixarImagem, lerPixels } from '../loja/cor-da-capa';
+import { lerDivulgacao } from '../loja/divulgacao';
+import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, buscarLoja, chaveDaLoja, formatarPreco, lojaConfigurada, type Catalogo, type Compra, type Loja, type TipoDeErro } from '../loja/ereemby';
+import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
+import { lerPngReduzido } from '../util/png';
+import { Tela, type Pixels } from '../util/tela';
+import { canalDeTexto, container, linha, texto, trecho } from '../util/ui';
+import { explicarErro } from '../util/validacao';
+import { NOME_DO_COMPROVANTE, desenharComprovante, type DadosDoComprovante, type ItemDoComprovante } from './banner';
+import { MODULO_COMPRAS, MODULO_LEITURA_DAS_COMPRAS, lerCompras, padraoLeitura, salvarCompras, type ConfigCompras, type LeituraDasCompras } from './dados';
+
+/**
+ * Canal de compras: a cada 30 segundos leio na Ereemby as compras aprovadas e posto cada uma nova,
+ * com o comprovante, no canal escolhido de cada servidor.
+ *
+ * Só leitura (permissão orders:read). Da compra fico só com os itens, o total, a forma de pagamento
+ * e, com a permissão customers:read, a conta do Discord e o nome de quem comprou. O e-mail, os
+ * documentos, o código Pix e o que foi entregue nunca são guardados nem postados.
+ */
+
+const OLHAR_A_CADA = 30_000;
+const PRIMEIRA_OLHADA = 20_000;
+/** Cada consulta começa um pouco antes do fim da anterior (uma compra pode aparecer na API com atraso). */
+const SOBREPOR = 10 * 60_000;
+/** Compras aprovadas há mais tempo que isso não são postadas (ex.: o bot estava desligado). */
+export const MAX_ATRASO = 60 * 60_000;
+/** Compras postadas por consulta: as outras ficam para a próxima. */
+const MAX_POR_VEZ = 15;
+/** Lado das imagens guardadas (miniaturas e fotos). */
+const LADO_DA_IMAGEM = 152;
+const MAX_IMAGENS = 80;
+const VALIDADE_DA_IMAGEM = 6 * 60 * 60_000;
+
+let cliente: Client<true> | undefined;
+let relogio: NodeJS.Timeout | undefined;
+let primeira: NodeJS.Timeout | undefined;
+let olhando = false;
+/** Depois de um erro da loja, espero até esse instante para consultar de novo (com a mesma chave). */
+let pausa: { ate: number; chave: string } | null = null;
+let ultimoAviso = '';
+
+/** O último erro ao ler as compras (o painel mostra). */
+export let erroDaLeitura: { tipo: TipoDeErro; motivo: string; em: number } | null = null;
+
+// ---------- Imagens ----------
+
+const imagens = new Map<string, { px: Pixels | null; em: number }>();
+
+/** A imagem diminuída para caber em LADO × LADO cobrindo tudo, com o fundo escuro onde ela é transparente. */
+function reduzir(img: Pixels, lado = LADO_DA_IMAGEM): Pixels {
+	const escala = Math.max(lado / img.width, lado / img.height);
+	const sw = lado / escala;
+	const sh = lado / escala;
+	const tela = new Tela(lado, lado, [38, 41, 51]);
+	tela.imagem(img, 0, 0, lado, lado, { recorte: [(img.width - sw) / 2, (img.height - sh) / 2, sw, sh] });
+	return { width: lado, height: lado, data: new Uint8Array(tela.dados.buffer, tela.dados.byteOffset, tela.dados.byteLength) };
+}
+
+/** Baixa e lê uma imagem (PNG ou JPG), guardando por algumas horas. null se não der. */
+export async function imagemDe(url: string | null | undefined): Promise<Pixels | null> {
+	if (!url || !/^https:\/\//i.test(url)) return null;
+	const guardada = imagens.get(url);
+	if (guardada && Date.now() - guardada.em < VALIDADE_DA_IMAGEM) return guardada.px;
+	let px: Pixels | null = null;
+	try {
+		const bytes = await baixarImagem(url, 6000);
+		if (bytes) {
+			const png = await lerPngReduzido(bytes, LADO_DA_IMAGEM, LADO_DA_IMAGEM, true).catch(() => null);
+			const img = png ?? lerPixels(bytes);
+			px = img ? reduzir(img) : null;
+		}
+	} catch {
+		// Imagem fora do ar ou num formato que não leio: o comprovante usa o ícone
+	}
+	if (imagens.size >= MAX_IMAGENS) imagens.delete(imagens.keys().next().value!);
+	imagens.set(url, { px, em: Date.now() });
+	return px;
+}
+
+// ---------- A mensagem ----------
+
+/** O que vale para todas as compras de uma consulta. */
+export interface ContextoDasCompras {
+	loja: Loja | undefined;
+	iconeDaLoja: Pixels | null;
+	catalogo: Catalogo | undefined;
+	cor: CorDoTema;
+}
+
+export async function contextoDasCompras(): Promise<ContextoDasCompras> {
+	const loja = await buscarLoja().catch(() => buscarLoja.agora());
+	const catalogo = buscarCatalogo.agora() ?? (await buscarCatalogo().catch(() => undefined));
+	return { loja, iconeDaLoja: await imagemDe(loja?.icon), catalogo, cor: lerTemaDosIcones().cor };
+}
+
+const dominioDe = (url: string | null | undefined): string | null => {
+	try {
+		return url ? new URL(url).hostname.replace(/^www\./i, '') : null;
+	} catch {
+		return null;
+	}
+};
+const linkDoSite = (url: string | null | undefined): string | null => (url && /^https?:\/\//i.test(url) ? url : null);
+
+/** "João da Silva" → "João S." (o nome digitado no checkout: nunca inteiro). */
+export function nomeCurto(nome: string | null): string | null {
+	if (!nome || /[@\d]/.test(nome)) return null;
+	const palavras = nome.trim().split(/\s+/).filter((p) => /\p{L}/u.test(p));
+	if (!palavras.length) return null;
+	const cap = (p: string) => p.charAt(0).toLocaleUpperCase('pt-BR') + p.slice(1).toLocaleLowerCase('pt-BR');
+	const primeiro = trecho(cap(palavras[0]), 20);
+	return palavras.length > 1 ? `${primeiro} ${palavras[palavras.length - 1].charAt(0).toLocaleUpperCase('pt-BR')}.` : primeiro;
+}
+
+/** Um item como aparece no comprovante; os que as regras do Discord barram viram "Produto digital". */
+interface ItemMostrado extends ItemDoComprovante {
+	/** A variação comprada ("R$ 50", "1 mês"), quando o nome do item é o do produto. */
+	variante: string | null;
+	/** A página do produto (null nos barrados ou nos que saíram da loja). */
+	url: string | null;
+}
+
+function itensDaCompra(c: Compra, ctx: ContextoDasCompras, liberados: ReadonlySet<string>): { item: Omit<ItemMostrado, 'imagem'>; imagem: string | null }[] {
+	const cat = ctx.catalogo;
+	return c.itens.map((i) => {
+		const produto = i.produtoId ? cat?.produtos.find((p) => p.id === i.produtoId) : undefined;
+		const variante = i.varianteId ? cat?.variantes.find((v) => v.id === i.varianteId) : undefined;
+		const categoria = produto?.category_id ? (cat?.categorias.get(produto.category_id) ?? null) : null;
+		const regra = motivoDasRegras(i.nome, categoria) ?? (produto ? motivoDasRegras(produto.name, categoria) : null);
+		const total = i.preco * i.quantidade;
+		const vezes = i.quantidade > 1 ? `${i.quantidade} × ${formatarPreco(i.preco)}` : null;
+		if (regra && !(produto && liberados.has(produto.id))) {
+			return { item: { nome: 'Produto digital', variante: null, detalhe: vezes, total, url: null }, imagem: null };
+		}
+		// O item de uma variação vem com o nome dela ("R$ 50"): o nome grande fica o do produto
+		const doItem = textoSeguro(i.nome).texto || 'Produto';
+		const doProduto = produto ? textoSeguro(produto.name.trim()).texto : '';
+		const daVariacao = i.varianteId && doProduto && doProduto !== doItem ? doItem : null;
+		const imagem = variante?.image ?? [...(produto?.images ?? [])].sort((a, b) => a.position - b.position)[0]?.url ?? null;
+		return {
+			item: {
+				nome: daVariacao ? doProduto : doItem,
+				variante: daVariacao,
+				detalhe: [daVariacao, vezes].filter(Boolean).join(' · ') || null,
+				total,
+				url: linkDoSite(produto?.url),
+			},
+			imagem,
+		};
+	});
+}
+
+const usuarios = new Map<string, { u: User | null; em: number }>();
+
+/** A conta do Discord de quem comprou (guardada por uma hora). */
+async function usuarioDe(client: Client, id: string): Promise<User | null> {
+	const g = usuarios.get(id);
+	if (g && Date.now() - g.em < 60 * 60_000) return g.u;
+	const u = await client.users.fetch(id).catch(() => null);
+	if (usuarios.size > 500) usuarios.clear();
+	usuarios.set(id, { u, em: Date.now() });
+	return u;
+}
+
+export interface CompraMontada {
+	banner: Buffer;
+	/** Quem comprou, como aparece no texto ("Fulano", "Maria S." ou null). */
+	quem: string | null;
+	itens: ItemMostrado[];
+}
+
+/** O comprovante da compra para um servidor (com ou sem quem comprou). */
+export async function montarCompra(client: Client, c: Compra, ctx: ContextoDasCompras, cfg: Pick<ConfigCompras, 'mostrarCliente'>, liberados: ReadonlySet<string>): Promise<CompraMontada> {
+	const lista = itensDaCompra(c, ctx, liberados);
+	const itens: ItemMostrado[] = [];
+	for (const { item, imagem } of lista) itens.push({ ...item, imagem: itens.length < 3 ? await imagemDe(imagem) : null });
+	let cliente: DadosDoComprovante['cliente'] = null;
+	if (cfg.mostrarCliente) {
+		const u = c.cliente.discordId ? await usuarioDe(client, c.cliente.discordId) : null;
+		if (u) cliente = { nome: u.globalName?.trim() || u.username, usuario: u.username, avatar: await imagemDe(u.displayAvatarURL({ extension: 'png', size: 128, forceStatic: true })) };
+		else {
+			const nome = nomeCurto(c.cliente.nome);
+			if (nome) cliente = { nome, usuario: null, avatar: null };
+		}
+	}
+	const banner = desenharComprovante({
+		cor: ctx.cor,
+		loja: { nome: ctx.loja?.name.trim() || 'Loja', dominio: dominioDe(ctx.loja?.url), icone: ctx.iconeDaLoja },
+		itens,
+		total: c.total,
+		moeda: c.moeda,
+		metodo: c.metodo,
+		cliente,
+		pagoEm: c.pagoEm,
+		pedido: c.id,
+		fuso: FUSO,
+	});
+	return { banner, quem: cliente?.nome ?? null, itens };
+}
+
+/** "**Gift Card Steam** (R$ 50) e mais 2 itens" */
+function resumoDosItens(itens: ItemMostrado[]): string {
+	if (!itens.length) return 'um pedido';
+	const [primeiro] = itens;
+	const resto = itens.length - 1;
+	const variacao = primeiro.variante ? ` (${escapeMarkdown(trecho(primeiro.variante, 40))})` : '';
+	return `**${escapeMarkdown(trecho(primeiro.nome, 80))}**${variacao}${resto ? ` e mais ${resto} ${resto === 1 ? 'item' : 'itens'}` : ''}`;
+}
+
+/** A mensagem do canal: o comprovante, uma linha de texto e os links para a loja. */
+export function mensagemDaCompra(c: Compra, m: CompraMontada, ctx: ContextoDasCompras) {
+	const quem = m.quem ? `**${escapeMarkdown(m.quem)}**` : 'Um cliente';
+	const descricao = trecho(`Comprovante: ${m.itens.map((i) => (i.variante ? `${i.nome} (${i.variante})` : i.nome)).join(', ') || 'pedido'} · ${formatarPreco(c.total, c.moeda)}`, 900);
+	const galeria = new MediaGalleryBuilder().addItems((g: MediaGalleryItemBuilder) => g.setURL(`attachment://${NOME_DO_COMPROVANTE}`).setDescription(descricao));
+	const itens: Parameters<typeof container>[0] = [galeria, texto(`-# ${icone('carrinho')} ${quem} comprou ${resumoDosItens(m.itens)} · <t:${Math.floor(c.pagoEm / 1000)}:R>`)];
+	const links: ButtonBuilder[] = [];
+	const produto = m.itens.find((i) => i.url)?.url;
+	if (produto) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(produto).setLabel('Ver produto').setEmoji(icone('sacola')));
+	const site = linkDoSite(ctx.loja?.url);
+	if (site) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(site).setLabel('Ir para a loja').setEmoji(icone('loja')));
+	if (links.length) itens.push(linha(...links));
+	return {
+		components: [container(itens, corDoTema())],
+		files: [{ attachment: m.banner, name: NOME_DO_COMPROVANTE }],
+		flags: MessageFlags.IsComponentsV2 as const,
+		allowedMentions: { parse: [] as [] },
+	};
+}
+
+// ---------- Postar ----------
+
+/** O que falta no canal para postar as compras (null = tudo certo). */
+export function problemaDoCanalDeCompras(guild: Guild, cfg: Pick<ConfigCompras, 'canalId'>): string | null {
+	if (!cfg.canalId) return 'escolher o canal das compras';
+	const canal = canalDeTexto(guild, cfg.canalId);
+	if (!canal) return 'escolher outro canal (o escolhido não existe mais)';
+	const eu = guild.members.me;
+	if (!eu) return 'me achar no servidor (tente de novo em instantes)';
+	const p = canal.permissionsFor(eu);
+	const sem = [
+		!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
+		!p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens',
+		!p.has(PermissionFlagsBits.AttachFiles) && 'Anexar arquivos',
+	].filter(Boolean);
+	return sem.length ? `me dar permissão em ${canal}: ${sem.join(', ')}` : null;
+}
+
+export function pendenciasDasCompras(guild: Guild, cfg: ConfigCompras): string[] {
+	const falta: string[] = [];
+	if (!lojaConfigurada()) falta.push('conectar a loja');
+	const canal = problemaDoCanalDeCompras(guild, cfg);
+	if (canal) falta.push(canal);
+	return falta;
+}
+
+/** Posta a compra no canal do servidor. Devolve o erro (ou null). */
+async function postarCompra(client: Client, guild: Guild, c: Compra, ctx: ContextoDasCompras): Promise<string | null> {
+	const cfg = lerCompras(guild.id);
+	const problema = problemaDoCanalDeCompras(guild, cfg);
+	let erro: string | null = problema ? `para postar as compras falta ${problema}` : null;
+	if (!erro) {
+		try {
+			const m = await montarCompra(client, c, ctx, cfg, new Set(lerDivulgacao(guild.id).liberados));
+			const canal = canalDeTexto(guild, cfg.canalId)!;
+			const enviada = await canal.send(mensagemDaCompra(c, m, ctx));
+			const atual = lerCompras(guild.id);
+			atual.postadas++;
+			atual.ultima = { canalId: canal.id, mensagemId: enviada.id, em: Date.now() };
+			atual.ultimoErro = null;
+			salvarCompras(guild.id, atual);
+			return null;
+		} catch (e) {
+			erro = explicarErro(e);
+		}
+	}
+	const atual = lerCompras(guild.id);
+	if (atual.ultimoErro?.motivo !== erro) console.warn(`Canal de compras em "${guild.name}": ${erro}`);
+	atual.ultimoErro = { em: Date.now(), motivo: erro };
+	salvarCompras(guild.id, atual);
+	return erro;
+}
+
+/** Os servidores com o canal de compras ligado. */
+function servidoresLigados(client: Client): { guild: Guild; desde: number }[] {
+	const lista: { guild: Guild; desde: number }[] = [];
+	for (const id of servidoresComModulo(MODULO_COMPRAS)) {
+		const c = verModulo<ConfigCompras>(id, MODULO_COMPRAS);
+		if (!c?.ativo || !c.canalId || !c.desde) continue;
+		const guild = client.guilds.cache.get(id);
+		if (guild?.available) lista.push({ guild, desde: c.desde });
+	}
+	return lista;
+}
+
+function lerLeitura(): LeituraDasCompras {
+	return lerModulo(GLOBAL, MODULO_LEITURA_DAS_COMPRAS, padraoLeitura);
+}
+
+/** Lê as compras novas e posta cada uma nos servidores ligados. Devolve quantas compras foram tratadas. */
+export async function verificarCompras(client = cliente): Promise<number> {
+	if (olhando || !client || !lojaConfigurada()) return 0;
+	// Com outra chave (trocada no painel ou no .env), tento de novo na hora
+	if (pausa && Date.now() < pausa.ate && pausa.chave === chaveDaLoja()) return 0;
+	const ligados = servidoresLigados(client);
+	if (!ligados.length) return 0;
+	olhando = true;
+	try {
+		const agora = Date.now();
+		const leitura = lerLeitura();
+		const inicio = leitura.ate ?? Math.min(...ligados.map((l) => l.desde));
+		const depois = Math.max(inicio - SOBREPOR, agora - MAX_ATRASO);
+		let compras: Compra[];
+		try {
+			compras = await buscarComprasPagas(depois);
+		} catch (e) {
+			avisarErroDaLeitura(e);
+			return 0;
+		}
+		erroDaLeitura = null;
+		pausa = null;
+		ultimoAviso = '';
+		const novas = compras.filter((c) => !Object.hasOwn(leitura.vistas, c.id) && c.pagoEm > agora - MAX_ATRASO);
+		const agoraVai = novas.slice(0, MAX_POR_VEZ);
+		const ctx = agoraVai.length ? await contextoDasCompras() : null;
+		for (const c of agoraVai) {
+			for (const { guild, desde } of ligados) if (c.pagoEm > desde) await postarCompra(client, guild, c, ctx!);
+			leitura.vistas[c.id] = c.pagoEm;
+		}
+		// Com compras para depois, a próxima consulta começa na última postada; senão, agora
+		leitura.ate = novas.length > agoraVai.length ? agoraVai[agoraVai.length - 1].pagoEm : agora;
+		const limite = leitura.ate - SOBREPOR - 60_000;
+		for (const [id, em] of Object.entries(leitura.vistas)) if (em < limite) delete leitura.vistas[id];
+		salvarModulo(GLOBAL, MODULO_LEITURA_DAS_COMPRAS, leitura, { logo: false });
+		return agoraVai.length;
+	} finally {
+		olhando = false;
+	}
+}
+
+function avisarErroDaLeitura(e: unknown) {
+	const tipo: TipoDeErro = e instanceof ErroDaLoja ? e.tipo : 'fora';
+	const motivo = e instanceof ErroDaLoja ? e.message : explicarErro(e);
+	erroDaLeitura = { tipo, motivo, em: Date.now() };
+	// Chave sem permissão: espero mais (só muda quando alguém trocar a chave)
+	pausa = { ate: Date.now() + (tipo === 'chave' || tipo === 'permissao' ? 5 * 60_000 : 60_000), chave: chaveDaLoja() };
+	if (motivo !== ultimoAviso) console.warn(`Canal de compras: não consegui ler as compras: ${motivo}`);
+	ultimoAviso = motivo;
+}
+
+/** Liga ou desliga o canal de compras do servidor. Ao ligar, só as compras aprovadas daqui em diante aparecem. */
+export function ligarCompras(guildId: string, ligar: boolean): ConfigCompras {
+	const c = lerCompras(guildId);
+	c.ativo = ligar;
+	c.desde = ligar ? Date.now() : null;
+	c.ultimoErro = null;
+	salvarCompras(guildId, c);
+	if (ligar) {
+		// Quem liga acabou de conferir a chave: tenta de novo logo
+		pausa = null;
+		erroDaLeitura = null;
+	}
+	return c;
+}
+
+/** "ligado em #canal" para o painel de Produtos. */
+export function situacaoDasCompras(guild: Guild): string {
+	const c = lerCompras(guild.id);
+	if (!c.ativo) return `${icone('cor_vermelho')} desligado`;
+	const canal = canalDeTexto(guild, c.canalId);
+	const problema = c.ultimoErro || erroDaLeitura;
+	return `${icone('cor_verde')} ligado${canal ? ` em ${canal}` : ''}${problema ? ` · ${icone('aviso')} com problema` : ''}`;
+}
+
+export function iniciarCompras(client: Client<true>) {
+	pararCompras();
+	cliente = client;
+	primeira = setTimeout(() => void verificarCompras(), PRIMEIRA_OLHADA);
+	relogio = setInterval(() => void verificarCompras(), OLHAR_A_CADA);
+}
+
+export function pararCompras() {
+	clearTimeout(primeira);
+	clearInterval(relogio);
+	primeira = relogio = undefined;
+	cliente = undefined;
+}

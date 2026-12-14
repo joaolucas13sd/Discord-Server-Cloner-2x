@@ -21,7 +21,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Boas-vindas** | O painel do `/boas_vindas` |
 | **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
-| **Produtos** | Posts automáticos da loja (jogos novos e contas novas no estoque) e das atualizações do site |
+| **Produtos** | A divulgação dos produtos, o canal de compras, posts automáticos da loja (produtos, jogos e contas novos) e as atualizações do site |
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
 | **Configurações** | Cargos (Administrador, Suporte e Membro), canais (Boas-vindas, Entradas e Saídas) e o Tema da loja |
@@ -170,8 +170,10 @@ Se o cliente não aceita mensagens na DM, a equipe fica sabendo e o pedido conti
 
 ## Produtos
 
-Posts automáticos da sua loja na Ereemby. Na primeira vez, o dono do bot toca em **Conectar loja** e cola a chave da API da loja (veja [Como configurar](#3-configurar-e-ligar)). Depois, **Produtos** tem duas opções:
+Posts automáticos da sua loja na Ereemby. Na primeira vez, o dono do bot toca em **Conectar loja** e cola a chave da API da loja (veja [Como configurar](#3-configurar-e-ligar)). Depois, **Produtos** tem estas opções:
 
+- **Divulgação** e **Canal de compras**: explicados [abaixo](#divulgação).
+- **Produtos**: cada produto novo na loja, com estoque, vira um post com a imagem, o preço e o botão **Comprar Agora**. Os jogos da Steam, as contas e as categorias que você marcar ficam de fora.
 - **Jogos**: cada jogo novo que entra na loja, com estoque, vira um post no canal escolhido, com a capa do jogo (da Steam, quando é um jogo da Steam), as unidades, o tipo de entrega e o botão **Comprar Agora**, que leva direto para a página do jogo no site. A barra do post sai com a cor que mais aparece na capa de cada jogo (azul no Resident Evil 4, vermelho no Red Dead…), então os posts não ficam todos da mesma cor.
 - **Contas**: cada conta nova no estoque vira um post com as informações da conta, o banner dela (a mesma imagem do site; se a conta não tiver imagem no site, aparecem os itens do vestiário), um código de identificação, o botão **Comprar**, o preço, as abas do vestiário (trajes, picaretas, gestos…) e **Ver na loja**, que abre a página inicial da loja. Quando chega mais uma unidade da mesma conta, o post antigo sai e um novo aparece no fim do canal. Quando vende, o post é atualizado; quando acaba, o botão muda para **Vendido**. Se a conta sair da loja, o botão muda para **Indisponível**.
 
@@ -189,6 +191,26 @@ Nos Jogos, **Personalizar** abre a **aparência dos posts**:
 - Nas Contas, só os itens com controle de estoque contam (é assim que o bot vê uma conta nova entrando).
 - O bot só lê a loja: nunca abre o estoque (as contas e códigos que os clientes recebem) e não vende nada sozinho. **Comprar Agora** (Jogos) e **Comprar** (Contas) abrem direto a página do produto no site. Por serem botões de link, o Discord mostra eles em cinza, com uma setinha (não dá para deixar botões de link verdes).
 - Se algo impedir os posts (canal apagado, bot sem permissão, loja fora do ar), o motivo aparece no painel.
+
+### Divulgação
+
+Uma mensagem com os produtos da loja, por categoria, com preço e link, montada pelo bot e postada de novo de tempos em tempos (de 1 em 1 hora até 1 vez por dia). Cada vez ela sai atualizada. Se ninguém falou no canal desde a última, o bot só atualiza a que já está lá.
+
+- No painel: **Ligar**, o **canal**, de quanto em quanto tempo, um **cargo para marcar**, a **cor da barra**, os **textos** (título e frase de abertura, com `{loja}` e `{qtd}`), **Escolher** (os produtos da mensagem), **Esgotados** (aparecem como "esgotado" ou ficam de fora), **Prévia** e **Postar agora**.
+- Produtos que as regras do Discord proíbem ficam de fora por padrão, com o motivo: contas e servidores do Discord, Nitro, impulsos e decorações fora da loja oficial, engajamento falso, conteúdo +18, apostas, cheats, pirataria e ferramentas de ataque. Trocar só o nome não resolve, porque a regra é sobre o que se vende. Em **Escolher** dá para marcar de volta, por sua conta e risco. Fontes: [política contra manipulação da plataforma](https://discord.com/safety/platform-manipulation-policy-explainer) e [diretrizes da comunidade](https://discord.com/terms/guidelines-march-2023).
+- Nos nomes, palavrões viram palavras parecidas, e menções em massa, convites, encurtadores de link e caracteres invisíveis saem. O painel mostra as trocas.
+
+### Canal de compras
+
+Cada compra aprovada na loja vira uma mensagem no canal escolhido, com um comprovante desenhado pelo bot: um ingresso com o nome e o ícone da loja, os itens (com a foto de cada produto), quem comprou e a data. No canhoto vão o total, a forma de pagamento (Pix, cartão ou Litecoin) e um código de barras com os 4 últimos caracteres do pedido. O canhoto e a barra da mensagem saem na cor do [Tema da loja](#tema-da-loja). Embaixo, **Ver produto** e **Ir para a loja** levam ao site.
+
+- No painel: **Ligar**, o **canal das compras**, **Quem comprou** (aparece ou fica escondido) e **Prévia**, que mostra um comprovante de exemplo com produtos da loja e você como cliente, só para você.
+- A chave da loja precisa da permissão **`orders:read`**. Para mostrar quem comprou, também da **`customers:read`**: aparece a conta do Discord que o cliente ligou à loja (nome e foto) ou, sem ela, o primeiro nome com a inicial do sobrenome ("João S."). Sem essa permissão, ou com **Quem comprou** escondido, aparece "Cliente da loja".
+- O bot nunca guarda nem mostra e-mail, CPF, telefone, endereço, código Pix ou o que foi entregue (as contas e códigos). Ele só lê: não marca pedidos como pagos nem mexe nas entregas.
+- O bot olha a loja a cada 30 segundos. Só aparecem as compras aprovadas depois de ligar. As aprovadas há mais de 1 hora (por exemplo, com o bot desligado) não aparecem.
+- No máximo 15 compras por vez, da mais antiga para a mais nova; o resto sai na olhada seguinte.
+- Produtos que as regras do Discord proíbem aparecem como "Produto digital", sem link. Os que você colocou de volta na Divulgação aparecem com o nome.
+- O bot precisa de **Ver canal**, **Enviar mensagens** e **Anexar arquivos** no canal. Se algo impedir a mensagem, o motivo aparece no painel.
 
 ### Atualizações do site
 
@@ -342,7 +364,7 @@ EREEMBY_THEME_TOKEN=seu_token    # opcional: token do tema do site, para as Atua
 
 **Primeiro `/painel`:** na primeira vez que o dono abre o painel, aparece a escolha do [Tema da loja](#tema-da-loja) (a cor dos ícones). Ao escolher a cor, o bot já pede a chave da loja, explicada abaixo.
 
-**Chave da loja (Ereemby):** os Produtos e o Sorteio diário leem a sua loja pela API da Ereemby. No painel da sua loja na Ereemby, na página de API, crie uma chave **v2** com a permissão **`products:read`** (só essa basta). Depois, conecte de um destes jeitos:
+**Chave da loja (Ereemby):** os Produtos e o Sorteio diário leem a sua loja pela API da Ereemby. No painel da sua loja na Ereemby, na página de API, crie uma chave **v2** com a permissão **`products:read`**. Para o [Canal de compras](#canal-de-compras), marque também **`orders:read`** e, se quiser mostrar quem comprou, **`customers:read`**. Depois, conecte de um destes jeitos:
 
 - **Pelo Discord** (mais fácil): no `/painel`, toque em **Produtos → Conectar loja** e cole a chave. O bot confere a chave na Ereemby antes de guardar e mostra o nome da loja. Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) consegue fazer isso, porque a chave vale para o bot inteiro. Para trocar ou desconectar, use o botão **Chave da loja** no mesmo lugar.
 - **Pelo `.env`**: coloque a chave em `EREEMBY_API_KEY` e reinicie o bot. A chave do `.env` vale mais que a do painel.
