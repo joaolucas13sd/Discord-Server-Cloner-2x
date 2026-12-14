@@ -97,12 +97,7 @@
 
     <section id="categorias" class="pt-6 sm:pt-10 pb-0 bg-black">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex items-center justify-between mb-6 sm:mb-10">
-          <div>
-            <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest mb-1" style="color:var(--pixel-pink)">&#9654; Explore</p>
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Categorias</h2>
-          </div>
-        </div>
+        {% render 'section-title', kicker: 'Explore', title: 'Todas as categorias', link: '/categories', link_label: 'Ver todas' %}
 
         <div class="categories-nav-wrapper">
           <div class="swiper categories-swiper !pb-10">
@@ -176,7 +171,9 @@
       <!-- Título da seção -->
       {% for category in catalog.categories %}
         <div>
-          <h2 class="ps-section-title text-white mb-5 sm:mb-8">{{ category.name | default: 'Sem nome' }}</h2>
+          {% assign ps_cat_link = '/category/' | append: category.slug %}
+          {% if category.slug == blank %}{% assign ps_cat_link = '/category/' | append: category.id %}{% endif %}
+          {% render 'section-title', kicker: 'Produtos', title: category.name, link: ps_cat_link, link_label: 'Ver todos' %}
 
           {% if category.products != empty %}
             <div class="swiper ps-products-swiper">

@@ -1,0 +1,16 @@
+{% comment %}
+  Título de seção (Pixel Store).
+  Uso: {% render 'section-title', kicker: 'Categorias', title: 'O que você procura hoje?', link: '/categories', link_label: 'Ver todas' %}
+{% endcomment %}
+<div class="ps-sec">
+  <div class="ps-sec-text">
+    {% if kicker %}<p class="ps-sec-kicker">{{ kicker }}</p>{% endif %}
+    <h2 class="ps-sec-title">{{ title }}</h2>
+  </div>
+  {% if link %}
+    <a href="{{ link }}" class="ps-sec-link">
+      {{ link_label | default: 'Ver todas' }}
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14m-6-6l6 6-6 6" /></svg>
+    </a>
+  {% endif %}
+</div>
