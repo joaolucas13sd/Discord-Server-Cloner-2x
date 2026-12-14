@@ -18,6 +18,7 @@ import { FUSO, nomeDoFuso } from '../agendamentos/tempo';
 import { listarAgendamentos, listarSorteios, obterBoasVindas, obterConfig } from '../armazenamento';
 import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
+import { resumoLeiloes } from '../leilao/comando';
 import { resumoProdutos } from '../loja/produtos';
 import { estado, portalDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
@@ -70,6 +71,7 @@ export const DESTINOS = {
 	boas_vindas: ['boas_vindas'],
 	dm: ['dm'],
 	sorteios: ['sorteios'],
+	leiloes: ['leiloes'],
 	estoque: ['estoque'],
 	produtos: ['produtos'],
 	protecao: ['protecao'],
@@ -104,6 +106,7 @@ function resumo(guild: Guild): string[] {
 				? `${sorteios.length} acontecendo · o próximo termina ${proximo(sorteios.map((s) => s.terminaEm!))}`
 				: 'nenhum acontecendo'
 		}`,
+		`${icone('martelo')} **Leilões** · ${resumoLeiloes(guild.id)}`,
 		`${icone('estoque')} **Pedir estoque** · ${resumoEstoque(guild)}`,
 		`${icone('sacola')} **Produtos** · ${resumoProdutos(guild)}`,
 	];
@@ -145,6 +148,7 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 			),
 			linha(
 				botao(ir('sorteios'), 'Sorteios', { estilo: ButtonStyle.Success, emoji: icone('sorteio'), desativado: bloqueado('sorteios') }),
+				botao(ir('leiloes'), 'Leilões', { estilo: ButtonStyle.Success, emoji: icone('martelo'), desativado: bloqueado('leiloes') }),
 				botao(ir('estoque'), 'Pedir estoque', { estilo: ButtonStyle.Success, emoji: icone('estoque'), desativado: bloqueado('estoque') }),
 				botao(ir('produtos'), 'Produtos', { estilo: ButtonStyle.Success, emoji: icone('sacola'), desativado: bloqueado('produtos') }),
 				botao(ir('dm'), 'Enviar DM', { estilo: ButtonStyle.Primary, emoji: icone('email'), desativado: bloqueado('dm') }),

@@ -12,6 +12,7 @@ import * as customizar from './customizar/comando';
 import * as dm from './dm/comando';
 import { icone } from './emojis';
 import * as estoque from './estoque/comando';
+import * as leiloes from './leilao/comando';
 import * as atualizacoes from './loja/atualizacoes-painel';
 import * as divulgacao from './loja/divulgacao-painel';
 import * as produtos from './loja/painel';
@@ -38,6 +39,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	dm,
 	sorteios,
 	sorteioDiario,
+	leiloes,
 	estoque,
 	produtos,
 	atualizacoes,
@@ -69,6 +71,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	dm: ['dm'],
 	srt: ['sorteios'],
 	srtd: ['sorteios'],
+	lei: ['leiloes'],
 	est: ['estoque'],
 	estlog: ['estoque'],
 	prod: ['produtos'],

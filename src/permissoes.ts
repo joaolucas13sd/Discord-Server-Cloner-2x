@@ -12,6 +12,7 @@ export type Funcao =
 	| 'automaticas'
 	| 'dm'
 	| 'sorteios'
+	| 'leiloes'
 	| 'estoque'
 	| 'produtos'
 	| 'boas_vindas'
@@ -25,6 +26,7 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	automaticas: { nome: 'as mensagens automáticas', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
 	dm: { nome: 'o envio de DM', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
 	sorteios: { nome: 'os sorteios', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
+	leiloes: { nome: 'os leilões', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
 	estoque: { nome: 'os pedidos de estoque', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
 	produtos: { nome: 'os posts de produtos da loja', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	boas_vindas: { nome: 'as boas-vindas', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },

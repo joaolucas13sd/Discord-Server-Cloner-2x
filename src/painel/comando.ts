@@ -22,6 +22,7 @@ import { problemaDoCargoDeMembro, explicarProblemaDoCargo } from '../membros/car
 import { carregarMembros } from '../membros/eventos';
 import { estaAcimaDe, funcoesLiberadas, painelSemPermissao, permissoesPerigosas, podeMudarCargos } from '../permissoes';
 import { painelProtecao } from '../protecao/hub';
+import { painelLeiloes } from '../leilao/comando';
 import { painelSorteios } from '../sorteios/comando';
 import { abrirTemaNaPrimeiraVez } from '../tema/painel';
 import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, marcado, mostrar, type Componente, type Interacao, type Painel } from '../util/ui';
@@ -97,6 +98,8 @@ async function tratarPainel(i: Componente) {
 			return abrirFormulario(i);
 		case 'sorteios':
 			return trocar(painelSorteios(i.guild));
+		case 'leiloes':
+			return trocar(painelLeiloes(i.guild));
 		case 'estoque':
 			return trocar(painelEstoque(i.guild));
 		case 'produtos':

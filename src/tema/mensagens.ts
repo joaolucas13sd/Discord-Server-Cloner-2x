@@ -1,13 +1,14 @@
 import type { Client } from 'discord.js';
 import { listarSorteios } from '../armazenamento';
 import { atualizarMensagensDePedidos } from '../estoque/comando';
+import { atualizarMensagem as atualizarLeilao, leiloesAcontecendo } from '../leilao/leiloeiro';
 import { atualizarIconesDaDivulgacao } from '../loja/divulgacao';
 import { atualizarMensagem } from '../sorteios/sorteador';
 
 /**
  * Os ícones mudaram de cor (Tema da loja): atualiza as mensagens que o bot mantém nos canais, para
- * elas também ficarem com a cor nova: a divulgação, os painéis do Pedir estoque e os sorteios em
- * andamento. Devolve quantas mensagens foram atualizadas.
+ * elas também ficarem com a cor nova: a divulgação, os painéis do Pedir estoque e os sorteios e
+ * leilões em andamento. Devolve quantas mensagens foram atualizadas.
  */
 export async function atualizarMensagensComNovosIcones(client: Client<true>): Promise<number> {
 	let feitas = 0;
@@ -21,6 +22,7 @@ export async function atualizarMensagensComNovosIcones(client: Client<true>): Pr
 				() => {},
 			);
 		}
+		for (const l of leiloesAcontecendo(guild.id)) if (l.mensagemId && (await atualizarLeilao(guild, l.id))) feitas++;
 	}
 	return feitas;
 }

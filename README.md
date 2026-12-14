@@ -1,6 +1,6 @@
 # Bot do Discord com Painel de Controle
 
-Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, sorteios (inclusive um sorteio diário com produtos da loja), posts automáticos dos produtos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
+Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, sorteios (inclusive um sorteio diário com produtos da loja), leilões, posts automáticos dos produtos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
 
 | Comando | O que faz |
 |---|---|
@@ -20,6 +20,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Automações** | Mensagens automáticas, Lock-Unlock, Monitorar feedbacks e Invite Tracker |
 | **Boas-vindas** | O painel do `/boas_vindas` |
 | **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
+| **Leilões** | Leilões com lances, dou-lhe e tópico de discussão, e os que estão acontecendo |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
 | **Produtos** | A divulgação dos produtos, o canal de compras, posts automáticos da loja (produtos, jogos e contas novos) e as atualizações do site |
 | **Enviar DM** | O formulário do `/dm` |
@@ -153,6 +154,43 @@ Em **Sorteios → Sorteio diário**, o bot faz sozinho um sorteio por dia com um
 - A mensagem tem a imagem do produto e o botão **Ver na loja**. Os textos aceitam `{premio}`, `{produto}`, `{campo}`, `{preco}` e `{link}`; quem ganha recebe na DM o texto do prêmio (o padrão pede para abrir um ticket). O bot não entrega contas nem códigos da loja.
 - No fim de cada rodada, o bot pergunta na DM se continua com os mesmos produtos ou se você quer escolher outros (dá para escolher pela própria DM). A DM vai para quem ligou o sorteio diário ou, se essa pessoa não puder mais mexer nos sorteios, para o dono do servidor.
 - **Sortear agora** faz o sorteio do dia na hora. Se o sorteio não sair (canal apagado, loja fora do ar…), o bot tenta 3 vezes e avisa na DM.
+
+## Leilões
+
+No painel, **Leilões** mostra quantos leilões estão acontecendo, quantos itens foram vendidos e o total arrematado.
+
+1. **Criar leilão** abre um formulário: o **item**, a **descrição** (opcional, até 1.000 caracteres), o **lance inicial**, o **incremento mínimo** (quanto cada lance novo precisa passar o atual) e a **duração** (de 1 minuto a 30 dias: `30 minutos`, `2h`, `1h30`, `1 dia e 6 horas`…). Os valores podem ser escritos como `10`, `10,50` ou `R$ 1.234,56`.
+2. Depois escolha o **canal**, **quem vende** (você, se não escolher ninguém), os **cargos que podem dar lance** (vazio = todo mundo) e a **imagem** do item (um link ou um arquivo de até 8 MB).
+3. **Enviar leilão**: a mensagem aparece no canal com a imagem, o **lance atual**, quem está na frente, quando termina e o botão verde **Dar lance**. Embaixo ficam o próximo lance mínimo, a taxa estimada de MM, os botões **Dar dole**, **Histórico** e **Configurações**, e quem está leiloando. A barra da mensagem sai na cor do [Tema da loja](#tema-da-loja).
+
+Debaixo da mensagem, o bot abre um tópico **Discussão** para a conversa sobre o item, e conta lá o que acontece: as chamadas do dou-lhe, os lances no fim, o que a equipe mudou e o resultado.
+
+**Como funcionam os lances:**
+
+- **Dar lance** abre um formulário já preenchido com o lance mínimo. A mensagem se atualiza sozinha (vários lances seguidos viram uma edição só, para não travar no limite do Discord).
+- Um lance 3 vezes maior que o mínimo (e pelo menos R$ 10 acima) pede confirmação, para ninguém arrematar por erro de digitação.
+- Quem está na frente não cobre o próprio lance, e quem vende não dá lance no próprio item. Se dois lances iguais chegam juntos, só o primeiro entra; o outro é avisado.
+- **Lance no fim adia o fim:** um lance nos últimos 2 minutos empurra o fim para 2 minutos depois dele. Assim ninguém ganha com um lance no último segundo.
+- **Coberto:** quem perde a frente recebe uma DM com o novo valor e um botão para voltar ao leilão (no máximo uma por minuto em cada leilão).
+- **Histórico** mostra os últimos 15 lances só para quem tocou.
+
+**Dou-lhe:** a equipe toca em **Dar dole** e o bot começa a contagem: *Dou-lhe uma…*, *Dou-lhe duas…*, *Dou-lhe três…*, com 10 segundos entre cada chamada. Qualquer lance novo para a contagem. Se ninguém cobrir, o item é vendido na hora para quem está na frente. **Parar dole** para a contagem.
+
+**No fim** (pelo tempo, pelo dou-lhe ou por **Encerrar agora**), a mensagem mostra o valor e o vencedor, e o bot responde a mensagem do leilão marcando só quem ganhou e quem vendeu. Quem ganhou recebe na DM o valor, a taxa estimada de MM e com quem falar para combinar o pagamento e a entrega; quem vendeu recebe o resultado. Se quem estava na frente saiu do servidor, o item vai para o maior lance de quem ainda está nele. O bot não cobra nem recebe nada: o pagamento e a entrega são combinados entre as pessoas e a equipe.
+
+**Taxa de MM:** a taxa da intermediação (o "middleman"), só para informação: uma porcentagem do valor, com um mínimo (padrão: 10%, mínimo de R$ 0,50). Com as duas em 0, a linha some.
+
+**Para a equipe:** **Configurações** (na mensagem do leilão) ou **Gerenciar leilões** (no painel) abrem o leilão com **Encerrar agora**, **Prorrogar**, **Tirar último lance** (para um lance errado ou de brincadeira; o anterior volta a valer), **Cancelar leilão**, **Parar dole**, **Editar** (o nome, a descrição e o incremento), **Reenviar mensagem** e **Apagar** (só depois do fim).
+
+**Configurações dos leilões:**
+
+- **Canal padrão**: os leilões novos já vêm com ele.
+- **Regras**: a taxa de MM (0 a 50%) e a taxa mínima, quantos minutos do fim um lance adia o fim (0 a 60; 0 = nunca adia) e o tempo entre as chamadas do dou-lhe (5 a 120 segundos). Os leilões que estão acontecendo se atualizam na hora.
+- **Avisar quem foi coberto** e **Tópico de discussão**: ligados por padrão.
+
+Se o bot estiver desligado na hora do fim, ele encerra o leilão quando voltar. Uma contagem do dou-lhe que estava no meio volta do zero, porque ninguém pôde dar lance nesse tempo. Até 25 leilões em configuração ou acontecendo por servidor; o bot guarda os 30 últimos encerrados e os 300 maiores lances de cada leilão.
+
+No canal, o bot precisa de **Ver canal** e **Enviar mensagens** (e **Anexar arquivos**, se a imagem for um arquivo). Para o tópico, de **Criar tópicos públicos** e **Enviar mensagens em tópicos**; sem elas, o leilão sai sem o tópico.
 
 ## Pedir estoque
 
@@ -308,7 +346,7 @@ Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de audito
 
 ## Ícones
 
-O bot vem com 153 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+O bot vem com 156 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
 
 - **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
@@ -396,15 +434,15 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 
 | Função | Quem pode |
 |---|---|
-| Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário) e pedidos de estoque | **Gerenciar mensagens** |
+| Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
 | Boas-vindas, Lock-Unlock, feedbacks, Invite Tracker, Produtos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
 | Conectar a loja e o tema do site (a chave e o token valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
-O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios, pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos e das Atualizações do site; o botão **Notificar reestoque** só funciona para a equipe.
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, pedidos de estoque, os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja e o token do tema colados no painel, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja e o token do tema colados no painel, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

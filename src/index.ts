@@ -30,6 +30,7 @@ import { estado } from './estado';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarCompras, pararCompras } from './compras/canal';
+import { iniciarLeiloes, pararLeiloes } from './leilao/leiloeiro';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
@@ -87,11 +88,12 @@ function avisarIntents(p: Privilegiadas) {
 /** Cliente ligado agora (para desligar direito quando a hospedagem reiniciar o bot). */
 let clienteAtual: Client | undefined;
 
-/** Para os relógios do bot (mensagens automáticas, sorteios, sorteio diário, Lock-Unlock, status e call). */
+/** Para os relógios do bot (mensagens automáticas, sorteios, sorteio diário, leilões, Lock-Unlock, status e call). */
 function pararRelogios() {
 	pararAgendador();
 	pararSorteador();
 	pararSorteioDiario();
+	pararLeiloes();
 	pararLock();
 	pararStatus();
 	pararCall();
@@ -162,6 +164,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarAgendador(c);
 		iniciarSorteador(c);
 		iniciarSorteioDiario(c);
+		iniciarLeiloes(c);
 		iniciarLock(c);
 		iniciarStatus(c);
 		iniciarProdutos(c);
@@ -169,7 +172,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarCompras(c);
 		iniciarAtualizacoes(c);
 		iniciarBackups(c);
-		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
+		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
 		// Tema da loja: quando os ícones mudam de cor, as mensagens que o bot mantém ganham a cor nova
 		aoTrocarACorDosIcones(async () => {
 			const feitas = await atualizarMensagensComNovosIcones(c);

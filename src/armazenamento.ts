@@ -477,6 +477,9 @@ function limparArquivos() {
 	for (const modulos of Object.values(d.modulos)) {
 		const banner = (modulos?.atualizacoes as { banner?: { arquivo?: unknown } | null } | undefined)?.banner;
 		if (typeof banner?.arquivo === 'string') usados.add(banner.arquivo);
+		// As imagens enviadas para os leilões (/painel → Leilões)
+		const leiloes = (modulos?.leiloes as { leiloes?: Record<string, { imagem?: { arquivo?: unknown } | null }> } | undefined)?.leiloes;
+		for (const l of Object.values(leiloes ?? {})) if (typeof l?.imagem?.arquivo === 'string') usados.add(l.imagem.arquivo);
 	}
 
 	const agora = Date.now();

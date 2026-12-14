@@ -149,6 +149,10 @@ export const ICONES = {
 	desconto: { padrao: '🏷️', lucide: 'badge-percent', grupo: 'loja' },
 	ticket: { padrao: '🎫', lucide: 'ticket', grupo: 'loja' },
 	pacote: { padrao: '📦', lucide: 'package', grupo: 'loja' },
+	// Leilões
+	martelo: { padrao: '🔨', lucide: 'gavel', grupo: 'loja' },
+	lance: { padrao: '🪙', lucide: 'hand-coins', grupo: 'loja' },
+	historico: { padrao: '🕘', lucide: 'history' },
 	entrega: { padrao: '🚚', lucide: 'truck', grupo: 'loja' },
 	diamante: { padrao: '💎', lucide: 'gem', grupo: 'loja' },
 	coroa: { padrao: '👑', lucide: 'crown', grupo: 'loja' },
