@@ -1,8 +1,13 @@
 {%- comment -%}
-  EM ALTA NOS STREAMINGS: top 10 do momento, um título por streaming
-  (mostrado logo abaixo da categoria "Assinaturas" na home).
-  Seleção feita com dados do TVmaze em 14/12/2026: títulos com episódios
-  recentes, populares e com a melhor nota do público em cada serviço.
+  EM ALTA NOS STREAMINGS: top 10 do momento (mostrado logo abaixo da
+  categoria "Assinaturas" na home).
+  Só entram títulos dos streamings que a loja vende nessa categoria:
+  Netflix, Prime Video, Disney+, HBO Max, Crunchyroll e YouTube.
+  Cada card só aparece se o produto do streaming estiver na categoria
+  (o "Combo" é ignorado) e a numeração #1, #2... se ajusta sozinha.
+  Se nenhum streaming da lista estiver à venda, a seção some.
+  Seleção feita com dados do TVmaze em 15/12/2026: títulos com episódios
+  recentes, populares e com a melhor nota do público, em ordem de nota.
   Os pôsteres ficam em assets/streaming-posters.js (carregado só quando a
   seção chega perto da tela). Para atualizar a lista, peça uma nova seleção.
 
@@ -12,7 +17,6 @@
 {% if category.slug == blank %}{% assign pss_cat = '/category/' | append: category.id %}{% endif %}
 
 {%- comment -%} Liga cada streaming ao produto da loja, quando a loja vende {%- endcomment -%}
-{% assign pss_l_none = '' %}
 {% assign pss_l_netflix = '' %}
 {% assign pss_l_prime = '' %}
 {% assign pss_l_disney = '' %}
@@ -31,6 +35,19 @@
   {% if pss_n contains 'crunchyroll' %}{% assign pss_l_crunchy = pss_u %}{% endif %}
   {% if pss_n contains 'youtube' or pss_n contains 'yotube' %}{% assign pss_l_yt = pss_u %}{% endif %}
 {% endfor %}
+{% assign pss_total = 0 %}
+{% if pss_l_netflix != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_crunchy != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_prime != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_hbo != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_netflix != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_netflix != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_disney != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_prime != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_yt != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% if pss_l_disney != blank %}{% assign pss_total = pss_total | plus: 1 %}{% endif %}
+{% assign pss_i = 0 %}
+{% if pss_total > 0 %}
 
 <style>
   .pss-swiper { padding: 12px 0 34px !important; }
@@ -79,122 +96,142 @@
 
 <div class="pss" id="ps-streaming">
   {% render 'section-title', kicker: 'Onde assistir', title: 'Em alta nos streamings', link: pss_cat, link_label: 'Ver assinaturas' %}
-  <div class="swiper pss-swiper" aria-label="Top 10 do momento nos streamings">
+  <div class="swiper pss-swiper" aria-label="Em alta nos streamings vendidos na loja">
     <div class="swiper-wrapper">
-      <a class="swiper-slide pss-slide" href="{{ pss_l_none | default: pss_cat }}" aria-label="#1 Dexter: Resurrection, no Paramount+, nota 8,4">
-        <span class="pss-poster"><img data-key="dexter" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/649/1623432.jpg" alt="Pôster de Dexter: Resurrection" width="340" height="510" decoding="async"></span>
-        <span class="pss-svc"><i style="background:#2f7bff" aria-hidden="true"></i>Paramount+</span>
-        <span class="pss-rate" title="Nota do público no TVmaze">8,4 <b aria-hidden="true">★</b></span>
-        <span class="pss-info">
-          <span class="pss-rank">#1</span>
-          <strong>Dexter: Resurrection</strong>
-          <small>2ª temporada · Crime e suspense</small>
-          {% if pss_l_none != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
-        </span>
-      </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_none | default: pss_cat }}" aria-label="#2 Ted Lasso, no Apple TV, nota 8,1">
-        <span class="pss-poster"><img data-key="tedlasso" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/634/1585930.jpg" alt="Pôster de Ted Lasso" width="340" height="510" decoding="async"></span>
-        <span class="pss-svc"><i style="background:#e9e9ea" aria-hidden="true"></i>Apple TV</span>
-        <span class="pss-rate" title="Nota do público no TVmaze">8,1 <b aria-hidden="true">★</b></span>
-        <span class="pss-info">
-          <span class="pss-rank">#2</span>
-          <strong>Ted Lasso</strong>
-          <small>4ª temporada · Comédia</small>
-          {% if pss_l_none != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
-        </span>
-      </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_netflix | default: pss_cat }}" aria-label="#3 The Diplomat, no Netflix, nota 7,9">
+      {%- if pss_l_netflix != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_netflix }}" aria-label="#{{ pss_i }} The Diplomat, no Netflix, nota 7,9">
         <span class="pss-poster"><img data-key="diplomat" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/646/1615567.jpg" alt="Pôster de The Diplomat" width="340" height="510" decoding="async"></span>
         <span class="pss-svc"><i style="background:#e50914" aria-hidden="true"></i>Netflix</span>
         <span class="pss-rate" title="Nota do público no TVmaze">7,9 <b aria-hidden="true">★</b></span>
         <span class="pss-info">
-          <span class="pss-rank">#3</span>
+          <span class="pss-rank">#{{ pss_i }}</span>
           <strong>The Diplomat</strong>
           <small>4ª temporada · Drama político</small>
-          {% if pss_l_netflix != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+          <span class="pss-cta">Ver assinatura →</span>
         </span>
       </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_crunchy | default: pss_cat }}" aria-label="#4 Diários de uma Apotecária, no Crunchyroll, nota 7,8">
+      {%- endif %}
+      {%- if pss_l_crunchy != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_crunchy }}" aria-label="#{{ pss_i }} Diários de uma Apotecária, no Crunchyroll, nota 7,8">
         <span class="pss-poster"><img data-key="apothecary" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/557/1394574.jpg" alt="Pôster de Diários de uma Apotecária" width="340" height="510" decoding="async"></span>
         <span class="pss-svc"><i style="background:#f47521" aria-hidden="true"></i>Crunchyroll</span>
         <span class="pss-rate" title="Nota do público no TVmaze">7,8 <b aria-hidden="true">★</b></span>
         <span class="pss-info">
-          <span class="pss-rank">#4</span>
+          <span class="pss-rank">#{{ pss_i }}</span>
           <strong>Diários de uma Apotecária</strong>
           <small>3ª temporada · Anime</small>
-          {% if pss_l_crunchy != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+          <span class="pss-cta">Ver assinatura →</span>
         </span>
       </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_prime | default: pss_cat }}" aria-label="#5 The Terminal List, no Prime Video, nota 7,7">
+      {%- endif %}
+      {%- if pss_l_prime != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_prime }}" aria-label="#{{ pss_i }} The Terminal List, no Prime Video, nota 7,7">
         <span class="pss-poster"><img data-key="terminal" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/646/1617453.jpg" alt="Pôster de The Terminal List" width="340" height="510" decoding="async"></span>
         <span class="pss-svc"><i style="background:#1fa3e8" aria-hidden="true"></i>Prime Video</span>
         <span class="pss-rate" title="Nota do público no TVmaze">7,7 <b aria-hidden="true">★</b></span>
         <span class="pss-info">
-          <span class="pss-rank">#5</span>
+          <span class="pss-rank">#{{ pss_i }}</span>
           <strong>The Terminal List</strong>
           <small>2ª temporada · Ação</small>
-          {% if pss_l_prime != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+          <span class="pss-cta">Ver assinatura →</span>
         </span>
       </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_hbo | default: pss_cat }}" aria-label="#6 The Gilded Age, no HBO Max, nota 7,5">
+      {%- endif %}
+      {%- if pss_l_hbo != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_hbo }}" aria-label="#{{ pss_i }} The Gilded Age, no HBO Max, nota 7,5">
         <span class="pss-poster"><img data-key="gilded" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/648/1622443.jpg" alt="Pôster de The Gilded Age" width="340" height="510" decoding="async"></span>
         <span class="pss-svc"><i style="background:#7b5cff" aria-hidden="true"></i>HBO Max</span>
         <span class="pss-rate" title="Nota do público no TVmaze">7,5 <b aria-hidden="true">★</b></span>
         <span class="pss-info">
-          <span class="pss-rank">#6</span>
+          <span class="pss-rank">#{{ pss_i }}</span>
           <strong>The Gilded Age</strong>
           <small>4ª temporada · Drama de época</small>
-          {% if pss_l_hbo != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+          <span class="pss-cta">Ver assinatura →</span>
         </span>
       </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_disney | default: pss_cat }}" aria-label="#7 VisionQuest, no Disney+, nota 7,3">
+      {%- endif %}
+      {%- if pss_l_netflix != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_netflix }}" aria-label="#{{ pss_i }} Cyberpunk: Edgerunners, no Netflix, nota 7,4">
+        <span class="pss-poster"><img data-key="cyberpunk" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/647/1618021.jpg" alt="Pôster de Cyberpunk: Edgerunners" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#e50914" aria-hidden="true"></i>Netflix</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,4 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#{{ pss_i }}</span>
+          <strong>Cyberpunk: Edgerunners</strong>
+          <small>2ª temporada · Anime</small>
+          <span class="pss-cta">Ver assinatura →</span>
+        </span>
+      </a>
+      {%- endif %}
+      {%- if pss_l_netflix != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_netflix }}" aria-label="#{{ pss_i }} Lupin, no Netflix, nota 7,4">
+        <span class="pss-poster"><img data-key="lupin" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/646/1617244.jpg" alt="Pôster de Lupin" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#e50914" aria-hidden="true"></i>Netflix</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,4 <b aria-hidden="true">★</b></span>
+        <span class="pss-info">
+          <span class="pss-rank">#{{ pss_i }}</span>
+          <strong>Lupin</strong>
+          <small>Parte 4 · Crime e aventura</small>
+          <span class="pss-cta">Ver assinatura →</span>
+        </span>
+      </a>
+      {%- endif %}
+      {%- if pss_l_disney != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_disney }}" aria-label="#{{ pss_i }} VisionQuest, no Disney+, nota 7,3">
         <span class="pss-poster"><img data-key="visionquest" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/636/1592334.jpg" alt="Pôster de VisionQuest" width="340" height="510" decoding="async"></span>
         <span class="pss-svc"><i style="background:#2b6bff" aria-hidden="true"></i>Disney+</span>
         <span class="pss-rate" title="Nota do público no TVmaze">7,3 <b aria-hidden="true">★</b></span>
         <span class="pss-info">
-          <span class="pss-rank">#7</span>
+          <span class="pss-rank">#{{ pss_i }}</span>
           <strong>VisionQuest</strong>
           <small>Série Marvel · Ficção científica</small>
-          {% if pss_l_disney != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+          <span class="pss-cta">Ver assinatura →</span>
         </span>
       </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_none | default: pss_cat }}" aria-label="#8 The Westies, no MGM+, nota 7,3">
-        <span class="pss-poster"><img data-key="westies" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/632/1580381.jpg" alt="Pôster de The Westies" width="340" height="510" decoding="async"></span>
-        <span class="pss-svc"><i style="background:#c9a646" aria-hidden="true"></i>MGM+</span>
-        <span class="pss-rate" title="Nota do público no TVmaze">7,3 <b aria-hidden="true">★</b></span>
+      {%- endif %}
+      {%- if pss_l_prime != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_prime }}" aria-label="#{{ pss_i }} Os Anéis de Poder, no Prime Video, nota 7,1">
+        <span class="pss-poster"><img data-key="rings" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/650/1627263.jpg" alt="Pôster de Os Anéis de Poder" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#1fa3e8" aria-hidden="true"></i>Prime Video</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">7,1 <b aria-hidden="true">★</b></span>
         <span class="pss-info">
-          <span class="pss-rank">#8</span>
-          <strong>The Westies</strong>
-          <small>1ª temporada · Crime</small>
-          {% if pss_l_none != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+          <span class="pss-rank">#{{ pss_i }}</span>
+          <strong>Os Anéis de Poder</strong>
+          <small>3ª temporada · Fantasia</small>
+          <span class="pss-cta">Ver assinatura →</span>
         </span>
       </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_yt | default: pss_cat }}" aria-label="#9 Hot Ones, no YouTube, nota 7,0">
+      {%- endif %}
+      {%- if pss_l_yt != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_yt }}" aria-label="#{{ pss_i }} Hot Ones, no YouTube, nota 7,0">
         <span class="pss-poster"><img data-key="hotones" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/616/1541436.jpg" alt="Pôster de Hot Ones" width="340" height="510" decoding="async"></span>
         <span class="pss-svc"><i style="background:#ff2a2a" aria-hidden="true"></i>YouTube</span>
         <span class="pss-rate" title="Nota do público no TVmaze">7,0 <b aria-hidden="true">★</b></span>
         <span class="pss-info">
-          <span class="pss-rank">#9</span>
+          <span class="pss-rank">#{{ pss_i }}</span>
           <strong>Hot Ones</strong>
           <small>Talk show · Gastronomia</small>
-          {% if pss_l_yt != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+          <span class="pss-cta">Ver assinatura →</span>
         </span>
       </a>
-      <a class="swiper-slide pss-slide" href="{{ pss_l_none | default: pss_cat }}" aria-label="#10 Quem Ama Cuida, no Globoplay">
-        <span class="pss-poster"><img data-key="quemama" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/626/1565297.jpg" alt="Pôster de Quem Ama Cuida" width="340" height="510" decoding="async"></span>
-        <span class="pss-svc"><i style="background:#ff3d7f" aria-hidden="true"></i>Globoplay</span>
-        <span class="pss-rate pss-rate--tag">Novela das 9</span>
+      {%- endif %}
+      {%- if pss_l_disney != blank -%}{%- assign pss_i = pss_i | plus: 1 %}
+      <a class="swiper-slide pss-slide" href="{{ pss_l_disney }}" aria-label="#{{ pss_i }} Percy Jackson e os Olimpianos, no Disney+, nota 6,6">
+        <span class="pss-poster"><img data-key="percy" data-fb="https://static.tvmaze.com/uploads/images/medium_portrait/651/1628736.jpg" alt="Pôster de Percy Jackson e os Olimpianos" width="340" height="510" decoding="async"></span>
+        <span class="pss-svc"><i style="background:#2b6bff" aria-hidden="true"></i>Disney+</span>
+        <span class="pss-rate" title="Nota do público no TVmaze">6,6 <b aria-hidden="true">★</b></span>
         <span class="pss-info">
-          <span class="pss-rank">#10</span>
-          <strong>Quem Ama Cuida</strong>
-          <small>Novela · Drama</small>
-          {% if pss_l_none != blank %}<span class="pss-cta">Ver assinatura →</span>{% endif %}
+          <span class="pss-rank">#{{ pss_i }}</span>
+          <strong>Percy Jackson e os Olimpianos</strong>
+          <small>3ª temporada · Aventura</small>
+          <span class="pss-cta">Ver assinatura →</span>
         </span>
       </a>
+      {%- endif %}
     </div>
     <div class="swiper-pagination pss-pagination"></div>
   </div>
-  <p class="pss-note">Um destaque de cada streaming, com a nota do público. Notas e pôsteres: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> · lista de dez/2026.</p>
+  <p class="pss-note">Só títulos dos streamings que você assina aqui na loja, com a nota do público. Notas e pôsteres: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> · lista de dez/2026.</p>
 </div>
 
 <script>
@@ -235,19 +272,21 @@
       if (typeof Swiper === 'undefined') return setTimeout(initSwiper, 60);
       var el = sec.querySelector('.pss-swiper');
       var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var many = el.querySelectorAll('.swiper-slide').length >= 6;
       new Swiper(el, {
         effect: 'coverflow',
         centeredSlides: true,
         slidesPerView: 'auto',
-        loop: true,
+        loop: many,
         grabCursor: true,
         speed: 650,
         slideToClickedSlide: false,
         coverflowEffect: { rotate: 0, stretch: 0, depth: 170, modifier: 1, scale: 0.9, slideShadows: false },
-        autoplay: reduce ? false : { delay: 3400, disableOnInteraction: false, pauseOnMouseEnter: true },
+        autoplay: reduce || !many ? false : { delay: 3400, disableOnInteraction: false, pauseOnMouseEnter: true },
         pagination: { el: el.querySelector('.pss-pagination'), clickable: true },
         on: { afterInit: function () { if (state >= 2) apply(); }, loopFix: function () { if (state >= 2) apply(); } }
       });
     })();
   })();
 </script>
+{% endif %}
