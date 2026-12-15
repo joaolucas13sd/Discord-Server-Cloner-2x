@@ -341,7 +341,7 @@ export interface ConfigAtualizacoes {
 	cargoId: string | null;
 	/** Imagem grande dos posts. Sem ela, vai a imagem do produto da atualização (quando ela leva a um produto). */
 	banner: { url?: string; arquivo?: string; nome?: string } | null;
-	/** A demonstração animada da atualização (a do site) vira o banner do post, como GIF. */
+	/** A demonstração animada da atualização (a da página Novidades) vira o banner do post, como GIF (no lugar do banner). */
 	animacao: boolean;
 	textos: TextosDaAtualizacao;
 	/** Novidades já conhecidas (ids). null = ainda sem a primeira olhada depois de ligar. */

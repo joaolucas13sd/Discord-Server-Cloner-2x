@@ -20,6 +20,26 @@ export interface Novidade {
 	link: string | null;
 	/** Imagem da própria atualização, se ela tiver uma (imagem, banner ou img). */
 	imagem: string | null;
+	/** A demonstração própria da atualização na página (`demo`, uma cena do tema). null: a automática, com os itens. */
+	demo: DemoDoSite | null;
+}
+
+/** Uma demonstração própria da página Novidades (uma das cenas do tema), como o bot consegue ler. */
+export interface DemoDoSite {
+	/** O nome da cena ("leve3"). */
+	nome: string;
+	/** A cena existe no arquivo (sem ela, a página não mostra demonstração nenhuma). */
+	existe: boolean;
+	/** O caminho que a barra de endereço da demonstração mostra ("/category/jogos-steam"). */
+	url: string | null;
+	/** Os passos (vazio quando as legendas não são textos prontos): a legenda, se o mouse vai até algo e quanto tempo ele fica (ms). */
+	passos: PassoDoSite[];
+}
+
+export interface PassoDoSite {
+	legenda: string;
+	mouse: boolean;
+	tempo: number | null;
 }
 
 const MAX_TAMANHO = 2_000_000;
@@ -29,6 +49,8 @@ const CHAVES_PROIBIDAS = new Set(['__proto__', 'constructor', 'prototype']);
 /** Lê valores literais de JavaScript a partir de uma posição. O que não for literal vira undefined. */
 class Leitor {
 	private i: number;
+	/** Onde começa cada chave do objeto de fora (o primeiro lido), para achar o código de cada uma. */
+	readonly chaves = new Map<string, number>();
 
 	constructor(
 		private readonly t: string,
@@ -56,6 +78,11 @@ class Leitor {
 		this.espacos();
 		const c = this.t[this.i];
 		return c === undefined || c === ',' || c === ']' || c === '}';
+	}
+
+	/** Onde a leitura parou (logo depois do último valor lido). */
+	get posicao() {
+		return this.i;
 	}
 
 	ler(profundidade = 0): unknown {
@@ -146,6 +173,7 @@ class Leitor {
 				continue;
 			}
 			this.i++;
+			if (profundidade === 1 && !this.chaves.has(chave)) this.chaves.set(chave, antes);
 			const valor = this.ler(profundidade);
 			if (!CHAVES_PROIBIDAS.has(chave)) obj[chave] = valor;
 		}
@@ -284,15 +312,86 @@ const textoDe = (v: unknown, max: number): string | null => {
 	return limpo ? limpo.slice(0, max) : null;
 };
 
-/** Onde começa a lista RN_NOVIDADES (o "["), sem contar exemplos em comentários. null se não tiver. */
-function inicioDaLista(js: string): number | null {
-	for (const m of js.matchAll(/RN_NOVIDADES\s*=\s*\[/g)) {
+/** Onde começa cada valor de `NOME = [` ou `NOME = {` (o "[" ou o "{"), sem contar exemplos em comentários. */
+function iniciosDoValor(js: string, padrao: RegExp): number[] {
+	const inicios: number[] = [];
+	for (const m of js.matchAll(padrao)) {
 		const antes = js.slice(js.lastIndexOf('\n', m.index) + 1, m.index).trim();
 		// Linha de comentário (começa com //, /* ou *, ou tem // antes): é só um exemplo
 		if (/^(?:\/\/|\/\*|\*)/.test(antes) || /(?:^|\s)\/\//.test(antes)) continue;
-		return m.index + m[0].length - 1;
+		inicios.push(m.index + m[0].length - 1);
 	}
-	return null;
+	return inicios;
+}
+
+/** Onde começa o primeiro valor de `NOME = [` ou `NOME = {`; null se não tiver. */
+const inicioDoValor = (js: string, padrao: RegExp): number | null => iniciosDoValor(js, padrao)[0] ?? null;
+
+/** Onde começa a lista RN_NOVIDADES (o "["). */
+const inicioDaLista = (js: string) => inicioDoValor(js, /RN_NOVIDADES\s*=\s*\[/g);
+
+const MAX_PASSOS = 12;
+
+/**
+ * As cenas das demonstrações próprias (o objeto CENAS do tema e as que `Object.assign(CENAS, {...})`
+ * junta depois): o endereço de cada uma e as legendas dos passos (o que a função `passos` devolve:
+ * [alvo, legenda, ação, tempo]). Só os textos prontos entram; uma cena com legenda calculada fica
+ * sem passos. null quando não deu para ler um dos objetos (aí não dá para saber quais cenas existem).
+ */
+function lerCenas(js: string): Map<string, DemoDoSite> | null {
+	const cenas = new Map<string, DemoDoSite>();
+	const primeiro = inicioDoValor(js, /\bCENAS\s*=\s*\{/g);
+	if (primeiro === null) return null;
+	const inicios = [primeiro, ...iniciosDoValor(js, /\bObject\.assign\(\s*CENAS\s*,\s*\{/g).filter((i) => i > primeiro)];
+	for (const inicio of inicios) {
+		const lidas = lerObjetoDeCenas(js, inicio);
+		if (!lidas) return null;
+		for (const [nome, cena] of lidas) cenas.set(nome, cena);
+	}
+	return cenas;
+}
+
+/** As cenas de um objeto de cenas (o "{" em `inicio`); null se ele não fecha. */
+function lerObjetoDeCenas(js: string, inicio: number): Map<string, DemoDoSite> | null {
+	const cenas = new Map<string, DemoDoSite>();
+	const leitor = new Leitor(js, inicio);
+	let objeto: unknown;
+	try {
+		objeto = leitor.ler();
+	} catch {
+		return null;
+	}
+	if (!objeto || typeof objeto !== 'object' || Array.isArray(objeto)) return null;
+	const fim = leitor.posicao;
+	const posicoes = [...leitor.chaves.entries()].sort((a, b) => a[1] - b[1]);
+	posicoes.forEach(([nome, de], k) => {
+		const cena = (objeto as Record<string, unknown>)[nome];
+		if (!cena || typeof cena !== 'object' || Array.isArray(cena)) return;
+		const url = textoDe((cena as Record<string, unknown>).url, 300);
+		// O código da cena vai até a próxima: a função passos e o "return [" dela
+		const codigo = js.slice(de, posicoes[k + 1]?.[1] ?? fim);
+		const funcao = /\bpassos\s*:\s*function\b[^{]*\{/.exec(codigo);
+		const retorno = funcao ? /\breturn\s*\[/.exec(codigo.slice(funcao.index + funcao[0].length)) : null;
+		let passos: PassoDoSite[] = [];
+		if (funcao && retorno) {
+			try {
+				const lista = new Leitor(js, de + funcao.index + funcao[0].length + retorno.index + retorno[0].length - 1).ler();
+				const lidos = Array.isArray(lista)
+					? lista.map((p): PassoDoSite | null => {
+							const legenda = Array.isArray(p) ? textoDe(p[1], 200) : null;
+							if (!Array.isArray(p) || !legenda) return null;
+							const tempo = typeof p[3] === 'number' && p[3] > 0 && p[3] <= 60_000 ? p[3] : null;
+							return { legenda, mouse: p[0] !== null, tempo };
+						})
+					: [];
+				if (lidos.length && lidos.every((p) => p)) passos = (lidos as PassoDoSite[]).slice(0, MAX_PASSOS);
+			} catch {
+				// Passos que não dá para ler: a cena fica sem eles
+			}
+		}
+		cenas.set(nome, { nome, existe: true, url: url && url.startsWith('/') ? url : null, passos });
+	});
+	return cenas;
 }
 
 /** O arquivo tem a lista RN_NOVIDADES. */
@@ -307,6 +406,7 @@ export function lerNovidades(js: string): Novidade[] {
 	if (!Array.isArray(lista)) throw new Error('a lista RN_NOVIDADES não é uma lista');
 	const ids = new Set<string>();
 	const novidades: Novidade[] = [];
+	let cenas: Map<string, DemoDoSite> | null | undefined;
 	for (const x of lista) {
 		if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
 		const o = x as Record<string, unknown>;
@@ -324,7 +424,15 @@ export function lerNovidades(js: string): Novidade[] {
 			itens: Array.isArray(o.itens) ? o.itens.flatMap((i) => textoDe(i, 600) ?? []).slice(0, 25) : [],
 			link: textoDe(Array.isArray(o.link) ? o.link[0] : o.link, 1000),
 			imagem: [o.imagem, o.banner, o.img].map((v) => textoDe(v, 1000)).find((v) => !!v && /^https:\/\//i.test(v)) ?? null,
+			demo: null,
 		});
+		// A demonstração própria: a cena com esse nome ("auto:..." é a automática, como sem nada).
+		// Sem conseguir ler as cenas, ela fica como existente e sem passos (o bot mostra a automática).
+		const demo = textoDe(o.demo, 100);
+		if (demo && !demo.startsWith('auto:')) {
+			if (cenas === undefined) cenas = lerCenas(js);
+			novidades[novidades.length - 1].demo = cenas ? (cenas.get(demo) ?? { nome: demo, existe: false, url: null, passos: [] }) : { nome: demo, existe: true, url: null, passos: [] };
+		}
 	}
 	return novidades;
 }

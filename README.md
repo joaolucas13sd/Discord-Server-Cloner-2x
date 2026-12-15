@@ -339,7 +339,7 @@ Cada compra aprovada na loja vira uma mensagem no canal escolhido, com um compro
 
 ### Atualizações do site
 
-Cada atualização nova da página **Novidades** do seu site vira uma mensagem no canal escolhido, no estilo de change-log: o título **Novas Atualizações**, a atualização em negrito com cada detalhe em destaque, o resumo, o banner e o botão **Conferir Atualização**, que leva direto para onde a atualização aconteceu no site:
+Cada atualização nova da página **Novidades** do seu site vira uma **Nota de Atualização** no canal escolhido: o título (`Nota de Atualização | nome da atualização`), uma saudação (Bom dia, Boa tarde ou Boa noite, com o cargo escolhido; o bot nunca marca @everyone), o resumo, os detalhes em lista com um título pela tag da atualização (Novo recurso, O que melhorou, Como aproveitar…), uma frase de fechamento, o banner e o botão **Conferir Atualização**, que leva direto para onde a atualização aconteceu no site:
 
 - atualização de um produto (`PROD:Nome do produto` na lista) → a página do produto;
 - `CATP:Nome do produto` → a página da categoria desse produto;
@@ -349,7 +349,7 @@ Cada atualização nova da página **Novidades** do seu site vira uma mensagem n
 
 As atualizações vêm da lista `RN_NOVIDADES` do tema do site (o arquivo da página Novidades, como `assets/rn-novidades2.js`), a mesma que a página mostra. Para o bot ler essa lista, o dono do bot toca em **Produtos → Atualizações do site → Conectar tema** e cola o token do tema (veja [Como configurar](#3-configurar-e-ligar)). A loja também precisa estar conectada: é dela que vêm o endereço do site e os produtos dos links.
 
-No painel você escolhe o **canal**, o **banner** (um link ou uma imagem enviada do aparelho; sem banner, vai a imagem do produto da atualização, quando ela leva a um produto), a **cor da barra** e um **cargo para marcar**. **Prévia** mostra a atualização mais nova só para você e **Postar agora** manda na hora qualquer uma das 25 mais novas.
+No painel você escolhe o **canal**, a **animação** (ligada, o banner do post é a demonstração animada da atualização, em GIF; veja abaixo), o **banner** (um link ou uma imagem enviada do aparelho; sem banner, vai a imagem do produto da atualização, quando ela leva a um produto), a **cor da barra**, os **textos** (veja abaixo) e um **cargo para marcar**. **Prévia** mostra a atualização mais nova só para você e **Postar agora** manda na hora qualquer uma das 25 mais novas.
 
 - O bot olha a página Novidades a cada 3 minutos. As atualizações que já estavam lá quando você ligou não viram mensagem, só as que você adicionar depois.
 - No máximo 3 posts por vez, da mais antiga para a mais nova; o resto sai nas próximas olhadas.
@@ -357,6 +357,14 @@ No painel você escolhe o **canal**, o **banner** (um link ou uma imagem enviada
 - A cada 30 minutos o bot confere qual arquivo a página Novidades usa. Se o tema ganhar uma versão nova do arquivo (como `rn-novidades3.js`), ele passa a ler a nova sozinho.
 - O bot só **lê** o tema: nunca muda nada no site.
 - Se algo impedir os posts (tema ou loja desconectados, canal apagado, bot sem permissão, site fora do ar), o motivo aparece no painel.
+
+**Textos.** Em **Editar textos** você muda o título, a saudação, o título da lista, a frase do fim e o texto do botão. Eles aceitam palavras que o bot troca em cada post: `{titulo}` (o nome da atualização), `{tag}` (Novo, Melhoria, Promoção…), `{data}` (o dia da atualização), `{loja}` (o nome da loja), `{saudacao}` (Bom dia, Boa tarde ou Boa noite), `{cargo}` (o cargo marcado; sem cargo, “pessoal”) e `{secao}` (Novo recurso, O que melhorou…, pela tag, com o ícone). Em maiúsculas (`{LOJA}`), o valor sai em maiúsculas, e ícones como `:sino:` viram emoji (no botão, o primeiro ícone vira o emoji do botão). Deixe uma parte vazia para tirá-la (o título vazio vira só o nome da atualização); só o botão é obrigatório. Uma palavra que o bot não conhece sai do jeito que está, e o painel avisa (com a certa, quando é só acento ou maiúscula, como `{seção}` → `{secao}`). Se os textos não usarem `{cargo}`, o cargo escolhido é marcado em cima do post. **Textos padrão** volta tudo ao original.
+
+**Banner animado.** Na página Novidades, cada atualização tem uma demonstração: uma janela de navegador com a loja e um mouse mostrando o passo a passo (a cena própria da atualização, como a do “Leve 3, pague 2”, ou a automática, feita com os detalhes dela). Com a **Animação** ligada (o padrão), o bot refaz essa demonstração e manda como GIF no banner do post: a mesma janela com o endereço, as cores e a fonte da página (Inter), o mouse que anda e clica, os itens que acendem e a legenda com o número do passo, nos mesmos tempos da página, repetindo sem parar.
+
+- O bot não abre um navegador (a hospedagem não tem como): ele desenha a demonstração. A automática sai igual à da página. Nas cenas próprias, a página monta telas com código do tema; o bot mostra os passos da cena (as legendas) como itens numerados, com o endereço e os tempos dela.
+- Se a atualização aponta para uma cena que não existe no tema (a página não mostra animação nenhuma) ou se o GIF não puder ser feito, o post vai com o banner de sempre.
+- O GIF tem uns 300 a 500 KB e fica pronto em menos de 1 segundo; a mesma atualização em vários servidores é desenhada uma vez só.
 
 ## Automações
 
@@ -561,4 +569,4 @@ Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelo
 - `npm run banner`: gera de novo o banner do `/painel` (`assets/painel.png`)
 
 ## Créditos
-Ícones da [Lucide](https://lucide.dev), sob a licença ISC; alguns vêm do Feather, sob a licença MIT. Os textos das licenças estão em [`emojis/LICENSE-lucide.txt`](emojis/LICENSE-lucide.txt). O banner usa a fonte [Inter](https://rsms.me/inter), sob a licença SIL Open Font.
+Ícones da [Lucide](https://lucide.dev), sob a licença ISC; alguns vêm do Feather, sob a licença MIT. Os textos das licenças estão em [`emojis/LICENSE-lucide.txt`](emojis/LICENSE-lucide.txt). O banner usa a fonte [Inter](https://rsms.me/inter), sob a licença SIL Open Font. As fontes que o bot usa nos desenhos, [Barlow Condensed](https://github.com/jpt/barlow) (banners das contas) e Inter (banner animado das atualizações), estão em `assets/fontes`, também sob a licença SIL Open Font (texto em [`assets/fontes/OFL.txt`](assets/fontes/OFL.txt)).

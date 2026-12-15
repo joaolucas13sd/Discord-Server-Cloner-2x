@@ -63,6 +63,12 @@ export const ID_ATU = {
 	cargo: 'atu:cargo',
 	cor: 'atu:cor',
 	banner: 'atu:banner',
+	/** Liga ou desliga a animação (o GIF da demonstração como banner). */
+	animacao: 'atu:animacao',
+	/** Os textos da Nota de Atualização. */
+	textos: 'atu:textos',
+	/** Os textos voltam ao padrão. */
+	padrao: 'atu:padrao',
 	previa: 'atu:previa',
 	/** Menu "Postar agora". */
 	postar: 'atu:postar',
@@ -72,6 +78,7 @@ export const ID_ATU = {
 
 export const MODAL_ATU = {
 	cor: 'atu:m:cor',
+	textos: 'atu:m:textos',
 	banner: 'atu:m:banner',
 	tema: 'atu:m:tema',
 } as const;

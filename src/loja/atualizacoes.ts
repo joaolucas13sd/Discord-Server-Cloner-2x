@@ -5,6 +5,7 @@ import type { ConfigAtualizacoes } from '../tipos';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { COR_ATUALIZACOES, PADRAO_TEXTOS_ATUALIZACAO, mensagemDaNovidade, type BannerDoPost } from './cartoes';
+import { gifDaNovidade } from './demo-da-novidade';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo } from './ereemby';
 import { MODULO_ATUALIZACOES } from './ids';
 import { enderecoDaNovidade, imagemDaNovidade, lerNovidades, type Novidade } from './novidades';
@@ -133,22 +134,35 @@ async function lerContexto(): Promise<Contexto | { erro: string }> {
 	return { ...dados, cat };
 }
 
-/** O banner do post: o escolhido no painel ou, sem ele, a imagem do produto da atualização. */
-function bannerDoPost(n: Novidade, cfg: ConfigAtualizacoes, cat: Catalogo | null): BannerDoPost | null {
+/** O nome do GIF da demonstração no post. */
+export const ARQUIVO_DA_ANIMACAO = 'atualizacao.gif';
+/** O Discord aceita anexos de até 10 MB; um GIF maior que isso (não deve acontecer) fica de fora. */
+const MAX_ANIMACAO = 8 * 1024 * 1024;
+
+/**
+ * O banner do post: com a animação ligada, a demonstração animada da atualização (a da página
+ * Novidades, em GIF); sem ela (ou se a atualização não tem demonstração), o banner escolhido no
+ * painel ou a imagem do produto da atualização.
+ */
+async function bannerDoPost(n: Novidade, cfg: ConfigAtualizacoes, ctx: Contexto): Promise<BannerDoPost | null> {
+	if (cfg.animacao) {
+		const gif = await gifDaNovidade(n, new URL(ctx.site).host, ctx.loja);
+		if (gif && gif.length <= MAX_ANIMACAO) return { url: `attachment://${ARQUIVO_DA_ANIMACAO}`, arquivo: { conteudo: gif, nome: ARQUIVO_DA_ANIMACAO } };
+	}
 	const b = cfg.banner;
 	if (b?.arquivo && imagemExiste(b.arquivo)) {
 		const nome = `banner.${b.arquivo.split('.').pop()}`;
-		return { url: `attachment://${nome}`, arquivo: { caminho: caminhoImagem(b.arquivo), nome } };
+		return { url: `attachment://${nome}`, arquivo: { conteudo: caminhoImagem(b.arquivo), nome } };
 	}
 	if (b?.url) return { url: b.url };
-	const foto = imagemDaNovidade(n, cat);
+	const foto = imagemDaNovidade(n, ctx.cat);
 	return foto ? { url: foto } : null;
 }
 
 /** O post de uma atualização (o mesmo do canal e da prévia). */
-export function montarPost(guild: Guild, cfg: ConfigAtualizacoes, n: Novidade, ctx: Contexto, comBanner = true) {
+export async function montarPost(guild: Guild, cfg: ConfigAtualizacoes, n: Novidade, ctx: Contexto, comBanner = true) {
 	const cargoId = cfg.cargoId && guild.roles.cache.has(cfg.cargoId) ? cfg.cargoId : null;
-	const banner = comBanner ? bannerDoPost(n, cfg, ctx.cat) : null;
+	const banner = comBanner ? await bannerDoPost(n, cfg, ctx) : null;
 	const post = mensagemDaNovidade(n, enderecoDaNovidade(n, ctx.site, ctx.cat), banner, { cor: cfg.cor, cargoId, textos: cfg.textos, loja: ctx.loja, guild });
 	return { post, banner };
 }
@@ -156,14 +170,14 @@ export function montarPost(guild: Guild, cfg: ConfigAtualizacoes, n: Novidade, c
 type Postado = ConfigAtualizacoes['historico'][number];
 
 async function postar(canal: TextChannel | NewsChannel, guild: Guild, cfg: ConfigAtualizacoes, n: Novidade, ctx: Contexto): Promise<Postado> {
-	const { post, banner } = montarPost(guild, cfg, n, ctx);
+	const { post, banner } = await montarPost(guild, cfg, n, ctx);
 	let msg;
 	try {
 		msg = await canal.send(post);
 	} catch (e) {
 		// Sem o banner, se foi ele que o Discord recusou
 		if (!banner || !recusado(e)) throw e;
-		msg = await canal.send(montarPost(guild, cfg, n, ctx, false).post);
+		msg = await canal.send((await montarPost(guild, cfg, n, ctx, false)).post);
 	}
 	return { em: Date.now(), nome: n.titulo, url: msg.url };
 }
@@ -359,7 +373,7 @@ export function postarAgora(guild: Guild, id: string): Promise<{ ok: true; nome:
 }
 
 /** A prévia: o post da atualização mais nova do site, para mostrar só a quem pediu. */
-export async function previaDaNovidade(guild: Guild): Promise<{ post: ReturnType<typeof montarPost>['post']; nome: string } | { erro: string }> {
+export async function previaDaNovidade(guild: Guild): Promise<{ post: Awaited<ReturnType<typeof montarPost>>['post']; nome: string } | { erro: string }> {
 	let novidades: Novidade[];
 	try {
 		novidades = (await buscarNovidades()).novidades;
@@ -370,7 +384,7 @@ export async function previaDaNovidade(guild: Guild): Promise<{ post: ReturnType
 	if (!n) return { erro: 'a página Novidades ainda não tem nenhuma atualização' };
 	const ctx = await lerContexto();
 	if ('erro' in ctx) return { erro: ctx.erro };
-	return { post: montarPost(guild, lerAtualizacoes(guild.id), n, ctx).post, nome: n.titulo };
+	return { post: (await montarPost(guild, lerAtualizacoes(guild.id), n, ctx)).post, nome: n.titulo };
 }
 
 /** Linha do painel de Produtos. */

@@ -366,10 +366,11 @@ export function mensagemDeCompra(item: ItemDaLoja, nome: string, loja: string, c
 
 // ---------- Atualizações do site ----------
 
-/** A imagem grande do post: um link, ou um arquivo guardado no bot (enviado junto, como attachment://). */
+/** A imagem grande do post: um link, ou um arquivo (guardado no bot ou feito na hora) enviado junto, como attachment://. */
 export interface BannerDoPost {
 	url: string;
-	arquivo?: { caminho: string; nome: string };
+	/** `conteudo`: o caminho do arquivo ou os bytes dele. */
+	arquivo?: { conteudo: string | Buffer; nome: string };
 }
 
 /** Os textos da Nota de Atualização quando ninguém mudou nada no painel. */
@@ -494,7 +495,7 @@ export function mensagemDaNovidade(n: Novidade, endereco: string, banner: Banner
 	return {
 		...comCargo([container(itens, d.cor)], cargoNoTexto ? null : d.cargoId),
 		allowedMentions: d.cargoId ? { roles: [d.cargoId] } : { parse: [] as never[] },
-		files: banner?.arquivo ? [{ attachment: banner.arquivo.caminho, name: banner.arquivo.nome }] : [],
+		files: banner?.arquivo ? [{ attachment: banner.arquivo.conteudo, name: banner.arquivo.nome }] : [],
 	};
 }
 

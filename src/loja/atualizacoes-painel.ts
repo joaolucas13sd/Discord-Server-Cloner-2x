@@ -12,7 +12,7 @@ import {
 import { guardarImagem } from '../armazenamento';
 import { icone } from '../emojis';
 import { ehDonoDoBot } from '../permissoes';
-import type { ConfigAtualizacoes } from '../tipos';
+import type { ConfigAtualizacoes, TextosDaAtualizacao } from '../tipos';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -58,7 +58,7 @@ import {
 	previaDaNovidade,
 	salvarAtualizacoes,
 } from './atualizacoes';
-import { PRIVADA } from './cartoes';
+import { PADRAO_TEXTOS_ATUALIZACAO, PALAVRAS_DA_ATUALIZACAO, PRIVADA } from './cartoes';
 import { ErroDaLoja, lojaConfigurada } from './ereemby';
 import { ID_ATU, MODAL_ATU } from './ids';
 import { dataPorExtenso } from './novidades';
@@ -75,6 +75,11 @@ const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : ex
 const SO_O_DONO = () => `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta o tema: o token vale para o bot inteiro.`;
 const TOKEN_NO_ENV = () => `${icone('info')} O token do tema em uso está no .env (EREEMBY_THEME_TOKEN) e vale mais que o do painel. Para trocar, mude ele lá e reinicie o bot.`;
 
+type ParteDoTexto = keyof TextosDaAtualizacao;
+const textosNoPadrao = (t: TextosDaAtualizacao) => (Object.keys(PADRAO_TEXTOS_ATUALIZACAO) as ParteDoTexto[]).every((k) => t[k] === PADRAO_TEXTOS_ATUALIZACAO[k]);
+/** Como está cada parte da nota: no padrão, mudada ou tirada. */
+const estadoDoTexto = (t: TextosDaAtualizacao, k: ParteDoTexto, sem: string) => (!t[k].trim() ? sem : t[k] === PADRAO_TEXTOS_ATUALIZACAO[k] ? 'padrão' : 'mudado');
+
 function descricaoDoBanner(cfg: ConfigAtualizacoes) {
 	if (cfg.banner?.arquivo) return `**${trecho(cfg.banner.nome ?? 'imagem enviada', 60)}** (enviado por você)`;
 	if (cfg.banner?.url) return `[sua imagem](${cfg.banner.url})`;
@@ -87,7 +92,7 @@ export function painelAtualizacoes(guild: Guild, aviso?: string): Painel {
 	const doSite = buscarNovidades.agora();
 	const topo = [
 		`## ${icone('novidades')} Atualizações do site`,
-		'-# Cada atualização nova na página **Novidades** do site vira uma mensagem no canal escolhido, no estilo de change-log, com o botão **Conferir Atualização**: ele leva para onde a atualização aconteceu no site.',
+		'-# Cada atualização nova na página **Novidades** do site vira uma **Nota de Atualização** no canal escolhido, com o botão **Conferir Atualização**: ele leva para onde a atualização aconteceu no site.',
 	];
 	if (aviso) topo.push(aviso);
 
@@ -117,8 +122,27 @@ export function painelAtualizacoes(guild: Guild, aviso?: string): Painel {
 		separador(),
 		texto(`${icone('canal')} **Canal das atualizações**`),
 		linha(canal),
-		secao(`${icone('imagem')} **Banner:** ${descricaoDoBanner(cfg)}\n-# A imagem grande de cada post.`, botao(ID_ATU.banner, 'Mudar banner', { emoji: icone('editar') })),
+		secao(
+			`${icone('video')} **Animação:** ${cfg.animacao ? 'ligada' : 'desligada'}\n-# ${
+				cfg.animacao
+					? 'A demonstração animada da atualização (a mesma da página Novidades, com o mouse e os passos) vai como banner do post, em GIF.'
+					: 'Os posts vão com o banner abaixo. Ligue para mandar a demonstração animada da página Novidades (GIF).'
+			}`,
+			botao(ID_ATU.animacao, cfg.animacao ? 'Desligar' : 'Ligar', { emoji: icone('video'), estilo: cfg.animacao ? ButtonStyle.Secondary : ButtonStyle.Success }),
+		),
+		secao(
+			`${icone('imagem')} **Banner:** ${descricaoDoBanner(cfg)}\n-# ${cfg.animacao ? 'A imagem grande do post quando a atualização não tem demonstração.' : 'A imagem grande de cada post.'}`,
+			botao(ID_ATU.banner, 'Mudar banner', { emoji: icone('editar') }),
+		),
 		secao(`${icone('aparencia')} **Cor da barra:** \`${corHex(cfg.cor)}\`\n-# A faixa colorida do lado esquerdo do post.`, botao(ID_ATU.cor, 'Mudar cor', { emoji: icone('editar') })),
+		secao(
+			[
+				`${icone('texto')} **Textos da Nota de Atualização**`,
+				`-# Título: ${estadoDoTexto(cfg.textos, 'titulo', 'só o nome')} · Saudação: ${estadoDoTexto(cfg.textos, 'saudacao', 'sem')} · Título da lista: ${estadoDoTexto(cfg.textos, 'secao', 'sem')} · Frase do fim: ${estadoDoTexto(cfg.textos, 'fechamento', 'sem')} · Botão: “${trecho(cfg.textos.botao, 30)}”`,
+				`-# Palavras: ${PALAVRAS_DA_ATUALIZACAO.map(([palavra, oQue]) => `\`${palavra}\` ${oQue}`).join(' · ')}. Em maiúsculas (\`{LOJA}\`), sai em maiúsculas. Ícones como \`:sino:\` também funcionam.`,
+			].join('\n'),
+			botao(ID_ATU.textos, 'Editar textos', { emoji: icone('editar') }),
+		),
 		texto(`${icone('sino')} **Cargo para marcar**\n-# Marco esse cargo em cada post. Deixe vazio para não marcar ninguém.`),
 		linha(cargo),
 	];
@@ -151,14 +175,18 @@ export function painelAtualizacoes(guild: Guild, aviso?: string): Painel {
 			texto(`${icone('logs')} **Últimos posts**\n${cfg.historico.map((h) => `<t:${segundos(h.em)}:d> **${trecho(h.nome, 60)}** · [ver](${h.url})`).join('\n')}`),
 		);
 	}
-	if (!temaConectado()) itens.push(texto(`-# ${icone('chave')} ${comoConectarOTema()}`));
-	else if (doSite) itens.push(texto(`-# ${icone('chave')} Tema conectado: ${plural(doSite.novidades.length, 'atualização', 'atualizações')} na página Novidades (\`${doSite.arquivo}\`).`));
-	if (falta.length) itens.push(texto(`-# ${icone('aviso')} Para funcionar falta: ${falta.join(' · ')}`));
+	// O tema e o que falta numa caixa de texto só (o painel fica perto do limite de 40 componentes)
+	const rodape: string[] = [];
+	if (!temaConectado()) rodape.push(`-# ${icone('chave')} ${comoConectarOTema()}`);
+	else if (doSite) rodape.push(`-# ${icone('chave')} Tema conectado: ${plural(doSite.novidades.length, 'atualização', 'atualizações')} na página Novidades (\`${doSite.arquivo}\`).`);
+	if (falta.length) rodape.push(`-# ${icone('aviso')} Para funcionar falta: ${falta.join(' · ')}`);
+	if (rodape.length) itens.push(texto(rodape.join('\n')));
 
 	const botoes = [
 		botao(ID_ATU.voltar, 'Voltar', { emoji: icone('voltar') }),
 		// A prévia não precisa do canal: só do site (tema) e da loja (links e imagens)
 		botao(ID_ATU.previa, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho'), desativado: !temaConectado() || !lojaConfigurada() }),
+		botao(ID_ATU.padrao, 'Textos padrão', { emoji: icone('repetir'), desativado: textosNoPadrao(cfg.textos) }),
 	];
 	// Com o token no .env, ele vale mais que o do painel: trocar por aqui não mudaria nada
 	if (origemDoTokenDoTema() !== 'env') {
@@ -208,6 +236,33 @@ function modalBanner(cfg: ConfigAtualizacoes) {
 	}
 	return modal;
 }
+
+function modalTextos(t: TextosDaAtualizacao) {
+	const p = PADRAO_TEXTOS_ATUALIZACAO;
+	return new ModalBuilder()
+		.setCustomId(MODAL_ATU.textos)
+		.setTitle('Textos da Nota de Atualização')
+		.addLabelComponents(
+			rotulo('Título', 'Em letras grandes. {titulo} é o nome da atualização. Vazio = só o nome.').setTextInputComponent(
+				campo('titulo', { max: 150, dica: p.titulo, valor: t.titulo }),
+			),
+			rotulo('Saudação', '{saudacao} = Bom dia, Boa tarde ou Boa noite; {cargo} = o cargo marcado. Vazio = sem.').setTextInputComponent(
+				campo('saudacao', { max: 200, dica: p.saudacao, valor: t.saudacao }),
+			),
+			rotulo('Título da lista', '{secao} escolhe pela tag (Novo recurso, O que melhorou…). Vazio = só a lista.').setTextInputComponent(
+				campo('secao', { max: 150, dica: p.secao, valor: t.secao }),
+			),
+			rotulo('Frase do fim', 'Depois da lista. {loja} é o nome da loja. Vazio = sem frase.').setTextInputComponent(
+				campo('fechamento', { longo: true, max: 300, dica: p.fechamento, valor: t.fechamento }),
+			),
+			rotulo('Texto do botão', 'Leva para onde a atualização aconteceu no site. Um ícone vira o emoji.').setTextInputComponent(
+				campo('botao', { max: 40, obrigatorio: true, dica: p.botao, valor: t.botao }),
+			),
+		);
+}
+
+/** O que alguém escreveu nos textos quando não deu para salvar (para preencher de novo), por servidor e pessoa. */
+const tentativasTextos = new Map<string, TextosDaAtualizacao>();
 
 function modalCor(cor: number) {
 	const padrao = corHex(padraoAtualizacoes().cor);
@@ -293,6 +348,32 @@ async function tratarPainel(i: Componente) {
 		case ID_ATU.banner:
 			if (!i.isButton()) return;
 			return i.showModal(modalBanner(lerAtualizacoes(i.guildId)));
+		case ID_ATU.textos: {
+			if (!i.isButton()) return;
+			const chave = `${i.guildId}:${i.user.id}`;
+			const t = tentativasTextos.get(chave) ?? lerAtualizacoes(i.guildId).textos;
+			tentativasTextos.delete(chave);
+			return i.showModal(modalTextos(t));
+		}
+		case ID_ATU.padrao: {
+			if (!i.isButton()) return;
+			const c = lerAtualizacoes(i.guildId);
+			c.textos = { ...PADRAO_TEXTOS_ATUALIZACAO };
+			salvarAtualizacoes(i.guildId, c);
+			tentativasTextos.delete(`${i.guildId}:${i.user.id}`);
+			return voltar(`${icone('repetir')} Os textos da Nota de Atualização voltaram ao padrão. Vale para os próximos posts.`);
+		}
+		case ID_ATU.animacao: {
+			if (!i.isButton()) return;
+			const c = lerAtualizacoes(i.guildId);
+			c.animacao = !c.animacao;
+			salvarAtualizacoes(i.guildId, c);
+			return voltar(
+				c.animacao
+					? `${icone('video')} Animação ligada: os próximos posts levam a demonstração animada da atualização (GIF) como banner.`
+					: `${icone('video')} Animação desligada: os próximos posts usam o banner (ou a imagem do produto).`,
+			);
+		}
 
 		case ID_ATU.previa: {
 			await i.deferUpdate();
@@ -323,6 +404,38 @@ async function tratarPainel(i: Componente) {
 			return i.showModal(modalTema(origemDoTokenDoTema() === 'painel'));
 		}
 	}
+}
+
+/** Os textos da Nota de Atualização: só o botão é obrigatório. Uma palavra que eu não conheço sai como está (eu aviso). */
+function salvarTextos(i: ModalSubmitInteraction<'cached'>) {
+	const ler = (k: ParteDoTexto) => i.fields.getTextInputValue(k).replace(/\s+/g, ' ').trim();
+	const fechamento = i.fields
+		.getTextInputValue('fechamento')
+		.split('\n')
+		.map((l) => l.replace(/\s+/g, ' ').trim())
+		.join('\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+	const t: TextosDaAtualizacao = { titulo: ler('titulo'), saudacao: ler('saudacao'), secao: ler('secao'), fechamento, botao: ler('botao') };
+	if (!t.botao) {
+		tentativasTextos.set(`${i.guildId}:${i.user.id}`, t);
+		return mostrar(i, painelAtualizacoes(i.guild, `${icone('aviso')} Nada mudou: escreva o texto do botão. Toque em **Editar textos** de novo: o que você escreveu foi guardado.`));
+	}
+	const c = lerAtualizacoes(i.guildId);
+	c.textos = t;
+	salvarAtualizacoes(i.guildId, c);
+	const conhecidas = new Set<string>(PALAVRAS_DA_ATUALIZACAO.map(([palavra]) => palavra.slice(1, -1)));
+	// Do jeito que o post troca: em minúsculas, tudo em maiúsculas ({LOJA}) e o {secao} de qualquer jeito
+	const conhece = (p: string) => conhecidas.has(p) || (p === p.toUpperCase() && conhecidas.has(p.toLowerCase())) || p.toLowerCase() === 'secao';
+	const estranhas = [...new Set(Object.values(t).flatMap((v) => [...v.matchAll(/\{([\p{L}\p{N}_]{1,20})\}/gu)].map((m) => m[1])))].filter((p) => !conhece(p));
+	const nomes = estranhas.map((p) => {
+		const certa = p.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		return conhecidas.has(certa) ? `\`{${p}}\` (use \`{${certa}}\`)` : `\`{${p}}\``;
+	});
+	const linhas = [`${icone('sucesso')} Textos salvos. Vale para os próximos posts: toque em **Prévia** para ver como ficam.`];
+	if (nomes.length === 1) linhas.push(`-# ${icone('aviso')} Não conheço ${nomes[0]}: ela sai do jeito que está.`);
+	else if (nomes.length) linhas.push(`-# ${icone('aviso')} Não conheço ${nomes.slice(0, 5).join(', ')}${nomes.length > 5 ? ` e mais ${nomes.length - 5}` : ''}: elas saem do jeito que estão.`);
+	return mostrar(i, painelAtualizacoes(i.guild, linhas.join('\n')));
 }
 
 /** O token colado no formulário: confere na Ereemby antes de guardar. Vazio desconecta. */
@@ -406,6 +519,8 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			return salvarToken(i);
 		case MODAL_ATU.banner:
 			return salvarBanner(i);
+		case MODAL_ATU.textos:
+			return salvarTextos(i);
 		case MODAL_ATU.cor: {
 			const valor = i.fields.getTextInputValue('cor').trim();
 			const cor = valor ? lerCorHex(valor) : padraoAtualizacoes().cor;
