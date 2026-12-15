@@ -549,7 +549,7 @@ Sem a chave, o resto do bot funciona normalmente e essas duas opções explicam 
 
 O bot usa o token só para ler a página Novidades, mas a Ereemby deixa esse token editar o tema. Guarde-o com o mesmo cuidado da chave: não compartilhe nem mostre em prints. Se ele vazar, gere um novo na Ereemby e troque no bot.
 
-**Chave da IA (Tickets):** a [IA de atendimento](#ia-de-atendimento) usa o Claude, da Anthropic. Entre no [Console da Anthropic](https://console.anthropic.com), crie uma chave em **API Keys** e coloque crédito na conta (o uso é cobrado lá). Depois, conecte de um destes jeitos:
+**Chave da IA (Tickets):** a [IA de atendimento](#ia-de-atendimento) usa o Claude, da Anthropic. Entre no [Claude Console](https://platform.claude.com/keys/api-keys) (o painel da API da Anthropic), crie uma chave em **API Keys** e coloque crédito na conta (o uso é cobrado lá). Depois, conecte de um destes jeitos:
 
 - **Pelo Discord**: no `/painel`, toque em **Tickets → IA de atendimento → Chave da IA** e cole a chave. Só o **dono do bot** consegue. O bot confere a chave na Anthropic antes de guardar; ela não aparece em nenhum painel nem registro. Para desconectar, abra **Chave da IA** de novo e deixe o campo vazio. Em **Modelo**, o dono escolhe entre o Claude Opus 5.5 (padrão), o Sonnet 5.5 e o Haiku 5.5.
 - **Pelo `.env`**: coloque a chave em `ANTHROPIC_API_KEY` e reinicie o bot. A chave do `.env` vale mais que a do painel.

@@ -694,7 +694,7 @@ export function modalLimitesDaIa(guildId: string) {
 export function modalChaveDaIa() {
 	const conectada = origemDaChaveDaIa() === 'painel';
 	const linhas = [
-		'Cole uma chave da API da Anthropic (console.anthropic.com → API Keys). Ela vale para o bot inteiro e o uso é cobrado na conta dela.',
+		'Cole uma chave da API da Anthropic (platform.claude.com → API Keys). Ela vale para o bot inteiro e o uso é cobrado na conta dela.',
 		'-# A chave fica guardada só no bot e não aparece em nenhum painel ou registro.',
 	];
 	if (conectada) linhas.push('-# Deixe vazio para desconectar a IA.');

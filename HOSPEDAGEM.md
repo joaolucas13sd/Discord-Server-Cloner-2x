@@ -35,7 +35,7 @@ As Atualizações do site leem a página Novidades do tema da sua loja. Na Ereem
 
 ### Chave da IA (Tickets)
 
-A IA de atendimento dos tickets usa o Claude, da Anthropic. Crie uma chave em [console.anthropic.com](https://console.anthropic.com) → **API Keys** (o uso é cobrado na conta dona da chave) e, com o bot ligado, cole no Discord: `/painel` → **Tickets** → **IA de atendimento** → **Chave da IA** (só o dono do bot). Ou coloque a chave em `ANTHROPIC_API_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. Sem a chave, os tickets funcionam só com a equipe. A IA precisa da **Message Content Intent**.
+A IA de atendimento dos tickets usa o Claude, da Anthropic. Crie uma chave em [platform.claude.com](https://platform.claude.com/keys/api-keys) → **API Keys** (o uso é cobrado na conta dona da chave) e, com o bot ligado, cole no Discord: `/painel` → **Tickets** → **IA de atendimento** → **Chave da IA** (só o dono do bot). Ou coloque a chave em `ANTHROPIC_API_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. Sem a chave, os tickets funcionam só com a equipe. A IA precisa da **Message Content Intent**.
 
 ### Segundo bot (Enviar DM)
 
