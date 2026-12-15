@@ -1,6 +1,7 @@
 import type { Client, Guild, GuildMember, PartialGuildMember } from 'discord.js';
 import { obterConfig, servidoresComSaidas } from '../armazenamento';
 import { registrarEntradaConvite, registrarSaidaConvite } from '../automacoes/convites';
+import { aoEntrarEnviarDm, aoSairEnviarDm } from '../automacoes/enviar-dm';
 import { aoEntrarMembro } from '../boas-vindas/evento';
 import { estado } from '../estado';
 import { darCargoDeMembro } from './cargo';
@@ -34,8 +35,18 @@ export async function carregarMembrosDeTodos(client: Client<true>) {
 	}
 }
 
-/** Alguém entrou: boas-vindas, Cargo de Membro, registro de entradas e Invite Tracker, tudo junto. */
+/** Um erro aqui não pode impedir as boas-vindas, o cargo e os registros de quem entra ou sai. */
+function semDerrubar(oQue: string, fazer: () => void) {
+	try {
+		fazer();
+	} catch (e) {
+		console.error(`Erro em ${oQue}:`, e instanceof Error ? e.message : e);
+	}
+}
+
+/** Alguém entrou: boas-vindas, Cargo de Membro, registro de entradas, Invite Tracker e a DM do Enviar DM, tudo junto. */
 export async function aoEntrar(member: GuildMember) {
+	semDerrubar('a fila do Enviar DM', () => aoEntrarEnviarDm(member));
 	await Promise.allSettled([aoEntrarMembro(member), darCargoDeMembro(member), registrarEntrada(member), registrarEntradaConvite(member)]);
 }
 
@@ -45,5 +56,6 @@ export async function aoAtualizar(antigo: GuildMember | PartialGuildMember, novo
 }
 
 export async function aoSair(member: GuildMember | PartialGuildMember) {
+	semDerrubar('a fila do Enviar DM', () => aoSairEnviarDm(member));
 	await Promise.allSettled([registrarSaida(member), registrarSaidaConvite(member)]);
 }

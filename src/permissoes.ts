@@ -33,7 +33,7 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	produtos: { nome: 'os posts de produtos da loja', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	boas_vindas: { nome: 'as boas-vindas', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	automacoes: {
-		nome: 'o Lock-Unlock, o monitor de feedbacks e o Invite Tracker',
+		nome: 'o Lock-Unlock, o monitor de feedbacks, o Invite Tracker e o Enviar DM',
 		permissao: PermissionFlagsBits.ManageGuild,
 		nomeDaPermissao: 'Gerenciar servidor',
 	},

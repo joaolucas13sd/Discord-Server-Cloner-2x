@@ -19,6 +19,7 @@ import { salvarPendencias } from './armazenamento';
 import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
 import { aoMensagemFeedback } from './automacoes/feedbacks';
 import { iniciarLock, pararLock } from './automacoes/lock';
+import { conferirSegundoBotDoEnv } from './automacoes/segundo-bot';
 import { aoEntrarNoServidor, iniciarBackups, pararBackups } from './backup/painel';
 import { retomarExclusoes } from './boas-vindas/evento';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
@@ -52,7 +53,7 @@ const mensagemDe = (e: unknown) => (e instanceof Error ? e.message : e);
 
 /** As intents privilegiadas (Developer Portal → Bot) que o bot vai usar. */
 interface Privilegiadas {
-	/** Server Members Intent: boas-vindas, Cargo de Membro, entradas e saídas, Invite Tracker. */
+	/** Server Members Intent: boas-vindas, Cargo de Membro, entradas e saídas, Invite Tracker e Enviar DM. */
 	membros: boolean;
 	/** Message Content Intent: a IA dos tickets e das dúvidas, anti-invite, self-bot e alertas de feedback negativo. */
 	conteudo: boolean;
@@ -82,7 +83,7 @@ function avisarIntents(p: Privilegiadas) {
 	if (!faltam.length) return;
 	console.warn(
 		`⚠️  Falta ativar ${faltam.join(' e ')} em https://discord.com/developers/applications → seu aplicativo → Bot.\n` +
-			(p.membros ? '' : '   Sem Server Members: boas-vindas, Cargo de Membro, entradas/saídas e Invite Tracker ficam parados.\n') +
+			(p.membros ? '' : '   Sem Server Members: boas-vindas, Cargo de Membro, entradas/saídas, Invite Tracker e Enviar DM ficam parados.\n') +
 			(p.conteudo ? '' : '   Sem Message Content: anti-invite, self-bot e alertas de feedback negativo ficam parados.\n') +
 			'   O resto funciona normalmente. Depois de ativar, reinicie o bot.',
 	);
@@ -179,6 +180,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarBackups(c);
 		iniciarRelogioDosTickets(c);
 		iniciarBase(c, () => iaEmUso(c));
+		// Enviar DM: com o token do segundo bot no .env, confiro ele em segundo plano
+		void conferirSegundoBotDoEnv();
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões, tickets e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
 		// Tema da loja: quando os ícones mudam de cor, as mensagens que o bot mantém ganham a cor nova
 		aoTrocarACorDosIcones(async () => {

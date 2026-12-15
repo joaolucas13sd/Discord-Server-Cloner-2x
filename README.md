@@ -368,7 +368,7 @@ No painel você escolhe o **canal**, a **animação** (ligada, o banner do post 
 
 ## Automações
 
-**Automações** abre um menu com quatro opções:
+**Automações** abre um menu com cinco opções:
 
 ### Mensagens automáticas
 O mesmo do `/mensagens_automáticas`.
@@ -399,6 +399,32 @@ Num canal escolhido, o bot avisa quem convidou cada pessoa que entra: *"@membro1
 - O painel mostra o ranking de quem mais convidou.
 
 O bot precisa da permissão **Gerenciar servidor** para ver os convites.
+
+### Enviar DM
+Quando alguém entra no servidor, um **segundo bot** manda uma mensagem no privado da pessoa, numa caixa com o nome e o ícone do servidor. A mensagem tem título (opcional) e texto de até 3.000 caracteres, com `---` e ícones, e aceita as palavras `{usuario}` (menciona a pessoa), `{nome}`, `{servidor}` e `{membros}`. O botão **Testar** manda a mensagem no seu privado, para ver como ela chega. O comando `/dm` continua igual.
+
+Para configurar:
+
+1. No [Developer Portal](https://discord.com/developers/applications), crie **outro** aplicativo (**New Application**). Na aba **Bot**, clique em **Reset Token** e copie o token. Esse segundo bot não precisa de intents nem de permissões.
+2. No `/painel`, toque em **Automações → Enviar DM → Conectar segundo bot** e cole o token. Só o **dono do bot** consegue. O bot confere o token no Discord antes de guardar e mostra o nome do segundo bot; o token não aparece em nenhum painel nem registro. Para trocar, use **Token do segundo bot**; para desconectar, deixe o campo vazio. Também dá para colocar o token em `DM_BOT_TOKEN` no `.env` e reiniciar (o do `.env` vale mais que o do painel).
+3. Toque em **Convidar** e escolha o servidor. O segundo bot entra sem nenhuma permissão: ele só precisa estar no servidor para poder mandar DM a quem entra. Ele aparece offline, e tudo bem.
+4. Toque em **Ligar**.
+
+Como as DMs saem:
+
+- Normalmente, a mensagem chega na hora; com várias pessoas entrando juntas, sai uma por segundo.
+- Se entrarem **30 pessoas em 3 minutos**, as DMs passam a sair **uma a cada 15 segundos**, até a fila acabar e o movimento diminuir. O painel mostra quantas pessoas estão na fila.
+- A fila guarda até 500 pessoas; quem entrar com ela cheia fica sem DM e aparece no painel como "sem DM (fila cheia)".
+- Bots que entram não recebem, e quem sai antes da vez também não. Ao desligar, a fila do servidor é apagada.
+- Se o Discord pedir para ir mais devagar, a pessoa volta para a frente da fila e as DMs passam a sair a cada 15 segundos.
+
+O painel mostra quantas DMs saíram, quantas pessoas estavam com a DM fechada e o último problema:
+
+- **DM fechada**: a pessoa não aceita mensagens diretas do servidor. Ela entra na conta e a fila segue.
+- **Segundo bot fora do servidor**: o painel avisa e mostra o botão **Convidar** de novo.
+- **Token recusado** (o token foi trocado ou o bot foi apagado no Developer Portal): o painel avisa e o dono do bot precisa conectar de novo (ou trocar o `DM_BOT_TOKEN`).
+
+Os ícones do bot (como `:sino:`) são emojis do aplicativo do bot principal, que o segundo bot não pode usar: na DM, eles viram o emoji comum parecido (🔔). Os emojis do servidor funcionam normalmente. **Precisa da Server Members Intent** do bot principal, para ele saber quem entra.
 
 ## Proteção
 
@@ -474,7 +500,7 @@ Para trocar um ícone específico, coloque na pasta `emojis/` uma imagem com o m
 1. Acesse o [Discord Developer Portal](https://discord.com/developers/applications) e clique em **New Application**.
 2. Na aba **Bot**, clique em **Reset Token** e copie o token. **Não compartilhe com ninguém.**
 3. Ainda na aba **Bot**, em *Privileged Gateway Intents*, ative e salve:
-   - **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída, Invite Tracker.
+   - **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída, Invite Tracker e Enviar DM.
    - **Message Content Intent**: a IA dos tickets e dos canais de dúvidas, anti-invite, self-bot e a análise dos feedbacks.
 
    Sem elas, o bot liga mesmo assim e avisa no log o que fica parado. Depois de ativar, clique em **Save Changes** e reinicie o bot.
@@ -504,6 +530,7 @@ FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
 EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo painel)
 EREEMBY_THEME_TOKEN=seu_token    # opcional: token do tema do site, para as Atualizações do site (dá para colar pelo painel)
 ANTHROPIC_API_KEY=sua_chave      # opcional: chave da IA dos tickets (dá para colar pelo painel)
+DM_BOT_TOKEN=token_do_2o_bot     # opcional: token do segundo bot do Enviar DM (dá para colar pelo painel)
 ```
 
 **Primeiro `/painel`:** na primeira vez que o dono abre o painel, aparece a escolha do [Tema da loja](#tema-da-loja) (a cor dos ícones). Ao escolher a cor, o bot já pede a chave da loja, explicada abaixo.
@@ -548,15 +575,15 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Função | Quem pode |
 |---|---|
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
-| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Produtos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
+| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
-| Conectar a loja, o tema do site e a chave da IA, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja, o tema do site, a chave da IA e o segundo bot do Enviar DM, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
 O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja, o token do tema e a chave da IA colados no painel, os backups do servidor, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja, o token do tema, a chave da IA e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

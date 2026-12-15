@@ -118,7 +118,7 @@ function resumo(guild: Guild): string[] {
 /** Aviso no painel principal quando falta ativar intents privilegiadas no Developer Portal. */
 function avisoDeIntents(appId: string): string | null {
 	const faltam = [
-		!estado.intentMembros && { nome: 'Server Members Intent', para: 'boas-vindas, Cargo de Membro, entradas/saídas e Invite Tracker' },
+		!estado.intentMembros && { nome: 'Server Members Intent', para: 'boas-vindas, Cargo de Membro, entradas/saídas, Invite Tracker e Enviar DM' },
 		!estado.intentConteudo && { nome: 'Message Content Intent', para: 'a IA dos tickets e das dúvidas, alertas de feedback negativo, anti-invite e self-bot' },
 	].filter((f) => f !== false);
 	if (!faltam.length) return null;

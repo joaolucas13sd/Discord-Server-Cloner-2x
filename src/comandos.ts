@@ -2,6 +2,7 @@ import { MessageFlags, REST, Routes, type APIApplication, type Interaction } fro
 import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
 import * as convites from './automacoes/convites';
+import * as enviarDm from './automacoes/enviar-dm';
 import * as feedbacks from './automacoes/feedbacks';
 import * as automacoes from './automacoes/hub';
 import * as lock from './automacoes/lock';
@@ -50,6 +51,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	lock,
 	feedbacks,
 	convites,
+	enviarDm,
 	protecao,
 	moderacao,
 	antiraid,
@@ -84,6 +86,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	lock: ['automacoes'],
 	fb: ['automacoes'],
 	conv: ['automacoes'],
+	edm: ['automacoes'],
 	prot: ['protecao'],
 	mod: ['protecao'],
 	raid: ['protecao'],

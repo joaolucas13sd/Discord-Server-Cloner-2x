@@ -16,7 +16,7 @@ O bot usa uns 70 a 80 MB de memória ligado, então cabe no plano de 100 MB. Ví
 
 No [Developer Portal](https://discord.com/developers/applications), abra o seu aplicativo → **Bot** e ative em *Privileged Gateway Intents*:
 
-- **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída e Invite Tracker.
+- **Server Members Intent**: boas-vindas, Cargo de Membro, avisos de entrada e saída, Invite Tracker e Enviar DM.
 - **Message Content Intent**: a IA dos tickets e dos canais de dúvidas, anti-invite, self-bot e análise dos feedbacks.
 
 Se esquecer, o bot liga mesmo assim e mostra no log quais funções ficam paradas. Depois de ativar, clique em **Save Changes** e reinicie o bot.
@@ -36,6 +36,10 @@ As Atualizações do site leem a página Novidades do tema da sua loja. Na Ereem
 ### Chave da IA (Tickets)
 
 A IA de atendimento dos tickets usa o Claude, da Anthropic. Crie uma chave em [console.anthropic.com](https://console.anthropic.com) → **API Keys** (o uso é cobrado na conta dona da chave) e, com o bot ligado, cole no Discord: `/painel` → **Tickets** → **IA de atendimento** → **Chave da IA** (só o dono do bot). Ou coloque a chave em `ANTHROPIC_API_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. Sem a chave, os tickets funcionam só com a equipe. A IA precisa da **Message Content Intent**.
+
+### Segundo bot (Enviar DM)
+
+O Enviar DM usa um segundo bot para mandar a mensagem no privado de quem entra. No Developer Portal, crie outro aplicativo → **Bot** → **Reset Token** e, com o bot principal ligado, cole o token no Discord: `/painel` → **Automações** → **Enviar DM** → **Conectar segundo bot** (só o dono do bot). Depois, toque em **Convidar** para colocar o segundo bot no servidor (sem nenhuma permissão). Ou coloque o token em `DM_BOT_TOKEN`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. O segundo bot não precisa ficar ligado em lugar nenhum: o bot principal manda as DMs por ele. Não compartilhe esse token.
 
 ## O arquivo .zip
 
@@ -70,7 +74,7 @@ A configuração já vai no zip (`discloud.config`): bot, arquivo principal `lib
 
 1. Crie a conta em [squarecloud.app](https://squarecloud.app) e assine um plano (o Hobby já serve).
 2. No painel, envie o `bot-hospedagem.zip` (sem token) ou o `-PRIVADO`.
-3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois. A chave da loja, o token do tema e a chave da IA também podem ir por ali (`EREEMBY_API_KEY`, `EREEMBY_THEME_TOKEN` e `ANTHROPIC_API_KEY`), ou pelo `/painel`.
+3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois. A chave da loja, o token do tema, a chave da IA e o token do segundo bot também podem ir por ali (`EREEMBY_API_KEY`, `EREEMBY_THEME_TOKEN`, `ANTHROPIC_API_KEY` e `DM_BOT_TOKEN`), ou pelo `/painel`.
 
 A configuração já vai no zip (`squarecloud.app`): `lib/index.js`, 256 MB, Node.js na versão recomendada, religar sozinho se cair. Guia oficial: [docs.squarecloud.app](https://docs.squarecloud.app/en/getting-started/quick-start).
 
@@ -82,7 +86,7 @@ docker build -t bot-anuncios .
 docker run -d --name bot-anuncios --restart unless-stopped \
   -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
 ```
-Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave`, para o token do tema, `-e EREEMBY_THEME_TOKEN=seu_token`, e para a chave da IA, `-e ANTHROPIC_API_KEY=sua_chave` (ou conecte os três pelo `/painel`). O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, leilões, tickets, o que a IA aprendeu, produtos e atualizações já postados, as chaves e o token colados no painel, backups, convites e proteção) entre atualizações.
+Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave`, para o token do tema, `-e EREEMBY_THEME_TOKEN=seu_token`, para a chave da IA, `-e ANTHROPIC_API_KEY=sua_chave`, e para o segundo bot do Enviar DM, `-e DM_BOT_TOKEN=token_do_2o_bot` (ou conecte os quatro pelo `/painel`). O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, leilões, tickets, o que a IA aprendeu, produtos e atualizações já postados, as chaves e os tokens colados no painel, backups, convites e proteção) entre atualizações.
 
 ### Com pm2
 ```bash

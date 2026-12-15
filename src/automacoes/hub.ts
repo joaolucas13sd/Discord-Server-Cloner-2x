@@ -6,11 +6,12 @@ import { ID_PAINEL } from '../painel/ids';
 import { painelSemPermissao, podeUsar } from '../permissoes';
 import { FLAGS_PAINEL_NOVO, botao, container, linha, lista, mostrar, opcao, painel, separador, texto, type Interacao, type Painel } from '../util/ui';
 import { painelConvites, resumoConvites } from './convites';
+import { abrirEnviarDm, resumoEnviarDm } from './enviar-dm';
 import { painelFeedbacks, resumoFeedbacks } from './feedbacks';
 import { ID_AUTO } from './ids';
 import { painelLock, resumoLock } from './lock';
 
-/** Menu de automações: mensagens automáticas, Lock-Unlock, monitor de feedbacks e Invite Tracker. */
+/** Menu de automações: mensagens automáticas, Lock-Unlock, monitor de feedbacks, Invite Tracker e Enviar DM. */
 
 type Permissoes = Readonly<PermissionsBitField>;
 
@@ -24,6 +25,7 @@ export function painelAutomacoes(member: GuildMember, permissoes: Permissoes, av
 		`${icone('cadeado')} **Lock-Unlock** · ${resumoLock(guild.id)}`,
 		`${icone('feedback')} **Monitorar feedbacks** · ${resumoFeedbacks(guild.id)}`,
 		`${icone('convite')} **Invite Tracker** · ${resumoConvites(guild.id)}`,
+		`${icone('email')} **Enviar DM** · ${resumoEnviarDm(guild.id)}`,
 	];
 	const automaticas = podeUsar(member, 'automaticas', permissoes);
 	const outras = podeUsar(member, 'automacoes', permissoes);
@@ -32,9 +34,10 @@ export function painelAutomacoes(member: GuildMember, permissoes: Permissoes, av
 		outras && opcao('lock', 'Lock-Unlock', { emoji: icone('cadeado'), descricao: 'Fecha e abre canais em horários definidos' }),
 		outras && opcao('feedbacks', 'Monitorar feedbacks', { emoji: icone('feedback'), descricao: 'Reage aos feedbacks e alerta sobre os negativos' }),
 		outras && opcao('convites', 'Invite Tracker', { emoji: icone('convite'), descricao: 'Mostra quem convidou cada membro e dá recompensas' }),
+		outras && opcao('enviar-dm', 'Enviar DM', { emoji: icone('email'), descricao: 'Um segundo bot manda uma mensagem no privado de quem entra' }),
 	].filter((o): o is StringSelectMenuOptionBuilder => !!o);
 	const itens = [texto(topo.join('\n')), separador(), texto(linhas.join('\n'))];
-	if (!outras) itens.push(texto(`-# ${icone('cadeado')} Lock-Unlock, feedbacks e Invite Tracker pedem a permissão **Gerenciar servidor** (ou o Cargo de Administrador do bot).`));
+	if (!outras) itens.push(texto(`-# ${icone('cadeado')} Lock-Unlock, feedbacks, Invite Tracker e Enviar DM pedem a permissão **Gerenciar servidor** (ou o Cargo de Administrador do bot).`));
 	return painel(
 		container(itens),
 		linha(lista(ID_AUTO.escolher, ...opcoes).setPlaceholder('Selecione uma automação')),
@@ -68,6 +71,9 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			break;
 		case 'convites':
 			await mostrar(i, painelConvites(i.guild, i.member));
+			break;
+		case 'enviar-dm':
+			await abrirEnviarDm(i);
 			break;
 	}
 	return true;
