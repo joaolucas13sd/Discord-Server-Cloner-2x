@@ -8,6 +8,7 @@ import { ID_LOJA } from './ids';
 import { iconeDoDado, type AbaDaConta, type Conta, type ItemDaLoja } from './itens';
 import { infoDoMinecraft, type CartaoGerado, type PedidoDoCartao } from './minecraft';
 import { dataPorExtenso, type Novidade } from './novidades';
+import { abasDaConta, visaoDaAba } from './brawl';
 import { itensDaPagina, paginaValida, paginasDaAba, type BannerGerado } from './vestiario-banner';
 
 /**
@@ -207,7 +208,10 @@ export function mensagemDaConta(item: ItemDaLoja, conta: Conta, codigo: string, 
 	const preco = botao(`${ID_LOJA.preco}:${item.id}`, formatarPreco(item.preco, item.moeda), { estilo: ButtonStyle.Primary, emoji: icone('moedas'), desativado: true });
 	// Ver Capa: o jogador de costas, quando a conta tem capa (no perfil ou no que a loja escreveu)
 	const capa = minecraft?.nick && (cartao?.temCapa || minecraft.capa) ? [botao(`${ID_LOJA.capa}:${item.id}`, 'Ver Capa', { emoji: icone('capa') })] : [];
-	const abas = conta.abas.slice(0, 5).map((a, n) =>
+	// Nas contas de Brawl Stars com a tag do jogador, os botões Brawlers e Classes (o perfil no jogo) vêm primeiro
+	const abas = abasDaConta(conta)
+		.slice(0, 5)
+		.map((a, n) =>
 		botao(`${ID_LOJA.aba}:${item.id}:${a.chave.slice(0, 30)}`, trecho(a.nome, 40) || 'Itens', {
 			estilo: n === 0 ? ButtonStyle.Primary : ButtonStyle.Secondary,
 			emoji: icone(iconeDoDado(`${a.chave} ${a.nome}`)),
@@ -257,11 +261,12 @@ export interface PaginaDaAba {
 	pagina: number;
 }
 
-const tituloDaAba = (aba: AbaDaConta, codigo: string, pagina = 1) => {
+const linhaDoTitulo = (aba: AbaDaConta, codigo: string, pagina = 1) => {
 	const paginas = paginasDaAba(aba);
 	const qual = paginas > 1 ? ` (${paginaValida(aba, pagina)}/${paginas})` : '';
-	return texto(`### ${icone(iconeDoDado(`${aba.chave} ${aba.nome}`))} ${trecho(aba.nome, 60)} — ${codigo}${qual}`);
+	return `### ${icone(iconeDoDado(`${aba.chave} ${aba.nome}`))} ${trecho(aba.nome, 60)} — ${codigo}${qual}`;
 };
+const tituloDaAba = (aba: AbaDaConta, codigo: string, pagina = 1) => texto(linhaDoTitulo(aba, codigo, pagina));
 const totalDaAba = (aba: AbaDaConta) => Math.max(aba.total, aba.itens.length);
 const itensNaAba = (aba: AbaDaConta) => {
 	const n = totalDaAba(aba);
@@ -287,9 +292,15 @@ function botoesDaPagina(aba: AbaDaConta, nav: PaginaDaAba | undefined, desativar
 	return [separador(), linha(seta(p - 1, icone('voltar'), p > 1), seta(p + 1, icone('seta_direita'), p < paginas))];
 }
 
+/** Enquanto o perfil do jogador vem da API do Brawl Stars (os botões Brawlers e Classes). */
+export function mensagemBuscandoPerfil(aba: AbaDaConta, codigo: string, cor: number, tag: string) {
+	const itens = [tituloDaAba(aba, codigo), texto(`-# ${icone('ampulheta')} Buscando o perfil ${tag} no Brawl Stars…`)];
+	return { components: [container(itens, cor)], flags: PRIVADA, allowedMentions: { parse: [] as never[] } };
+}
+
 /** Enquanto a imagem da aba (ou da página) é montada: leva um ou dois segundos na primeira vez. */
 export function mensagemMontandoAba(aba: AbaDaConta, codigo: string, cor: number, nav?: PaginaDaAba) {
-	const quais = paginasDaAba(aba) > 1 ? `dos ${faixaDaPagina(aba, nav?.pagina ?? 1)}` : `com os ${itensNaAba(aba)}`;
+	const quais = visaoDaAba(aba) ? `com os ${aba.itens.length} brawlers` : paginasDaAba(aba) > 1 ? `dos ${faixaDaPagina(aba, nav?.pagina ?? 1)}` : `com os ${itensNaAba(aba)}`;
 	const itens = [tituloDaAba(aba, codigo, nav?.pagina), texto(`-# ${icone('ampulheta')} Montando a imagem ${quais}…`), ...botoesDaPagina(aba, nav, true)];
 	return { components: [container(itens, cor)], flags: PRIVADA, allowedMentions: { parse: [] as never[] } };
 }
@@ -299,11 +310,11 @@ export function mensagemMontandoAba(aba: AbaDaConta, codigo: string, cor: number
  * (até 24 itens por imagem, como no jogo; com mais, uma página por imagem e os botões ◀ ▶) ou,
  * sem ela, as imagens do site em grade.
  */
-export function mensagemDaAba(aba: AbaDaConta, codigo: string, cor: number, banner?: BannerGerado | null, nav?: PaginaDaAba) {
+export function mensagemDaAba(aba: AbaDaConta, codigo: string, cor: number, banner?: BannerGerado | null, nav?: PaginaDaAba, extra: { nota?: string; aviso?: string } = {}) {
 	const pagina = paginaValida(aba, nav?.pagina ?? 1);
 	const paginas = paginasDaAba(aba);
-	const titulo = tituloDaAba(aba, codigo, pagina);
-	const rodape = paginas > 1 ? `-# ${faixaDaPagina(aba, pagina).replace(/^i/, 'I')}` : `-# ${itensNaAba(aba)} nesta aba`;
+	const titulo = texto(extra.aviso ? `${linhaDoTitulo(aba, codigo, pagina)}\n${extra.aviso}` : linhaDoTitulo(aba, codigo, pagina));
+	const rodape = extra.nota ? `-# ${extra.nota}` : paginas > 1 ? `-# ${faixaDaPagina(aba, pagina).replace(/^i/, 'I')}` : `-# ${itensNaAba(aba)} nesta aba`;
 	if (banner) {
 		const descricao = trecho(`${aba.nome} — ${codigo}${paginas > 1 ? ` (${pagina}/${paginas})` : ''}`, 200);
 		const itens = [titulo, galeria([`attachment://${banner.nome}`], descricao), texto(rodape), ...botoesDaPagina(aba, nav)];
@@ -328,7 +339,7 @@ export function mensagemDaAba(aba: AbaDaConta, codigo: string, cor: number, bann
 	}
 	const resto = daPagina.length - nomes.length;
 	if (nomes.length) itens.push(texto(`-# ${nomes.join(' · ')}${resto > 0 ? ` e mais ${resto}` : ''}`));
-	if (paginas > 1) itens.push(texto(rodape));
+	if (paginas > 1 || extra.nota) itens.push(texto(rodape));
 	itens.push(...botoesDaPagina(aba, nav));
 	return { components: [container(itens, cor)], flags: PRIVADA, allowedMentions: { parse: [] as never[] } };
 }

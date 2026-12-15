@@ -278,6 +278,13 @@ export class Fonte {
 		return null;
 	}
 
+	/** Quantas letras do texto (sem contar os espaços) a fonte tem: as outras somem do desenho. */
+	letrasQueTem(texto: string): number {
+		let n = 0;
+		for (const c of texto) if (!/\s/.test(c) && this.glifoDe(c) !== null) n++;
+		return n;
+	}
+
 	/** Os glifos do texto, com a posição de cada um (em unidades da fonte). */
 	private posicoes(texto: string, espaco = 0): { g: number; x: number }[] {
 		const lista: { g: number; x: number }[] = [];

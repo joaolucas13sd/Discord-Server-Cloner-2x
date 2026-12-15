@@ -46,6 +46,22 @@ export interface ItemDoVestiario {
 	nome: string;
 	imagem: string | null;
 	raridade?: RaridadeDoItem | null;
+	/** Nos botões Brawlers e Classes das contas de Brawl Stars: o brawler como o perfil do jogador mostra (veja brawl.ts). */
+	brawl?: DadosDoBrawler;
+}
+
+/** Um brawler no perfil do jogador: o nível, os troféus, o prestígio e o que ele já tem. */
+export interface DadosDoBrawler {
+	/** A conta ainda não tem esse brawler (o cartão sai cinza, com o cadeado). */
+	bloqueado?: boolean;
+	nivel: number;
+	trofeus: number;
+	maxTrofeus: number;
+	prestigio: number;
+	estelares: number;
+	acessorios: number;
+	hipercarga: boolean;
+	engrenagens: number;
 }
 
 export interface AbaDaConta {
@@ -172,6 +188,10 @@ const RASTREADORES: [RegExp, string][] = [
 	[/(^|\.)u\.gg$/, 'U.GG'],
 	[/(^|\.)leagueofgraphs\.com$/, 'League of Graphs'],
 	[/(^|\.)fortnite\.gg$/, 'Fortnite.GG'],
+	[/^(www\.)?brawlify\.com$/, 'Brawlify'],
+	[/(^|\.)brawlace\.com$/, 'Brawl Ace'],
+	[/(^|\.)brawlstats\.com$/, 'BrawlStats'],
+	[/(^|\.)brawltime\.ninja$/, 'Brawl Time'],
 ];
 
 /** Link de um rastreador da conta (Tracker.gg, OP.GG...) que esteja na descrição. */

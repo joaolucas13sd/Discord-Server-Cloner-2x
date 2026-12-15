@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { Fonte, type Contorno } from '../util/fonte';
 import { Tela, brilho, encaixarTexto, lerCor, misturar, retanguloRedondo, type Cor, type Pixels, type Tinta } from '../util/tela';
+import type { ResumoDoPerfil } from './brawl';
 import type { AbaDaConta, CampoDaConta, ItemDoVestiario } from './descricao';
 
 /**
@@ -204,6 +205,8 @@ export interface PedidoDeBanner {
 	pagina?: number;
 	/** As informações da conta na descrição (o banner do Brawl Stars mostra as curtas no topo). */
 	campos?: CampoDaConta[] | null;
+	/** Nos botões Brawlers e Classes: o jogador e os números da conta, do perfil no jogo (o topo da imagem). */
+	perfil?: ResumoDoPerfil | null;
 }
 
 /** A página que a imagem mostra (para o cabeçalho escrever "PÁGINA 2 DE 5"). */
@@ -285,11 +288,15 @@ export interface Estilo {
 	imagem(g: Grade, tema: Tema): { largura: number; altura: number; cobrir: boolean };
 	/** O fundo, com as medidas da imagem inteira (a tela pode ser só uma faixa dela). */
 	fundo(tela: Tela, tema: Tema, w: number, h: number): void;
-	cabecalho(tela: Tela, f: Fontes, tema: Tema, p: PedidoDeBanner, l: Layout, pagina: PaginaDoBanner): void;
+	/** O que o cabeçalho precisa baixar antes (o ícone do jogador): vai como `preparado` para ele. */
+	preparar?(p: PedidoDeBanner): Promise<unknown>;
+	cabecalho(tela: Tela, f: Fontes, tema: Tema, p: PedidoDeBanner, l: Layout, pagina: PaginaDoBanner, preparado?: unknown): void;
 	/** Um cartão, montado em `camada` (do tamanho do cartão) e colado na tela em (x, y). */
 	cartao(tela: Tela, camada: Tela, f: Fontes, tema: Tema, item: ItemDoVestiario, img: Pixels | null, x: number, y: number): void;
 	/** O cartão "+N no site" (o que o site diz que a aba tem além dos itens listados). */
 	mais(tela: Tela, f: Fontes, resto: number, x: number, y: number, g: Grade): void;
+	/** Os lugares vazios que completam a última linha (sem isso, ficam só com o fundo). */
+	vazio?(tela: Tela, x: number, y: number, g: Grade): void;
 	/** O que mais muda o desenho além dos itens (entra na chave da imagem guardada). */
 	extra?(p: PedidoDeBanner): unknown;
 }

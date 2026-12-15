@@ -1,6 +1,7 @@
 import type { NomeIcone } from '../emojis';
 import type { AbaDaConta, CampoDaConta, Rastreador, ResumoDaDescricao } from './descricao';
 import { jogoDaConta, type Jogo } from './jogo-da-conta';
+import { tagDaConta } from './brawl';
 import { disponivel, type Catalogo, type Produto, type Variante } from './ereemby';
 
 export type { AbaDaConta } from './descricao';
@@ -219,6 +220,8 @@ export interface Conta {
 	abas: AbaDaConta[];
 	/** Link de um rastreador da conta (Tracker.gg, OP.GG...), se a descrição tiver. */
 	rastreador: Rastreador | null;
+	/** Nas contas de Brawl Stars, a tag do jogador ("#8LQ9URJ2Y"): com ela, o post ganha os botões Brawlers e Classes. */
+	tag?: string | null;
 }
 
 /** A conta sem nenhuma imagem: para quando o Discord recusa o post com elas. */
@@ -233,13 +236,13 @@ export function iconeDoDado(nome: string): NomeIcone {
 	if (/gesto|emote|danca/.test(n)) return 'musica';
 	if (/asa|planador|glider/.test(n)) return 'planador';
 	if (/arma|faca|espada/.test(n)) return 'espadas';
-	if (/agente|campe|heroi|personagem/.test(n)) return 'usuarios';
+	if (/agente|campe|heroi|personagem|brawler/.test(n)) return 'usuarios';
 	if (/mochila|acessorio/.test(n)) return 'pacote';
 	if (/bucks|points|\bvp\b|robux|moeda|essencia|rp\b/.test(n)) return 'moedas';
 	if (/jogo/.test(n)) return 'jogo';
 	if (/gasto|valor|invent/.test(n)) return 'dinheiro';
 	if (/nivel|level/.test(n)) return 'trofeu';
-	if (/rank|elo|patente/.test(n)) return 'medalha';
+	if (/rank|elo|patente|classe/.test(n)) return 'medalha';
 	if (/regiao|servidor|pais/.test(n)) return 'globo';
 	return 'estrela';
 }
@@ -290,7 +293,10 @@ export function analisarConta(i: ItemDaLoja, categoria?: string | null): Conta {
 	const jogo = jogoDaConta(abas.find((a) => a.jogo)?.jogo, i.produto.name, i.variante?.name, categoria);
 	// Cada aba leva o jogo da conta: as páginas e o desenho do banner dependem dele (o Brawl Stars cabe numa imagem só)
 	const comJogo = jogo === 'outro' ? abas : abas.map((a) => (a.jogo === jogo ? a : { ...a, jogo }));
-	return { nome: nomeDaConta(i), jogo, dados, campos: i.resumo?.campos ?? [], banner: validas[0] ?? null, imagens, abas: comJogo, rastreador: i.resumo?.rastreador ?? null };
+	const campos = i.resumo?.campos ?? [];
+	const rastreador = i.resumo?.rastreador ?? null;
+	const tag = jogo === 'brawl' ? tagDaConta(campos, [rastreador?.url], [texto, nomes]) : null;
+	return { nome: nomeDaConta(i), jogo, dados, campos, banner: validas[0] ?? null, imagens, abas: comJogo, rastreador, tag };
 }
 
 // ---------- Código de identificação ----------

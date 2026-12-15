@@ -25,12 +25,15 @@ export const ID_PROD = {
 	fora: 'prod:fora',
 	/** Conectar a loja (ou trocar a chave): só o dono do bot. */
 	conectar: 'prod:conectar',
+	/** + ":contas": a chave da API do Brawl Stars (os botões Brawlers e Classes das contas): só o dono do bot. */
+	brawl: 'prod:brawl',
 } as const;
 
 export const MODAL_PROD = {
 	cor: 'prod:m:cor',
 	chave: 'prod:m:chave',
 	textos: 'prod:m:textos',
+	brawl: 'prod:m:brawl',
 } as const;
 
 /** Botões dos posts ("loja:"): qualquer pessoa usa. */

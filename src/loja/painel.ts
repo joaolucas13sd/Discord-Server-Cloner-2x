@@ -9,6 +9,7 @@ import {
 	type ButtonBuilder,
 	type ButtonInteraction,
 	type Guild,
+	type Message,
 	type ModalSubmitInteraction,
 } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
@@ -45,6 +46,7 @@ import {
 	PALAVRAS_DO_JOGO,
 	PALAVRAS_DO_PRODUTO,
 	PRIVADA,
+	mensagemBuscandoPerfil,
 	mensagemDaAba,
 	mensagemDaCapa,
 	mensagemMontandoAba,
@@ -72,6 +74,22 @@ import { ID_CMP } from '../compras/ids';
 import { situacaoDasAtualizacoes } from './atualizacoes';
 import { situacaoDaDivulgacao } from './divulgacao';
 import { bannerDaAba, bannerPronto, paginaValida, type BannerGerado, type PedidoDeBanner } from './vestiario-banner';
+import {
+	ErroDoBrawl,
+	IP_DO_PROXY,
+	abaDaVisao,
+	abaDoPerfil,
+	abasDaConta,
+	brawlersDoJogo,
+	conectarBrawl,
+	desconectarBrawl,
+	origemDaChaveDoBrawl,
+	perfilDaTag,
+	ehListaDeBrawlers,
+	resumoDoPerfil,
+	visaoDaAba,
+	type ResultadoDoPerfil,
+} from './brawl';
 import { ID_ATU, ID_DIV, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
 import { cartaoMinecraft, cartaoPronto, pedidoDoCartao } from './minecraft';
@@ -318,6 +336,7 @@ export function painelTipo(guild: Guild, tipo: TipoDePost, aviso?: string): Pain
 					botao(`${ID_PROD.aparencia}:${tipo}`, 'Personalizar', { emoji: icone('customizar') }),
 				)
 			: secao(`${icone('aparencia')} **Cor da barra:** \`${corHex(cfg.cor)}\`\n-# A faixa colorida do lado esquerdo do post.`, botao(`${ID_PROD.cor}:${tipo}`, 'Mudar cor', { emoji: icone('editar') })),
+		...(tipo === 'contas' ? [secaoDoBrawl()] : []),
 		texto(`${icone('sino')} **Cargo para marcar**\n-# Marco esse cargo em cada post. Deixe vazio para não marcar ninguém.`),
 		linha(cargo),
 	];
@@ -542,6 +561,64 @@ export function modalChave(temChave: boolean, customId: string = MODAL_PROD.chav
 const SO_O_DONO = () => `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta a loja: a chave vale para o bot inteiro.`;
 const CHAVE_NO_ENV = () => `${icone('info')} A chave em uso está no .env (EREEMBY_API_KEY) e vale mais que a do painel. Para trocar, mude ela lá e reinicie o bot.`;
 
+// ---------- A chave do Brawl Stars (os botões Brawlers e Classes das contas) ----------
+
+const SO_O_DONO_BRAWL = () => `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) coloca a chave do Brawl Stars: ela vale para o bot inteiro.`;
+const BRAWL_NO_ENV = () => `${icone('info')} A chave do Brawl Stars em uso está no .env (BRAWL_STARS_API_KEY) e vale mais que a do painel. Para trocar, mude ela lá e reinicie o bot.`;
+
+/** No painel de Contas: a chave da API do Brawl Stars, que liga os botões Brawlers e Classes. */
+function secaoDoBrawl(): ItemDoContainer {
+	const origem = origemDaChaveDoBrawl();
+	const situacao = origem === 'env' ? 'chave no .env' : origem === 'painel' ? 'conectado' : 'sem chave';
+	return secao(
+		`${icone('trofeu')} **Brawl Stars** · ${situacao}\n-# Com a chave da API do Brawl Stars, as contas que têm a tag do jogador na descrição ganham os botões **Brawlers** e **Classes**, com o perfil de verdade.`,
+		botao(`${ID_PROD.brawl}:contas`, origem === 'painel' ? 'Trocar chave' : 'Conectar', { emoji: icone('chave'), estilo: origem ? ButtonStyle.Secondary : ButtonStyle.Success, desativado: origem === 'env' }),
+	);
+}
+
+/** O formulário da chave da API do Brawl Stars (nunca vem preenchido). */
+export function modalBrawl(temChave: boolean) {
+	const linhas = [
+		'1. Entre em **developer.brawlstars.com** com a sua conta da Supercell e crie uma chave (**My Account → Create New Key**).',
+		`2. Em **Allowed IP addresses**, coloque **${IP_DO_PROXY}**: é o IP fixo do proxy da RoyaleAPI, por onde o bot pergunta (a hospedagem do bot não tem IP fixo).`,
+		'3. Copie o token da chave e cole aqui.',
+		'-# O bot só lê os perfis públicos dos jogadores. A chave fica guardada só no bot e não aparece em nenhum painel.',
+	];
+	if (temChave) linhas.push('-# Deixe vazio para tirar a chave.');
+	return new ModalBuilder()
+		.setCustomId(`${MODAL_PROD.brawl}:contas`)
+		.setTitle('Chave da API do Brawl Stars')
+		.addTextDisplayComponents(texto(linhas.join('\n')))
+		.addLabelComponents(
+			rotulo('Token da chave', 'O token da chave criada em developer.brawlstars.com.').setTextInputComponent(campo('chave', { longo: true, dica: 'Cole o token aqui', max: 2000, obrigatorio: !temChave })),
+		);
+}
+
+/** A chave colada no formulário: confere na API do Brawl Stars antes de guardar. Vazio tira a chave. */
+async function usarChaveDoBrawl(i: ModalSubmitInteraction<'cached'>): Promise<string> {
+	if (!(await ehDonoDoBot(i.client, i.user.id))) return SO_O_DONO_BRAWL();
+	if (origemDaChaveDoBrawl() === 'env') return BRAWL_NO_ENV();
+	const chave = i.fields.getTextInputValue('chave').trim();
+	if (!chave) {
+		if (origemDaChaveDoBrawl() !== 'painel') return `${icone('aviso')} Cole o token da chave do Brawl Stars.`;
+		desconectarBrawl();
+		return `${icone('cor_vermelho')} Chave do Brawl Stars tirada. Os próximos posts de contas de Brawl Stars mostram só a lista da descrição.`;
+	}
+	if (/\s/.test(chave)) return `${icone('aviso')} O token não tem espaços nem quebras de linha: copie de novo, só o token.`;
+	await i.deferUpdate();
+	try {
+		await conectarBrawl(chave);
+		return `${icone('sucesso')} Chave do Brawl Stars conectada! As contas com a tag do jogador na descrição (como “Tag: #8LQ9URJ2Y”) ganham os botões **Brawlers** e **Classes** nos próximos posts.`;
+	} catch (e) {
+		return `${icone('aviso')} Não consegui usar a chave: ${e instanceof ErroDoBrawl ? e.message : 'a API do Brawl Stars não respondeu'}.`;
+	}
+}
+
+async function salvarChaveDoBrawl(i: ModalSubmitInteraction<'cached'>) {
+	const aviso = await usarChaveDoBrawl(i);
+	return mostrar(i, painelTipo(i.guild, 'contas', aviso));
+}
+
 function modalCor(tipo: TipoDePost, cor: number, daCapa = false) {
 	if (temAparencia(tipo)) {
 		const a = APARENCIA[tipo];
@@ -635,6 +712,13 @@ async function tratarPainel(i: Componente) {
 	switch (`prod:${acao}`) {
 		case ID_PROD.tipo:
 			return abrirTipo(i, tipo);
+
+		case ID_PROD.brawl: {
+			if (!i.isButton()) return;
+			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO_BRAWL());
+			if (origemDaChaveDoBrawl() === 'env') return voltar(BRAWL_NO_ENV());
+			return i.showModal(modalBrawl(origemDaChaveDoBrawl() === 'painel'));
+		}
 
 		case ID_PROD.ligar: {
 			const cfg = lerProdutos(i.guildId)[tipo];
@@ -881,6 +965,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	const [, , formulario, tipo] = i.customId.split(':');
 	if (`prod:m:${formulario}` === MODAL_PROD.chave) return salvarChave(i);
+	if (`prod:m:${formulario}` === MODAL_PROD.brawl) return salvarChaveDoBrawl(i);
 	if (!ehTipo(tipo)) return;
 	if (`prod:m:${formulario}` === MODAL_PROD.textos) return temAparencia(tipo) ? salvarTextos(i, tipo) : undefined;
 	if (`prod:m:${formulario}` !== MODAL_PROD.cor) return;
@@ -937,14 +1022,52 @@ async function tratarBotaoDoPost(i: ButtonInteraction<'cached'>) {
 		const [paginaPedida, ...partes] = navegando ? resto : ['1', ...resto];
 		const chave = partes.join(':');
 		const conta = contaDoItem(item, cat);
-		const aba = conta.abas.find((a) => a.chave.slice(0, 30) === chave);
-		if (!aba) return i.followUp(mensagemExpirada('essa lista mudou na loja.'));
 		const codigo = codigoDoItem(siglaDaLoja(loja), item.id);
+		let aba = abasDaConta(conta).find((a) => a.chave.slice(0, 30) === chave);
+		let perfil: PedidoDeBanner['perfil'] = null;
+		const extra: { nota?: string; aviso?: string } = {};
+		/** A resposta que vai sendo trocada (buscando o perfil → montando a imagem → a imagem). */
+		let espera: Message | null = null;
+		const visao = visaoDaAba({ chave });
+		if (visao) {
+			// Brawlers e Classes: o perfil do jogador, da API do Brawl Stars (fica guardado por algumas horas)
+			let r: ResultadoDoPerfil;
+			if (!conta.tag) r = { perfil: null, motivo: 'a conta não tem mais a tag do jogador na loja' };
+			else {
+				const buscando = perfilDaTag(conta.tag);
+				const rapido = await Promise.race([buscando, new Promise<null>((ok) => setTimeout(ok, 1500, null))]);
+				if (!rapido && !navegando) espera = await i.followUp(mensagemBuscandoPerfil(abaDaVisao(visao), codigo, cor, conta.tag));
+				r = rapido ?? (await buscando);
+			}
+			const reserva = conta.abas.find(ehListaDeBrawlers);
+			if (r.perfil) {
+				const jogo = await brawlersDoJogo();
+				aba = abaDoPerfil(visao, r.perfil, jogo);
+				perfil = resumoDoPerfil(visao, r.perfil, jogo);
+				extra.nota = `${perfil.brawlers}${perfil.totalDeBrawlers ? ` de ${perfil.totalDeBrawlers}` : ''} brawlers · perfil ${r.perfil.tag} no jogo · dados de ${perfil.data}`;
+			} else if (reserva) {
+				// Sem o perfil (API fora do ar, chave errada...): a lista da descrição, com o aviso
+				aba = reserva;
+				extra.aviso = `-# ${icone('aviso')} O perfil do jogo não abriu agora (${r.motivo}): esta é a lista da descrição da conta.`;
+			} else {
+				const aviso = avisoPrivado(`${icone('aviso')} Não consegui abrir o perfil do jogador agora: ${r.motivo}.`);
+				if (espera) {
+					try {
+						return await i.editReply({ ...aviso, message: espera, flags: MessageFlags.IsComponentsV2 });
+					} catch {
+						// A resposta sumiu: manda outra
+					}
+				}
+				return i.followUp(aviso);
+			}
+		}
+		if (!aba) return i.followUp(mensagemExpirada('essa lista mudou na loja.'));
 		const pagina = paginaValida(aba, Number(paginaPedida));
 		const categoria = cat.categorias.get(item.produto.category_id ?? '') ?? null;
-		const pedido: PedidoDeBanner = { aba, codigo, loja, conta: nomeDaConta(item), categoria, pagina, campos: conta.campos };
+		const pedido: PedidoDeBanner = { aba, codigo, loja, conta: nomeDaConta(item), categoria, pagina, campos: conta.campos, perfil };
 		const nav = { itemId: item.id, pagina };
 		const pronto = !aba.itens.length || bannerPronto(pedido);
+		const mostrarAba = (banner: BannerGerado | null) => mensagemDaAba(aba, codigo, cor, banner, nav, extra);
 		if (navegando) {
 			// Troca a página na mesma mensagem; a imagem anterior sai junto (attachments vazio)
 			const editar = (m: ReturnType<typeof mensagemDaAba>) => i.editReply({ ...m, attachments: [], flags: MessageFlags.IsComponentsV2 });
@@ -952,20 +1075,26 @@ async function tratarBotaoDoPost(i: ButtonInteraction<'cached'>) {
 			try {
 				if (!pronto) await editar(mensagemMontandoAba(aba, codigo, cor, nav));
 				banner = await bannerDaAba(pedido);
-				return await editar(mensagemDaAba(aba, codigo, cor, banner, nav));
+				return await editar(mostrarAba(banner));
 			} catch {
-				return i.followUp(mensagemDaAba(aba, codigo, cor, banner === undefined ? await bannerDaAba(pedido) : banner, nav));
+				return i.followUp(mostrarAba(banner === undefined ? await bannerDaAba(pedido) : banner));
 			}
 		}
-		if (pronto) return i.followUp(mensagemDaAba(aba, codigo, cor, await bannerDaAba(pedido), nav));
+		/** Troca a resposta que já está lá (se der) ou manda uma nova. */
+		const responder = async (m: ReturnType<typeof mensagemDaAba> | ReturnType<typeof mensagemMontandoAba>) => {
+			if (espera) {
+				try {
+					return await i.editReply({ ...m, message: espera, flags: MessageFlags.IsComponentsV2 });
+				} catch {
+					// A resposta sumiu: manda outra
+				}
+			}
+			return (espera = await i.followUp(m));
+		};
+		if (pronto) return responder(mostrarAba(await bannerDaAba(pedido)));
 		// Primeira vez dessa aba: avisa que está montando e troca pela imagem quando ficar pronta
-		const espera = await i.followUp(mensagemMontandoAba(aba, codigo, cor, nav));
-		const resposta = mensagemDaAba(aba, codigo, cor, await bannerDaAba(pedido), nav);
-		try {
-			return await i.editReply({ ...resposta, message: espera, flags: MessageFlags.IsComponentsV2 });
-		} catch {
-			return i.followUp(resposta);
-		}
+		await responder(mensagemMontandoAba(aba, codigo, cor, nav));
+		return responder(mostrarAba(await bannerDaAba(pedido)));
 	}
 	if (item.qtd === 0) return i.followUp(avisoPrivado(`${icone('cadeado')} **Essa conta já foi vendida.**\n-# Fique de olho no canal: quando entrar uma nova, ela aparece aqui.`));
 	return i.followUp(mensagemDeCompra(item, nomeDaConta(item), loja, cor));

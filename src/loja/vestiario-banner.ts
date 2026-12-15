@@ -30,7 +30,9 @@ import {
 	type PedidoDeBanner,
 	type Tema,
 } from './vestiario-comum';
+import { visaoDaAba } from './brawl';
 import { ESTILO_BRAWL } from './vestiario-brawl';
+import { ESTILO_BRAWL_BRAWLERS, ESTILO_BRAWL_CLASSES } from './vestiario-brawl-perfil';
 import { ESTILO_LOL } from './vestiario-lol';
 
 export { jogoDaConta, type Jogo };
@@ -294,6 +296,12 @@ const ESTILO_PADRAO: Estilo = {
 /** O desenho de cada jogo: o Brawl Stars e o LoL têm o deles; os outros, o de sempre com as cores do jogo. */
 const estiloDo = (jogo: Jogo): Estilo => (jogo === 'brawl' ? ESTILO_BRAWL : jogo === 'lol' ? ESTILO_LOL : ESTILO_PADRAO);
 
+/** O desenho da aba: os botões Brawlers e Classes (o perfil do jogador) têm o deles; as outras, o do jogo. */
+function estiloDaAba(aba: AbaDaConta, jogo: Jogo): Estilo {
+	const visao = visaoDaAba(aba);
+	return visao === 'brawlers' ? ESTILO_BRAWL_BRAWLERS : visao === 'classes' ? ESTILO_BRAWL_CLASSES : estiloDo(jogo);
+}
+
 /** O jogo do banner: a marca da aba (o site, ou o jogo da conta já achado), o nome da conta ou a categoria. */
 const jogoDoPedido = (p: PedidoDeBanner) => jogoDaConta(p.aba.jogo, p.conta, p.categoria);
 
@@ -302,8 +310,8 @@ const jogoDoPedido = (p: PedidoDeBanner) => jogoDaConta(p.aba.jogo, p.conta, p.c
 /** O que o site diz que a aba tem além dos itens listados (vira um cartão "+N" no fim, se couber). */
 const restoNoSite = (aba: AbaDaConta) => Math.max(0, aba.total - aba.itens.length);
 
-/** Quantos itens cabem numa imagem da aba: 24 no desenho de sempre; no Brawl Stars, a coleção inteira (até 120). */
-export const porPaginaDaAba = (aba: AbaDaConta) => estiloDo(jogoDaConta(aba.jogo)).porPagina;
+/** Quantos itens cabem numa imagem da aba: 24 no desenho de sempre; no Brawl Stars, a coleção inteira (até 120, ou 176 no perfil). */
+export const porPaginaDaAba = (aba: AbaDaConta) => estiloDaAba(aba, jogoDaConta(aba.jogo)).porPagina;
 
 /** Quantas páginas (imagens) a aba tem. */
 export function paginasDaAba(aba: AbaDaConta): number {
@@ -348,11 +356,11 @@ function chaveDoPedido(p: PedidoDeBanner): string {
 		p.aba.total,
 		pagina,
 		paginasDaAba(p.aba),
-		itens.map((x) => [x.nome, x.imagem, x.raridade?.nome ?? null, x.raridade?.c1 ?? null, x.raridade?.c2 ?? null]),
+		itens.map((x) => [x.nome, x.imagem, x.raridade?.nome ?? null, x.raridade?.c1 ?? null, x.raridade?.c2 ?? null, x.brawl ?? null]),
 		resto,
 		p.codigo,
 		p.loja,
-		estiloDo(jogo).extra?.(p) ?? null,
+		estiloDaAba(p.aba, jogo).extra?.(p) ?? null,
 	]);
 	return crypto.createHash('sha1').update(dados).digest('hex').slice(0, 24);
 }
@@ -393,7 +401,7 @@ async function gerar(p: PedidoDeBanner, caminho: string): Promise<BannerGerado> 
 	const f = lerFontes();
 	const jogo = jogoDoPedido(p);
 	const tema = TEMAS[jogo];
-	const estilo = estiloDo(jogo);
+	const estilo = estiloDaAba(p.aba, jogo);
 	const { pagina, itens: mostrados, resto } = itensDaPagina(p.aba, p.pagina ?? 1);
 	const paginas = paginasDaAba(p.aba);
 	const cartoes = mostrados.length + (resto ? 1 : 0);
@@ -406,7 +414,8 @@ async function gerar(p: PedidoDeBanner, caminho: string): Promise<BannerGerado> 
 	// Uma faixa por vez: o topo, depois uma linha de cartões (a última leva a margem de baixo)
 	const faixa = new Tela(largura, Math.max(g.topo, passo, g.altura + g.margem), tema.fundo[0]);
 	estilo.fundo(faixa, tema, largura, altura);
-	estilo.cabecalho(faixa, f, tema, p, layout, { pagina, paginas });
+	const preparado = estilo.preparar ? await estilo.preparar(p).catch(() => null) : undefined;
+	estilo.cabecalho(faixa, f, tema, p, layout, { pagina, paginas }, preparado);
 	jpg.linhas(faixa.dados, g.topo);
 
 	// As imagens baixam de 6 em 6, no máximo duas linhas à frente da que está sendo desenhada
@@ -453,6 +462,13 @@ async function gerar(p: PedidoDeBanner, caminho: string): Promise<BannerGerado> 
 			baixadas[k] = null;
 			const img = bytes ? await lerImagem(bytes, medida.largura, medida.altura, medida.cobrir) : null;
 			estilo.cartao(faixa, camada, f, tema, mostrados[k], img, x, y);
+		}
+		// Os lugares que sobram na última linha (o perfil do Brawl Stars mostra a grade inteira)
+		if (estilo.vazio && l === linhas - 1) {
+			for (let k = cartoes; k < linhas * colunas; k++) {
+				const { x, y } = posicao(layout, k);
+				estilo.vazio(faixa, x, y, g);
+			}
 		}
 		jpg.linhas(faixa.dados, l === linhas - 1 ? altura - y0 : passo);
 		// As imagens desta linha já foram para o JPEG: tira da memória agora
