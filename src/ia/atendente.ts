@@ -1,4 +1,4 @@
-import { perguntarAIa, perguntarJson, type FalaParaIa, type ParteDoSistema } from './claude';
+import { perguntarAIa, perguntarJson, type FalaParaIa, type ParteDoSistema } from './provedor';
 import { baseDoSite } from './conhecimento';
 import { verIa, type ConfigIa } from './dados';
 

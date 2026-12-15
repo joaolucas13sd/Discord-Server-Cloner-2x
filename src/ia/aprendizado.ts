@@ -1,5 +1,5 @@
 import { anonimizar } from './anonimizar';
-import { ErroDaIa, iaConfigurada, perguntarJson } from './claude';
+import { ErroDaIa, iaConfigurada, perguntarJson } from './provedor';
 import { MAX_ESTILO, MAX_EXEMPLO, MAX_EXEMPLOS, contarPedido, dentroDoLimiteDiario, juntarLicoes, lerIa, salvarIa, verIa } from './dados';
 
 /**

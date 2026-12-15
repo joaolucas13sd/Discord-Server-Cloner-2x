@@ -186,11 +186,11 @@ O canal se chama `🎫・assunto-0001` e começa com as boas-vindas, as resposta
 
 ### IA de atendimento
 
-A IA usa o Claude, da Anthropic. Para ligar, o **dono do bot** conecta uma chave da API da Anthropic (veja [Chave da IA](#3-configurar-e-ligar)); sem chave, os tickets funcionam normalmente só com a equipe. Ela precisa da **Message Content Intent** para ler as mensagens.
+A IA usa o **Claude**, da Anthropic (pago, o melhor atendimento), ou o **Groq** (grátis, com limite de pedidos por dia). Para ligar, o **dono do bot** conecta a chave de uma delas (veja [Chave da IA](#3-configurar-e-ligar)); sem chave, os tickets funcionam normalmente só com a equipe. Ela precisa da **Message Content Intent** para ler as mensagens.
 
 **No ticket:**
 
-- Ela responde o cliente em poucos segundos (se ele escrever várias mensagens seguidas, ela espera e responde tudo junto) e lê as imagens que ele mandar, como prints de erro. As respostas saem com o nome dela embaixo (padrão: *Assistente · assistente virtual*).
+- Ela responde o cliente em poucos segundos (se ele escrever várias mensagens seguidas, ela espera e responde tudo junto) e lê as imagens que ele mandar, como prints de erro (com o Claude; o Groq não vê imagens: quando o print importa, ela chama a equipe). As respostas saem com o nome dela embaixo (padrão: *Assistente · assistente virtual*).
 - Quando não sabe, quando o caso precisa da equipe (reembolso, problema na entrega...) ou quando o cliente pede uma pessoa, ela marca quem atende e **para de responder**. Também para quando chega ao limite de respostas do ticket ou se a API ficar fora do ar.
 - Quando alguém da equipe escreve no ticket, ela para na hora (se estava pensando numa resposta, a resposta não sai). A equipe pode ligar a IA de novo em **Gerenciar → Ligar IA**: ela responde o que o cliente escrever depois.
 - Ela nunca inventa preço, prazo ou estoque que não esteja no que sabe, nunca pede senha e nunca promete reembolso.
@@ -206,9 +206,9 @@ Em **Ver lições** a equipe vê o que ela aprendeu, edita, apaga, escreve liç�
 
 **Canais de dúvidas:** em até 5 canais, a IA responde as perguntas dos membros com o que sabe. Quando não sabe, ela responde *"Não consigo responder essa pergunta. Abra um ticket de atendimento em #canal"* (o canal do primeiro painel ou o que você escolher). Ela ignora conversa que não é pergunta, responde quem responde a ela (continuando o assunto) e espera 20 segundos entre as perguntas da mesma pessoa (dá para mudar). Quando alguém da equipe responde uma pergunta (respondendo a mensagem), ela aprende com a resposta.
 
-**Nome e limites:** o nome com que ela se apresenta, quantas respostas ela dá por ticket antes de chamar a equipe (padrão 20) e quantos pedidos ela faz por dia no servidor (padrão 400), para proteger a conta da API. **Modelo** (só o dono do bot): Claude Opus 5.5 (padrão, o mais capaz), Claude Sonnet 5.5 (mais rápido e barato) ou Claude Haiku 5.5 (o mais barato). Se o modelo recusar um pedido, a Anthropic passa o pedido para outro modelo sozinha.
+**Nome e limites:** o nome com que ela se apresenta, quantas respostas ela dá por ticket antes de chamar a equipe (padrão 20) e quantos pedidos ela faz por dia no servidor (padrão 400), para proteger a conta da API. **Modelo** (só o dono do bot): com o Claude, Claude Opus 5.5 (padrão, o mais capaz), Claude Sonnet 5.5 (mais rápido e barato) ou Claude Haiku 5.5 (o mais barato); se o modelo recusar um pedido, a Anthropic passa o pedido para outro modelo sozinha. Com o Groq, GPT-OSS 120B (padrão, o mais capaz do plano grátis), GPT-OSS 20B ou outro modelo de conversa da chave; quando o Groq aposenta um modelo, o bot passa sozinho para o melhor que sobrar.
 
-O uso da IA é cobrado na conta da Anthropic dona da chave. O bot guarda o que se repete em todo pedido (as instruções e o que ela sabe) para cada resposta sair bem mais barata.
+Com o Claude, o uso é cobrado na conta da Anthropic dona da chave; o bot guarda o que se repete em todo pedido (as instruções e o que ela sabe) para cada resposta sair bem mais barata. Com o Groq, é grátis dentro dos limites do plano: cada pedido é montado sob medida para caber (as regras, a conversa recente e só os trechos do site e do que a equipe ensinou que têm a ver com a conversa), o painel da IA mostra quantos pedidos restam e, quando o limite do dia acaba, a IA chama a equipe até o Groq liberar de novo.
 
 Para abrir os tickets, o bot precisa de **Gerenciar canais**, **Ver canais**, **Enviar mensagens**, **Ler histórico de mensagens** e **Anexar arquivos**; para adicionar e tirar pessoas e mudar o assunto, também de **Gerenciar cargos**. O painel dos Tickets avisa o que falta. O bot guarda os últimos 300 tickets fechados de cada servidor (para as avaliações e o ranking).
 
@@ -529,7 +529,8 @@ GUILD_ID=id_do_seu_servidor      # opcional: faz os comandos aparecerem na hora
 FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
 EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo painel)
 EREEMBY_THEME_TOKEN=seu_token    # opcional: token do tema do site, para as Atualizações do site (dá para colar pelo painel)
-ANTHROPIC_API_KEY=sua_chave      # opcional: chave da IA dos tickets (dá para colar pelo painel)
+ANTHROPIC_API_KEY=sua_chave      # opcional: chave do Claude, a IA paga dos tickets (dá para colar pelo painel)
+GROQ_API_KEY=sua_chave           # opcional: chave do Groq, a IA grátis dos tickets (dá para colar pelo painel)
 DM_BOT_TOKEN=token_do_2o_bot     # opcional: token do segundo bot do Enviar DM (dá para colar pelo painel)
 ```
 
@@ -549,12 +550,17 @@ Sem a chave, o resto do bot funciona normalmente e essas duas opções explicam 
 
 O bot usa o token só para ler a página Novidades, mas a Ereemby deixa esse token editar o tema. Guarde-o com o mesmo cuidado da chave: não compartilhe nem mostre em prints. Se ele vazar, gere um novo na Ereemby e troque no bot.
 
-**Chave da IA (Tickets):** a [IA de atendimento](#ia-de-atendimento) usa o Claude, da Anthropic. Entre no [Claude Console](https://platform.claude.com/keys/api-keys) (o painel da API da Anthropic), crie uma chave em **API Keys** e coloque crédito na conta (o uso é cobrado lá). Depois, conecte de um destes jeitos:
+**Chave da IA (Tickets):** a [IA de atendimento](#ia-de-atendimento) usa uma destas duas:
 
-- **Pelo Discord**: no `/painel`, toque em **Tickets → IA de atendimento → Chave da IA** e cole a chave. Só o **dono do bot** consegue. O bot confere a chave na Anthropic antes de guardar; ela não aparece em nenhum painel nem registro. Para desconectar, abra **Chave da IA** de novo e deixe o campo vazio. Em **Modelo**, o dono escolhe entre o Claude Opus 5.5 (padrão), o Sonnet 5.5 e o Haiku 5.5.
-- **Pelo `.env`**: coloque a chave em `ANTHROPIC_API_KEY` e reinicie o bot. A chave do `.env` vale mais que a do painel.
+- **Claude** (pago, o melhor atendimento e vê imagens): entre no [Claude Console](https://platform.claude.com/keys/api-keys) (o painel da API da Anthropic), crie uma chave em **API Keys** e coloque crédito na conta (o uso é cobrado lá). A chave começa com `sk-ant-`.
+- **Groq** (grátis): entre em [console.groq.com](https://console.groq.com/keys), crie a conta (dá para entrar com o Google ou o GitHub), toque em **API Keys → Create API Key** e copie a chave na hora (ela começa com `gsk_` e só aparece uma vez). O plano grátis tem limite de pedidos por dia e de tokens por minuto (a página **Limits** do console mostra os da sua conta): dá para algumas dezenas de respostas por dia. O Groq não vê imagens.
 
-Sem a chave, os tickets funcionam normalmente só com a equipe. Trate a chave como o token: se ela vazar, apague-a no Console da Anthropic e crie outra.
+Depois, conecte de um destes jeitos:
+
+- **Pelo Discord**: no `/painel`, toque em **Tickets → IA de atendimento → Chave da IA**, escolha a IA e cole a chave (o bot também reconhece a IA pelo começo da chave). Só o **dono do bot** consegue. O bot confere a chave antes de guardar; ela não aparece em nenhum painel nem registro. Dá para guardar as duas: para trocar de IA sem colar de novo, escolha a outra e deixe a chave vazia; para desconectar, deixe a chave vazia com a IA de agora escolhida. Em **Modelo**, o dono escolhe o modelo da IA em uso.
+- **Pelo `.env`**: coloque a chave em `ANTHROPIC_API_KEY` (Claude) ou `GROQ_API_KEY` (Groq) e reinicie o bot. A chave do `.env` vale mais que a do painel.
+
+Sem chave, os tickets funcionam normalmente só com a equipe. Trate as chaves como o token: se uma vazar, apague-a no console dela e crie outra.
 
 ```bash
 npm run build   # compila o TypeScript para a pasta lib/
@@ -583,7 +589,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja, o token do tema, a chave da IA e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), a chave da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

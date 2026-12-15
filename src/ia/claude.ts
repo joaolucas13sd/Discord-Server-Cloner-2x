@@ -1,5 +1,8 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
+import { ErroDaIa, juntarFalas, naVez, _zerarFila, type PedidoDaIa, type RespostaDaIa } from './comum';
+
+export { ErroDaIa, type FalaParaIa, type Imagem, type ParteDoSistema, type PedidoDaIa, type RespostaDaIa, type TipoDeErroDaIa } from './comum';
 
 /**
  * A IA do atendimento: o Claude, da Anthropic, pelo SDK oficial (@anthropic-ai/sdk).
@@ -26,11 +29,6 @@ const ehModelo = (m: unknown): m is ModeloDaIa => typeof m === 'string' && Objec
 /** Os modelos em que a API troca sozinha para um reserva quando recusa um pedido. */
 const COM_RESERVA: ReadonlySet<ModeloDaIa> = new Set(['claude-opus-5-5', 'claude-sonnet-5-5']);
 const BETA_RESERVA = 'server-side-fallback-2026-07-01';
-
-/** Pedidos à IA ao mesmo tempo (o resto espera a vez). */
-const AO_MESMO_TEMPO = 2;
-/** Pedidos esperando a vez; mais que isso, recuso (a fila não cresce sem fim). */
-const MAX_NA_FILA = 40;
 
 // ---------- Chave e modelo ----------
 
@@ -90,22 +88,7 @@ export function desconectarIa() {
 	cliente = undefined;
 }
 
-/** O que fazer quando a IA ainda não tem chave. */
-export const comoConectarAIa = () =>
-	'A IA ainda não tem chave: o dono do bot conecta em **/painel → Tickets → IA → Chave da IA**, com uma chave da API da Anthropic (ou coloca em ANTHROPIC_API_KEY no .env).';
-
 // ---------- Erros ----------
-
-export type TipoDeErroDaIa = 'sem_chave' | 'chave' | 'limite' | 'pedido' | 'fora' | 'recusou' | 'resposta' | 'ocupada';
-
-export class ErroDaIa extends Error {
-	constructor(
-		mensagem: string,
-		readonly tipo: TipoDeErroDaIa,
-	) {
-		super(mensagem);
-	}
-}
 
 /** Os erros do SDK, em português (sem a chave nem o corpo do pedido). */
 export function traduzirErro(e: unknown): ErroDaIa {
@@ -132,51 +115,6 @@ async function clienteDaIa(): Promise<Anthropic> {
 	if (!chave) throw new ErroDaIa('a IA não tem chave', 'sem_chave');
 	if (cliente?.chave !== chave) cliente = { chave, c: await novoCliente(chave, { maxRetries: 2, timeout: 90_000 }) };
 	return cliente.c;
-}
-
-let ativos = 0;
-const fila: (() => void)[] = [];
-
-/** Espera a vez (no máximo AO_MESMO_TEMPO pedidos ao mesmo tempo). */
-async function naVez<T>(fazer: () => Promise<T>): Promise<T> {
-	if (ativos >= AO_MESMO_TEMPO) {
-		if (fila.length >= MAX_NA_FILA) throw new ErroDaIa('a IA está ocupada demais agora', 'ocupada');
-		await new Promise<void>((r) => fila.push(r));
-	}
-	ativos++;
-	try {
-		return await fazer();
-	} finally {
-		ativos--;
-		fila.shift()?.();
-	}
-}
-
-/** Um pedaço das instruções. `guardar` marca até onde a Anthropic guarda o começo (fica mais barato repetir). */
-export interface ParteDoSistema {
-	texto: string;
-	guardar?: boolean;
-}
-
-export type Imagem = { url: string };
-export interface FalaParaIa {
-	papel: 'user' | 'assistant';
-	texto: string;
-	imagens?: Imagem[];
-}
-
-export interface PedidoDaIa {
-	sistema: ParteDoSistema[];
-	falas: FalaParaIa[];
-	/** O formato da resposta (JSON Schema); sem ele, a resposta é texto. */
-	formato?: Record<string, unknown>;
-	esforco?: 'low' | 'medium' | 'high';
-	maxTokens?: number;
-}
-
-export interface RespostaDaIa {
-	texto: string;
-	modelo: string;
 }
 
 /** Monta e faz o pedido. O texto vem pronto (sem o raciocínio). */
@@ -234,31 +172,10 @@ export async function perguntarJson<T>(p: PedidoDaIa & { formato: Record<string,
 	}
 }
 
-/** Falas seguidas da mesma pessoa viram uma só (a API pede que se alternem). */
-function juntarFalas(falas: FalaParaIa[]): FalaParaIa[] {
-	const juntas: FalaParaIa[] = [];
-	for (const f of falas) {
-		const ultima = juntas.at(-1);
-		if (ultima?.papel === f.papel) {
-			ultima.texto = `${ultima.texto}\n${f.texto}`.trim();
-			ultima.imagens = [...(ultima.imagens ?? []), ...(f.imagens ?? [])];
-		} else juntas.push({ papel: f.papel, texto: f.texto, imagens: f.imagens ? [...f.imagens] : undefined });
-	}
-	// No máximo 4 imagens no pedido inteiro (as mais recentes)
-	let restam = 4;
-	for (let k = juntas.length - 1; k >= 0; k--) {
-		const imgs = juntas[k].imagens ?? [];
-		juntas[k].imagens = imgs.slice(Math.max(0, imgs.length - restam));
-		restam -= juntas[k].imagens!.length;
-	}
-	return juntas;
-}
-
 /** Só para os testes: zera o cliente guardado e a fila e troca quem responde os pedidos do SDK. */
 export function _reiniciarIa(f?: typeof fetch) {
 	cliente = undefined;
-	ativos = 0;
-	fila.length = 0;
+	_zerarFila();
 	fetchDeTeste = f;
 }
 

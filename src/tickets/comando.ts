@@ -15,7 +15,7 @@ import {
 import { guardarImagem } from '../armazenamento';
 import { corDoTema, icone } from '../emojis';
 import { resumirParaAEquipe } from '../ia/atendente';
-import { conectarIa, desconectarIa, escolherModelo, iaConfigurada, nomeDoModelo, origemDaChaveDaIa, traduzirErro } from '../ia/claude';
+import { PROVEDORES, conectar, desconectar, escolherModelo, iaConfigurada, nomeDoModelo, origemDaChave, provedorDaChave, provedorDaIa, temChave, traduzirErro, usarProvedor, type ProvedorDaIa } from '../ia/provedor';
 import { atualizarBase, baseDoSite } from '../ia/conhecimento';
 import { MAX_EXEMPLO, MAX_EXEMPLOS, MAX_ESTILO, MAX_INFORMACAO, contarPedido, dentroDoLimiteDiario, lerIa, novoIdDeLicao, salvarIa, verIa } from '../ia/dados';
 import { ehDonoDoBot } from '../permissoes';
@@ -1142,7 +1142,12 @@ async function tratarModalDaConfig(i: ModalSubmitInteraction<'cached'>) {
 // ---------- IA (iac:) ----------
 
 const SO_O_DONO = () => `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) mexe na chave e no modelo da IA: eles valem para o bot inteiro.`;
-const CHAVE_NO_ENV = () => `${icone('info')} A chave em uso está no .env (ANTHROPIC_API_KEY) e vale mais que a do painel. Para trocar, mude ela lá e reinicie o bot.`;
+const CHAVE_NO_ENV = (p: ProvedorDaIa) =>
+	`${icone('info')} A chave do ${PROVEDORES[p].nome} em uso está no .env (${PROVEDORES[p].env}) e vale mais que a do painel. Para trocar, mude ela lá e reinicie o bot.`;
+/** Os painéis de ticket de todos os servidores (o aviso de que a IA atende primeiro muda). */
+const atualizarTodosOsPaineis = (client: ModalSubmitInteraction['client']) => {
+	for (const g of client.guilds.cache.values()) atualizarPaineisEmBreve(g);
+};
 
 /** Lê o site de novo e mostra o resultado no painel (se ele ainda estiver aberto). */
 function lerSiteDeNovo(i: Componente | ModalSubmitInteraction<'cached'>, antes = '') {
@@ -1188,7 +1193,6 @@ async function tratarIa(i: Componente) {
 		case ID_IAC.chave:
 			if (!i.isButton()) return;
 			if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, telaIa(guild, SO_O_DONO()));
-			if (origemDaChaveDaIa() === 'env') return mostrar(i, telaIa(guild, CHAVE_NO_ENV()));
 			return i.showModal(modalChaveDaIa());
 		case ID_IAC.modelo:
 			if (!i.isButton()) return;
@@ -1270,22 +1274,45 @@ async function tratarModalDaIa(i: ModalSubmitInteraction<'cached'>) {
 		}
 		case 'chave': {
 			if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, telaIa(guild, SO_O_DONO()));
-			if (origemDaChaveDaIa() === 'env') return mostrar(i, telaIa(guild, CHAVE_NO_ENV()));
 			const chave = valorDoCampo(i, 'chave').trim();
+			let escolhida = '';
+			try {
+				escolhida = i.fields.getStringSelectValues('provedor')[0] ?? '';
+			} catch {
+				/* sem o menu: vale a IA de agora */
+			}
+			const atual = provedorDaIa();
+			const pedida: ProvedorDaIa | null = escolhida === 'claude' || escolhida === 'groq' ? escolhida : null;
 			if (!chave) {
-				if (origemDaChaveDaIa() !== 'painel') return mostrar(i, telaIa(guild, aviso('cole a chave da API para conectar a IA')));
-				desconectarIa();
-				for (const g of i.client.guilds.cache.values()) atualizarPaineisEmBreve(g);
+				const p = pedida ?? atual;
+				// Escolheu a outra IA: troca, se ela já tiver chave
+				if (p !== atual) {
+					if (!temChave(p)) return mostrar(i, telaIa(guild, aviso(`cole a chave do ${PROVEDORES[p].nome} para usar ele`)));
+					usarProvedor(p);
+					atualizarTodosOsPaineis(i.client);
+					return mostrar(i, telaIa(guild, sucesso(`Pronto: agora quem atende é o ${PROVEDORES[p].nome} (${nomeDoModelo()}).`)));
+				}
+				// A mesma IA, sem chave: desconecta (a do .env não sai pelo painel)
+				const origem = origemDaChave(p);
+				if (origem === 'env') return mostrar(i, telaIa(guild, CHAVE_NO_ENV(p)));
+				if (origem !== 'painel') return mostrar(i, telaIa(guild, aviso(`cole a chave da API do ${PROVEDORES[p].nome} para conectar a IA`)));
+				desconectar(p);
+				atualizarTodosOsPaineis(i.client);
+				const agora = provedorDaIa();
+				if (agora !== p && temChave(agora)) return mostrar(i, telaIa(guild, `${icone('cor_vermelho')} Chave do ${PROVEDORES[p].nome} apagada: agora quem atende é o ${PROVEDORES[agora].nome}.`));
 				return mostrar(i, telaIa(guild, `${icone('cor_vermelho')} IA desconectada: só a equipe atende até a IA ser conectada de novo.`));
 			}
 			if (/\s/.test(chave)) return mostrar(i, telaIa(guild, aviso('a chave não tem espaços: copie de novo, só a chave')));
+			// A cara da chave diz de qual IA ela é (sk-ant-… ou gsk_…); senão, vale a escolhida
+			const p = provedorDaChave(chave) ?? pedida ?? atual;
+			if (origemDaChave(p) === 'env') return mostrar(i, telaIa(guild, CHAVE_NO_ENV(p)));
 			await i.deferUpdate();
 			try {
-				await conectarIa(chave);
+				await conectar(p, chave);
 			} catch (e) {
 				return mostrar(i, telaIa(guild, aviso(`não consegui conectar: ${traduzirErro(e).message}`)));
 			}
-			for (const g of i.client.guilds.cache.values()) atualizarPaineisEmBreve(g);
+			atualizarTodosOsPaineis(i.client);
 			const conectada = sucesso(`IA conectada (${nomeDoModelo()})!`);
 			if (baseDoSite()) return mostrar(i, telaIa(guild, conectada));
 			await mostrar(i, telaIa(guild, `${conectada} Lendo o site da loja agora…`));

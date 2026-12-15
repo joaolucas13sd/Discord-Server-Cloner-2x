@@ -29,6 +29,7 @@ import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
 import { estado } from './estado';
 import { iniciarBase, pararBase } from './ia/conhecimento';
+import { iniciarGroq, pararGroq } from './ia/groq';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarCompras, pararCompras } from './compras/canal';
@@ -108,6 +109,7 @@ function pararRelogios() {
 	pararBackups();
 	pararRelogioDosTickets();
 	pararBase();
+	pararGroq();
 }
 
 async function iniciar(p: Privilegiadas): Promise<void> {
@@ -180,6 +182,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarBackups(c);
 		iniciarRelogioDosTickets(c);
 		iniciarBase(c, () => iaEmUso(c));
+		// A IA grátis (Groq): confere os modelos da chave ao ligar e a cada 12 horas
+		iniciarGroq();
 		// Enviar DM: com o token do segundo bot no .env, confiro ele em segundo plano
 		void conferirSegundoBotDoEnv();
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões, tickets e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);

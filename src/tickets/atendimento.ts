@@ -15,7 +15,7 @@ import { salvarModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { estado } from '../estado';
 import { aprender, type FalaParaAprender } from '../ia/aprendizado';
-import { iaConfigurada } from '../ia/claude';
+import { iaConfigurada } from '../ia/provedor';
 import { verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
 import { canalDeTexto } from '../util/ui';

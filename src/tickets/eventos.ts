@@ -3,7 +3,7 @@ import { icone } from '../emojis';
 import { anonimizar } from '../ia/anonimizar';
 import { aprender, valeAprender, type FalaParaAprender } from '../ia/aprendizado';
 import { decidirNaDuvida, decidirNoTicket, pediuHumano, type DecisaoNaDuvida, type DecisaoNoTicket, type FalaDoTicket } from '../ia/atendente';
-import { iaConfigurada, traduzirErro, type TipoDeErroDaIa } from '../ia/claude';
+import { iaConfigurada, iaVeImagens, traduzirErro, type TipoDeErroDaIa } from '../ia/provedor';
 import { contarPedido, dentroDoLimiteDiario, lerIa, salvarIa, verIa, type ConfigIa } from '../ia/dados';
 import { trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -32,7 +32,7 @@ import { avisoNoTicket } from './mensagens';
 
 /** Espera depois da última mensagem do cliente (ele costuma mandar várias seguidas). */
 export const ESPERA_DA_IA = 4000;
-/** Erros passageiros (muitos pedidos, a Anthropic fora): tenta de novo uma vez, depois disso. */
+/** Erros passageiros (muitos pedidos, a IA fora do ar): tenta de novo uma vez, depois disso. */
 export const ESPERA_DEPOIS_DO_ERRO = 30_000;
 /** As esperas em uso (os testes encurtam). */
 const esperas = { daIa: ESPERA_DA_IA, depoisDoErro: ESPERA_DEPOIS_DO_ERRO };
@@ -228,13 +228,16 @@ const FRASE_AO_CHAMAR: Partial<Record<MotivoDaIaParar['tipo'], (dono: string) =>
 /** Erros que passam sozinhos (vale tentar de novo daqui a pouco). */
 const PASSAGEIROS: ReadonlySet<TipoDeErroDaIa> = new Set(['limite', 'ocupada', 'fora']);
 
-/** Pede à IA; se uma imagem não puder ser aberta (a Anthropic recusa o pedido), pede de novo sem as imagens. */
+/**
+ * Pede à IA; se uma imagem não puder ser aberta (a Anthropic recusa o pedido), pede de novo sem as imagens.
+ * Com o Groq, não: ele nem recebe as imagens, e pedir de novo só gastaria o limite do plano grátis.
+ */
 async function semImagensSePrecisar<T>(pedir: (comImagens: boolean) => Promise<T>, temImagens: boolean): Promise<T> {
 	try {
 		return await pedir(true);
 	} catch (e) {
 		const erro = traduzirErro(e);
-		if (erro.tipo === 'pedido' && temImagens) return pedir(false);
+		if (erro.tipo === 'pedido' && temImagens && iaVeImagens()) return pedir(false);
 		throw erro;
 	}
 }

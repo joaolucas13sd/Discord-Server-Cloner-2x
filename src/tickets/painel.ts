@@ -13,7 +13,9 @@ import {
 } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
 import { estado } from '../estado';
-import { iaConfigurada, nomeDoModelo, origemDaChaveDaIa, MODELOS, modeloDaIa, type ModeloDaIa } from '../ia/claude';
+import { MODELOS, modeloDaIa, type ModeloDaIa } from '../ia/claude';
+import { descricaoDoModeloDoGroq, limitesDoGroq, modeloDoGroq, modelosDoGroq, nomeDoModeloDoGroq } from '../ia/groq';
+import { PROVEDORES, PROVEDORES_DA_IA, iaConfigurada, nomeCurtoDoModelo, nomeDoModelo, origemDaChave, outroProvedor, provedorDaIa, temChave } from '../ia/provedor';
 import { baseAtualizando, baseDoSite } from '../ia/conhecimento';
 import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, usoDeHoje, verIa, type Licao } from '../ia/dados';
 import { ID_PAINEL } from '../painel/ids';
@@ -593,7 +595,8 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 	const c = verIa(guild.id);
 	const e = c.estatisticas;
 	const base = baseDoSite();
-	const origem = origemDaChaveDaIa();
+	const provedor = provedorDaIa();
+	const origem = origemDaChave(provedor);
 	const topo = [
 		`## ${icone('robo')} IA de atendimento`,
 		'-# O assistente virtual atende primeiro nos tickets (nas opções com a IA ligada) e responde os canais de dúvidas. Ele estuda como a equipe atende e aprende sozinho o jeito de escrever e as soluções.',
@@ -601,7 +604,7 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 	if (avisoNoTopo) topo.push(avisoNoTopo);
 	const manuais = c.licoes.filter((l) => l.origem === 'manual').length;
 	const linhas = [
-		`${icone('chave')} **Chave:** ${origem === 'env' ? 'conectada (no .env)' : origem === 'painel' ? 'conectada' : 'sem chave: o dono do bot conecta em **Chave da IA**'} · ${icone('cerebro')} **Modelo:** ${nomeDoModelo()}`,
+		`${icone('chave')} **IA:** ${PROVEDORES[provedor].rotulo} · **Chave:** ${origem === 'env' ? 'conectada (no .env)' : origem === 'painel' ? 'conectada' : 'sem chave: o dono do bot conecta em **Chave da IA**'} · ${icone('cerebro')} **Modelo:** ${nomeCurtoDoModelo()}`,
 		`${icone('grafico')} **Hoje:** ${usoDeHoje(guild.id)} de ${c.limites.porDia} pedidos · **Respostas:** ${e.respostas} · **Chamou a equipe:** ${e.chamouEquipe} · **Dúvidas:** ${e.duvidas} (${e.naoSoube} sem resposta)`,
 		`${icone('livro')} **Aprendeu:** ${plural(c.licoes.length, 'lição', 'lições')} (${manuais} escritas pela equipe) · jeito de escrever ${c.estilo ? 'aprendido' : 'ainda não aprendido'}`,
 		`${icone('globo')} **Site:** ${
@@ -609,6 +612,13 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 		}`,
 	];
 	if (base?.avisos.length) linhas.push(`-# ${icone('info')} ${trecho(base.avisos.join(' · '), 300)}`);
+	const doGroq = provedor === 'groq' && origem ? limitesDoGroq() : null;
+	if (doGroq && doGroq.restamPedidos !== null) {
+		const tokens = doGroq.tokensPorMinuto ? ` · ${doGroq.tokensPorMinuto.toLocaleString('pt-BR')} tokens por minuto` : '';
+		linhas.push(`-# ${icone('info')} Plano do Groq: restam ${doGroq.restamPedidos}${doGroq.pedidosPorDia !== null ? ` de ${doGroq.pedidosPorDia}` : ''} pedidos por dia (visto <t:${segundos(doGroq.em)}:R>)${tokens}.`);
+	}
+	if (provedor === 'groq' && origem) linhas.push(`-# ${icone('info')} O Groq não vê imagens: quando o cliente manda um print importante, a IA chama a equipe.`);
+	if (origem && temChave(outroProvedor(provedor))) linhas.push(`-# ${icone('info')} A outra IA (${PROVEDORES[outroProvedor(provedor)].nome}) também tem chave: troque em **Chave da IA**.`);
 	if (!estado.intentConteudo) linhas.push(`-# ${aviso('falta ativar a Message Content Intent no Developer Portal: sem ela a IA não lê as mensagens')}`);
 	const preenchidas = Object.values(c.informacoes).filter((t) => t.trim()).length;
 	const canais = c.duvidas.canais.filter((id) => canalDeTexto(guild, id));
@@ -690,32 +700,49 @@ export function modalLimitesDaIa(guildId: string) {
 		);
 }
 
-/** A chave da Anthropic (só o dono do bot). Nunca vem preenchida: a chave não aparece em lugar nenhum. */
+/** A IA e a chave dela (só o dono do bot). Nunca vem preenchida: a chave não aparece em lugar nenhum. */
 export function modalChaveDaIa() {
-	const conectada = origemDaChaveDaIa() === 'painel';
+	const atual = provedorDaIa();
+	const menu = new StringSelectMenuBuilder()
+		.setCustomId('provedor')
+		.setMinValues(1)
+		.setMaxValues(1)
+		.addOptions(PROVEDORES_DA_IA.map((p) => opcao(p, PROVEDORES[p].rotulo, { descricao: PROVEDORES[p].descricao, padrao: p === atual })));
 	const linhas = [
-		'Cole uma chave da API da Anthropic (platform.claude.com → API Keys). Ela vale para o bot inteiro e o uso é cobrado na conta dela.',
+		'Escolha a IA e cole a chave dela. Vale para o bot inteiro.',
+		'- **Claude** (pago, o melhor): a chave é criada em platform.claude.com → API Keys e começa com `sk-ant-`. O uso é cobrado na conta dela.',
+		'- **Groq** (grátis): a chave é criada em console.groq.com → API Keys e começa com `gsk_`. O plano grátis tem limite de pedidos por dia e não vê imagens.',
 		'-# A chave fica guardada só no bot e não aparece em nenhum painel ou registro.',
+		'-# Chave vazia: escolhendo a outra IA, troca para ela (se ela já tiver chave); com a IA de agora, desconecta.',
 	];
-	if (conectada) linhas.push('-# Deixe vazio para desconectar a IA.');
 	return new ModalBuilder()
 		.setCustomId(`${ID_IAC.modal}:chave`)
 		.setTitle('Chave da IA')
 		.addTextDisplayComponents(texto(linhas.join('\n')))
-		.addLabelComponents(rotulo('Chave da API', 'Começa com sk-ant-').setTextInputComponent(campo('chave', { dica: 'Cole a chave aqui', max: 300, obrigatorio: !conectada })));
+		.addLabelComponents(
+			rotulo('IA', 'Qual IA atende os tickets e as dúvidas.').setStringSelectMenuComponent(menu),
+			rotulo('Chave da API', 'sk-ant-… (Claude) ou gsk_… (Groq). Vazia: só troca de IA ou desconecta.').setTextInputComponent(
+				campo('chave', { dica: 'Cole a chave aqui', max: 300, obrigatorio: false }),
+			),
+		);
 }
 
 export function modalModelo() {
-	const atual = modeloDaIa();
-	const menu = new StringSelectMenuBuilder()
-		.setCustomId('modelo')
-		.setMinValues(1)
-		.setMaxValues(1)
-		.addOptions((Object.keys(MODELOS) as ModeloDaIa[]).map((m) => opcao(m, MODELOS[m].nome, { descricao: MODELOS[m].descricao, padrao: m === atual })));
+	const groq = provedorDaIa() === 'groq';
+	const menu = new StringSelectMenuBuilder().setCustomId('modelo').setMinValues(1).setMaxValues(1);
+	if (groq) {
+		const atual = modeloDoGroq();
+		menu.addOptions(modelosDoGroq().map((m) => opcao(m, nomeDoModeloDoGroq(m), { descricao: descricaoDoModeloDoGroq(m), padrao: m === atual })));
+	} else {
+		const atual = modeloDaIa();
+		menu.addOptions((Object.keys(MODELOS) as ModeloDaIa[]).map((m) => opcao(m, MODELOS[m].nome, { descricao: MODELOS[m].descricao, padrao: m === atual })));
+	}
 	return new ModalBuilder()
 		.setCustomId(`${ID_IAC.modal}:modelo`)
 		.setTitle('Modelo da IA')
-		.addTextDisplayComponents(texto('O modelo do Claude que atende. Vale para o bot inteiro.'))
+		.addTextDisplayComponents(
+			texto(groq ? 'O modelo do Groq que atende. Vale para o bot inteiro. O GPT-OSS 120B é o mais capaz do plano grátis.' : 'O modelo do Claude que atende. Vale para o bot inteiro.'),
+		)
 		.addLabelComponents(rotulo('Modelo').setStringSelectMenuComponent(menu));
 }
 
