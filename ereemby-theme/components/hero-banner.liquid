@@ -2,7 +2,9 @@
   HERO da home (jacashop)
   Cartão verde com título, selos reais da loja, cupom opcional, botões e uma
   vitrine de capas de jogos que rola sozinha (2 jogos por gênero, trocados a
-  cada 24h, horário de Brasília). Embaixo: grade de vantagens.
+  cada 24h, horário de Brasília). As capas verticais vêm de
+  components/steam-cover-map.liquid (gerado a partir da Steam); jogo sem capa
+  vertical aparece inteiro, com fundo desfocado. Embaixo: grade de vantagens.
 
   CUPOM EM DESTAQUE: preencha o código abaixo (ele precisa existir no painel)
   para exibir a caixa do cupom; o texto de cima fica em ps_coupon_label.
@@ -183,7 +185,12 @@
     box-shadow: 0 14px 26px -14px rgba(0,0,0,.8); transition: transform .2s, border-color .2s;
   }
   .psh-cover:hover, .psh-cover:focus-visible { transform: translateY(-4px); border-color: var(--pixel-green); }
-  .psh-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .psh-cover img { position: relative; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .psh-cover--wide::before {
+    content: ''; position: absolute; inset: -16px; background: var(--psh-bg) center / cover no-repeat;
+    filter: blur(14px) brightness(.55) saturate(1.2);
+  }
+  .psh-cover--wide img { object-fit: contain; }
 
   /* grade de vantagens */
   .psf {
@@ -301,6 +308,8 @@
 
       {% assign ps_covers = '' %}
       {% if ps_cat %}
+        {%- comment -%} Capas verticais da Steam (300x450), escolhidas no servidor: |appid:arquivo e |n:nome^appid {%- endcomment -%}
+        {% capture ps_map %}{% render 'steam-cover-map' %}{% endcapture %}
         {% capture ps_covers %}
           {%- assign ps_ci = 0 -%}
           {%- for p in ps_cat.products -%}
@@ -326,10 +335,25 @@
                 {%- assign ps_idx = ps_pool_arr[ps_k] | plus: 0 -%}
                 {%- assign v = p.variants[ps_idx] -%}
                 {%- assign ps_img = v.images[0] | default: v.icon | default: p.images[0] -%}
+                {%- assign ps_src = ps_img | replace: '%2F', '/' | replace: '%2f', '/' -%}
                 {%- assign ps_app = '' -%}
-                {%- if ps_img contains '/apps/' -%}{%- assign ps_app = ps_img | split: '/apps/' | last | split: '/' | first -%}{%- endif -%}
+                {%- if ps_src contains '/apps/' -%}{%- assign ps_app = ps_src | split: '/apps/' | last | split: '/' | first -%}{%- endif -%}
+                {%- assign ps_ck = '|' | append: ps_app | append: ':' -%}
+                {%- unless ps_map contains ps_ck -%}
+                  {%- assign ps_vn = v.name | downcase | strip -%}
+                  {%- assign ps_nk = '|n:' | append: ps_vn | append: '^' -%}
+                  {%- if ps_map contains ps_nk -%}
+                    {%- assign ps_app = ps_map | split: ps_nk | last | split: '|' | first -%}
+                    {%- assign ps_ck = '|' | append: ps_app | append: ':' -%}
+                  {%- endif -%}
+                {%- endunless -%}
+                {%- assign ps_cov = '' -%}
+                {%- if ps_app != '' and ps_map contains ps_ck -%}
+                  {%- assign ps_cov = ps_map | split: ps_ck | last | split: '|' | first -%}
+                  {%- assign ps_cov = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/' | append: ps_app | append: '/' | append: ps_cov -%}
+                {%- endif -%}
                 {%- assign ps_ci = ps_ci | plus: 1 %}
-                <a class="psh-cover" href="/product/{{ p.slug | default: p.id }}/{{ v.id }}" title="{{ v.name | escape }}"><img data-app="{{ ps_app }}" data-fallback="{{ ps_img }}" alt="{{ v.name | escape }}" width="600" height="900" decoding="async"{% if ps_ci > 6 %} loading="lazy"{% endif %}></a>
+                <a class="psh-cover{% if ps_cov == '' %} psh-cover--wide{% endif %}" href="/product/{{ p.slug | default: p.id }}/{{ v.id }}" title="{{ v.name | escape }}" style="--psh-bg: url('{{ ps_img | escape }}')"><img src="{% if ps_cov != '' %}{{ ps_cov | escape }}{% else %}{{ ps_img | escape }}{% endif %}" data-fallback="{{ ps_img | escape }}" alt="{{ v.name | escape }}" width="300" height="450" decoding="async"{% if ps_ci > 6 %} loading="lazy"{% endif %} onerror="this.onerror=null;this.src=this.getAttribute('data-fallback');this.parentNode.classList.add('psh-cover--wide')"></a>
               {%- endfor -%}
             {%- endif -%}
           {%- endfor -%}
@@ -407,21 +431,10 @@
   </div>
 </section>
 
-<script src="{{ 'steam-covers.js' | asset_url }}"></script>
 <script>
   (function () {
     var root = document.getElementById('ps-hero');
     if (!root) return;
-
-    /* capas verticais da Steam (usa a imagem do produto se não houver) */
-    var COV = window.PS_COVERS || {};
-    var BASE = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/';
-    root.querySelectorAll('img[data-fallback]').forEach(function (img) {
-      var app = img.getAttribute('data-app'), fb = img.getAttribute('data-fallback');
-      function useFallback() { img.onerror = null; img.src = fb; }
-      if (app && COV[app]) { img.onerror = useFallback; img.src = BASE + app + '/' + COV[app]; }
-      else useFallback();
-    });
 
     /* vitrine: rola sozinha, pausa ao tocar ou passar o mouse e volta depois */
     var track = root.querySelector('.psh-track');
