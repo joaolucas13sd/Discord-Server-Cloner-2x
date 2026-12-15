@@ -936,11 +936,13 @@ async function tratarBotaoDoPost(i: ButtonInteraction<'cached'>) {
 		const navegando = qual === ID_LOJA.pagina;
 		const [paginaPedida, ...partes] = navegando ? resto : ['1', ...resto];
 		const chave = partes.join(':');
-		const aba = contaDoItem(item, cat).abas.find((a) => a.chave.slice(0, 30) === chave);
+		const conta = contaDoItem(item, cat);
+		const aba = conta.abas.find((a) => a.chave.slice(0, 30) === chave);
 		if (!aba) return i.followUp(mensagemExpirada('essa lista mudou na loja.'));
 		const codigo = codigoDoItem(siglaDaLoja(loja), item.id);
 		const pagina = paginaValida(aba, Number(paginaPedida));
-		const pedido: PedidoDeBanner = { aba, codigo, loja, conta: nomeDaConta(item), categoria: cat.categorias.get(item.produto.category_id ?? '') ?? null, pagina };
+		const categoria = cat.categorias.get(item.produto.category_id ?? '') ?? null;
+		const pedido: PedidoDeBanner = { aba, codigo, loja, conta: nomeDaConta(item), categoria, pagina, campos: conta.campos };
 		const nav = { itemId: item.id, pagina };
 		const pronto = !aba.itens.length || bannerPronto(pedido);
 		if (navegando) {

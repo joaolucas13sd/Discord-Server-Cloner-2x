@@ -10,7 +10,7 @@ const normalizar = (t: string) =>
 const JOGOS: [Jogo, RegExp][] = [
 	['fortnite', /fortnite/],
 	['valorant', /valorant/],
-	['lol', /\blol\b|league of legends/],
+	['lol', /\blol\b|league ?of ?legends/],
 	['brawl', /brawl/],
 	['roblox', /roblox/],
 	['minecraft', /minecraft/],

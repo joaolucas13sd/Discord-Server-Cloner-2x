@@ -288,7 +288,9 @@ export function analisarConta(i: ItemDaLoja, categoria?: string | null): Conta {
 	const validas = [...new Set(fotos.filter((u): u is string => !!u && /^https:\/\//.test(u)))];
 	const imagens = comImagem ? comImagem.itens.flatMap((x) => (x.imagem ? [x.imagem] : [])).slice(0, 10) : validas.slice(0, 4);
 	const jogo = jogoDaConta(abas.find((a) => a.jogo)?.jogo, i.produto.name, i.variante?.name, categoria);
-	return { nome: nomeDaConta(i), jogo, dados, campos: i.resumo?.campos ?? [], banner: validas[0] ?? null, imagens, abas, rastreador: i.resumo?.rastreador ?? null };
+	// Cada aba leva o jogo da conta: as páginas e o desenho do banner dependem dele (o Brawl Stars cabe numa imagem só)
+	const comJogo = jogo === 'outro' ? abas : abas.map((a) => (a.jogo === jogo ? a : { ...a, jogo }));
+	return { nome: nomeDaConta(i), jogo, dados, campos: i.resumo?.campos ?? [], banner: validas[0] ?? null, imagens, abas: comJogo, rastreador: i.resumo?.rastreador ?? null };
 }
 
 // ---------- Código de identificação ----------

@@ -2,8 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { naPastaDeDados } from '../armazenamento';
-import { Fonte, type Contorno } from '../util/fonte';
-import { Tela, brilho, encaixarTexto, lerCor, misturar, retanguloRedondo, type Cor, type Pixels } from '../util/tela';
+import type { Contorno } from '../util/fonte';
+import { Tela, encaixarTexto, misturar, retanguloRedondo, type Pixels } from '../util/tela';
 import { lerPngReduzido } from '../util/png';
 import { GravadorJpeg } from '../util/jpeg';
 import { coletarLixo } from '../util/memoria';
@@ -11,59 +11,57 @@ import { naFilaDeImagens } from '../util/fila-de-imagens';
 import { baixarImagem, lerPixels } from './cor-da-capa';
 import type { AbaDaConta, ItemDoVestiario } from './descricao';
 import { jogoDaConta, type Jogo } from './jogo-da-conta';
+import {
+	BRANCO,
+	cabecalhoPadrao,
+	calcularLayout,
+	cor,
+	coresDoItem,
+	iniciais,
+	legivel,
+	lerFontes,
+	melhoresColunas,
+	moldura,
+	posicao,
+	quebrarLinhas,
+	type Estilo,
+	type Fontes,
+	type Grade,
+	type PedidoDeBanner,
+	type Tema,
+} from './vestiario-comum';
+import { ESTILO_BRAWL } from './vestiario-brawl';
+import { ESTILO_LOL } from './vestiario-lol';
 
 export { jogoDaConta, type Jogo };
+export { coresDoItem, legivel, lerFontes, moldura, type PedidoDeBanner };
 
 /**
  * O banner de uma aba do vestiário das contas (Trajes, Picaretas...): uma imagem só, com os itens
  * em cartões no estilo do armário do jogo (a cor da raridade, a imagem, o nome e a raridade).
- * Cada jogo tem o seu tema de cores, e os jogos da Steam aparecem como capas. Até 24 itens por
- * imagem: com mais, a aba vira páginas (uma imagem por página, feita quando alguém abre). Cada
- * imagem fica guardada no disco: abrir de novo a mesma página (sem mudanças) não gera outra.
+ * Cada jogo tem o seu tema de cores, e os jogos da Steam aparecem como capas. O Brawl Stars e o
+ * League of Legends têm um desenho próprio (veja vestiario-brawl e vestiario-lol). Passando dos
+ * itens que cabem numa imagem, a aba vira páginas (uma imagem por página, feita quando alguém abre).
+ * Cada imagem fica guardada no disco: abrir de novo a mesma página (sem mudanças) não gera outra.
  */
 
 /** Muda quando o desenho muda: as imagens guardadas da versão anterior deixam de valer. */
-const VERSAO = 2;
+const VERSAO = 3;
 const PASTA = naPastaDeDados('vestiario');
 const MAX_ARQUIVOS = 300;
 const VALIDADE = 7 * 24 * 60 * 60_000;
-/** Itens por imagem: passando disso, a aba ganha mais páginas (◀ ▶), cada uma com a sua imagem. */
+/** Itens por imagem no desenho de sempre: passando disso, a aba ganha mais páginas (◀ ▶), cada uma com a sua imagem. */
 export const POR_PAGINA = 24;
-/** Colunas das abas com mais de uma página: a mesma grade (6 × 4) e a mesma largura em todas elas. */
-const COLUNAS_POR_PAGINA = 6;
 const BAIXANDO_JUNTOS = 6;
 const TEMPO_POR_IMAGEM = 8_000;
 /** Depois disso, as imagens que ainda não começaram a baixar ficam de fora (o cartão sai com a inicial). */
 const TEMPO_PARA_BAIXAR = 15_000;
 
-const MARGEM = 40;
-/** Espaço entre os cartões. Com ele, cada linha de cartões começa num múltiplo de 8 (o JPG é feito de faixa em faixa). */
-const ESPACO = 18;
-const TOPO = 136;
-const LARGURA_MINIMA = 720;
 const CARTAO = 180;
 /** Altura do cartão com nome (imagem quadrada e a faixa do nome) e da capa (2:3). */
 const ALTURA_COM_NOME = 238;
 const ALTURA_CAPA = 270;
 const FAIXA = 60;
-
-
-interface Tema {
-	/** Nome do jogo no topo da imagem. */
-	rotulo: string | null;
-	/** O que a imagem mostra, em cima do nome da aba. */
-	etiqueta: string;
-	fundo: readonly [Cor, Cor, Cor];
-	brilhos: readonly [Cor, Cor];
-	/** Cor de destaque: a faixa embaixo do título e o selo com o total. */
-	destaque: Cor;
-	/** As cores do cartão de um item sem raridade. */
-	cartao: readonly [Cor, Cor];
-	/** Capas 2:3 sem a faixa do nome (como os jogos da Steam no site). */
-	capa: boolean;
-}
-
-const cor = (hex: string): Cor => lerCor(hex) ?? [128, 128, 128];
 
 const TEMAS: Record<Jogo, Tema> = {
 	fortnite: {
@@ -84,22 +82,24 @@ const TEMAS: Record<Jogo, Tema> = {
 		cartao: [cor('#ff4655'), cor('#3a121a')],
 		capa: false,
 	},
+	// O vermelho-escuro das coleções de skins (vestiario-lol)
 	lol: {
 		rotulo: 'LEAGUE OF LEGENDS',
 		etiqueta: 'COLEÇÃO',
-		fundo: [cor('#010a13'), cor('#0a1428'), cor('#0b1e2a')],
-		brilhos: [cor('#c8aa6e'), cor('#0ac8b9')],
-		destaque: cor('#c8aa6e'),
-		cartao: [cor('#c8aa6e'), cor('#1e2328')],
+		fundo: [cor('#62181c'), cor('#3a1618'), cor('#231718')],
+		brilhos: [cor('#ff3344'), cor('#c8aa6e')],
+		destaque: cor('#c81e2c'),
+		cartao: [cor('#b91d2a'), cor('#1d1415')],
 		capa: false,
 	},
+	// O amarelo do jogo, com os cartões na cor da raridade de cada brawler (vestiario-brawl)
 	brawl: {
 		rotulo: 'BRAWL STARS',
 		etiqueta: 'COLEÇÃO',
-		fundo: [cor('#0b2466'), cor('#1740a0'), cor('#38177a')],
-		brilhos: [cor('#ffd400'), cor('#00c3ff')],
-		destaque: cor('#ffd400'),
-		cartao: [cor('#3bb4ff'), cor('#0b3a8c')],
+		fundo: [cor('#ffd83c'), cor('#fdc81c'), cor('#f8b70c')],
+		brilhos: [cor('#fff3a6'), cor('#ffffff')],
+		destaque: cor('#3b2a00'),
+		cartao: [cor('#8f6ee6'), cor('#5b3fb0')],
 		capa: false,
 	},
 	roblox: {
@@ -149,158 +149,57 @@ const TEMAS: Record<Jogo, Tema> = {
 	},
 };
 
-const normalizar = (t: string) =>
-	t
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.toLowerCase();
-
-/** As cores das raridades mais comuns, para quando o site diz só o nome da raridade. A ordem importa. */
-const RARIDADES: [RegExp, string, string][] = [
-	[/lendas dos jogos|gaming/, '#8078ff', '#0d0027'],
-	[/ultra lend|ultra legend/, '#ff3df2', '#5a0b6e'],
-	[/lend|legend/, '#ea8d23', '#78371d'],
-	[/epic/, '#c359ff', '#4b2483'],
-	[/incomum|uncommon/, '#69bb1e', '#175117'],
-	[/comum|common/, '#bebebe', '#646464'],
-	[/rar[oa]|rare/, '#2cc1ff', '#143977'],
-	[/mitic|mythic/, '#ffd84a', '#8a5a13'],
-	[/marvel/, '#ed1c24', '#280102'],
-	[/\bdc\b/, '#5475c7', '#243462'],
-	[/icone|icon/, '#5cf2f3', '#000f2b'],
-	[/star ?wars/, '#e8e8e8', '#1c2b4a'],
-	[/sombria|dark/, '#fb22df', '#520c6f'],
-	[/glup|slurp/, '#1df9f7', '#1c8bda'],
-	[/congelad|frozen/, '#c4dff7', '#4f8ce0'],
-	[/lava/, '#ff7b29', '#6a1218'],
-	[/sombra|shadow/, '#8a8a8a', '#191919'],
-	[/select/, '#5a9fe2', '#1d3a5c'],
-	[/deluxe/, '#009587', '#003b35'],
-	[/premium/, '#d1548d', '#4e1b35'],
-	[/exclusiv/, '#f5955b', '#5e3215'],
-	[/ultra/, '#fad663', '#6b5614'],
-];
-
-/** As duas cores do cartão: as do site, as da raridade pelo nome, ou as do tema. */
-export function coresDoItem(item: ItemDoVestiario, tema: Pick<Tema, 'cartao'>): readonly [Cor, Cor] {
-	const c1 = lerCor(item.raridade?.c1);
-	const c2 = lerCor(item.raridade?.c2);
-	if (c1 && c2) return [c1, c2];
-	const nome = normalizar(item.raridade?.nome ?? '');
-	const achada = nome ? RARIDADES.find(([re]) => re.test(nome)) : undefined;
-	return achada ? [cor(achada[1]), cor(achada[2])] : tema.cartao;
-}
-
-/** No site, os trajes usam a imagem de corpo inteiro; no cartão fica melhor o busto (o ícone). */
-export function imagemDoCartao(url: string | null): string | null {
-	if (!url || !/^https:\/\//i.test(url)) return null;
-	return url.replace(/^(https:\/\/fortnite-api\.com\/images\/cosmetics\/br\/[\w-]+)\/featured\.png$/i, '$1/icon.png');
-}
-
-// ---------- Fontes ----------
-
-const RAIZ = path.join(__dirname, '..', '..');
-let fontes: { titulo: Fonte; nome: Fonte; rotulo: Fonte } | null = null;
-export const lerFontes = () =>
-	(fontes ??= {
-		titulo: Fonte.ler(path.join(RAIZ, 'assets', 'fontes', 'titulo.woff')),
-		nome: Fonte.ler(path.join(RAIZ, 'assets', 'fontes', 'nome.woff')),
-		rotulo: Fonte.ler(path.join(RAIZ, 'assets', 'fontes', 'rotulo.woff')),
-	});
-
-// ---------- Desenho ----------
-
-interface Layout {
-	largura: number;
-	altura: number;
-	colunas: number;
-	/** Onde começa a grade (centralizada). */
-	x0: number;
-	alturaDoCartao: number;
-}
-
-/** A grade com um número certo de colunas. */
-function layoutCom(cartoes: number, capa: boolean, colunas: number): Layout {
-	const alturaDoCartao = capa ? ALTURA_CAPA : ALTURA_COM_NOME;
-	const linhas = Math.max(1, Math.ceil(cartoes / colunas));
-	const grade = colunas * CARTAO + (colunas - 1) * ESPACO;
-	const largura = Math.max(LARGURA_MINIMA, MARGEM * 2 + grade);
-	const altura = TOPO + linhas * alturaDoCartao + (linhas - 1) * ESPACO + MARGEM;
-	return { largura, altura, colunas, x0: Math.round((largura - grade) / 2), alturaDoCartao };
-}
-
 /**
- * Quantas colunas: numa aba de uma página só, a grade com menos buracos e um formato bom de ver
- * no Discord (mais larga que alta); nas abas com páginas, sempre 6 colunas.
+ * As imagens que podem ir no cartão, da melhor para a pior (a seguinte só quando a anterior não
+ * baixa). No site, os trajes usam a imagem de corpo inteiro (no cartão fica melhor o busto, o ícone),
+ * os brawlers podem vir com a moldura (no cartão vai o retrato sem ela) e as skins do LoL vêm como
+ * splash art (larga) ou arte de carregamento (alta): o Data Dragon tem a mesma skin num quadrado já
+ * centrado no campeão (o tile), que vai primeiro.
  */
-export function calcularLayout(cartoes: number, capa: boolean, comPaginas = false): Layout {
-	if (comPaginas) return layoutCom(cartoes, capa, COLUNAS_POR_PAGINA);
-	let melhor: Layout | null = null;
-	let nota = Infinity;
-	for (let c = 1; c <= COLUNAS_POR_PAGINA + 2; c++) {
-		if (c > cartoes && c > 1) break;
-		const l = layoutCom(cartoes, capa, c);
-		const linhas = Math.ceil(cartoes / c);
-		const s = (linhas * c - cartoes) * 2 + Math.abs(l.largura / l.altura - 1.45) * 6;
-		if (s < nota) {
-			nota = s;
-			melhor = l;
-		}
-	}
-	return melhor!;
+export function imagensDoCartao(url: string | null): string[] {
+	if (!url || !/^https:\/\//i.test(url)) return [];
+	const skin = /^(https:\/\/ddragon\.leagueoflegends\.com\/cdn\/img\/champion)\/(?:splash|loading|centered)\/(\w+_\d+\.jpg)(?:\?[^#]*)?$/i.exec(url);
+	if (skin) return [`${skin[1]}/tiles/${skin[2]}`, url];
+	return [
+		url
+			.replace(/^(https:\/\/fortnite-api\.com\/images\/cosmetics\/br\/[\w-]+)\/featured\.png$/i, '$1/icon.png')
+			.replace(/^(https:\/\/cdn\.brawlify\.com\/brawlers)\/borders\/(\d+\.png)$/i, '$1/borderless/$2'),
+	];
 }
 
-const posicao = (l: Layout, k: number) => ({
-	x: l.x0 + (k % l.colunas) * (CARTAO + ESPACO),
-	y: TOPO + Math.floor(k / l.colunas) * (l.alturaDoCartao + ESPACO),
-});
+const INICIO_DO_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** O mesmo contorno no sentido contrário (para recortar um furo). */
-const inverter = (c: Contorno): Contorno => {
-	const saida: Contorno = [];
-	for (let k = c.length - 2; k >= 0; k -= 2) saida.push(c[k], c[k + 1]);
-	return saida;
-};
+/** JPG ou PNG, o que o bot sabe abrir (uma página de erro que vem com status 200 não conta). */
+const abreComoImagem = (b: Buffer) => (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || b.subarray(0, 8).equals(INICIO_DO_PNG);
 
-/** Uma moldura de cantos redondos (o contorno de fora menos o de dentro). */
-export const moldura = (x: number, y: number, w: number, h: number, r: number, espessura: number): Contorno[] => [
-	retanguloRedondo(x, y, w, h, r),
-	inverter(retanguloRedondo(x + espessura, y + espessura, w - espessura * 2, h - espessura * 2, Math.max(0, r - espessura))),
-];
-
-/** Uma cor clara o bastante para aparecer em cima da faixa escura. */
-export const legivel = (c: Cor): Cor => (brilho(c) < 120 ? misturar(c, [255, 255, 255], 0.45) : c);
-
-/** As iniciais de um nome ("Peter Griffin" → "PG"). */
-const iniciais = (nome: string) =>
-	normalizar(nome)
-		.split(/[^a-z0-9]+/)
-		.filter(Boolean)
-		.slice(0, 2)
-		.map((p) => p[0].toUpperCase())
-		.join('') || '?';
-
-/** Quebra o texto em linhas que cabem na largura (no máximo `max` linhas; a última pode ganhar reticências). */
-function quebrarLinhas(fonte: Fonte, texto: string, largura: number, tamanho: number, max: number): string[] {
-	const linhas: string[] = [];
-	let atual = '';
-	for (const palavra of texto.split(/\s+/).filter(Boolean)) {
-		const tentativa = atual ? `${atual} ${palavra}` : palavra;
-		if (fonte.medir(tentativa, tamanho) <= largura || !atual) atual = tentativa;
-		else {
-			linhas.push(atual);
-			atual = palavra;
-		}
+/** Baixa a primeira das imagens que vier: a de reserva só quando a melhor falha (e ainda dá tempo). */
+async function baixarPrimeira(urls: string[], inicio: number): Promise<Buffer | null> {
+	for (let k = 0; k < urls.length; k++) {
+		if (k > 0 && Date.now() - inicio > TEMPO_PARA_BAIXAR) break;
+		const bytes = await baixarImagem(urls[k], TEMPO_POR_IMAGEM).catch(() => null);
+		if (bytes && abreComoImagem(bytes)) return bytes;
 	}
-	if (atual) linhas.push(atual);
-	if (linhas.length > max) {
-		const ultima = encaixarTexto(fonte, `${linhas.slice(max - 1).join(' ')}`, largura, tamanho, tamanho);
-		return [...linhas.slice(0, max - 1), ultima.texto.endsWith('…') ? ultima.texto : `${ultima.texto}…`];
-	}
-	return linhas.map((l) => encaixarTexto(fonte, l, largura, tamanho, tamanho).texto);
+	return null;
 }
 
-/** O fundo, com as medidas da imagem inteira (a tela pode ser só uma faixa dela). */
+// ---------- O desenho de sempre ----------
+
+/** A grade de sempre: cartões de 180 px, 6 colunas nas abas com páginas e até 8 numa página só. */
+function gradePadrao(capa: boolean): Grade {
+	const g: Grade = {
+		cartao: CARTAO,
+		altura: capa ? ALTURA_CAPA : ALTURA_COM_NOME,
+		espaco: 18,
+		margem: 40,
+		topo: 136,
+		larguraMinima: 720,
+		colunas: 6,
+		// A grade com menos buracos e um formato bom de ver no Discord (mais larga que alta)
+		colunasPara: (n) => melhoresColunas(n, g, 1.45, 8),
+	};
+	return g;
+}
+
 function desenharFundo(tela: Tela, tema: Tema, w: number, h: number) {
 	tela.retangulo(0, 0, w, h, {
 		linear: [0, 0, w, h],
@@ -315,43 +214,11 @@ function desenharFundo(tela: Tela, tema: Tema, w: number, h: number) {
 	// Listras diagonais bem fracas, como o fundo dos menus do jogo
 	const listras: Contorno[] = [];
 	for (let x = -h; x < w; x += 72) listras.push([x, h, x + 26, h, x + 26 + h, 0, x + h, 0]);
-	tela.preencher(listras, [255, 255, 255], 0.035);
-}
-
-function desenharCabecalho(tela: Tela, f: ReturnType<typeof lerFontes>, tema: Tema, p: PedidoDeBanner) {
-	const w = tela.largura;
-	const direita = w - MARGEM;
-	// À direita: o código da conta e, embaixo, o jogo e a loja
-	const codigo = encaixarTexto(f.nome, p.codigo.toUpperCase(), 260, 30, 18);
-	const larguraCodigo = tela.texto(f.nome, codigo.texto, direita, 70, codigo.tamanho, [255, 255, 255], { alinhar: 'direita', alfa: 0.94 });
-	const sub = [tema.rotulo, p.loja.trim().toUpperCase()].filter(Boolean).join(' · ');
-	const subEncaixado = encaixarTexto(f.rotulo, sub, 300, 17, 12, 1.2);
-	const larguraSub = tela.texto(f.rotulo, subEncaixado.texto, direita, 97, subEncaixado.tamanho, [255, 255, 255], { alinhar: 'direita', alfa: 0.6, espaco: 1.2 });
-	const ocupadoDireita = Math.max(larguraCodigo, larguraSub) + 40;
-
-	// À esquerda: a etiqueta (com a página), o nome da aba grande e inclinado, a faixa e o selo com o total
-	const paginas = paginasDaAba(p.aba);
-	const etiqueta = paginas > 1 ? `${tema.etiqueta} · PÁGINA ${paginaValida(p.aba, p.pagina ?? 1)} DE ${paginas}` : tema.etiqueta;
-	tela.texto(f.rotulo, etiqueta, MARGEM + 2, 40, 16, [255, 255, 255], { alfa: 0.55, espaco: 2.4 });
-	const total = String(p.aba.total);
-	const larguraSelo = f.titulo.medir(total, 34) + 34;
-	const titulo = encaixarTexto(f.titulo, p.aba.nome.toUpperCase(), w - MARGEM * 2 - ocupadoDireita - larguraSelo - 24, 70, 34);
-	// Sombra leve para o título descolar do fundo
-	tela.texto(f.titulo, titulo.texto, MARGEM + 2, 105, titulo.tamanho, [0, 0, 0], { alfa: 0.3 });
-	const larguraTitulo = tela.texto(f.titulo, titulo.texto, MARGEM, 102, titulo.tamanho, [255, 255, 255]);
-	tela.preencher(
-		[[MARGEM + 8, 112, MARGEM + larguraTitulo + 6, 112, MARGEM + larguraTitulo - 1, 120, MARGEM + 1, 120]],
-		tema.destaque,
-	);
-	const xs = MARGEM + larguraTitulo + 20;
-	tela.preencher([[xs + 9, 58, xs + larguraSelo + 9, 58, xs + larguraSelo, 98, xs, 98]], tema.destaque);
-	const escuro: Cor = brilho(tema.destaque) > 150 ? [18, 16, 40] : [255, 255, 255];
-	tela.texto(f.titulo, total, xs + 4 + larguraSelo / 2, 90, 34, escuro, { alinhar: 'centro' });
-	tela.retangulo(MARGEM, TOPO - 16, w - MARGEM * 2, 1, [255, 255, 255], 0.08);
+	tela.preencher(listras, BRANCO, 0.035);
 }
 
 /** Um cartão: desenhado numa camada própria e colado com os cantos redondos. */
-function desenharCartao(tela: Tela, camada: Tela, f: ReturnType<typeof lerFontes>, tema: Tema, item: ItemDoVestiario, img: Pixels | null, x: number, y: number) {
+function desenharCartao(tela: Tela, camada: Tela, f: Fontes, tema: Tema, item: ItemDoVestiario, img: Pixels | null, x: number, y: number) {
 	const [c1, c2] = coresDoItem(item, tema);
 	const w = camada.largura;
 	const h = camada.altura;
@@ -363,7 +230,7 @@ function desenharCartao(tela: Tela, camada: Tela, f: ReturnType<typeof lerFontes
 		const bx = w * (0.18 + k * 0.34);
 		raios.push([bx, 0, bx + 24, 0, bx - 44, h, bx - 68, h]);
 	}
-	camada.preencher(raios, [255, 255, 255], 0.08);
+	camada.preencher(raios, BRANCO, 0.08);
 
 	if (tema.capa) {
 		if (img) {
@@ -376,7 +243,7 @@ function desenharCartao(tela: Tela, camada: Tela, f: ReturnType<typeof lerFontes
 		} else {
 			const linhas = quebrarLinhas(f.nome, item.nome.toUpperCase(), w - 28, 26, 4);
 			const topo = h / 2 - (linhas.length * 30) / 2 + 22;
-			linhas.forEach((l, k) => camada.texto(f.nome, l, w / 2, topo + k * 30, 26, [255, 255, 255], { alinhar: 'centro', alfa: 0.92 }));
+			linhas.forEach((l, k) => camada.texto(f.nome, l, w / 2, topo + k * 30, 26, BRANCO, { alinhar: 'centro', alfa: 0.92 }));
 		}
 	} else {
 		const lado = w + 12;
@@ -386,54 +253,61 @@ function desenharCartao(tela: Tela, camada: Tela, f: ReturnType<typeof lerFontes
 			const ih = img.height * escala;
 			camada.imagem(img, (w - iw) / 2, h - FAIXA - ih + 10, iw, ih);
 		} else {
-			camada.texto(f.titulo, iniciais(item.nome), w / 2, (h - FAIXA) / 2 + 30, 76, [255, 255, 255], { alinhar: 'centro', alfa: 0.4 });
+			camada.texto(f.titulo, iniciais(item.nome), w / 2, (h - FAIXA) / 2 + 30, 76, BRANCO, { alinhar: 'centro', alfa: 0.4 });
 		}
 		// A faixa do nome, com a borda de cima inclinada
 		const fy = h - FAIXA;
 		camada.preencher([[0, fy + 10, w, fy, w, h, 0, h]], [9, 9, 24], 0.86);
 		const temRotulo = !!item.raridade?.nome;
 		const nome = encaixarTexto(f.nome, item.nome.toUpperCase(), w - 20, 22, 14);
-		camada.texto(f.nome, nome.texto, 10, temRotulo ? h - 29 : h - 20, nome.tamanho, [255, 255, 255]);
+		camada.texto(f.nome, nome.texto, 10, temRotulo ? h - 29 : h - 20, nome.tamanho, BRANCO);
 		if (temRotulo) {
 			const rotulo = encaixarTexto(f.rotulo, item.raridade!.nome!.toUpperCase(), w - 20, 13.5, 10, 0.8);
 			camada.texto(f.rotulo, rotulo.texto, 10, h - 12, rotulo.tamanho, legivel(c1), { espaco: 0.8 });
 		}
 	}
 	camada.retangulo(0, h - 4, w, 4, c1);
-	camada.retangulo(0, 0, w, 1, [255, 255, 255], 0.2);
+	camada.retangulo(0, 0, w, 1, BRANCO, 0.2);
 	tela.preencher([retanguloRedondo(x, y, w, h, 12)], { camada, x, y });
-	tela.preencher(moldura(x, y, w, h, 12, 2), legivel(misturar(c1, [255, 255, 255], 0.15)), 0.95);
+	tela.preencher(moldura(x, y, w, h, 12, 2), legivel(misturar(c1, BRANCO, 0.15)), 0.95);
 }
 
-function desenharMais(tela: Tela, f: ReturnType<typeof lerFontes>, resto: number, x: number, y: number, altura: number) {
-	tela.preencher([retanguloRedondo(x, y, CARTAO, altura, 12)], [255, 255, 255], 0.06);
-	tela.preencher(moldura(x, y, CARTAO, altura, 12, 2), [255, 255, 255], 0.16);
-	const texto = encaixarTexto(f.titulo, `+${resto}`, CARTAO - 24, 64, 30);
-	tela.texto(f.titulo, texto.texto, x + CARTAO / 2, y + altura / 2 + 12, texto.tamanho, [255, 255, 255], { alinhar: 'centro' });
-	tela.texto(f.rotulo, 'NO SITE', x + CARTAO / 2, y + altura / 2 + 44, 18, [255, 255, 255], { alinhar: 'centro', alfa: 0.65, espaco: 2 });
+function desenharMais(tela: Tela, f: Fontes, resto: number, x: number, y: number, g: Grade) {
+	tela.preencher([retanguloRedondo(x, y, g.cartao, g.altura, 12)], BRANCO, 0.06);
+	tela.preencher(moldura(x, y, g.cartao, g.altura, 12, 2), BRANCO, 0.16);
+	const texto = encaixarTexto(f.titulo, `+${resto}`, g.cartao - 24, 64, 30);
+	tela.texto(f.titulo, texto.texto, x + g.cartao / 2, y + g.altura / 2 + 12, texto.tamanho, BRANCO, { alinhar: 'centro' });
+	tela.texto(f.rotulo, 'NO SITE', x + g.cartao / 2, y + g.altura / 2 + 44, 18, BRANCO, { alinhar: 'centro', alfa: 0.65, espaco: 2 });
 }
 
-// ---------- Geração (uma por vez) e o que fica guardado ----------
+const ESTILO_PADRAO: Estilo = {
+	porPagina: POR_PAGINA,
+	grade: (_p, tema) => gradePadrao(tema.capa),
+	// As capas cobrem o cartão; os itens cabem inteiros no quadrado (um pouco maior que o cartão)
+	imagem: (g, tema) => (tema.capa ? { largura: g.cartao, altura: g.altura, cobrir: true } : { largura: g.cartao + 12, altura: g.cartao + 12, cobrir: false }),
+	fundo: desenharFundo,
+	cabecalho: cabecalhoPadrao,
+	cartao: desenharCartao,
+	mais: desenharMais,
+};
 
-export interface PedidoDeBanner {
-	aba: AbaDaConta;
-	/** Código de identificação da conta (RDN-050639). */
-	codigo: string;
-	/** Nome da loja. */
-	loja: string;
-	/** Nome da conta e da categoria, para achar o jogo quando o site não marca. */
-	conta: string;
-	categoria?: string | null;
-	/** A página da aba (começa em 1; fora do intervalo, vale a mais perto). */
-	pagina?: number;
-}
+/** O desenho de cada jogo: o Brawl Stars e o LoL têm o deles; os outros, o de sempre com as cores do jogo. */
+const estiloDo = (jogo: Jogo): Estilo => (jogo === 'brawl' ? ESTILO_BRAWL : jogo === 'lol' ? ESTILO_LOL : ESTILO_PADRAO);
+
+/** O jogo do banner: a marca da aba (o site, ou o jogo da conta já achado), o nome da conta ou a categoria. */
+const jogoDoPedido = (p: PedidoDeBanner) => jogoDaConta(p.aba.jogo, p.conta, p.categoria);
+
+// ---------- Páginas ----------
 
 /** O que o site diz que a aba tem além dos itens listados (vira um cartão "+N" no fim, se couber). */
 const restoNoSite = (aba: AbaDaConta) => Math.max(0, aba.total - aba.itens.length);
 
-/** Quantas páginas (imagens) a aba tem: até 24 itens em cada. */
+/** Quantos itens cabem numa imagem da aba: 24 no desenho de sempre; no Brawl Stars, a coleção inteira (até 120). */
+export const porPaginaDaAba = (aba: AbaDaConta) => estiloDo(jogoDaConta(aba.jogo)).porPagina;
+
+/** Quantas páginas (imagens) a aba tem. */
 export function paginasDaAba(aba: AbaDaConta): number {
-	return Math.max(1, Math.ceil(aba.itens.length / POR_PAGINA));
+	return Math.max(1, Math.ceil(aba.itens.length / porPaginaDaAba(aba)));
 }
 
 /** A página válida mais perto (de 1 até o total de páginas). */
@@ -441,11 +315,14 @@ export const paginaValida = (aba: AbaDaConta, pagina: number) => Math.min(Math.m
 
 /** Os itens de uma página, a posição do primeiro e o "+N" do site (só na última, quando sobra lugar nela). */
 export function itensDaPagina(aba: AbaDaConta, pagina: number) {
+	const por = porPaginaDaAba(aba);
 	const p = paginaValida(aba, pagina);
-	const inicio = (p - 1) * POR_PAGINA;
-	const itens = aba.itens.slice(inicio, inicio + POR_PAGINA);
-	return { pagina: p, inicio, itens, resto: p === paginasDaAba(aba) && itens.length < POR_PAGINA ? restoNoSite(aba) : 0 };
+	const inicio = (p - 1) * por;
+	const itens = aba.itens.slice(inicio, inicio + por);
+	return { pagina: p, inicio, itens, resto: p === paginasDaAba(aba) && itens.length < por ? restoNoSite(aba) : 0 };
 }
+
+// ---------- Geração (uma por vez) e o que fica guardado ----------
 
 export interface BannerGerado {
 	caminho: string;
@@ -462,10 +339,11 @@ const nomeDoArquivo = (p: PedidoDeBanner) => {
 
 /** Tudo o que muda a imagem: se algo mudar (um item novo, outra loja...), sai uma imagem nova. */
 function chaveDoPedido(p: PedidoDeBanner): string {
+	const jogo = jogoDoPedido(p);
 	const { pagina, itens, resto } = itensDaPagina(p.aba, p.pagina ?? 1);
 	const dados = JSON.stringify([
 		VERSAO,
-		jogoDaConta(p.aba.jogo, p.conta, p.categoria),
+		jogo,
 		p.aba.nome,
 		p.aba.total,
 		pagina,
@@ -474,6 +352,7 @@ function chaveDoPedido(p: PedidoDeBanner): string {
 		resto,
 		p.codigo,
 		p.loja,
+		estiloDo(jogo).extra?.(p) ?? null,
 	]);
 	return crypto.createHash('sha1').update(dados).digest('hex').slice(0, 24);
 }
@@ -512,19 +391,23 @@ async function lerImagem(bytes: Buffer, largura: number, altura: number, cobrir:
 
 async function gerar(p: PedidoDeBanner, caminho: string): Promise<BannerGerado> {
 	const f = lerFontes();
-	const tema = TEMAS[jogoDaConta(p.aba.jogo, p.conta, p.categoria)];
-	const { itens: mostrados, resto } = itensDaPagina(p.aba, p.pagina ?? 1);
+	const jogo = jogoDoPedido(p);
+	const tema = TEMAS[jogo];
+	const estilo = estiloDo(jogo);
+	const { pagina, itens: mostrados, resto } = itensDaPagina(p.aba, p.pagina ?? 1);
+	const paginas = paginasDaAba(p.aba);
 	const cartoes = mostrados.length + (resto ? 1 : 0);
-	const layout = calcularLayout(cartoes, tema.capa, paginasDaAba(p.aba) > 1);
-	const { largura, altura, colunas, alturaDoCartao } = layout;
-	const passo = alturaDoCartao + ESPACO;
+	const g = estilo.grade(p, tema);
+	const layout = calcularLayout(cartoes, g, paginas > 1);
+	const { largura, altura, colunas } = layout;
+	const passo = g.altura + g.espaco;
 	const linhas = Math.ceil(cartoes / colunas);
 	const jpg = new GravadorJpeg(largura, altura, 86);
 	// Uma faixa por vez: o topo, depois uma linha de cartões (a última leva a margem de baixo)
-	const faixa = new Tela(largura, Math.max(TOPO, passo, alturaDoCartao + MARGEM), tema.fundo[0]);
-	desenharFundo(faixa, tema, largura, altura);
-	desenharCabecalho(faixa, f, tema, p);
-	jpg.linhas(faixa.dados, TOPO);
+	const faixa = new Tela(largura, Math.max(g.topo, passo, g.altura + g.margem), tema.fundo[0]);
+	estilo.fundo(faixa, tema, largura, altura);
+	estilo.cabecalho(faixa, f, tema, p, layout, { pagina, paginas });
+	jpg.linhas(faixa.dados, g.topo);
 
 	// As imagens baixam de 6 em 6, no máximo duas linhas à frente da que está sendo desenhada
 	const inicio = Date.now();
@@ -537,13 +420,13 @@ async function gerar(p: PedidoDeBanner, caminho: string): Promise<BannerGerado> 
 	const baixarMais = () => {
 		while (baixando < BAIXANDO_JUNTOS && proxima < Math.min(limite, mostrados.length)) {
 			const k = proxima++;
-			const url = imagemDoCartao(mostrados[k].imagem);
-			if (!url || Date.now() - inicio > TEMPO_PARA_BAIXAR) {
+			const urls = imagensDoCartao(mostrados[k].imagem);
+			if (!urls.length || Date.now() - inicio > TEMPO_PARA_BAIXAR) {
 				avisos[k](null);
 				continue;
 			}
 			baixando++;
-			baixarImagem(url, TEMPO_POR_IMAGEM)
+			baixarPrimeira(urls, inicio)
 				.catch(() => null)
 				.then((b) => {
 					baixando--;
@@ -552,24 +435,24 @@ async function gerar(p: PedidoDeBanner, caminho: string): Promise<BannerGerado> 
 				});
 		}
 	};
-	const camada = new Tela(CARTAO, alturaDoCartao);
-	const lado = CARTAO + 12;
+	const camada = new Tela(g.cartao, g.altura);
+	const medida = estilo.imagem(g, tema);
 	for (let l = 0; l < linhas; l++) {
 		limite = (l + 2) * colunas;
 		baixarMais();
-		const y0 = TOPO + l * passo;
+		const y0 = g.topo + l * passo;
 		faixa.posicionar(y0);
-		desenharFundo(faixa, tema, largura, altura);
+		estilo.fundo(faixa, tema, largura, altura);
 		for (let k = l * colunas; k < Math.min(cartoes, (l + 1) * colunas); k++) {
 			const { x, y } = posicao(layout, k);
 			if (k >= mostrados.length) {
-				desenharMais(faixa, f, resto, x, y, alturaDoCartao);
+				estilo.mais(faixa, f, resto, x, y, g);
 				continue;
 			}
 			const bytes = await baixadas[k];
 			baixadas[k] = null;
-			const img = bytes ? await lerImagem(bytes, tema.capa ? CARTAO : lado, tema.capa ? alturaDoCartao : lado, tema.capa) : null;
-			desenharCartao(faixa, camada, f, tema, mostrados[k], img, x, y);
+			const img = bytes ? await lerImagem(bytes, medida.largura, medida.altura, medida.cobrir) : null;
+			estilo.cartao(faixa, camada, f, tema, mostrados[k], img, x, y);
 		}
 		jpg.linhas(faixa.dados, l === linhas - 1 ? altura - y0 : passo);
 		// As imagens desta linha já foram para o JPEG: tira da memória agora

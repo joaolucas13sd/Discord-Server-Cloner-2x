@@ -53,7 +53,7 @@ export interface AbaDaConta {
 	nome: string;
 	total: number;
 	itens: ItemDoVestiario[];
-	/** O jogo do vestiário, como o site marca (data-rv-tipo: "fortnite", "steam"...). */
+	/** O jogo do vestiário, como o site marca (data-rv-tipo: "fortnite", "steam"...); nas contas, o jogo já achado (analisarConta). */
 	jogo?: string | null;
 }
 
