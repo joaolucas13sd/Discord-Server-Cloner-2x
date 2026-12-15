@@ -8,10 +8,16 @@
 
   CUPOM EM DESTAQUE: preencha o código abaixo (ele precisa existir no painel)
   para exibir a caixa do cupom; o texto de cima fica em ps_coupon_label.
-  Vazio = caixa escondida. NATAL26 = 10% de desconto, criado em 14/12/2026.
+  Vazio = caixa escondida. ps_coupon_ends = fim do cupom em segundos Unix
+  (UTC): depois dele a caixa some sozinha; 0 = sem fim.
+  NATAL26 = 10% de desconto, criado em 14/12/2026, válido até 31/12/2026
+  às 23:59:59 de Brasília (= 1798772399, o mesmo fim cadastrado no cupom).
 {%- endcomment -%}
 {% assign ps_coupon_code = 'NATAL26' %}
 {% assign ps_coupon_label = 'Ganhe 10% OFF' %}
+{% assign ps_coupon_ends = 1798772399 %}
+{% assign ps_utc = "now" | date: "%s" | plus: 0 %}
+{% if ps_coupon_ends > 0 and ps_utc > ps_coupon_ends %}{% assign ps_coupon_code = '' %}{% endif %}
 
 {%- comment -%} Dia atual (Brasília) para trocar os jogos a cada 24h {%- endcomment -%}
 {% assign ps_now = "now" | date: "%s" | plus: 0 | minus: 10800 %}
@@ -289,7 +295,7 @@
         </div>
 
         {% if ps_coupon_code != '' %}
-          <div class="psh-coupon">
+          <div class="psh-coupon"{% if ps_coupon_ends > 0 %} data-psh-ends="{{ ps_coupon_ends }}"{% endif %}>
             <span class="psh-coupon-ic" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
             </span>
@@ -501,6 +507,11 @@
       }
       requestAnimationFrame(frame);
     }
+
+    /* cupom vencido some mesmo se a página vier de cache */
+    root.querySelectorAll('[data-psh-ends]').forEach(function (box) {
+      if (Date.now() / 1000 > Number(box.getAttribute('data-psh-ends'))) box.remove();
+    });
 
     /* copiar cupom */
     root.querySelectorAll('[data-psh-copy]').forEach(function (btn) {
