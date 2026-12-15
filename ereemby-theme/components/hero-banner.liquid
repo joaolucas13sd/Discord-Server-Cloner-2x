@@ -1,6 +1,6 @@
 {%- comment -%}
   HERO da home (jacashop)
-  Cartão verde com título, selos reais da loja, cupom opcional, botões e uma
+  Cartão roxo com título, selos reais da loja, cupom opcional, botões e uma
   vitrine de capas de jogos que rola sozinha (2 jogos por gênero, trocados a
   cada 24h, horário de Brasília). As capas verticais vêm de
   components/steam-cover-map.liquid (gerado a partir da Steam); jogo sem capa
@@ -81,11 +81,11 @@
     position: relative; overflow: hidden; isolation: isolate;
     border-radius: 26px; padding: 26px 18px 0;
     background:
-      radial-gradient(120% 80% at 100% 0%, rgba(0,255,104,.28), transparent 55%),
-      radial-gradient(90% 70% at 0% 100%, rgba(0,255,104,.16), transparent 60%),
-      linear-gradient(160deg, #0a7a35 0%, #075a28 42%, #04391a 100%);
-    border: 1px solid rgba(0,255,104,.28);
-    box-shadow: 0 30px 60px -30px rgba(0,255,104,.35), inset 0 1px 0 rgba(255,255,255,.12);
+      radial-gradient(120% 80% at 100% 0%, rgba(143,77,255,.45), transparent 55%),
+      radial-gradient(90% 70% at 0% 100%, rgba(38,4,88,.55), transparent 60%),
+      linear-gradient(160deg, #6d16d8 0%, #6410C9 45%, #4f0aa3 100%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 30px 60px -30px rgba(100,16,201,.7), inset 0 1px 0 rgba(255,255,255,.16);
   }
   .psh-card.has-lights { padding-top: 46px; }
   .psh-card::before {
@@ -105,7 +105,7 @@
   .psh-bulb i {
     position: absolute; left: 50%; top: 13px; width: 9px; height: 13px; margin-left: -4.5px;
     border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
-    background: #00ff68; box-shadow: 0 0 10px 2px rgba(0,255,104,.75);
+    background: var(--ps-yellow, #FAEB08); box-shadow: 0 0 10px 2px rgba(250,235,8,.7);
     animation: pshTwinkle 2.4s ease-in-out infinite;
   }
   .psh-bulb i::before { content: ""; position: absolute; left: 2px; top: -4px; width: 5px; height: 5px; border-radius: 1px; background: #1d1f22; }
@@ -117,9 +117,9 @@
     margin: 4px 0 0; font-family: 'Anton', 'Rubik', system-ui, sans-serif !important; font-weight: 400 !important;
     font-size: clamp(2.65rem, 12.4vw, 5.6rem) !important; line-height: .98 !important; letter-spacing: .005em !important;
     text-transform: uppercase; color: #fff;
-    text-shadow: 0 3px 0 #03381a, 0 6px 0 #022a13, 0 14px 26px rgba(0,0,0,.45);
+    text-shadow: 0 3px 0 #33087a, 0 6px 0 #22055a, 0 14px 26px rgba(20,0,50,.5);
   }
-  .psh-title span { display: block; color: var(--pixel-green); }
+  .psh-title span { display: block; color: var(--ps-yellow, #FAEB08); }
   .psh-desc {
     margin: 14px 0 0; max-width: 34rem; color: rgba(255,255,255,.9);
     font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: 1rem; line-height: 1.5;
@@ -128,48 +128,48 @@
   .psh-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   .psh-badge {
     display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 7px 14px 7px 8px;
-    border-radius: 14px; background: #fff; color: #0b0c0d; text-decoration: none;
-    box-shadow: 0 10px 24px -14px rgba(0,0,0,.55);
+    border-radius: 14px; background: var(--ps-gray, #E9E9E9); color: var(--ps-purple, #6410C9); text-decoration: none;
+    box-shadow: 0 10px 24px -14px rgba(20,0,50,.6);
   }
   .psh-badge[hidden] { display: none !important; }
   .psh-badge-ic {
     display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0;
-    border-radius: 10px; background: #0b0c0d; color: var(--pixel-green);
+    border-radius: 10px; background: var(--ps-purple, #6410C9); color: var(--ps-yellow, #FAEB08);
   }
   .psh-badge-ic svg { width: 18px; height: 18px; }
   .psh-badge b { display: block; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .92rem; line-height: 1.15; }
   .psh-badge small { display: block; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 700; font-size: .72rem; line-height: 1.2; color: #4b4f56; }
-  .psh-stars { color: #00b84a; letter-spacing: 1px; }
+  .psh-stars { color: var(--ps-purple, #6410C9); letter-spacing: 1px; }
 
   .psh-coupon {
     display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 10px 10px 12px;
-    border-radius: 16px; border: 2px dashed rgba(255,255,255,.55); background: rgba(0,0,0,.22);
+    border-radius: 16px; border: 2px dashed rgba(233,233,233,.6); background: rgba(24,2,56,.3);
   }
-  .psh-coupon-ic { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; background: var(--pixel-green); color: #0b0c0d; }
+  .psh-coupon-ic { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; background: var(--ps-yellow, #FAEB08); color: var(--ps-purple, #6410C9); }
   .psh-coupon-ic svg { width: 22px; height: 22px; }
   .psh-coupon-txt { min-width: 0; flex: 1; }
   .psh-coupon-txt small { display: block; color: rgba(255,255,255,.85); font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 700; font-size: .78rem; }
   .psh-coupon-txt strong { display: block; color: #fff; font-family: 'Anton', 'Rubik', sans-serif !important; font-weight: 400; font-size: 1.7rem; line-height: 1.05; letter-spacing: .03em; }
   .psh-copy-btn {
     display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 11px;
-    background: #fff; color: #0b0c0d; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800; font-size: .9rem; flex-shrink: 0;
+    background: var(--ps-gray, #E9E9E9); color: var(--ps-purple, #6410C9); font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800; font-size: .9rem; flex-shrink: 0;
   }
   .psh-copy-btn svg { width: 16px; height: 16px; }
 
   .psh-ctas { display: flex; align-items: center; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
   .psh-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 18px;
-    border-radius: 14px; background: var(--pixel-green); color: #0b0c0d !important; text-decoration: none;
+    border-radius: 14px; background: var(--ps-yellow, #FAEB08); color: var(--ps-purple, #6410C9) !important; text-decoration: none;
     font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: 1.02rem;
-    box-shadow: 0 12px 26px -12px rgba(0,255,104,.8); transition: transform .15s, box-shadow .2s;
+    box-shadow: 0 12px 26px -12px rgba(20,0,50,.75); transition: transform .15s, box-shadow .2s, background .2s;
   }
-  .psh-btn:hover { transform: translateY(-1px); box-shadow: 0 16px 30px -12px rgba(0,255,104,.95); }
+  .psh-btn:hover { transform: translateY(-1px); background: #fff04d; box-shadow: 0 16px 30px -12px rgba(20,0,50,.85); }
   .psh-btn svg { width: 18px; height: 18px; }
   .psh-link {
     color: #fff !important; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800; font-size: 1.02rem;
-    text-decoration: underline; text-decoration-color: var(--pixel-green); text-decoration-thickness: 2px; text-underline-offset: 6px;
+    text-decoration: underline; text-decoration-color: var(--ps-yellow, #FAEB08); text-decoration-thickness: 2px; text-underline-offset: 6px;
   }
-  .psh-link:hover { color: var(--pixel-green) !important; }
+  .psh-link:hover { color: var(--ps-yellow, #FAEB08) !important; }
 
   /* vitrine de capas */
   .psh-shelf { position: relative; margin: 22px -18px 0; padding: 6px 0 22px; }
@@ -181,10 +181,10 @@
   .psh-track::-webkit-scrollbar { display: none; }
   .psh-cover {
     position: relative; flex: 0 0 auto; width: 104px; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden;
-    background: #062a14; border: 1px solid rgba(255,255,255,.14);
+    background: #2c0a63; border: 1px solid rgba(255,255,255,.16);
     box-shadow: 0 14px 26px -14px rgba(0,0,0,.8); transition: transform .2s, border-color .2s;
   }
-  .psh-cover:hover, .psh-cover:focus-visible { transform: translateY(-4px); border-color: var(--pixel-green); }
+  .psh-cover:hover, .psh-cover:focus-visible { transform: translateY(-4px); border-color: var(--ps-yellow, #FAEB08); }
   .psh-cover img { position: relative; width: 100%; height: 100%; object-fit: cover; display: block; }
   .psh-cover--wide::before {
     content: ''; position: absolute; inset: -16px; background: var(--psh-bg) center / cover no-repeat;
@@ -192,18 +192,22 @@
   }
   .psh-cover--wide img { object-fit: contain; }
 
-  /* grade de vantagens */
+  /* grade de vantagens: um cartão 2x2 com divisórias finas e ícones soltos (igual à referência) */
   .psf {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 12px;
-    border-radius: 20px; overflow: hidden; background: #2a2b30; border: 1px solid #2a2b30;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 13px;
+    border-radius: 16px; overflow: hidden; background: #1f2022; border: 1px solid #303133;
   }
-  .psf-item { display: flex; align-items: center; gap: 10px; padding: 13px 11px; background: #151618; color: #fff; text-decoration: none; min-width: 0; }
-  a.psf-item:hover { background: #1b1c1f; }
+  .psf-item {
+    display: flex; align-items: center; gap: 10px; min-width: 0; padding: 14.5px 12px 14px;
+    background: #131416; color: #fcfcfc; text-decoration: none;
+  }
+  a.psf-item:hover { background: #18191b; }
   .psf-item:last-child:nth-child(odd) { grid-column: span 2; }
-  .psf-ic { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 12px; border: 1.5px solid rgba(0,255,104,.45); background: rgba(0,255,104,.08); color: var(--pixel-green); }
-  .psf-ic svg { width: 19px; height: 19px; }
-  .psf-item b { display: block; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .9rem; line-height: 1.2; }
-  .psf-item small { display: block; margin-top: 2px; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .74rem; line-height: 1.25; color: #a7a9ae; }
+  .psf-ic { display: inline-flex; flex-shrink: 0; width: 18px; height: 18px; color: var(--ps-yellow, #FAEB08); }
+  .psf-ic svg { width: 100%; height: 100%; }
+  .psf-txt { min-width: 0; }
+  .psf-item b { display: block; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 700; font-size: .78rem; line-height: 1.5; color: #fcfcfc; }
+  .psf-item small { display: block; margin-top: 2.5px; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 500; font-size: .725rem; line-height: 1.55; color: #90909c; }
 
   @media (max-width: 380px) {
     .psh-coupon { gap: 10px; padding: 9px 9px 9px 10px; }
@@ -220,14 +224,14 @@
     .psh-desc { font-size: 1.08rem; }
     .psh-ctas { gap: 18px; }
     .psh-btn { padding: 0 26px; }
-    .psf-ic { width: 42px; height: 42px; }
-    .psf-ic svg { width: 21px; height: 21px; }
+    .psf { border-radius: 20px; margin-top: 16px; }
+    .psf-ic { width: 24px; height: 24px; }
     .psh-shelf { margin: 30px -40px 0; padding-bottom: 30px; }
     .psh-track { gap: 14px; padding: 10px 40px 8px; }
     .psh-cover { width: 150px; border-radius: 14px; }
-    .psf-item { padding: 18px 20px; gap: 14px; }
-    .psf-item b { font-size: 1rem; }
-    .psf-item small { font-size: .8rem; }
+    .psf-item { padding: 18px 22px; gap: 12px; }
+    .psf-item b { font-size: .98rem; }
+    .psf-item small { font-size: .92rem; }
   }
   @media (min-width: 768px) { .psh-bulb--wide { display: block; } }
   @media (min-width: 1024px) {
@@ -365,13 +369,13 @@
           <svg class="psh-swoosh" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="pshSw" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#00ff68" stop-opacity=".05"/>
-                <stop offset=".5" stop-color="#00ff68" stop-opacity=".32"/>
-                <stop offset="1" stop-color="#00ff68" stop-opacity=".08"/>
+                <stop offset="0" stop-color="#FAEB08" stop-opacity=".04"/>
+                <stop offset=".5" stop-color="#FAEB08" stop-opacity=".22"/>
+                <stop offset="1" stop-color="#FAEB08" stop-opacity=".06"/>
               </linearGradient>
             </defs>
             <path d="M0 170 C 260 60, 520 300, 820 150 S 1120 80, 1200 120 L1200 300 L0 300 Z" fill="url(#pshSw)"/>
-            <path d="M0 170 C 260 60, 520 300, 820 150 S 1120 80, 1200 120" fill="none" stroke="#00ff68" stroke-opacity=".55" stroke-width="3" vector-effect="non-scaling-stroke"/>
+            <path d="M0 170 C 260 60, 520 300, 820 150 S 1120 80, 1200 120" fill="none" stroke="#FAEB08" stroke-opacity=".6" stroke-width="3" vector-effect="non-scaling-stroke"/>
           </svg>
           <div class="psh-track" role="region" aria-label="Jogos em destaque hoje" tabindex="0">
             {{ ps_covers_s }}
@@ -382,51 +386,77 @@
       {% endif %}
     </div>
 
-    {%- comment -%} Grade de vantagens {%- endcomment -%}
-    {% assign ps_fn = 2 %}
-    {% if cashback.can_earn_balance %}{% assign ps_fn = ps_fn | plus: 1 %}{% endif %}
-    {% if ps_support != '' %}{% assign ps_fn = ps_fn | plus: 1 %}{% endif %}
+    {%- comment -%}
+      Grade de vantagens (2x2). Cashback e suporte só aparecem com os dados reais da loja;
+      sem eles, o espaço fica com outra vantagem verdadeira (keys oficiais, assinaturas, Discord).
+    {%- endcomment -%}
+    {% assign psf_q = '' %}
+    {% if ps_cat %}{% assign psf_q = psf_q | append: 'keys,' %}{% endif %}
+    {% for c in catalog.categories %}
+      {% assign psf_cn = c.name | downcase | strip %}
+      {% if psf_cn == 'assinaturas' and c.products.size > 0 %}{% assign psf_q = psf_q | append: 'subs,' %}{% endif %}
+      {% if psf_cn == 'discord' and c.products.size > 0 %}{% assign psf_q = psf_q | append: 'disc,' %}{% endif %}
+    {% endfor %}
+    {% assign psf_qa = psf_q | split: ',' %}
+    {% assign psf_qi = 0 %}
+    {% if ps_auto_x2 >= ps_total and ps_total > 0 %}
+      {% assign psf_s2 = 'auto' %}
+    {% else %}
+      {% assign psf_s2 = psf_qa[psf_qi] | default: '' %}{% assign psf_qi = psf_qi | plus: 1 %}
+    {% endif %}
+    {% if cashback.can_earn_balance %}
+      {% assign psf_s3 = 'cb' %}
+    {% else %}
+      {% assign psf_s3 = psf_qa[psf_qi] | default: '' %}{% assign psf_qi = psf_qi | plus: 1 %}
+    {% endif %}
+    {% if ps_support != '' %}
+      {% assign psf_s4 = 'sup' %}
+    {% else %}
+      {% assign psf_s4 = psf_qa[psf_qi] | default: '' %}{% assign psf_qi = psf_qi | plus: 1 %}
+    {% endif %}
+    {% assign psf_list = 'pix,' | append: psf_s2 | append: ',' | append: psf_s3 | append: ',' | append: psf_s4 | split: ',' %}
+    {% assign ps_fn = 0 %}
+    {% for k in psf_list %}{% if k != '' %}{% assign ps_fn = ps_fn | plus: 1 %}{% endif %}{% endfor %}
     <div class="psf" style="--psf-n: {{ ps_fn }}">
-      <div class="psf-item">
-        <span class="psf-ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.1 12.7a.5.5 0 0 0 .4.8H11l-1 8.5 8.9-10.7a.5.5 0 0 0-.4-.8H13z"/></svg>
-        </span>
-        <span><b>Pix na hora</b><small>Aprovação rápida</small></span>
-      </div>
-      {% if ps_auto_x2 >= ps_total and ps_total > 0 %}
-        <div class="psf-item">
-          <span class="psf-ic" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 21.7a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.3 9 5.1"/></svg>
-          </span>
-          <span><b>Entrega automática</b><small>Na maioria dos produtos</small></span>
-        </div>
-      {% else %}
-        <div class="psf-item">
-          <span class="psf-ic" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 18.4A2 2 0 0 0 2 19.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".9" fill="currentColor"/></svg>
-          </span>
-          <span><b>Keys oficiais</b><small>Ative na sua conta Steam</small></span>
-        </div>
-      {% endif %}
-      {% if cashback.can_earn_balance %}
-        <a class="psf-item" href="/account/cashback">
-          <span class="psf-ic" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18"/><path d="M7 6h1v4"/><path d="m16.7 13.9.7.7-2.8 2.8"/></svg>
-          </span>
-          <span>
-            <b>{% if cashback.reward_type == 'fixed' %}{{ cashback.reward_value | priceFormatter }}{% else %}{{ cashback.reward_value }}%{% endif %} de cashback</b>
-            <small>Vira {{ cashback.balance_name | default: 'saldo' }} para a próxima</small>
-          </span>
-        </a>
-      {% endif %}
-      {% if ps_support != '' %}
-        <a class="psf-item" href="{{ ps_support }}" target="_blank" rel="noopener">
-          <span class="psf-ic" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
-          </span>
-          <span><b>Suporte humano</b><small>{{ ps_ch_txt }}</small></span>
-        </a>
-      {% endif %}
+      {% for k in psf_list %}
+        {% case k %}
+          {% when 'pix' %}
+            <div class="psf-item">
+              <span class="psf-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg></span>
+              <span class="psf-txt"><b>Pix na hora</b><small>Aprovação rápida</small></span>
+            </div>
+          {% when 'auto' %}
+            <div class="psf-item">
+              <span class="psf-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
+              <span class="psf-txt"><b>Entrega automática</b><small>Na maioria dos produtos</small></span>
+            </div>
+          {% when 'cb' %}
+            <a class="psf-item" href="/account/cashback">
+              <span class="psf-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span>
+              <span class="psf-txt"><b>{% if cashback.reward_type == 'fixed' %}{{ cashback.reward_value | priceFormatter }}{% else %}{{ cashback.reward_value }}%{% endif %} de cashback</b><small>Vira {{ cashback.balance_name | default: 'saldo' }} para a próxima</small></span>
+            </a>
+          {% when 'sup' %}
+            <a class="psf-item" href="{{ ps_support }}" target="_blank" rel="noopener">
+              <span class="psf-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg></span>
+              <span class="psf-txt"><b>Suporte humano</b><small>{{ ps_ch_txt }}</small></span>
+            </a>
+          {% when 'keys' %}
+            <div class="psf-item">
+              <span class="psf-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg></span>
+              <span class="psf-txt"><b>Keys oficiais</b><small>Ative na sua conta Steam</small></span>
+            </div>
+          {% when 'subs' %}
+            <div class="psf-item">
+              <span class="psf-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg></span>
+              <span class="psf-txt"><b>Assinaturas</b><small>Netflix, Spotify e mais</small></span>
+            </div>
+          {% when 'disc' %}
+            <div class="psf-item">
+              <span class="psf-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg></span>
+              <span class="psf-txt"><b>Discord Nitro</b><small>Impulsos e decorações</small></span>
+            </div>
+        {% endcase %}
+      {% endfor %}
     </div>
   </div>
 </section>

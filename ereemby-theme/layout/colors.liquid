@@ -13,7 +13,7 @@
     /* ── Borders ─────────────────────────────────────────── */
     --color-border:        #2a2b30;   /* border-neutral-800 — borda padrão */
     --color-border-subtle: #3a3b40;   /* border-neutral-700 — borda secundária */
-    --color-border-focus:  #00ff68;   /* border-neutral-500 — hover/focus */
+    --color-border-focus:  #8f4dff;   /* border-neutral-500 — hover/focus (roxo claro) */
 
     /* ── Text ────────────────────────────────────────────── */
     --color-text-primary:  #ffffff;   /* text-white — título, preço, destaque */
@@ -23,9 +23,9 @@
     --color-text-disabled: #5c5c5c;   /* text-neutral-600 — desabilitado */
 
     /* ── CTA / Ação principal ────────────────────────────── */
-    --color-cta-bg:        #00ff68;   /* bg-white — botão primário */
-    --color-cta-bg-hover:  #5dff9b;   /* hover:bg-neutral-200 */
-    --color-cta-text:      #131416;   /* text-black — texto no botão primário */
+    --color-cta-bg:        #6410C9;   /* bg-white — botão primário (roxo) */
+    --color-cta-bg-hover:  #7424dc;   /* hover:bg-neutral-200 */
+    --color-cta-text:      #ffffff;   /* text-black — texto no botão primário */
 
     /* ── Botão secundário ────────────────────────────────── */
     --color-btn-secondary-bg:       #202125;  /* bg-neutral-900 */
@@ -33,8 +33,8 @@
     --color-btn-secondary-text:     #ffffff;
 
     /* ── Acentos semânticos ──────────────────────────────── */
-    --color-success:  #00ff68;   /* text-green-400  — estoque, confirmações */
-    --color-warning:  #00ff68;   /* text-yellow-400 — estrelas de avaliação */
+    --color-success:  #FAEB08;   /* text-green-400  — estoque, confirmações (amarelo) */
+    --color-warning:  #FAEB08;   /* text-yellow-400 — estrelas de avaliação */
     --color-error:    #ff4d6d;   /* text-red-500    — erros, alertas */
     --color-info:     #ffffff;   /* text-blue-400   — informações */
 
@@ -49,7 +49,7 @@
 
     /* ── Sombras ─────────────────────────────────────────── */
     --shadow-card:   0 20px 25px -5px rgba(0,0,0,0.4), 0 8px 10px -6px rgba(0,0,0,0.4);
-    --shadow-cta:    0 10px 24px -6px rgba(0,255,104,0.35);
+    --shadow-cta:    0 10px 24px -6px rgba(100,16,201,0.55);
 
     /* ── Border Radius ───────────────────────────────────── */
     --radius-sm:   0.5rem;    /* rounded-lg  — 8px */
@@ -61,10 +61,16 @@
     --transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
 
     /* ── Pixel Store: acentos neon ───────────────────────── */
-    --pixel-green:   #00ff68;
+    /* Paleta principal: roxo #6410C9, amarelo #FAEB08, cinza claro #E9E9E9 */
+    --ps-purple:       #6410C9;   /* botões, cápsula do carrinho, cartões de destaque */
+    --ps-purple-hover: #7424dc;
+    --ps-purple-line:  #8f4dff;   /* roxo mais claro: contornos e foco visíveis no fundo escuro */
+    --ps-yellow:       #FAEB08;   /* destaques sobre fundo escuro: textos, ícones, preços */
+    --ps-gray:         #E9E9E9;   /* pílulas e botões claros */
+    --pixel-green:   var(--ps-yellow);   /* nome antigo (era o verde), hoje = amarelo de destaque */
     --pixel-pink:    #ffffff;   /* paleta 2 cores: branco */
     --pixel-cyan:    #ffffff;   /* paleta 2 cores: branco */
-    --pixel-yellow:  #00ff68;   /* paleta 2 cores: verde */
+    --pixel-yellow:  var(--ps-yellow);
     --pixel-ink:     #08090a;
     --pixel-font-display: 'Nunito', system-ui, sans-serif;
     --pixel-font-body:    'Nunito', system-ui, sans-serif;
@@ -104,6 +110,8 @@
   .text-neutral-800        { color: var(--color-text-disabled)  !important; }
   .text-black              { color: var(--color-cta-text)       !important; }
   .text-green-400          { color: var(--color-success)        !important; }
+  .bg-green-400            { background-color: var(--ps-yellow) !important; }   /* bolinha de estoque */
+  button.\!bg-green-500, a.\!bg-green-500 { background-color: var(--ps-purple) !important; color: #fff !important; }
   .text-yellow-400         { color: var(--color-warning)        !important; }
   .text-red-500            { color: var(--color-error)          !important; }
   .text-blue-400           { color: var(--color-info)           !important; }
@@ -172,7 +180,7 @@
 
   /* -- Sidebar active indicator (category page) -------------------- */
   .sidebar-link::before { background: var(--pixel-green); }
-  .sidebar-link.active  { background: rgba(0,255,104,0.10); }
+  .sidebar-link.active  { background: rgba(100,16,201,0.22); }
   .sidebar-link:hover   { background: rgba(255,255,255,0.04); }
 
   /* ================================================================
@@ -195,13 +203,13 @@
   .font-extrabold.text-lg, .font-extrabold.text-base { font-size: 1.05rem !important; }
 
   /* -- Cards: hover com borda verde -------------------------------- */
-  a.bg-neutral-950.border:hover { border-color: var(--pixel-green) !important; }
+  a.bg-neutral-950.border:hover { border-color: var(--ps-purple-line) !important; }
 
   /* -- Botão principal verde --------------------------------------- */
   a.bg-white:hover, button.bg-white:hover { box-shadow: var(--shadow-cta) !important; }
 
   /* -- Inputs ------------------------------------------------------ */
-  input:focus, textarea:focus, select:focus { border-color: var(--pixel-green) !important; }
+  input:focus, textarea:focus, select:focus { border-color: var(--ps-purple-line) !important; }
 
   /* -- Swipers: paginação em pílula -------------------------------- */
   .swiper-pagination-bullet {
@@ -220,7 +228,7 @@
     padding: .55rem;
     transition: border-color .2s, transform .2s, box-shadow .2s;
   }
-  .ps-card:hover { border-color: var(--pixel-green); transform: translateY(-2px); box-shadow: 0 16px 36px -18px rgba(0,255,104,.35); }
+  .ps-card:hover { border-color: var(--ps-purple-line); transform: translateY(-2px); box-shadow: 0 16px 36px -18px rgba(100,16,201,.6); }
   .ps-card-img { border-radius: 1.25rem; background: var(--color-bg-subtle); }
   .ps-card, .ps-card * { font-family: 'Nunito', system-ui, sans-serif !important; letter-spacing: 0 !important; }
   .ps-card-name { color: #fff; font-size: clamp(1rem, 1.6vw, 1.2rem); line-height: 1.3; font-weight: 600 !important; }
@@ -233,7 +241,7 @@
     font-weight: 800; font-size: .75rem; line-height: 1.2;
   }
   .ps-card-flag { left: .6rem; background: rgba(19,20,22,.85); color: #fff; }
-  .ps-card-off  { right: .6rem; background: var(--pixel-green); color: var(--color-bg-base); }
+  .ps-card-off  { right: .6rem; background: var(--ps-yellow); color: var(--ps-purple); }
   @media (max-width: 639px) {
     .ps-card { border-radius: 1.15rem; padding: .35rem; border-width: 1px; }
     .ps-card-img { border-radius: .85rem; }
@@ -253,8 +261,8 @@
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: var(--color-bg-base); }
   ::-webkit-scrollbar-thumb { background: var(--color-bg-faint); border: 2px solid var(--color-bg-base); border-radius: 999px; }
-  ::-webkit-scrollbar-thumb:hover { background: var(--pixel-green); }
-  ::selection { background: var(--pixel-green); color: var(--color-bg-base); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--ps-purple-line); }
+  ::selection { background: var(--ps-purple); color: #fff; }
 
   /* -- Selos (tags) ------------------------------------------------ */
   .pixel-tag {
@@ -307,32 +315,32 @@
   .ps-wordmark b { font-weight: 800; color: var(--pixel-green); }
   .ps-wordmark--with-icon { display: none; }
 
-  /* busca: pílula com contorno verde e cursor piscando */
+  /* busca: pílula com contorno roxo e cursor piscando */
   .ps-search-pill {
     flex: 1 1 auto; min-width: 0; height: 44px; display: flex; align-items: center; gap: 9px;
     padding: 0 14px; border-radius: 999px; background: #0b0c0d; cursor: text; text-align: left;
-    border: 2px solid var(--pixel-green);
-    box-shadow: 0 0 0 3px rgba(0,255,104,.16), 0 0 16px -3px rgba(0,255,104,.5);
+    border: 2px solid var(--ps-purple-line);
+    box-shadow: 0 0 0 3px rgba(100,16,201,.32), 0 0 16px -3px rgba(143,77,255,.6);
     color: #9b9ea4; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .98rem;
   }
   .ps-search-pill svg { width: 18px; height: 18px; color: var(--pixel-green); flex-shrink: 0; }
   .ps-search-ph { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ps-caret {
     display: inline-block; flex-shrink: 0; width: 2px; height: 1.2em; margin-right: -6px;
-    background: #fff; border-radius: 1px; animation: psCaret 1.05s steps(1) infinite;
+    background: var(--ps-yellow); border-radius: 1px; animation: psCaret 1.05s steps(1) infinite;
   }
   @keyframes psCaret { 50% { opacity: 0; } }
   .ps-search-wrap { flex: 1 1 auto; min-width: 0; align-items: center; justify-content: center; padding: 0 8px; }
   .ps-search {
     height: 48px; border-radius: 999px !important; background: #0b0c0d !important;
-    border: 2px solid var(--pixel-green) !important;
-    box-shadow: 0 0 0 3px rgba(0,255,104,.14), 0 0 18px -4px rgba(0,255,104,.5) !important;
+    border: 2px solid var(--ps-purple-line) !important;
+    box-shadow: 0 0 0 3px rgba(100,16,201,.3), 0 0 18px -4px rgba(143,77,255,.6) !important;
     font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600;
     font-size: 1rem !important; padding-left: 3.1rem !important; color: #fff !important;
     transition: box-shadow .2s;
   }
   .ps-search::placeholder { color: #9b9ea4; opacity: 1; }
-  .ps-search:focus { box-shadow: 0 0 0 4px rgba(0,255,104,.22), 0 0 22px -2px rgba(0,255,104,.6) !important; }
+  .ps-search:focus { box-shadow: 0 0 0 4px rgba(100,16,201,.42), 0 0 22px -2px rgba(143,77,255,.7) !important; }
   .ps-search-icon { left: 1.15rem !important; padding-left: 0 !important; }
   .ps-search-icon svg { width: 20px; height: 20px; color: var(--pixel-green) !important; }
   .ps-caret--input { position: absolute; left: 3.05rem; top: 50%; margin: -.6em 0 0; pointer-events: none; }
@@ -351,22 +359,22 @@
   .ps-icon-btn svg { width: 20px; height: 20px; }
   @media (min-width: 640px) { .ps-icon-btn.sm\:hidden { display: none !important; } }
   @media (max-width: 639px) { .ps-icon-btn.hidden { display: none !important; } }
-  .ps-icon-btn:hover { border-color: var(--pixel-green) !important; background: #17181b !important; }
+  .ps-icon-btn:hover { border-color: var(--ps-purple-line) !important; background: #17181b !important; }
 
-  /* carrinho: cápsula verde com contador */
+  /* carrinho: cápsula roxa com contador amarelo */
   .ps-cart-btn {
     width: 44px; height: 52px; border-radius: 999px !important;
     display: inline-flex; align-items: center; justify-content: center;
-    background: var(--pixel-green) !important; color: #0b0c0d !important;
-    box-shadow: 0 8px 22px -6px rgba(0,255,104,.6);
+    background: var(--ps-purple) !important; color: #fff !important;
+    box-shadow: 0 8px 22px -6px rgba(100,16,201,.75);
     transition: transform .15s, box-shadow .2s;
   }
-  .ps-cart-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -6px rgba(0,255,104,.7); }
-  .ps-cart-btn svg { width: 22px; height: 22px; color: #0b0c0d !important; }
+  .ps-cart-btn:hover { transform: translateY(-1px); background: var(--ps-purple-hover) !important; box-shadow: 0 12px 28px -6px rgba(100,16,201,.85); }
+  .ps-cart-btn svg { width: 22px; height: 22px; color: #fff !important; }
   .ps-cart-badge {
     position: absolute; top: -8px; right: -9px;
     min-width: 24px; height: 24px; padding: 0 5px; border-radius: 999px !important;
-    background: var(--pixel-green) !important; color: #0b0c0d !important;
+    background: var(--ps-yellow) !important; color: var(--ps-purple) !important;
     border: 2.5px solid #0b0c0d !important;
     font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 900; font-size: .78rem !important; line-height: 1;
     align-items: center; justify-content: center; box-shadow: none !important;
@@ -376,15 +384,15 @@
     justify-content: center; border-radius: 999px; background: #121315; color: #d4d4d4;
     border: 1px solid #24262a; transition: border-color .2s, background .2s;
   }
-  .ps-user-btn:hover { border-color: var(--pixel-green); color: #fff; }
+  .ps-user-btn:hover { border-color: var(--ps-purple-line); color: #fff; }
   .ps-login-btn {
     height: 46px; padding: 0 1.3rem; border-radius: 999px !important;
     align-items: center; justify-content: center;
-    background: #fff !important; color: #0b0c0d !important;
+    background: var(--ps-gray) !important; color: var(--ps-purple) !important;
     font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 800; font-size: .95rem;
     transition: background .2s;
   }
-  .ps-login-btn:hover { background: #e9e9e9 !important; }
+  .ps-login-btn:hover { background: #fff !important; }
 
   @media (max-width: 639px) {
     /* no celular: logo | busca | botão escuro | carrinho (o carrinho sempre por último) */
@@ -426,11 +434,11 @@
   /* -- Títulos de seção (kicker + barra listrada + "Ver todas") ------ */
   .ps-sec { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: .85rem; }
   .ps-sec-text { min-width: 0; }
-  .ps-sec-kicker { display: flex; align-items: center; gap: 12px; margin: 0 0 5px; font-family: 'Rubik', system-ui, sans-serif !important; font-size: .82rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--pixel-green, #00ff68); }
-  .ps-sec-kicker::before { content: ""; width: 24px; height: 4px; border-radius: 9999px; background: var(--pixel-green, #00ff68); flex-shrink: 0; }
+  .ps-sec-kicker { display: flex; align-items: center; gap: 12px; margin: 0 0 5px; font-family: 'Rubik', system-ui, sans-serif !important; font-size: .82rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ps-yellow, #FAEB08); }
+  .ps-sec-kicker::before { content: ""; width: 24px; height: 4px; border-radius: 9999px; background: var(--ps-yellow, #FAEB08); flex-shrink: 0; }
   h1.ps-sec-title, h2.ps-sec-title { margin: 0; padding: 0; color: #fff; font-family: 'Rubik', system-ui, sans-serif !important; font-weight: 800 !important; font-size: clamp(1.4rem, 5.6vw, 2.2rem) !important; line-height: 1.1 !important; letter-spacing: -.01em !important; text-transform: none !important; }
   .ps-sec-link { flex-shrink: 0; display: inline-flex; align-items: center; gap: 10px; padding: 9px 15px; border-radius: 9999px; background: #151618; border: 1px solid #2a2b30; color: #fff !important; font-family: 'Nunito', system-ui, sans-serif !important; font-weight: 600; font-size: .9rem; white-space: nowrap; transition: border-color .15s, background .15s; }
-  .ps-sec-link:hover { border-color: var(--pixel-green, #00ff68); background: #202125; }
+  .ps-sec-link:hover { border-color: var(--ps-purple-line, #8f4dff); background: #202125; }
   .ps-sec-link svg { width: 16px; height: 16px; }
   @media (min-width: 640px) {
     .ps-sec { margin-bottom: 1.25rem; }
