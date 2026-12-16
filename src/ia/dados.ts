@@ -49,8 +49,10 @@ export interface ConfigIa {
 		canais: string[];
 		/** O canal citado quando ela não sabe responder ("abra um ticket em #canal"). */
 		citarId: string | null;
-		/** Segundos entre uma pergunta e outra da mesma pessoa. */
+		/** Segundos entre uma resposta e outra para a mesma pessoa (com "todas", o que ela mandar nesse tempo é respondido junto, no fim). */
 		espera: number;
+		/** Responder toda mensagem do canal, até da equipe (e não só as perguntas). Dados antigos não têm: vale como ligado. */
+		todas: boolean;
 	};
 	limites: {
 		/** Respostas da IA em cada ticket (depois disso ela chama a equipe). */
@@ -71,7 +73,7 @@ export const padraoIa = (): ConfigIa => ({
 	nome: 'Assistente',
 	aprender: true,
 	informacoes: { regras: '', pagamento: '', entrega: '', extras: '' },
-	duvidas: { canais: [], citarId: null, espera: 20 },
+	duvidas: { canais: [], citarId: null, espera: 20, todas: true },
 	limites: { porTicket: 20, porDia: 400 },
 	uso: { dia: '', pedidos: 0 },
 	estilo: '',
@@ -79,6 +81,9 @@ export const padraoIa = (): ConfigIa => ({
 	licoes: [],
 	estatisticas: { respostas: 0, chamouEquipe: 0, duvidas: 0, naoSoube: 0, aprendidas: 0 },
 });
+
+/** A IA responde toda mensagem dos canais de dúvidas? (verIa não completa o padrão: sem o campo, vale como ligado) */
+export const respondeTodas = (c: Readonly<ConfigIa>): boolean => c.duvidas.todas !== false;
 
 /** Uma cópia (para mudar e salvar com salvarIa). */
 export const lerIa = (guildId: string) => lerModulo(guildId, MODULO_IA, padraoIa);

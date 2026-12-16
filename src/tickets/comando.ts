@@ -1168,9 +1168,11 @@ async function tratarIa(i: Componente) {
 		case ID_IAC.inicio:
 			return mostrar(i, telaIa(guild));
 		case ID_IAC.ligar:
-		case ID_IAC.aprender: {
+		case ID_IAC.aprender:
+		case ID_IAC.todas: {
 			const c = lerIa(guild.id);
 			if (`iac:${acao}` === ID_IAC.ligar) c.ligada = !c.ligada;
+			else if (`iac:${acao}` === ID_IAC.todas) c.duvidas.todas = !c.duvidas.todas;
 			else c.aprender = !c.aprender;
 			salvarIa(guild.id, c);
 			if (`iac:${acao}` === ID_IAC.ligar) atualizarPaineisEmBreve(guild);
@@ -1255,7 +1257,7 @@ async function tratarModalDaIa(i: ModalSubmitInteraction<'cached'>) {
 			const espera = lerInteiro(valorDoCampo(i, 'espera'), 0, 600);
 			if (espera === null) return mostrar(i, telaIa(guild, aviso('não salvei: a espera vai de 0 a 600 segundos')));
 			const c = lerIa(guild.id);
-			c.duvidas = { canais, citarId: citar?.id ?? null, espera };
+			c.duvidas = { ...c.duvidas, canais, citarId: citar?.id ?? null, espera };
 			salvarIa(guild.id, c);
 			const semChave = !iaConfigurada() ? `\n-# ${icone('info')} A IA ainda não tem chave: ela começa a responder quando o dono do bot conectar.` : '';
 			return mostrar(i, telaIa(guild, `${sucesso(canais.length ? `A IA responde as dúvidas em ${canais.map((id) => `<#${id}>`).join(' ')}.` : 'Sem canais de dúvidas.')}${semChave}`));

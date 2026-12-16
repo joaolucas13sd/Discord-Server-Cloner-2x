@@ -98,6 +98,7 @@ export const ID_IAC = {
 	limparSim: 'iac:limparsim',
 	base: 'iac:base',
 	duvidas: 'iac:duvidas',
+	todas: 'iac:todas',
 	limites: 'iac:limites',
 	chave: 'iac:chave',
 	modelo: 'iac:modelo',

@@ -17,7 +17,7 @@ import { MODELOS, modeloDaIa, type ModeloDaIa } from '../ia/claude';
 import { descricaoDoModeloDoGroq, limitesDoGroq, modeloDoGroq, modelosDoGroq, nomeDoModeloDoGroq } from '../ia/groq';
 import { PROVEDORES, PROVEDORES_DA_IA, iaConfigurada, nomeCurtoDoModelo, nomeDoModelo, origemDaChave, outroProvedor, provedorDaIa, temChave } from '../ia/provedor';
 import { baseAtualizando, baseDoSite } from '../ia/conhecimento';
-import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, usoDeHoje, verIa, type Licao } from '../ia/dados';
+import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, respondeTodas, usoDeHoje, verIa, type Licao } from '../ia/dados';
 import { ID_PAINEL } from '../painel/ids';
 import { cargosDeSuporte } from '../permissoes';
 import {
@@ -630,6 +630,7 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 	const preenchidas = Object.values(c.informacoes).filter((t) => t.trim()).length;
 	const canais = c.duvidas.canais.filter((id) => canalDeTexto(guild, id));
 	const citar = c.duvidas.citarId ? guild.channels.cache.get(c.duvidas.citarId) : undefined;
+	const todas = respondeTodas(c);
 	const itens: ItemDoContainer[] = [
 		texto(topo.join('\n')),
 		separador(),
@@ -640,8 +641,16 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 		secao(`${icone('livro')} **Ensinar a IA**\n-# Regras, pagamento, entrega e o que mais ela precisa saber · ${preenchidas}/4 preenchidas`, botao(ID_IAC.ensinar, 'Ensinar', { emoji: icone('livro') })),
 		secao(`${icone('regras')} **Lições e jeito de escrever**\n-# ${plural(c.licoes.length, 'lição', 'lições')}: o que ela aprendeu e o que a equipe escreveu`, botao(`${ID_IAC.licoes}:0`, 'Ver lições', { emoji: icone('regras') })),
 		secao(
-			`${icone('chat')} **Canais de dúvidas**\n-# ${canais.length ? canais.map((id) => `<#${id}>`).join(' ') : 'nenhum'}${citar ? ` · quando não sabe, manda abrir ticket em <#${citar.id}>` : ''}${canais.length ? ` · responde a equipe só se marcarem <@${guild.client.user.id}>` : ''}`,
+			`${icone('chat')} **Canais de dúvidas**\n-# ${canais.length ? canais.map((id) => `<#${id}>`).join(' ') : 'nenhum'}${citar ? ` · quando não sabe, manda abrir ticket em <#${citar.id}>` : ''}`,
 			botao(ID_IAC.duvidas, 'Canais', { emoji: icone('chat') }),
+		),
+		secao(
+			`${icone('usuarios')} **Responder todas as mensagens**\n-# ${
+				todas
+					? 'Ligado: responde toda mensagem dos canais de dúvidas, até da equipe (quando a equipe responde um membro, ela só aprende).'
+					: `Desligado: responde só as perguntas; a equipe, só se marcar <@${guild.client.user.id}>.`
+			}`,
+			alternar(ID_IAC.todas, todas),
 		),
 		secao(
 			`${icone('limite')} **Nome e limites**\n-# Se apresenta como “${trecho(c.nome, 30)}” · até ${c.limites.porTicket} respostas por ticket · ${c.limites.porDia} pedidos por dia`,
@@ -682,12 +691,14 @@ export function modalDuvidas(guild: Guild) {
 		.setCustomId(`${ID_IAC.modal}:duvidas`)
 		.setTitle('Canais de dúvidas')
 		.addTextDisplayComponents(
-			texto('Nesses canais a IA responde as perguntas dos membros com o que sabe do site e do que a equipe ensinou. Quando não sabe, ela manda a pessoa abrir um ticket.\n-# A equipe pode responder também: a IA aprende com as respostas da equipe (quem responde marcando a pergunta).'),
+			texto(
+				'Nesses canais a IA responde as mensagens com o que sabe do site e do que a equipe ensinou (todas ou só as perguntas: veja **Responder todas as mensagens**). Quando não sabe, ela manda a pessoa abrir um ticket.\n-# A equipe pode responder também: a IA aprende com as respostas da equipe (quem responde marcando a pergunta).',
+			),
 		)
 		.addLabelComponents(
 			rotulo('Canais de dúvidas', `Até ${MAX_CANAIS_DUVIDAS}.`).setChannelSelectMenuComponent(canais),
 			rotulo('Canal de atendimento', 'O canal citado quando ela não sabe (“abra um ticket em #canal”).').setChannelSelectMenuComponent(citar),
-			rotulo('Espera entre perguntas (segundos)', 'Da mesma pessoa. Evita flood e economiza a IA. De 0 a 600.').setTextInputComponent(
+			rotulo('Espera entre respostas (segundos)', 'Para a mesma pessoa. Evita flood e economiza a IA. De 0 a 600.').setTextInputComponent(
 				campo('espera', { max: 3, obrigatorio: true, valor: String(c.espera) }),
 			),
 		);

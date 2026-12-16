@@ -1,6 +1,6 @@
 import { perguntarAIa, perguntarJson, type FalaParaIa, type ParteDoSistema } from './provedor';
 import { baseDoSite } from './conhecimento';
-import { verIa, type ConfigIa } from './dados';
+import { respondeTodas, verIa, type ConfigIa } from './dados';
 
 /**
  * O que a IA faz: atender no ticket, responder no canal de dúvidas e resumir um ticket para a
@@ -40,6 +40,12 @@ const SCHEMA_DUVIDA = {
 	},
 	required: ['acao', 'mensagem'],
 	additionalProperties: false,
+} as const;
+
+/** Com "responder todas", ela não pode ficar calada: sem "ignorar". */
+const SCHEMA_DUVIDA_TODAS = {
+	...SCHEMA_DUVIDA,
+	properties: { ...SCHEMA_DUVIDA.properties, acao: { type: 'string', enum: ['responder', 'nao_sei'] } },
 } as const;
 
 /** Tamanho máximo do que a IA escreve (uma mensagem do Discord, com folga para o rodapé). */
@@ -96,6 +102,16 @@ Você responde perguntas num canal público de dúvidas do servidor da loja.
 - acao "ignorar": não é uma pergunta para a loja (agradecimento, conversa, brincadeira, mensagem para outra pessoa). A mensagem fica vazia.
 - Se o cabeçalho diz que a pessoa marcou você, ela quer falar com você: não use "ignorar" (num cumprimento, cumprimente e pergunte como pode ajudar).`;
 
+/** Com "responder todas": toda mensagem do canal recebe resposta. */
+const REGRAS_DE_TODAS = `
+
+# Canal de dúvidas
+Você responde as mensagens de um canal público de dúvidas do servidor da loja: toda mensagem recebe uma resposta sua.
+- acao "responder": numa pergunta sobre a loja que as informações respondem com certeza, responda curto (até 600 caracteres), direto para a pessoa. Num cumprimento, agradecimento ou conversa, responda com simpatia numa frase curta e diga que pode ajudar com as dúvidas sobre a loja.
+- acao "nao_sei": é uma pergunta, mas as informações não respondem com certeza, ou ela precisa de atendimento (pedido, pagamento, problema com compra, conta). A mensagem pode ficar vazia: o bot avisa a pessoa para abrir um ticket.
+- Várias mensagens seguidas da mesma pessoa vêm juntas: responda tudo numa resposta só.
+- Se o cabeçalho diz que a pessoa é da equipe da loja e ela corrige ou completa uma resposta sua, agradeça numa frase, sem discutir.`;
+
 /** O que a equipe ensinou e o que a IA aprendeu com ela. */
 function blocoDaEquipe(c: Readonly<ConfigIa>): string {
 	const partes: string[] = [];
@@ -119,7 +135,7 @@ function sistema(guildId: string, servidor: string, modo: 'ticket' | 'duvida'): 
 	const c = verIa(guildId);
 	const base = baseDoSite();
 	return [
-		{ texto: REGRAS_GERAIS(c, nomeDaLoja(servidor)) + (modo === 'ticket' ? REGRAS_DO_TICKET : REGRAS_DA_DUVIDA) },
+		{ texto: REGRAS_GERAIS(c, nomeDaLoja(servidor)) + (modo === 'ticket' ? REGRAS_DO_TICKET : respondeTodas(c) ? REGRAS_DE_TODAS : REGRAS_DA_DUVIDA) },
 		{ texto: `<site>\n${base?.texto || '(o site da loja ainda não foi lido)'}\n</site>`, guardar: true },
 		{ texto: blocoDaEquipe(c), guardar: true },
 	];
@@ -174,12 +190,21 @@ export async function decidirNoTicket(guildId: string, ctx: ContextoDoTicket, co
 
 // ---------- Canal de dúvidas ----------
 
-/** `marcou`: a pessoa marcou o bot na mensagem (quer falar com a IA). */
-export async function decidirNaDuvida(guildId: string, servidor: string, autor: string, pergunta: string, imagens: string[] = [], marcou = false): Promise<DecisaoNaDuvida> {
+export interface QuemPergunta {
+	/** O nome que aparece no servidor. */
+	autor: string;
+	/** Marcou o bot na mensagem (quer falar com a IA). */
+	marcou?: boolean;
+	/** É da equipe da loja (testando a IA ou corrigindo uma resposta). */
+	daEquipe?: boolean;
+}
+
+export async function decidirNaDuvida(guildId: string, servidor: string, quem: QuemPergunta, pergunta: string, imagens: string[] = []): Promise<DecisaoNaDuvida> {
+	const de = `${quem.autor}${quem.daEquipe ? ' (da equipe da loja)' : ''}`;
 	const r = await perguntarJson<Partial<DecisaoNaDuvida>>({
 		sistema: sistema(guildId, servidor, 'duvida'),
-		falas: [{ papel: 'user', texto: `[Pergunta de ${autor} no canal de dúvidas${marcou ? ' · marcou você' : ''} · Agora: ${agora()}]\n${pergunta}`, imagens: imagens.map((url) => ({ url })) }],
-		formato: SCHEMA_DUVIDA,
+		falas: [{ papel: 'user', texto: `[Mensagem de ${de} no canal de dúvidas${quem.marcou ? ' · marcou você' : ''} · Agora: ${agora()}]\n${pergunta}`, imagens: imagens.map((url) => ({ url })) }],
+		formato: respondeTodas(verIa(guildId)) ? SCHEMA_DUVIDA_TODAS : SCHEMA_DUVIDA,
 		esforco: 'low',
 		maxTokens: 3000,
 	});
