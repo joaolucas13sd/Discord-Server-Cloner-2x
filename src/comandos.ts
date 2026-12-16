@@ -1,6 +1,7 @@
 import { MessageFlags, REST, Routes, type APIApplication, type Interaction } from 'discord.js';
 import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
+import * as avaliacoes from './avaliacoes/painel';
 import * as convites from './automacoes/convites';
 import * as enviarDm from './automacoes/enviar-dm';
 import * as feedbacks from './automacoes/feedbacks';
@@ -49,6 +50,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	atualizacoes,
 	divulgacao,
 	compras,
+	avaliacoes,
 	vendas,
 	vendasCliente,
 	automacoes,
@@ -86,6 +88,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	atu: ['produtos'],
 	div: ['produtos'],
 	cmp: ['produtos'],
+	avs: ['produtos'],
 	vnd: ['produtos'],
 	auto: ['automaticas', 'automacoes'],
 	lock: ['automacoes'],

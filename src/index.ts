@@ -32,6 +32,7 @@ import { iniciarBase, pararBase } from './ia/conhecimento';
 import { iniciarGroq, pararGroq } from './ia/groq';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
+import { iniciarAvaliacoes, pararAvaliacoes } from './avaliacoes/canal';
 import { iniciarCompras, pararCompras } from './compras/canal';
 import { iniciarLeiloes, pararLeiloes } from './leilao/leiloeiro';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
@@ -106,6 +107,7 @@ function pararRelogios() {
 	pararProdutos();
 	pararDivulgacao();
 	pararCompras();
+	pararAvaliacoes();
 	pararVendas();
 	pararAtualizacoes();
 	pararBackups();
@@ -180,6 +182,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarProdutos(c);
 		iniciarDivulgacao(c);
 		iniciarCompras(c);
+		iniciarAvaliacoes(c);
 		iniciarVendas(c);
 		iniciarAtualizacoes(c);
 		iniciarBackups(c);

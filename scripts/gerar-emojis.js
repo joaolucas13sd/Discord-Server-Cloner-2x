@@ -71,7 +71,7 @@ function svgDoPonto(nome, cor) {
 }
 
 function svgProprio(desenho) {
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${COR}" stroke-width="${ESPESSURA}" stroke-linecap="round" stroke-linejoin="round">${desenho}</svg>`;
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${COR}" stroke-width="${ESPESSURA}" stroke-linecap="round" stroke-linejoin="round">${desenho.replaceAll('fill="cor"', `fill="${COR}"`)}</svg>`;
 }
 
 let gerados = 0;

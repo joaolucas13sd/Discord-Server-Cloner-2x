@@ -29,6 +29,10 @@ Os Produtos e o Sorteio diário leem a sua loja na Ereemby. Crie uma chave **v2*
 
 Se preferir, coloque a chave em `EREEMBY_API_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. A chave do `.env` vale mais que a do painel.
 
+### Chave pública da loja (Feedbacks do site)
+
+Os Feedbacks do site leem as avaliações pela parte pública da loja, com a **chave pública** (começa com `pk_`), não com a chave secreta. A documentação da Ereemby não diz em que tela ela fica: procure na página de API do painel da loja e, se não achar, peça ao suporte da Ereemby. Com o bot ligado, cole no Discord: `/painel` → **Produtos** → **Feedbacks do site** → **Colocar chave** (só o dono do bot). Ou coloque a chave em `EREEMBY_PUBLIC_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. Nunca coloque a chave secreta (`sk_...`) aqui: o bot recusa. A loja também precisa estar conectada (a chave da seção anterior), para o bot conferir os produtos avaliados.
+
 ### Token do tema (Atualizações do site)
 
 As Atualizações do site leem a página Novidades do tema da sua loja. Na Ereemby, abra **Templates** → **3 pontinhos** ao lado de **Publicar** → **Editar localmente** → **Gerar token** e, com o bot ligado, cole o token no Discord: `/painel` → **Produtos** → **Atualizações do site** → **Conectar tema** (só o dono do bot). Ou coloque o token em `EREEMBY_THEME_TOKEN`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. O bot só lê o tema, mas o token permite editar o tema: não compartilhe.
@@ -74,7 +78,7 @@ A configuração já vai no zip (`discloud.config`): bot, arquivo principal `lib
 
 1. Crie a conta em [squarecloud.app](https://squarecloud.app) e assine um plano (o Hobby já serve).
 2. No painel, envie o `bot-hospedagem.zip` (sem token) ou o `-PRIVADO`.
-3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois. A chave da loja, o token do tema, a chave da IA e o token do segundo bot também podem ir por ali (`EREEMBY_API_KEY`, `EREEMBY_THEME_TOKEN`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY` e `DM_BOT_TOKEN`), ou pelo `/painel`.
+3. Se usou o zip sem token, adicione a variável de ambiente `DISCORD_TOKEN` nas configurações da aplicação e reinicie. As variáveis do painel valem mais que o `.env`, então é por ali que você troca o token depois. A chave da loja, a chave pública da loja, o token do tema, a chave da IA e o token do segundo bot também podem ir por ali (`EREEMBY_API_KEY`, `EREEMBY_PUBLIC_KEY`, `EREEMBY_THEME_TOKEN`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY` e `DM_BOT_TOKEN`), ou pelo `/painel`.
 
 A configuração já vai no zip (`squarecloud.app`): `lib/index.js`, 256 MB, Node.js na versão recomendada, religar sozinho se cair. Guia oficial: [docs.squarecloud.app](https://docs.squarecloud.app/en/getting-started/quick-start).
 
@@ -86,7 +90,7 @@ docker build -t bot-anuncios .
 docker run -d --name bot-anuncios --restart unless-stopped \
   -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
 ```
-Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave`, para o token do tema, `-e EREEMBY_THEME_TOKEN=seu_token`, para a chave da IA, `-e ANTHROPIC_API_KEY=sua_chave` (Claude) ou `-e GROQ_API_KEY=sua_chave` (Groq), e para o segundo bot do Enviar DM, `-e DM_BOT_TOKEN=token_do_2o_bot` (ou conecte tudo pelo `/painel`). O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, leilões, tickets, o que a IA aprendeu, produtos e atualizações já postados, a vitrine e os avisos de estoque das vendas, as chaves e os tokens colados no painel, backups, convites e proteção) entre atualizações.
+Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave`, para a chave pública da loja, `-e EREEMBY_PUBLIC_KEY=pk_sua_chave`, para o token do tema, `-e EREEMBY_THEME_TOKEN=seu_token`, para a chave da IA, `-e ANTHROPIC_API_KEY=sua_chave` (Claude) ou `-e GROQ_API_KEY=sua_chave` (Groq), e para o segundo bot do Enviar DM, `-e DM_BOT_TOKEN=token_do_2o_bot` (ou conecte tudo pelo `/painel`). O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, leilões, tickets, o que a IA aprendeu, produtos, atualizações e avaliações do site já postados, a vitrine e os avisos de estoque das vendas, as chaves e os tokens colados no painel, backups, convites e proteção) entre atualizações.
 
 ### Com pm2
 ```bash

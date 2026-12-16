@@ -69,6 +69,8 @@ import {
 	type Catalogo,
 	type Produto,
 } from './ereemby';
+import { situacaoDosFeedbacks } from '../avaliacoes/canal';
+import { ID_AVS } from '../avaliacoes/ids';
 import { situacaoDasCompras } from '../compras/canal';
 import { ID_CMP } from '../compras/ids';
 import { situacaoDasAtualizacoes } from './atualizacoes';
@@ -173,7 +175,7 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 	const loja = buscarLoja.agora()?.name.trim();
 	const topo = [
 		`## ${icone('sacola')} Produtos`,
-		`-# A loja${loja ? ` **${escapeMarkdown(loja)}**` : ''} no Discord: a divulgação, as compras, as vendas por aqui, jogos novos, contas novas no estoque e as atualizações do site.`,
+		`-# A loja${loja ? ` **${escapeMarkdown(loja)}**` : ''} no Discord: a divulgação, as compras, os feedbacks dos clientes, as vendas por aqui, jogos novos, contas novas no estoque e as atualizações do site.`,
 	];
 	if (aviso) topo.push(aviso);
 	const itens: ItemDoContainer[] = [
@@ -187,6 +189,10 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 		secao(
 			`${icone('carrinho')} **Canal de compras** · ${situacaoDasCompras(guild)}\n-# Cada compra aprovada na loja aparece no canal escolhido, com um comprovante na cor do tema da loja.`,
 			botao(ID_CMP.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
+		),
+		secao(
+			`${icone('estrela_cheia')} **Feedbacks do site** · ${situacaoDosFeedbacks(guild)}\n-# Cada avaliação nova da loja aparece no canal escolhido, com as estrelas, o comentário e as fotos do cliente.`,
+			botao(ID_AVS.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
 		),
 	];
 	// No lugar dos posts automáticos de "Produtos" (que agora ficam dentro das vendas, em Produtos novos)

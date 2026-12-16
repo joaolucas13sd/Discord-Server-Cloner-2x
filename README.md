@@ -23,7 +23,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
 | **Leilões** | Leilões com lances, dou-lhe e tópico de discussão, e os que estão acontecendo |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
-| **Produtos** | A divulgação dos produtos, o canal de compras, as Vendas no Discord (com os posts de produtos novos), posts automáticos de jogos e contas novos e as atualizações do site |
+| **Produtos** | A divulgação dos produtos, o canal de compras, os feedbacks do site, as Vendas no Discord (com os posts de produtos novos), posts automáticos de jogos e contas novos e as atualizações do site |
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
 | **Configurações** | Cargos (Administrador, Suporte e Membro), canais (Boas-vindas, Entradas e Saídas) e o Tema da loja |
@@ -290,7 +290,7 @@ Se o cliente não aceita mensagens na DM, a equipe fica sabendo e o pedido conti
 
 Posts automáticos da sua loja na Ereemby. Na primeira vez, o dono do bot toca em **Conectar loja** e cola a chave da API da loja (veja [Como configurar](#3-configurar-e-ligar)). Depois, **Produtos** tem estas opções:
 
-- **Divulgação**, **Canal de compras** e **Vendas no Discord**: explicados [abaixo](#divulgação).
+- **Divulgação**, **Canal de compras**, **Feedbacks do site** e **Vendas no Discord**: explicados [abaixo](#divulgação).
 - **Produtos novos** (dentro de **Vendas no Discord**): cada produto novo na loja, com estoque, vira um post com a imagem, o preço e o botão **Comprar Agora**. Os jogos da Steam, as contas e as categorias que você marcar ficam de fora.
 - **Jogos**: cada jogo novo que entra na loja, com estoque, vira um post no canal escolhido, com a capa do jogo (da Steam, quando é um jogo da Steam), as unidades, o tipo de entrega e o botão **Comprar Agora**, que leva direto para a página do jogo no site. A barra do post sai com a cor que mais aparece na capa de cada jogo (azul no Resident Evil 4, vermelho no Red Dead…), então os posts não ficam todos da mesma cor.
 - **Contas**: cada conta nova no estoque vira um post com as informações da conta, o banner dela (a mesma imagem do site; se a conta não tiver imagem no site, aparecem os itens do vestiário), um código de identificação, o botão **Comprar**, o preço, as abas do vestiário (trajes, picaretas, gestos…) e **Ver na loja**, que abre a página inicial da loja. Quando chega mais uma unidade da mesma conta, o post antigo sai e um novo aparece no fim do canal. Quando vende, o post é atualizado; quando acaba, o botão muda para **Vendido**. Se a conta sair da loja, o botão muda para **Indisponível**.
@@ -336,6 +336,19 @@ Cada compra aprovada na loja vira uma mensagem no canal escolhido, com um compro
 - No máximo 15 compras por vez, da mais antiga para a mais nova; o resto sai na olhada seguinte.
 - Produtos que as regras do Discord proíbem aparecem como "Produto digital", sem link. Os que você colocou de volta na Divulgação aparecem com o nome.
 - O bot precisa de **Ver canal**, **Enviar mensagens** e **Anexar arquivos** no canal. Se algo impedir a mensagem, o motivo aparece no painel.
+
+### Feedbacks do site
+
+Cada avaliação nova aprovada na sua loja vira uma mensagem no canal escolhido, numa embed: as estrelas (de 1 a 5), o comentário do cliente, o produto avaliado (o nome com o link, a opção comprada e a foto do produto), as tags que o cliente marcou, a resposta da loja e as fotos que o cliente mandou (até 4 juntas na mensagem; as outras viram link). Embaixo, **Ver produto** leva à página do produto no site (ou **Ver a loja**, se o produto não estiver mais lá).
+
+- No painel (**/painel → Produtos → Feedbacks do site**): **Ligar**, o **canal dos feedbacks**, a **nota mínima** (de "todas as notas" a "só 5 estrelas"), **Só com comentário** (as avaliações só de estrelas ficam de fora), **Fotos do cliente** (aparecem ou ficam escondidas, e a mensagem só diz quantas são) e **Quem avaliou** (o nome e a foto públicos do cliente no site, ou "Cliente da loja"; as avaliações anônimas nunca mostram quem foi). **Prévia** mostra, só para você, a avaliação mais nova do site que passa nos filtros (ou uma de exemplo, com você como cliente).
+- **Postar as últimas**: ao ligar, as avaliações que já estavam no site não aparecem. Para trazer as mais novas, escolha 5, 10 ou 25: saem as que passam nos filtros, da mais velha para a mais nova, menos as que já foram postadas no servidor.
+- **Chave pública da loja**: as avaliações vêm da parte pública da loja, que usa a **chave pública** (começa com `pk_`), e não a chave secreta da API. O dono do bot coloca em **Colocar chave**, no mesmo painel, ou em `EREEMBY_PUBLIC_KEY` no `.env` (veja [Como configurar](#3-configurar-e-ligar)). A loja também precisa estar conectada (a chave da API, com `products:read`): é com ela que o bot confere os produtos avaliados. Se a chave pública for de outra loja, ou se as avaliações estiverem desligadas no site, o painel avisa.
+- O bot olha a loja a cada minuto. Só aparecem as avaliações aprovadas depois de ligar, e uma avaliação criada há mais de 30 dias não aparece (mesmo que tenha sido aprovada agora). No máximo 5 por vez, da mais antiga para a mais nova; o resto sai na olhada seguinte.
+- Avaliações de produtos que as regras do Discord proíbem ficam de fora (o painel conta quantas), menos as dos produtos que você colocou de volta na [Divulgação](#divulgação) ou nas Vendas no Discord. As de uma opção com nome barrado (como "Steam Key +18") também ficam de fora.
+- O texto do cliente aparece só como texto: menções, formatação (negrito, títulos, links com nome) e links não funcionam. Os endereços aparecem sem o `https://` e não viram link. Na resposta da loja, os links funcionam.
+- O bot nunca mostra o e-mail nem o pedido de quem avaliou (a parte pública da loja nem envia esses dados) e só lê a loja.
+- O bot precisa de **Ver canal**, **Enviar mensagens** e **Inserir links** no canal. Se o Discord falhar, ele tenta de novo até 3 vezes, só no servidor que deu erro. Se algo impedir a mensagem, o motivo aparece no painel.
 
 ### Vendas no Discord
 
@@ -506,7 +519,7 @@ Para restaurar, o bot precisa da permissão **Administrador** (para criar os car
 
 ## Ícones
 
-O bot vem com 159 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+O bot vem com 160 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
 
 - **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.
@@ -557,6 +570,7 @@ DISCORD_TOKEN=seu_token
 GUILD_ID=id_do_seu_servidor      # opcional: faz os comandos aparecerem na hora
 FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
 EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo painel)
+EREEMBY_PUBLIC_KEY=pk_sua_chave  # opcional: chave pública da loja, para os Feedbacks do site (dá para colar pelo painel)
 EREEMBY_THEME_TOKEN=seu_token    # opcional: token do tema do site, para as Atualizações do site (dá para colar pelo painel)
 ANTHROPIC_API_KEY=sua_chave      # opcional: chave do Claude, a IA paga dos tickets (dá para colar pelo painel)
 GROQ_API_KEY=sua_chave           # opcional: chave do Groq, a IA grátis dos tickets (dá para colar pelo painel)
@@ -571,6 +585,11 @@ DM_BOT_TOKEN=token_do_2o_bot     # opcional: token do segundo bot do Enviar DM (
 - **Pelo `.env`**: coloque a chave em `EREEMBY_API_KEY` e reinicie o bot. A chave do `.env` vale mais que a do painel.
 
 Sem a chave, o resto do bot funciona normalmente e essas duas opções explicam o que falta. Trate a chave como o token: não compartilhe, não envie para o GitHub nem mostre em prints. Se ela vazar, apague-a na Ereemby, crie outra e conecte de novo.
+
+**Chave pública da loja (Feedbacks do site):** os [Feedbacks do site](#feedbacks-do-site) leem as avaliações pela parte pública da loja, que usa outra chave: a **chave pública**, que começa com `pk_` (como `pk_ereemby_...`). Ela só abre o que qualquer visitante do site vê, como os produtos e as avaliações aprovadas. A documentação da Ereemby não diz em que tela ela fica: procure na página de API do painel da loja e, se não achar, peça ao suporte da Ereemby. Nunca use a chave secreta (`sk_...`) no lugar dela: o bot recusa e não manda a chave secreta para lugar nenhum, porque a Ereemby trata isso como vazamento. Conecte de um destes jeitos:
+
+- **Pelo Discord**: no `/painel`, toque em **Produtos → Feedbacks do site → Colocar chave** e cole a chave. Só o **dono do bot** consegue. O bot confere a chave na Ereemby antes de guardar e mostra o nome da loja. Para trocar, use **Trocar chave**; para tirar, deixe o campo vazio.
+- **Pelo `.env`**: coloque a chave em `EREEMBY_PUBLIC_KEY` e reinicie o bot. A chave do `.env` vale mais que a do painel.
 
 **Token do tema (Atualizações do site):** na Ereemby, abra **Templates**, toque nos **3 pontinhos** ao lado do botão **Publicar** do tema da loja → **Editar localmente** → **Gerar token**. O token é o código que vem depois de `ereemby login`. Conecte de um destes jeitos:
 
@@ -613,12 +632,12 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Customizar (e a call) e Configurações | **Gerenciar servidor** |
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
-| Conectar a loja, o tema do site, a chave da IA e o segundo bot do Enviar DM, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA e o segundo bot do Enviar DM, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
 O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`
