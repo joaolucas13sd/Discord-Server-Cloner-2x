@@ -14,7 +14,7 @@ import {
 import { corDoTema, icone } from '../emojis';
 import { estado } from '../estado';
 import { MODELOS, modeloDaIa, type ModeloDaIa } from '../ia/claude';
-import { descricaoDoModeloDoGroq, limitesDoGroq, modeloDoGroq, modelosDoGroq, nomeDoModeloDoGroq } from '../ia/groq';
+import { descricaoDoModeloDoGroq, limitesDoGroq, modeloDoGroq, modeloQueVeImagens, modelosDoGroq, nomeDoModeloDoGroq } from '../ia/groq';
 import { PROVEDORES, PROVEDORES_DA_IA, iaConfigurada, nomeCurtoDoModelo, nomeDoModelo, origemDaChave, outroProvedor, provedorDaIa, temChave } from '../ia/provedor';
 import { baseAtualizando, baseDoSite } from '../ia/conhecimento';
 import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, respondeTodas, usoDeHoje, verIa, type Licao } from '../ia/dados';
@@ -617,7 +617,12 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 		const tokens = doGroq.tokensPorMinuto ? ` · ${doGroq.tokensPorMinuto.toLocaleString('pt-BR')} tokens por minuto` : '';
 		linhas.push(`-# ${icone('info')} Plano do Groq: restam ${doGroq.restamPedidos}${doGroq.pedidosPorDia !== null ? ` de ${doGroq.pedidosPorDia}` : ''} pedidos por dia (visto <t:${segundos(doGroq.em)}:R>)${tokens}.`);
 	}
-	if (provedor === 'groq' && origem) linhas.push(`-# ${icone('info')} O Groq não vê imagens: quando o cliente manda um print importante, a IA chama a equipe.`);
+	if (provedor === 'groq' && origem) {
+		const visao = modeloQueVeImagens();
+		linhas.push(
+			`-# ${icone('info')} ${visao ? `Imagens: quando chega uma imagem, quem lê é o ${nomeDoModeloDoGroq(visao)} (o modelo do Groq que vê imagens).` : 'Nenhum modelo da chave do Groq vê imagens: quando o cliente manda um print importante, a IA chama a equipe.'}`,
+		);
+	}
 	if (origem && temChave(outroProvedor(provedor))) linhas.push(`-# ${icone('info')} A outra IA (${PROVEDORES[outroProvedor(provedor)].nome}) também tem chave: troque em **Chave da IA**.`);
 	if (!estado.intentConteudo) linhas.push(`-# ${aviso('falta ativar a Message Content Intent no Developer Portal: sem ela a IA não lê as mensagens')}`);
 	// O botão mostra o estado; o texto diz o que ele quer dizer agora e, ligada, o que impede a IA de responder
@@ -729,7 +734,7 @@ export function modalChaveDaIa() {
 	const linhas = [
 		'Escolha a IA e cole a chave dela. Vale para o bot inteiro.',
 		'- **Claude** (pago, o melhor): a chave é criada em platform.claude.com → API Keys e começa com `sk-ant-`. O uso é cobrado na conta dela.',
-		'- **Groq** (grátis): a chave é criada em console.groq.com → API Keys e começa com `gsk_`. O plano grátis tem limite de pedidos por dia e não vê imagens.',
+		'- **Groq** (grátis): a chave é criada em console.groq.com → API Keys e começa com `gsk_`. O plano grátis tem limite de pedidos por dia; as imagens vão para o Qwen, o modelo do Groq que vê imagens.',
 		'-# A chave fica guardada só no bot e não aparece em nenhum painel ou registro.',
 		'-# Chave vazia: escolhendo a outra IA, troca para ela (se ela já tiver chave); com a IA de agora, desconecta.',
 	];

@@ -3,7 +3,7 @@ import { icone } from '../emojis';
 import { anonimizar } from '../ia/anonimizar';
 import { aprender, valeAprender, type FalaParaAprender } from '../ia/aprendizado';
 import { decidirNaDuvida, decidirNoTicket, pediuHumano, type DecisaoNaDuvida, type DecisaoNoTicket, type FalaDoTicket } from '../ia/atendente';
-import { iaConfigurada, iaVeImagens, traduzirErro, type TipoDeErroDaIa } from '../ia/provedor';
+import { iaConfigurada, refazerSemImagens, traduzirErro, type TipoDeErroDaIa } from '../ia/provedor';
 import { contarPedido, dentroDoLimiteDiario, lerIa, respondeTodas, salvarIa, verIa, type ConfigIa } from '../ia/dados';
 import { explicarErro } from '../util/validacao';
 import { aoApagarCanal, atualizarAbertura, chamarEquipe, ehDaEquipe, estaFechando, iaDisponivel, mudarTicket, porQueAIaEstaParada } from './atendimento';
@@ -229,14 +229,14 @@ const PASSAGEIROS: ReadonlySet<TipoDeErroDaIa> = new Set(['limite', 'ocupada', '
 
 /**
  * Pede à IA; se uma imagem não puder ser aberta (a Anthropic recusa o pedido), pede de novo sem as imagens.
- * Com o Groq, não: ele nem recebe as imagens, e pedir de novo só gastaria o limite do plano grátis.
+ * Com o Groq, não: ele mesmo já tenta sem as imagens (com o modelo escolhido), e pedir de novo só gastaria o limite do plano grátis.
  */
 async function semImagensSePrecisar<T>(pedir: (comImagens: boolean) => Promise<T>, temImagens: boolean): Promise<T> {
 	try {
 		return await pedir(true);
 	} catch (e) {
 		const erro = traduzirErro(e);
-		if (erro.tipo === 'pedido' && temImagens && iaVeImagens()) return pedir(false);
+		if (erro.tipo === 'pedido' && temImagens && refazerSemImagens()) return pedir(false);
 		throw erro;
 	}
 }

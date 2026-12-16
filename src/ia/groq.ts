@@ -1,5 +1,5 @@
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
-import { ErroDaIa, juntarFalas, naVez, type FalaParaIa, type PedidoDaIa, type RespostaDaIa, type TipoDeErroDaIa } from './comum';
+import { ErroDaIa, juntarFalas, naVez, type FalaParaIa, type Imagem, type PedidoDaIa, type RespostaDaIa, type TipoDeErroDaIa } from './comum';
 
 /**
  * A IA grátis do atendimento: o Groq (api.groq.com), que roda modelos abertos (como o GPT-OSS 120B)
@@ -12,8 +12,13 @@ import { ErroDaIa, juntarFalas, naVez, type FalaParaIa, type PedidoDaIa, type Re
  * O plano grátis aceita poucos tokens por minuto (uns 8 mil): o pedido é montado sob medida, com as
  * regras inteiras, a conversa recente e só os trechos do site e do que a equipe ensinou que têm a
  * ver com a conversa. O limite é lido das respostas do Groq e o pedido cresce junto quando a conta
- * tem um plano maior. Os modelos do Groq não veem imagens: a IA fica sabendo que o cliente mandou uma
- * e chama a equipe se precisar dela.
+ * tem um plano maior.
+ *
+ * Imagens: o GPT-OSS não vê imagens. Quando o cliente manda imagem nova e a chave tem um modelo que vê
+ * (o Qwen 3.8 27B), esse pedido vai para ele, com as imagens mais recentes (quantas couberem no limite
+ * por minuto: cada uma conta uns 2 mil tokens). Se o Groq não conseguir abrir a imagem pelo link, o bot
+ * baixa e manda junto. Se ele não responder, o pedido vai para o modelo escolhido, que fica sabendo que
+ * há imagem e chama a equipe se precisar dela. Depois, a conversa segue no modelo escolhido.
  */
 
 const API = 'https://api.groq.com/openai/v1';
@@ -31,7 +36,32 @@ const MAX_MODELOS = 25;
 const NOMES: Record<string, { nome: string; descricao: string }> = {
 	'openai/gpt-oss-120b': { nome: 'GPT-OSS 120B', descricao: 'O mais capaz do plano grátis (recomendado).' },
 	'openai/gpt-oss-20b': { nome: 'GPT-OSS 20B', descricao: 'Mais rápido e leve, um pouco menos esperto.' },
+	'qwen/qwen3.8-27b': { nome: 'Qwen 3.8 27B', descricao: 'Vê imagens (o bot já usa ele sozinho nos pedidos com imagem).' },
 };
+
+// ---------- Imagens ----------
+
+/** Os modelos do Groq que veem imagens (o Qwen 3.x 27B; o Muse Spark é só para quem pediu acesso). */
+const VEEM_IMAGENS = /qwen3\.\d+-27b|muse-spark|vision/i;
+const PREFERIDOS_COM_IMAGEM = ['qwen/qwen3.8-27b', 'meta-models/muse-spark-open'];
+/** Cada imagem conta 2048 tokens no Qwen (no Muse Spark, até 1026). */
+const TOKENS_POR_IMAGEM = 2048;
+/** Imagens num pedido (o Qwen aceita até 3). */
+const MAX_IMAGENS = 3;
+/** O que precisa sobrar para o texto e a resposta num pedido com imagens. */
+const MIN_SEM_IMAGENS = 2600;
+/** Quando o Groq não consegue baixar a imagem pelo link, o bot baixa e manda junto, em base64: até 2,5 MB
+ * de imagens por pedido (em base64 elas crescem um terço, e o Groq aceita até 4 MB num pedido assim). */
+const MAX_BAIXADO_NO_PEDIDO = 2.5 * 1024 * 1024;
+const LINK_DO_DISCORD = /^https:\/\/(?:cdn|media)\.discordapp\.(?:com|net)\//i;
+
+const contarImagens = (falas: FalaParaIa[]) => falas.reduce((n, f) => n + (f.imagens?.length ?? 0), 0);
+/** As imagens que a pessoa mandou depois da última resposta (só elas levam o pedido para o modelo que vê imagens). */
+function imagensNovas(falas: FalaParaIa[]): number {
+	let n = 0;
+	for (let k = falas.length - 1; k >= 0 && falas[k].papel === 'user'; k--) n += falas[k].imagens?.length ?? 0;
+	return n;
+}
 export const nomeDoModeloDoGroq = (id: string) => NOMES[id]?.nome ?? id.split('/').pop() ?? id;
 export const descricaoDoModeloDoGroq = (id: string) => NOMES[id]?.descricao ?? 'Modelo do Groq.';
 
@@ -94,6 +124,17 @@ export function modeloDoGroq(): string {
 	const lista = modelosDoGroq();
 	return typeof m === 'string' && lista.includes(m) ? m : melhorModelo(lista);
 }
+
+/** O modelo que lê as imagens: o escolhido, se ele vê imagens; senão, o melhor da chave que vê (ou nenhum). */
+export function modeloQueVeImagens(): string | null {
+	const escolhido = modeloDoGroq();
+	if (VEEM_IMAGENS.test(escolhido)) return escolhido;
+	const comImagem = modelosDoGroq().filter((m) => VEEM_IMAGENS.test(m));
+	return PREFERIDOS_COM_IMAGEM.find((m) => comImagem.includes(m)) ?? comImagem[0] ?? null;
+}
+
+/** A IA do Groq vê imagens? (a chave tem um modelo que vê) */
+export const groqVeImagens = () => groqConfigurado() && modeloQueVeImagens() !== null;
 
 export function escolherModeloDoGroq(modelo: string): boolean {
 	if (!modelosDoGroq().includes(modelo)) return false;
@@ -422,18 +463,101 @@ function repartir(tamanhos: number[], pesos: number[], total: number): number[] 
 	return r.map((x) => Math.floor(x));
 }
 
+type ParteDoConteudo = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
 interface Mensagem {
 	role: 'system' | 'user' | 'assistant';
-	content: string;
+	content: string | ParteDoConteudo[];
 }
 
-/** As falas para o Groq: as imagens viram um aviso (ele não vê imagens). */
+/** Quantas imagens cabem num pedido ao modelo, pelo limite por minuto dele (no plano grátis, 2). */
+function imagensQueCabem(modelo: string): number {
+	const tpm = tpmDoModelo.get(modelo) ?? TPM_PADRAO;
+	return Math.max(0, Math.min(MAX_IMAGENS, Math.floor((tpm * 0.95 - MIN_SEM_IMAGENS) / TOKENS_POR_IMAGEM)));
+}
+
+/** O aviso no lugar das imagens que ficam fora do pedido ao modelo que vê imagens. */
+function avisoDasQueFicamFora(n: number): string {
+	if (!n) return '';
+	return `\n[${n === 1 ? 'Uma imagem anexada que não vai neste pedido: use o que a conversa já diz dela' : `${n} imagens anexadas que não vão neste pedido: use o que a conversa já diz delas`}.]`;
+}
+
+/** As falas com as `max` imagens mais recentes; as mais antigas viram um aviso. */
+function falasComImagens(falas: FalaParaIa[], max: number): FalaParaIa[] {
+	let restam = max;
+	const comAviso = [...falas].reverse().map((f): FalaParaIa => {
+		const imgs = f.papel === 'user' ? (f.imagens ?? []) : [];
+		const ficam = imgs.slice(Math.max(0, imgs.length - restam));
+		restam -= ficam.length;
+		const aviso = avisoDasQueFicamFora((f.imagens?.length ?? 0) - ficam.length);
+		return { papel: f.papel, texto: `${f.texto}${aviso}`.trim(), imagens: ficam.length ? ficam : undefined };
+	});
+	return juntarFalas(comAviso.reverse());
+}
+
+/** O texto e as imagens da fala, no formato do Groq. */
+function conteudoDa(f: FalaParaIa): Mensagem['content'] {
+	const texto = f.texto || '(sem texto)';
+	if (!f.imagens?.length) return texto;
+	return [{ type: 'text', text: texto }, ...f.imagens.map((i): ParteDoConteudo => ({ type: 'image_url', image_url: { url: i.url } }))];
+}
+
+/** Para o modelo que não aceita instruções de sistema junto com imagens: elas vão no começo da primeira fala. */
+function sistemaNaPrimeiraFala(msgs: Mensagem[]): Mensagem[] {
+	const [sis, ...resto] = msgs;
+	const k = resto.findIndex((m) => m.role === 'user');
+	if (sis?.role !== 'system' || k < 0) return msgs;
+	const juntar = (t: string) => `${String(sis.content)}\n\n---\n\n${t}`;
+	const m = resto[k];
+	resto[k] = {
+		...m,
+		content: typeof m.content === 'string' ? juntar(m.content) : m.content.map((c, i) => (i === 0 && c.type === 'text' ? { ...c, text: juntar(c.text) } : c)),
+	};
+	return resto;
+}
+
+/** Baixa a imagem do Discord (até `max` bytes): os bytes e o tipo, ou null. */
+async function baixarImagem(url: string, max: number): Promise<{ bytes: Buffer; tipo: string } | null> {
+	if (!LINK_DO_DISCORD.test(url) || max <= 0) return null;
+	try {
+		const r = await (fetchDeTeste ?? fetch)(url, { signal: AbortSignal.timeout(20_000) });
+		const tipo = (r.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+		if (!r.ok || !/^image\/(png|jpe?g|gif|webp)$/.test(tipo)) return null;
+		if (Number(r.headers.get('content-length') ?? 0) > max) return null;
+		const bytes = Buffer.from(await r.arrayBuffer());
+		return bytes.length && bytes.length <= max ? { bytes, tipo } : null;
+	} catch {
+		return null;
+	}
+}
+
+/** As falas com as `max` imagens mais recentes baixadas pelo bot (em base64); as outras e as que não baixarem viram um aviso. */
+async function comImagensBaixadas(falas: FalaParaIa[], max: number): Promise<FalaParaIa[]> {
+	let restam = max;
+	let espaco = MAX_BAIXADO_NO_PEDIDO;
+	const novas: FalaParaIa[] = [];
+	for (const f of [...falas].reverse()) {
+		const imagens: Imagem[] = [];
+		for (const i of [...(f.imagens ?? [])].reverse()) {
+			if (restam <= 0) break;
+			restam--;
+			const baixada = await baixarImagem(i.url, espaco);
+			if (!baixada) continue;
+			espaco -= baixada.bytes.length;
+			imagens.unshift({ url: `data:${baixada.tipo};base64,${baixada.bytes.toString('base64')}` });
+		}
+		const aviso = avisoDasQueFicamFora((f.imagens?.length ?? 0) - imagens.length);
+		novas.unshift({ ...f, texto: `${f.texto}${aviso}`.trim(), imagens: imagens.length ? imagens : undefined });
+	}
+	return novas;
+}
+
+/** As falas para o modelo que não vê imagens: elas viram um aviso. */
 function falasSemImagens(falas: FalaParaIa[]): FalaParaIa[] {
 	return juntarFalas(
 		falas.map((f) => {
 			const n = f.imagens?.length ?? 0;
 			const aviso = n
-				? `\n[${n === 1 ? 'Uma imagem anexada' : `${n} imagens anexadas`}: você não consegue ver imagens. Se precisar do que está nela para responder, chame a equipe.]`
+				? `\n[${n === 1 ? 'Uma imagem anexada' : `${n} imagens anexadas`}: você não vê imagens neste pedido. Use o que a conversa já diz ${n === 1 ? 'dela' : 'delas'}; se precisar de algo ${n === 1 ? 'da imagem' : 'das imagens'} que a conversa não diz, chame a equipe.]`
 				: '';
 			return { papel: f.papel, texto: `${f.texto}${aviso}`.trim() };
 		}),
@@ -445,7 +569,7 @@ function falasSemImagens(falas: FalaParaIa[]): FalaParaIa[] {
  * com os dados do ticket, e as mais recentes); e, no espaço que sobra, os trechos do site e do que a
  * equipe ensinou que têm a ver com a conversa (o da equipe vale mais).
  */
-export function montarMensagens(p: PedidoDaIa, orcamento: number, schemaNoTexto?: Record<string, unknown>): Mensagem[] {
+export function montarMensagens(p: PedidoDaIa, orcamento: number, schemaNoTexto?: Record<string, unknown>, maxImagens = 0): Mensagem[] {
 	const partes = p.sistema.filter((s) => s.texto.trim());
 	const fixas = partes.filter((s) => !s.guardar);
 	const instrucaoDoJson = schemaNoTexto
@@ -455,7 +579,7 @@ export function montarMensagens(p: PedidoDaIa, orcamento: number, schemaNoTexto?
 	const grandes = partes.filter((s) => s.guardar);
 	const tamanhoDosGrandes = grandes.reduce((s, x) => s + x.texto.length, 0);
 	// A conversa: o que o site e a equipe não usarem, e no mínimo 40% do que sobra das regras
-	const falas = falasSemImagens(p.falas);
+	const falas = maxImagens > 0 ? falasComImagens(p.falas, maxImagens) : falasSemImagens(p.falas);
 	const livre = Math.max(0, orcamento - tamanhoFixo);
 	const paraFalas = Math.max(1500, livre - Math.min(tamanhoDosGrandes, Math.floor(livre * 0.6)));
 	const unica = falas.length === 1;
@@ -466,11 +590,11 @@ export function montarMensagens(p: PedidoDaIa, orcamento: number, schemaNoTexto?
 	for (; k >= 1; k--) {
 		const texto = encurtar(falas[k].texto, Math.min(2500, Math.max(600, restante)));
 		if (escolhidas.length && texto.length + 1 > restante) break;
-		escolhidas.unshift({ papel: falas[k].papel, texto });
+		escolhidas.unshift({ papel: falas[k].papel, texto, imagens: falas[k].imagens });
 		restante -= texto.length + 1;
 	}
 	const pulou = k >= 1;
-	if (falas.length) escolhidas.unshift({ papel: falas[0].papel, texto: encurtar(falas[0].texto, Math.max(300, unica ? paraFalas : reservaDaPrimeira - 1 + Math.max(0, restante))) });
+	if (falas.length) escolhidas.unshift({ papel: falas[0].papel, texto: encurtar(falas[0].texto, Math.max(300, unica ? paraFalas : reservaDaPrimeira - 1 + Math.max(0, restante))), imagens: falas[0].imagens });
 	if (pulou && escolhidas.length > 1) escolhidas[1] = { ...escolhidas[1], texto: `(… mensagens mais antigas não couberam)\n${escolhidas[1].texto}` };
 	if (!escolhidas.some((f) => f.papel === 'user')) escolhidas.push({ papel: 'user', texto: '(o cliente ainda não escreveu nada)' });
 	const usadoNasFalas = escolhidas.reduce((s, f) => s + f.texto.length + 1, 0);
@@ -490,7 +614,7 @@ export function montarMensagens(p: PedidoDaIa, orcamento: number, schemaNoTexto?
 		.join('\n\n');
 	return [
 		{ role: 'system', content: instrucaoDoJson ? `${sistema}\n\n${instrucaoDoJson}` : sistema },
-		...escolhidas.map((f): Mensagem => ({ role: f.papel, content: f.texto || '(sem texto)' })),
+		...escolhidas.map((f): Mensagem => ({ role: f.papel, content: conteudoDa(f) })),
 	];
 }
 
@@ -510,11 +634,12 @@ function tamanhoDoPedido(modelo: string, teto: number): number {
 	return Math.floor(Math.min(teto, MAX_PEDIDO, Math.max(MIN_PEDIDO, tpm * PARTE_DO_MINUTO)));
 }
 
-function montarCorpo(p: PedidoDaIa, modelo: string, formato: Formato, comRaciocinio: boolean, total: number) {
+function montarCorpo(p: PedidoDaIa, modelo: string, formato: Formato, comRaciocinio: boolean, total: number, imagens = 0, sistemaNaFala = false) {
 	// Num pedido apertado, a resposta também encolhe (o Groq conta o máximo dela no limite)
 	const saida = Math.min(p.maxTokens ?? 4000, p.formato ? SAIDA_JSON : SAIDA_TEXTO, Math.max(600, Math.floor(total * 0.35)));
 	const entrada = Math.max(600, total - saida);
-	const messages = montarMensagens(p, entrada * CARACTERES_POR_TOKEN, formato === 'json' ? p.formato : undefined);
+	const montadas = montarMensagens(p, entrada * CARACTERES_POR_TOKEN, formato === 'json' ? p.formato : undefined, imagens);
+	const messages = sistemaNaFala ? sistemaNaPrimeiraFala(montadas) : montadas;
 	return {
 		model: modelo,
 		messages,
@@ -563,79 +688,115 @@ export function extrairJson(t: string): string {
 
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Faz o pedido ao Groq, ajustando sozinho: diminui o pedido, espera o limite por minuto, troca de formato ou de modelo. */
+/** Faz o pedido ao Groq, ajustando sozinho: diminui o pedido, espera o limite por minuto, troca de formato ou de modelo.
+ * Com imagem nova (depois da última resposta), tenta antes o modelo que vê imagens; se ele não responder, vai sem as imagens. */
 export async function perguntarAoGroq(p: PedidoDaIa): Promise<RespostaDaIa> {
 	const chave = chaveDoGroq();
 	if (!chave) throw new ErroDaIa('a IA não tem chave', 'sem_chave');
 	return naVez(async () => {
-		let modelo = modeloDoGroq();
-		let formato = formatoPara(p, modelo);
-		let comRaciocinio = true;
-		let teto = MAX_PEDIDO;
-		let esperou = false;
-		let trocouModelo = false;
-		let refezJson = false;
-		for (let tentativa = 0; tentativa < 6; tentativa++) {
-			const total = tamanhoDoPedido(modelo, teto);
-			const corpo = montarCorpo(p, modelo, formato, comRaciocinio, total);
-			let r: Response;
+		const visao = imagensNovas(p.falas) ? modeloQueVeImagens() : null;
+		if (visao && imagensQueCabem(visao) > 0) {
 			try {
-				r = await (fetchDeTeste ?? fetch)(`${API}/chat/completions`, {
-					method: 'POST',
-					headers: { authorization: `Bearer ${chave}`, 'content-type': 'application/json' },
-					body: JSON.stringify(corpo),
-					signal: AbortSignal.timeout(TEMPO_DO_PEDIDO),
-				});
-			} catch {
-				throw new ErroDaIa('não consegui falar com o Groq', 'fora');
+				return await pedirAoGroq(p, chave, visao, true);
+			} catch (e) {
+				if (!(e instanceof ErroDaIa) || (e instanceof FalhaDoGroq && e.status === 401)) throw e;
+				if (e instanceof FalhaDoGroq && (e.status === 404 || MODELO_SUMIU.test(e.detalhe))) void atualizarModelosDoGroq();
+				const motivo = e instanceof FalhaDoGroq && e.status === 429 && e.porDia ? 'chegou no limite de pedidos de hoje' : `não respondeu (${e.message})`;
+				console.warn(`O ${nomeDoModeloDoGroq(visao)} (o modelo do Groq que vê imagens) ${motivo}: a IA responde sem ver as imagens.`);
 			}
-			lerLimites(modelo, r.headers);
-			if (r.ok) return lerResposta(await r.json().catch(() => null), p, modelo);
-			const f = await falhaDaResposta(r, modelo);
-			// Maior que o limite por minuto: aprende o limite e refaz o pedido com 80% dele, pela conta do Groq
-			// (a minha conta de tokens erra para menos ou para mais: a dele é a que vale)
-			if ((f.status === 413 || f.status === 429) && f.limite && f.limite.pedido > f.limite.limite && !f.porDia) {
-				if (/\(TPM\)|tokens per minute/i.test(f.detalhe)) tpmDoModelo.set(modelo, f.limite.limite);
-				const novoTeto = Math.floor((f.limite.limite * 0.8 * total) / f.limite.pedido);
-				if (novoTeto >= 1200 && novoTeto < total) {
-					teto = novoTeto;
-					continue;
-				}
-			}
-			// Limite por minuto: espera o que o Groq pedir (uma vez, se for pouco)
-			if (f.status === 429 && !f.porDia && !esperou && f.esperar !== null && f.esperar <= ESPERA_MAXIMA) {
-				esperou = true;
-				await dormir(f.esperar * 1000 + 250);
-				continue;
-			}
-			if (f.status === 400 && comRaciocinio && /reasoning/i.test(f.detalhe)) {
-				comRaciocinio = false;
-				continue;
-			}
-			if (f.status === 400 && formato === 'schema' && /response_format|json_schema|strict|schema/i.test(f.detalhe)) {
-				formato = 'json';
-				continue;
-			}
-			if (f.status === 400 && formato !== 'texto' && /json_validate_failed/i.test(f.detalhe) && !refezJson) {
-				refezJson = true;
-				formato = 'json';
-				continue;
-			}
-			// O modelo foi aposentado: passa para o melhor que a chave tiver
-			if ((f.status === 404 || MODELO_SUMIU.test(f.detalhe)) && !trocouModelo) {
-				trocouModelo = true;
-				await atualizarModelosDoGroq();
-				const novo = modeloDoGroq();
-				if (novo !== modelo) {
-					modelo = novo;
-					formato = formatoPara(p, modelo);
-					continue;
-				}
-			}
-			throw f;
 		}
-		throw new ErroDaIa('o Groq não aceitou o pedido', 'pedido');
+		return pedirAoGroq(p, chave, modeloDoGroq(), false);
 	});
+}
+
+async function pedirAoGroq(p: PedidoDaIa, chave: string, modeloInicial: string, comImagens: boolean): Promise<RespostaDaIa> {
+	let modelo = modeloInicial;
+	let formato = formatoPara(p, modelo);
+	let comRaciocinio = true;
+	let teto = MAX_PEDIDO;
+	let esperou = false;
+	let trocouModelo = false;
+	let refezJson = false;
+	// Com imagens: as falas podem trocar (imagens baixadas pelo bot) e as instruções podem ir na primeira fala
+	let pedido = p;
+	let baixou = false;
+	let sistemaNaFala = false;
+	for (let tentativa = 0; tentativa < 8; tentativa++) {
+		const imagens = comImagens ? Math.min(imagensQueCabem(modelo), contarImagens(pedido.falas)) : 0;
+		const espacoDoTexto = imagens ? Math.max(MIN_SEM_IMAGENS, Math.floor((tpmDoModelo.get(modelo) ?? TPM_PADRAO) * 0.95) - imagens * TOKENS_POR_IMAGEM) : Infinity;
+		const total = Math.min(tamanhoDoPedido(modelo, teto), espacoDoTexto);
+		const corpo = montarCorpo(pedido, modelo, formato, comRaciocinio, total, imagens, sistemaNaFala);
+		let r: Response;
+		try {
+			r = await (fetchDeTeste ?? fetch)(`${API}/chat/completions`, {
+				method: 'POST',
+				headers: { authorization: `Bearer ${chave}`, 'content-type': 'application/json' },
+				body: JSON.stringify(corpo),
+				signal: AbortSignal.timeout(TEMPO_DO_PEDIDO),
+			});
+		} catch {
+			throw new ErroDaIa('não consegui falar com o Groq', 'fora');
+		}
+		lerLimites(modelo, r.headers);
+		if (r.ok) return lerResposta(await r.json().catch(() => null), p, modelo);
+		const f = await falhaDaResposta(r, modelo);
+		// Maior que o limite por minuto: aprende o limite e refaz o pedido com 80% dele, pela conta do Groq
+		// (a minha conta de tokens erra para menos ou para mais: a dele é a que vale)
+		if ((f.status === 413 || f.status === 429) && f.limite && f.limite.pedido > f.limite.limite && !f.porDia) {
+			if (/\(TPM\)|tokens per minute/i.test(f.detalhe)) tpmDoModelo.set(modelo, f.limite.limite);
+			const novoTeto = Math.floor((f.limite.limite * 0.8 * total) / f.limite.pedido);
+			if (novoTeto >= 1200 && novoTeto < total) {
+				teto = novoTeto;
+				continue;
+			}
+		}
+		// Limite por minuto: espera o que o Groq pedir (uma vez, se for pouco)
+		if (f.status === 429 && !f.porDia && !esperou && f.esperar !== null && f.esperar <= ESPERA_MAXIMA) {
+			esperou = true;
+			await dormir(f.esperar * 1000 + 250);
+			continue;
+		}
+		if (f.status === 400 && comRaciocinio && /reasoning/i.test(f.detalhe)) {
+			comRaciocinio = false;
+			continue;
+		}
+		if (f.status === 400 && formato === 'schema' && /response_format|json_schema|strict|schema/i.test(f.detalhe)) {
+			formato = 'json';
+			continue;
+		}
+		if (f.status === 400 && formato !== 'texto' && /json_validate_failed/i.test(f.detalhe) && !refezJson) {
+			refezJson = true;
+			formato = 'json';
+			continue;
+		}
+		if (f.status === 400 && imagens) {
+			// O modelo não aceita instruções de sistema junto com imagens: elas vão no começo da primeira fala
+			if (!sistemaNaFala && /\bsystem\b/i.test(f.detalhe)) {
+				sistemaNaFala = true;
+				continue;
+			}
+			// O Groq não conseguiu abrir a imagem pelo link: o bot baixa e manda junto (as que não baixarem ficam de fora)
+			if (!baixou && /image|media|url|fetch|download|retriev/i.test(f.detalhe)) {
+				baixou = true;
+				pedido = { ...pedido, falas: await comImagensBaixadas(pedido.falas, imagens) };
+				if (contarImagens(pedido.falas)) continue;
+				throw f;
+			}
+		}
+		// O modelo foi aposentado: passa para o melhor que a chave tiver (o que vê imagens não troca: o pedido vai sem elas)
+		if (!comImagens && (f.status === 404 || MODELO_SUMIU.test(f.detalhe)) && !trocouModelo) {
+			trocouModelo = true;
+			await atualizarModelosDoGroq();
+			const novo = modeloDoGroq();
+			if (novo !== modelo) {
+				modelo = novo;
+				formato = formatoPara(p, modelo);
+				continue;
+			}
+		}
+		throw f;
+	}
+	throw new ErroDaIa('o Groq não aceitou o pedido', 'pedido');
 }
 
 // ---------- Testes ----------

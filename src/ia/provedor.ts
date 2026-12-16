@@ -6,7 +6,8 @@ import * as groq from './groq';
 export { ErroDaIa, type FalaParaIa, type Imagem, type ParteDoSistema, type PedidoDaIa, type RespostaDaIa, type TipoDeErroDaIa } from './comum';
 
 /**
- * Qual IA atende: o Claude (pago, o melhor, vê imagens) ou o Groq (grátis, com limite por dia).
+ * Qual IA atende: o Claude (pago, o melhor, vê imagens) ou o Groq (grátis, com limite por dia; vê
+ * imagens com o Qwen, quando a chave tem ele).
  * O dono do bot escolhe em /painel → Tickets → IA → Chave da IA. Vale a escolhida, se tiver chave;
  * senão, a outra (se tiver). Tudo o que usa a IA passa por aqui.
  */
@@ -16,7 +17,7 @@ export const PROVEDORES_DA_IA = ['claude', 'groq'] as const satisfies readonly P
 
 export const PROVEDORES: Record<ProvedorDaIa, { nome: string; rotulo: string; descricao: string; env: string }> = {
 	claude: { nome: 'Claude', rotulo: 'Claude (pago)', descricao: 'Da Anthropic. Pago por uso: o melhor atendimento e vê imagens.', env: 'ANTHROPIC_API_KEY' },
-	groq: { nome: 'Groq', rotulo: 'Groq (grátis)', descricao: 'Grátis, com limite de pedidos por dia. Não vê imagens.', env: 'GROQ_API_KEY' },
+	groq: { nome: 'Groq', rotulo: 'Groq (grátis)', descricao: 'Grátis, com limite de pedidos por dia. Vê imagens com o Qwen.', env: 'GROQ_API_KEY' },
 };
 
 const MODULO = 'ia-provedor';
@@ -32,8 +33,10 @@ export function provedorDaIa(): ProvedorDaIa {
 	return temChave(p) || !temChave(outroProvedor(p)) ? p : outroProvedor(p);
 }
 
-/** Se a IA de agora vê imagens (o Claude vê; o Groq recebe só um aviso de que há imagem). */
-export const iaVeImagens = () => provedorDaIa() === 'claude';
+/** Se a IA de agora vê imagens (o Claude vê; o Groq, com um modelo que vê imagens na chave). */
+export const iaVeImagens = () => provedorDaIa() === 'claude' || groq.groqVeImagens();
+/** Um pedido com imagem que deu erro vale a pena de novo sem as imagens? (o Groq já tenta sem elas sozinho) */
+export const refazerSemImagens = () => provedorDaIa() === 'claude';
 
 export function usarProvedor(p: ProvedorDaIa) {
 	salvarModulo(GLOBAL, MODULO, { provedor: p });
