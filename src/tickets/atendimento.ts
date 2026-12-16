@@ -16,7 +16,7 @@ import { icone } from '../emojis';
 import { estado } from '../estado';
 import { aprender, type FalaParaAprender } from '../ia/aprendizado';
 import { iaConfigurada } from '../ia/provedor';
-import { verIa } from '../ia/dados';
+import { dentroDoLimiteDiario, verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -94,6 +94,16 @@ export function ehDaEquipe(member: GuildMember, o?: Pick<OpcaoDeTicket, 'cargos'
 /** A IA pode atender nesse servidor agora? (tem a chave, está ligada e o bot lê as mensagens: Message Content Intent) */
 export function iaDisponivel(guildId: string): boolean {
 	return iaConfigurada() && estado.intentConteudo && verIa(guildId).ligada;
+}
+
+/** Com a IA ligada, o que impede ela de responder agora (vazio: nada). O painel mostra, e quem é da equipe e marca o bot num canal de dúvidas fica sabendo. */
+export function porQueAIaEstaParada(guildId: string): string[] {
+	const c = verIa(guildId);
+	return [
+		!iaConfigurada() && 'falta a chave da IA (o dono do bot conecta em **Chave da IA**)',
+		!estado.intentConteudo && 'falta ativar a Message Content Intent no Developer Portal',
+		!dentroDoLimiteDiario(guildId) && `os ${c.limites.porDia} pedidos de hoje acabaram (dá para aumentar em **Nome e limites**)`,
+	].filter((t): t is string => typeof t === 'string');
 }
 
 // ---------- Abrir ----------

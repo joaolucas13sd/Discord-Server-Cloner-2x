@@ -93,7 +93,8 @@ const REGRAS_DA_DUVIDA = `
 Você responde perguntas num canal público de dúvidas do servidor da loja.
 - acao "responder": a pergunta é sobre a loja e as informações respondem com certeza. Responda curto (até 600 caracteres), direto para a pessoa.
 - acao "nao_sei": é uma pergunta, mas as informações não respondem com certeza, ou ela precisa de atendimento (pedido, pagamento, problema com compra, conta). A mensagem pode ficar vazia: o bot avisa a pessoa para abrir um ticket.
-- acao "ignorar": não é uma pergunta para a loja (agradecimento, conversa, brincadeira, mensagem para outra pessoa). A mensagem fica vazia.`;
+- acao "ignorar": não é uma pergunta para a loja (agradecimento, conversa, brincadeira, mensagem para outra pessoa). A mensagem fica vazia.
+- Se o cabeçalho diz que a pessoa marcou você, ela quer falar com você: não use "ignorar" (num cumprimento, cumprimente e pergunte como pode ajudar).`;
 
 /** O que a equipe ensinou e o que a IA aprendeu com ela. */
 function blocoDaEquipe(c: Readonly<ConfigIa>): string {
@@ -173,10 +174,11 @@ export async function decidirNoTicket(guildId: string, ctx: ContextoDoTicket, co
 
 // ---------- Canal de dúvidas ----------
 
-export async function decidirNaDuvida(guildId: string, servidor: string, autor: string, pergunta: string, imagens: string[] = []): Promise<DecisaoNaDuvida> {
+/** `marcou`: a pessoa marcou o bot na mensagem (quer falar com a IA). */
+export async function decidirNaDuvida(guildId: string, servidor: string, autor: string, pergunta: string, imagens: string[] = [], marcou = false): Promise<DecisaoNaDuvida> {
 	const r = await perguntarJson<Partial<DecisaoNaDuvida>>({
 		sistema: sistema(guildId, servidor, 'duvida'),
-		falas: [{ papel: 'user', texto: `[Pergunta de ${autor} no canal de dúvidas · Agora: ${agora()}]\n${pergunta}`, imagens: imagens.map((url) => ({ url })) }],
+		falas: [{ papel: 'user', texto: `[Pergunta de ${autor} no canal de dúvidas${marcou ? ' · marcou você' : ''} · Agora: ${agora()}]\n${pergunta}`, imagens: imagens.map((url) => ({ url })) }],
 		formato: SCHEMA_DUVIDA,
 		esforco: 'low',
 		maxTokens: 3000,

@@ -7,7 +7,7 @@ import { iaConfigurada, iaVeImagens, traduzirErro, type TipoDeErroDaIa } from '.
 import { contarPedido, dentroDoLimiteDiario, lerIa, salvarIa, verIa, type ConfigIa } from '../ia/dados';
 import { trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { aoApagarCanal, atualizarAbertura, chamarEquipe, ehDaEquipe, estaFechando, iaDisponivel, mudarTicket } from './atendimento';
+import { aoApagarCanal, atualizarAbertura, chamarEquipe, ehDaEquipe, estaFechando, iaDisponivel, mudarTicket, porQueAIaEstaParada } from './atendimento';
 import {
 	acharOpcao,
 	acharPainel,
@@ -27,7 +27,7 @@ import { avisoNoTicket } from './mensagens';
  * - no ticket, a equipe escrevendo para a IA (e pode assumir o ticket sozinha); o cliente
  *   escrevendo faz a IA responder (depois de alguns segundos, para juntar mensagens seguidas);
  * - no canal de dúvidas, a IA responde as perguntas, avisa para abrir um ticket quando não
- *   sabe e aprende com as respostas da equipe.
+ *   sabe e aprende com as respostas da equipe (que só recebe resposta quando marca o bot).
  */
 
 /** Espera depois da última mensagem do cliente (ele costuma mandar várias seguidas). */
@@ -350,24 +350,48 @@ export function textoNaoSei(guild: Guild, c: Readonly<ConfigIa>): string {
 	return `${icone('info')} Não consigo responder essa pergunta. Abra um ticket de atendimento${canal ? ` em <#${canal}>` : ''} que a equipe te ajuda.`;
 }
 
+/** Um "oi" com o bot marcado, que a IA achou que não era pergunta: o bot cumprimenta em vez de ficar calado. */
+const CUMPRIMENTO = 'Oi! Em que posso ajudar? Pode mandar a sua dúvida sobre a loja.';
+
+/** Como o bot aparece marcado no texto: @bot ou o cargo dele. Responder uma mensagem do bot também marca ele, mas sem escrever isso no texto: não conta. */
+function marcacoesDoBot(m: Message<true>): string[] {
+	const id = m.client.user.id;
+	const cargo = m.guild.members.me?.roles.botRole?.id;
+	return [`<@${id}>`, `<@!${id}>`, ...(cargo ? [`<@&${cargo}>`] : [])];
+}
+
 async function naDuvida(m: Message<true>, c: Readonly<ConfigIa>) {
 	if (!c.duvidas.canais.includes(m.channelId) || !m.member) return;
+	// Marcar o bot chama a IA: ela responde até quem é da equipe (é assim que a equipe testa)
+	const marcas = marcacoesDoBot(m);
+	const marcou = marcas.some((x) => m.content.includes(x));
+	const daEquipe = ehDaEquipe(m.member);
 	// A equipe respondendo alguém: a IA aprende com a resposta (e não responde a equipe)
-	if (ehDaEquipe(m.member)) return aprenderComAEquipe(m);
+	if (daEquipe && !marcou) return aprenderComAEquipe(m);
+	// A equipe chamou a IA, mas ela está parada: o bot diz o que falta
+	const parada = daEquipe ? porQueAIaEstaParada(m.guildId) : [];
+	if (parada.length) {
+		await m
+			.reply({ content: `${icone('aviso')} Não consigo responder agora: ${parada.join(' · ')}. Veja em **/painel → Tickets → IA de atendimento**.`, allowedMentions: { parse: [], repliedUser: true } })
+			.catch((e) => console.warn('Não consegui avisar a equipe no canal de dúvidas:', explicarErro(e)));
+		return;
+	}
 	if (!iaDisponivel(m.guildId)) return;
-	const texto = m.content.trim().slice(0, MAX_POR_MENSAGEM);
+	// A marcação vira o nome da IA: ela entende que foi chamada (e não precisa do número do bot)
+	const texto = marcas.reduce((t, x) => t.split(x).join(`@${c.nome}`), m.content).trim().slice(0, MAX_POR_MENSAGEM);
 	const imagens = imagensDa(m);
-	if (texto.replace(/<a?:\w+:\d+>|\p{Extended_Pictographic}|\s/gu, '').length < 3 && !imagens.length) return;
-	// Respondendo outra pessoa: é conversa entre membros. Respondendo a IA: continua a dúvida
+	if (!marcou && texto.replace(/<a?:\w+:\d+>|\p{Extended_Pictographic}|\s/gu, '').length < 3 && !imagens.length) return;
+	// Respondendo outra pessoa: é conversa entre membros (a não ser que marque o bot). Respondendo a IA: continua a dúvida
 	let anterior = '';
 	if (m.reference?.messageId) {
 		const ref = await m.fetchReference().catch(() => null);
-		if (!ref || ref.author.id !== m.client.user.id) return;
-		anterior = semRodape(ref.content).slice(0, 1500);
+		if (ref?.author.id === m.client.user.id) anterior = semRodape(ref.content).slice(0, 1500);
+		else if (!marcou) return;
 	}
 	const chave = `${m.guildId}:${m.author.id}`;
 	const agora = Date.now();
-	if (agora - (ultimaDuvida.get(chave) ?? 0) < c.duvidas.espera * 1000) return;
+	// A espera entre perguntas é para os membros; a equipe testando não espera
+	if (!daEquipe && agora - (ultimaDuvida.get(chave) ?? 0) < c.duvidas.espera * 1000) return;
 	ultimaDuvida.set(chave, agora);
 	if (ultimaDuvida.size > 5000) ultimaDuvida.clear();
 
@@ -377,11 +401,13 @@ async function naDuvida(m: Message<true>, c: Readonly<ConfigIa>) {
 		void m.channel.sendTyping().catch(() => {});
 		const pergunta = anterior ? `(Respondendo à resposta anterior do assistente: "${anterior}")\n${texto}` : texto;
 		try {
-			decisao = await semImagensSePrecisar((comImagens) => decidirNaDuvida(m.guildId, m.guild.name, m.member!.displayName, pergunta, comImagens ? imagens : []), imagens.length > 0);
+			decisao = await semImagensSePrecisar((comImagens) => decidirNaDuvida(m.guildId, m.guild.name, m.member!.displayName, pergunta, comImagens ? imagens : [], marcou), imagens.length > 0);
 		} catch (e) {
 			console.warn(`A IA não respondeu a dúvida em ${m.guild.name}:`, traduzirErro(e).message);
 		}
 	}
+	// Marcaram o bot só para dar oi: ele cumprimenta em vez de ficar calado
+	if (decisao.acao === 'ignorar' && marcou) decisao = { acao: 'responder', mensagem: CUMPRIMENTO };
 	if (decisao.acao === 'ignorar') return;
 	const ci = lerIa(m.guildId);
 	const resposta = decisao.acao === 'responder' ? `${decisao.mensagem}\n${rodapeDaIa(ci)}` : textoNaoSei(m.guild, ci);
