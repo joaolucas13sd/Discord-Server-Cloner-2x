@@ -57,6 +57,20 @@ let ultimoAviso = '';
 /** O último erro ao ler as compras (o painel mostra). */
 export let erroDaLeitura: { tipo: TipoDeErro; motivo: string; em: number } | null = null;
 
+/** Quem mais quer saber das compras novas, além do canal de compras (ex.: a DM e o cargo das Vendas no Discord). */
+export interface OuvinteDasCompras {
+	/** Os servidores interessados e desde quando (ms): as compras aprovadas antes disso ficam de fora. */
+	servidores(client: Client): { guild: Guild; desde: number }[];
+	aoComprar(client: Client, guild: Guild, compra: Compra): Promise<void>;
+}
+const ouvintes = new Set<OuvinteDasCompras>();
+
+/** Passa a avisar `o` de cada compra nova. Devolve a função que para. */
+export function ouvirCompras(o: OuvinteDasCompras): () => void {
+	ouvintes.add(o);
+	return () => void ouvintes.delete(o);
+}
+
 // ---------- Imagens ----------
 
 const imagens = new Map<string, { px: Pixels | null; em: number }>();
@@ -317,12 +331,13 @@ export async function verificarCompras(client = cliente): Promise<number> {
 	// Com outra chave (trocada no painel ou no .env), tento de novo na hora
 	if (pausa && Date.now() < pausa.ate && pausa.chave === chaveDaLoja()) return 0;
 	const ligados = servidoresLigados(client);
-	if (!ligados.length) return 0;
+	const outros = [...ouvintes].map((o) => ({ o, lista: o.servidores(client) })).filter((x) => x.lista.length);
+	if (!ligados.length && !outros.length) return 0;
 	olhando = true;
 	try {
 		const agora = Date.now();
 		const leitura = lerLeitura();
-		const inicio = leitura.ate ?? Math.min(...ligados.map((l) => l.desde));
+		const inicio = leitura.ate ?? Math.min(...ligados.map((l) => l.desde), ...outros.flatMap((x) => x.lista.map((l) => l.desde)));
 		const depois = Math.max(inicio - SOBREPOR, agora - MAX_ATRASO);
 		let compras: Compra[];
 		try {
@@ -336,9 +351,14 @@ export async function verificarCompras(client = cliente): Promise<number> {
 		ultimoAviso = '';
 		const novas = compras.filter((c) => !Object.hasOwn(leitura.vistas, c.id) && c.pagoEm > agora - MAX_ATRASO);
 		const agoraVai = novas.slice(0, MAX_POR_VEZ);
-		const ctx = agoraVai.length ? await contextoDasCompras() : null;
+		const ctx = agoraVai.length && ligados.length ? await contextoDasCompras() : null;
 		for (const c of agoraVai) {
 			for (const { guild, desde } of ligados) if (c.pagoEm > desde) await postarCompra(client, guild, c, ctx!);
+			for (const { o, lista } of outros) {
+				for (const { guild, desde } of lista) {
+					if (c.pagoEm > desde) await o.aoComprar(client, guild, c).catch((e: unknown) => console.warn(`Compras em "${guild.name}": ${explicarErro(e)}`));
+				}
+			}
 			leitura.vistas[c.id] = c.pagoEm;
 		}
 		// Com compras para depois, a próxima consulta começa na última postada; senão, agora

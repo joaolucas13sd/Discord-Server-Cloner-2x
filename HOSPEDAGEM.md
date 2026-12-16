@@ -25,7 +25,7 @@ Convide o bot com a permissão **Administrator** (OAuth2 → URL Generator → s
 
 ### Chave da loja (Produtos e Sorteio diário)
 
-Os Produtos e o Sorteio diário leem a sua loja na Ereemby. Crie uma chave **v2** com a permissão `products:read` no painel da Ereemby (página de API); para o Canal de compras, marque também `orders:read` (e `customers:read`, se quiser mostrar quem comprou) e, com o bot ligado, cole no Discord: `/painel` → **Produtos** → **Conectar loja** (só o dono do bot vê o formulário funcionar). Não precisa mexer no zip nem reiniciar.
+Os Produtos e o Sorteio diário leem a sua loja na Ereemby. Crie uma chave **v2** com a permissão `products:read` no painel da Ereemby (página de API); para o Canal de compras, marque também `orders:read` (e `customers:read`, se quiser mostrar quem comprou); para as Vendas no Discord, `coupons:read`, `orders:read` e `customers:read`. Com o bot ligado, cole no Discord: `/painel` → **Produtos** → **Conectar loja** (só o dono do bot vê o formulário funcionar). Não precisa mexer no zip nem reiniciar.
 
 Se preferir, coloque a chave em `EREEMBY_API_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. A chave do `.env` vale mais que a do painel.
 
@@ -86,7 +86,7 @@ docker build -t bot-anuncios .
 docker run -d --name bot-anuncios --restart unless-stopped \
   -e DISCORD_TOKEN=seu_token -v bot-dados:/app/data bot-anuncios
 ```
-Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave`, para o token do tema, `-e EREEMBY_THEME_TOKEN=seu_token`, para a chave da IA, `-e ANTHROPIC_API_KEY=sua_chave` (Claude) ou `-e GROQ_API_KEY=sua_chave` (Groq), e para o segundo bot do Enviar DM, `-e DM_BOT_TOKEN=token_do_2o_bot` (ou conecte tudo pelo `/painel`). O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, leilões, tickets, o que a IA aprendeu, produtos e atualizações já postados, as chaves e os tokens colados no painel, backups, convites e proteção) entre atualizações.
+Para a chave da loja, acrescente `-e EREEMBY_API_KEY=sua_chave`, para o token do tema, `-e EREEMBY_THEME_TOKEN=seu_token`, para a chave da IA, `-e ANTHROPIC_API_KEY=sua_chave` (Claude) ou `-e GROQ_API_KEY=sua_chave` (Groq), e para o segundo bot do Enviar DM, `-e DM_BOT_TOKEN=token_do_2o_bot` (ou conecte tudo pelo `/painel`). O volume `bot-dados` guarda tudo o que o bot salva (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, leilões, tickets, o que a IA aprendeu, produtos e atualizações já postados, a vitrine e os avisos de estoque das vendas, as chaves e os tokens colados no painel, backups, convites e proteção) entre atualizações.
 
 ### Com pm2
 ```bash

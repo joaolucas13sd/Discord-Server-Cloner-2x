@@ -26,6 +26,8 @@ import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
 import * as tema from './tema/painel';
 import * as tickets from './tickets/comando';
+import * as vendasCliente from './vendas/cliente';
+import * as vendas from './vendas/painel';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 
 /** Todos os comandos de barra do bot. */
@@ -47,6 +49,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	atualizacoes,
 	divulgacao,
 	compras,
+	vendas,
+	vendasCliente,
 	automacoes,
 	lock,
 	feedbacks,
@@ -82,6 +86,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	atu: ['produtos'],
 	div: ['produtos'],
 	cmp: ['produtos'],
+	vnd: ['produtos'],
 	auto: ['automaticas', 'automacoes'],
 	lock: ['automacoes'],
 	fb: ['automacoes'],

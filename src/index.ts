@@ -41,6 +41,7 @@ import { aoMensagemModeracao } from './protecao/moderacao';
 import { iniciarSorteioDiario, pararSorteioDiario } from './sorteios/diario';
 import { iniciarSorteador, pararSorteador } from './sorteios/sorteador';
 import { iniciarRelogioDosTickets, pararRelogioDosTickets } from './tickets/atendimento';
+import { iniciarVendas, pararVendas } from './vendas/vendas';
 import { aoApagarCanalDosTickets, aoMensagemTickets, iaEmUso } from './tickets/eventos';
 
 const token = process.env.DISCORD_TOKEN?.trim();
@@ -105,6 +106,7 @@ function pararRelogios() {
 	pararProdutos();
 	pararDivulgacao();
 	pararCompras();
+	pararVendas();
 	pararAtualizacoes();
 	pararBackups();
 	pararRelogioDosTickets();
@@ -178,6 +180,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarProdutos(c);
 		iniciarDivulgacao(c);
 		iniciarCompras(c);
+		iniciarVendas(c);
 		iniciarAtualizacoes(c);
 		iniciarBackups(c);
 		iniciarRelogioDosTickets(c);

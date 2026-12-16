@@ -165,7 +165,7 @@ export interface DadosDaVitrine {
 const linkValido = (url: string | null | undefined): url is string => !!url && /^https?:\/\/[^\s()<>]+$/i.test(url) && url.length <= 512;
 
 /** Um ícone para cada categoria, pelo nome dela. */
-function iconeDaCategoria(nome: string): NomeIcone {
+export function iconeDaCategoria(nome: string): NomeIcone {
 	const n = nome
 		.normalize('NFD')
 		.replace(/[\u0300-\u036f]/g, '')

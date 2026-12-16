@@ -102,6 +102,14 @@ export interface Produto {
 	images: Imagem[] | null;
 	created_at: string;
 	updated_at?: string;
+	/** Em destaque na loja. */
+	featured?: boolean;
+	/** Quantos já foram vendidos (o site esconde com hide_sold_count). */
+	sold_count?: number | null;
+	hide_sold_count?: boolean;
+	/** Quantidade mínima e máxima por compra (null = sem limite). */
+	min_quantity?: number | null;
+	max_quantity?: number | null;
 }
 
 export interface Variante {
@@ -132,6 +140,8 @@ export interface Catalogo {
 	categorias: Map<string, string>;
 	/** Endereço da página de cada categoria no site. */
 	paginasDasCategorias: Map<string, string>;
+	/** A categoria de cima de cada subcategoria. */
+	paisDasCategorias: Map<string, string>;
 	buscadoEm: number;
 }
 
@@ -273,16 +283,18 @@ async function sincronizar(conferir: Set<string>): Promise<Catalogo> {
 	for (const lista of porProduto.values()) lista.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 	const categorias = new Map<string, string>();
 	const paginasDasCategorias = new Map<string, string>();
-	const percorrer = (lista: Categoria[], pai?: string) => {
+	const paisDasCategorias = new Map<string, string>();
+	const percorrer = (lista: Categoria[], pai?: { id: string; nome: string }) => {
 		for (const c of lista) {
 			const nome = c.name.trim();
-			categorias.set(c.id, pai ? `${pai} › ${nome}` : nome);
+			categorias.set(c.id, pai ? `${pai.nome} › ${nome}` : nome);
+			if (pai) paisDasCategorias.set(c.id, pai.id);
 			if (typeof c.url === 'string' && /^https?:\/\//i.test(c.url)) paginasDasCategorias.set(c.id, c.url);
-			if (c.subcategories?.length) percorrer(c.subcategories, nome);
+			if (c.subcategories?.length) percorrer(c.subcategories, { id: c.id, nome });
 		}
 	};
 	percorrer(arvore);
-	return { produtos, variantes, porProduto, categorias, paginasDasCategorias, buscadoEm: Date.now() };
+	return { produtos, variantes, porProduto, categorias, paginasDasCategorias, paisDasCategorias, buscadoEm: Date.now() };
 }
 
 /**
@@ -313,6 +325,9 @@ export function esquecerLoja() {
 	buscarLoja.esquecer();
 	catalogo = undefined;
 	espelho = null;
+	variacoesGuardadas.clear();
+	variacoesBuscando.clear();
+	cuponsGuardados.clear();
 }
 
 /** Confere a chave na Ereemby (a loja e a leitura dos produtos) e, se funcionar, guarda para usar no lugar da do .env vazio. */
@@ -409,10 +424,10 @@ const MAX_PAGINAS_DE_PEDIDOS = 3;
  * As compras aprovadas depois de `depois` (ms), da mais antiga para a mais nova. Só leitura
  * (permissão orders:read): nunca marca pedido como pago nem mexe nas entregas.
  */
-export async function buscarComprasPagas(depois: number): Promise<Compra[]> {
+export async function buscarComprasPagas(depois: number, maxPaginas = MAX_PAGINAS_DE_PEDIDOS): Promise<Compra[]> {
 	const compras: Compra[] = [];
 	let cursor: string | undefined;
-	for (let n = 0; n < MAX_PAGINAS_DE_PEDIDOS; n++) {
+	for (let n = 0; n < maxPaginas; n++) {
 		const params: Record<string, string | number> = { payment_status: 'paid', order_by: '-paid_at', paid_after: new Date(depois).toISOString(), page_size: 100 };
 		if (cursor) params.cursor = cursor;
 		const pagina = await pedir<{ items?: unknown[]; next_cursor?: string | null }>('/orders', params, chaveDaLoja(), 'orders:read');
@@ -429,6 +444,159 @@ export async function buscarComprasPagas(depois: number): Promise<Compra[]> {
 /** Confere se a chave lê os pedidos (pede um só). */
 export async function conferirPedidos(): Promise<void> {
 	await pedir('/orders', { page_size: 1 }, chaveDaLoja(), 'orders:read');
+}
+
+// ---------- Vendas no Discord: estoque exato, cupons e as compras de um cliente ----------
+
+/** Por quanto tempo reaproveito as variações de um produto (o estoque exato). */
+const VALIDADE_DAS_VARIACOES = 60_000;
+/** Produtos com as variações guardadas: os mais antigos saem primeiro. */
+const MAX_VARIACOES_GUARDADAS = 200;
+const variacoesGuardadas = new Map<string, { lista: Variante[]; em: number }>();
+const variacoesBuscando = new Map<string, Promise<Variante[]>>();
+
+/**
+ * As variações ativas e inativas de um produto, com o estoque exato e na ordem da loja. O estoque
+ * muda sem mexer no updated_at, então a cópia do catálogo pode estar atrasada: aqui vem da loja
+ * (um pedido por produto, reaproveitado por 1 minuto; dois pedidos juntos viram um só).
+ */
+export function variacoesDoProduto(produtoId: string, { atualizar = false } = {}): Promise<Variante[]> {
+	const guardada = variacoesGuardadas.get(produtoId);
+	if (!atualizar && guardada && Date.now() - guardada.em < VALIDADE_DAS_VARIACOES) return Promise.resolve(guardada.lista);
+	const andando = variacoesBuscando.get(produtoId);
+	if (andando) return andando;
+	const minha = geracao;
+	const busca = todasAsPaginas('/variants', { product: produtoId }, guardarVariante)
+		.then((lista) => {
+			const delas = lista.filter((v) => v.product_id === produtoId).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+			if (minha === geracao) {
+				variacoesGuardadas.delete(produtoId);
+				variacoesGuardadas.set(produtoId, { lista: delas, em: Date.now() });
+				while (variacoesGuardadas.size > MAX_VARIACOES_GUARDADAS) variacoesGuardadas.delete(variacoesGuardadas.keys().next().value!);
+			}
+			return delas;
+		})
+		.finally(() => {
+			if (variacoesBuscando.get(produtoId) === busca) variacoesBuscando.delete(produtoId);
+		});
+	variacoesBuscando.set(produtoId, busca);
+	return busca;
+}
+
+/** As variações guardadas de um produto (mesmo vencidas), sem pedir de novo. */
+variacoesDoProduto.agora = (produtoId: string): Variante[] | undefined => variacoesGuardadas.get(produtoId)?.lista;
+
+/** Um cupom da loja, só com o que a conferência no Discord precisa. Valores em centavos. */
+export interface Cupom {
+	codigo: string;
+	/** Porcentagem de desconto (1 a 100), ou null quando o desconto é um valor fixo. */
+	porcentagem: number | null;
+	/** Valor fixo de desconto, ou null quando é porcentagem. */
+	valor: number | null;
+	/** Desconto máximo (null = sem teto). */
+	teto: number | null;
+	/** Compra mínima e máxima dos itens que o cupom aceita (null = sem limite). */
+	minimo: number | null;
+	maximo: number | null;
+	usos: number;
+	maxUsos: number | null;
+	/** Vale de / até (ms; null = sem data). */
+	inicio: number | null;
+	fim: number | null;
+	ativo: boolean;
+	/** Quantas vezes cada cliente pode usar (null = sem limite). */
+	porCliente: number | null;
+	/** Formas de pagamento aceitas (vazio = todas). */
+	metodos: string[];
+	/** Onde ele vale (tudo vazio = no carrinho inteiro). */
+	produtos: string[];
+	categorias: string[];
+	variacoes: string[];
+}
+
+/** Códigos de cupom aceitos na conferência (o resto nem vai para a loja). */
+export const CODIGO_DE_CUPOM = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
+const VALIDADE_DO_CUPOM = 60_000;
+const MAX_CUPONS_GUARDADOS = 300;
+/** Guardo também os códigos que não existem: tentar de novo logo não vai à loja. */
+const cuponsGuardados = new Map<string, { cupom: Cupom | null; em: number }>();
+
+const listaDeTextos = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : []);
+const instanteOuNada = (v: unknown) => {
+	const t = Date.parse(texto(v) ?? '');
+	return Number.isFinite(t) ? t : null;
+};
+
+/** O cupom da loja, só com os campos que interessam (nada de quem usou). */
+export function lerCupom(bruto: unknown): Cupom | null {
+	if (!bruto || typeof bruto !== 'object') return null;
+	const c = bruto as Record<string, unknown>;
+	const codigo = texto(c.code);
+	if (!codigo) return null;
+	const porcentagem = inteiro(c.percent_off);
+	const valor = inteiro(c.amount_off);
+	if (porcentagem === null && valor === null) return null;
+	return {
+		codigo,
+		porcentagem: porcentagem === null ? null : Math.min(100, Math.max(0, porcentagem)),
+		valor: valor === null ? null : Math.max(0, valor),
+		teto: inteiro(c.max_discount_amount),
+		minimo: inteiro(c.min_order_amount),
+		maximo: inteiro(c.max_order_amount),
+		usos: Math.max(0, inteiro(c.use_count) ?? 0),
+		maxUsos: inteiro(c.max_uses),
+		inicio: instanteOuNada(c.starts_at),
+		fim: instanteOuNada(c.ends_at),
+		ativo: c.active === true,
+		porCliente: inteiro(c.max_uses_per_customer),
+		metodos: listaDeTextos(c.payment_methods),
+		produtos: listaDeTextos(c.product_ids),
+		categorias: listaDeTextos(c.category_ids),
+		variacoes: listaDeTextos(c.variant_ids),
+	};
+}
+
+/**
+ * O cupom com esse código (sem diferença entre maiúsculas e minúsculas), ou null se ele não existe.
+ * Só leitura (permissão coupons:read). Reaproveita a resposta por 1 minuto, até a de "não existe".
+ */
+export async function buscarCupom(codigo: string): Promise<Cupom | null> {
+	const limpo = codigo.trim();
+	if (!CODIGO_DE_CUPOM.test(limpo)) return null;
+	const chave = limpo.toUpperCase();
+	const guardado = cuponsGuardados.get(chave);
+	if (guardado && Date.now() - guardado.em < VALIDADE_DO_CUPOM) return guardado.cupom;
+	const minha = geracao;
+	const pagina = await pedir<{ items?: unknown[] }>('/coupons', { code: limpo, page_size: 5 }, chaveDaLoja(), 'coupons:read');
+	const cupom = (pagina.items ?? []).map(lerCupom).find((c) => c?.codigo.toUpperCase() === chave) ?? null;
+	if (minha === geracao) {
+		cuponsGuardados.delete(chave);
+		cuponsGuardados.set(chave, { cupom, em: Date.now() });
+		while (cuponsGuardados.size > MAX_CUPONS_GUARDADOS) cuponsGuardados.delete(cuponsGuardados.keys().next().value!);
+	}
+	return cupom;
+}
+
+/**
+ * As últimas compras aprovadas de quem ligou essa conta do Discord à loja (pelo e-mail da conta),
+ * da mais nova para a mais antiga. Só leitura (orders:read e customers:read). Como sempre, só o que
+ * lerCompra guarda: nada do que foi entregue, do e-mail ou do código Pix.
+ */
+export async function buscarComprasDoCliente(discordId: string, max = 10): Promise<Compra[]> {
+	if (!/^\d{5,25}$/.test(discordId)) return [];
+	const pagina = await pedir<{ items?: unknown[] }>(
+		'/orders',
+		{ discord_id: discordId, payment_status: 'paid', order_by: '-paid_at', page_size: Math.min(25, Math.max(1, max)) },
+		chaveDaLoja(),
+		'orders:read e customers:read',
+	);
+	const lidas = (pagina.items ?? []).map(lerCompra).filter((c): c is Compra => !!c);
+	// Sem customers:read a loja manda os pedidos sem o cliente: não dá para saber de quem são
+	if (lidas.length && lidas.every((c) => !c.cliente.discordId)) throw new ErroDaLoja('a chave da loja não tem a permissão customers:read', 'permissao');
+	return lidas
+		.filter((c) => c.cliente.discordId === discordId)
+		.sort((a, b) => b.pagoEm - a.pagoEm)
+		.slice(0, max);
 }
 
 // ---------- Blog (base de conhecimento da IA de atendimento) ----------

@@ -90,6 +90,8 @@ import {
 	visaoDaAba,
 	type ResultadoDoPerfil,
 } from './brawl';
+import { ID_VND } from '../vendas/ids';
+import { situacaoDasVendas } from '../vendas/vendas';
 import { ID_ATU, ID_DIV, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
 import { cartaoMinecraft, cartaoPronto, pedidoDoCartao } from './minecraft';
@@ -171,7 +173,7 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 	const loja = buscarLoja.agora()?.name.trim();
 	const topo = [
 		`## ${icone('sacola')} Produtos`,
-		`-# Posts automáticos da loja${loja ? ` **${escapeMarkdown(loja)}**` : ''}: a divulgação, as compras, produtos novos, jogos novos, contas novas no estoque e as atualizações do site.`,
+		`-# A loja${loja ? ` **${escapeMarkdown(loja)}**` : ''} no Discord: a divulgação, as compras, as vendas por aqui, jogos novos, contas novas no estoque e as atualizações do site.`,
 	];
 	if (aviso) topo.push(aviso);
 	const itens: ItemDoContainer[] = [
@@ -187,7 +189,15 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 			botao(ID_CMP.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
 		),
 	];
+	// No lugar dos posts automáticos de "Produtos" (que agora ficam dentro das vendas, em Produtos novos)
+	itens.push(
+		secao(
+			`${icone('carrinho')} **Vendas no Discord** · ${situacaoDasVendas(guild)}\n-# Os produtos do site à venda aqui: vitrine, posts de produto, estoque de agora, cupom, avisos de estoque e o cargo de cliente. O pagamento é no site.`,
+			botao(ID_VND.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
+		),
+	);
 	for (const tipo of TIPOS_DE_POST) {
+		if (tipo === 'outros') continue;
 		const t = TEXTOS[tipo];
 		itens.push(
 			secao(
@@ -367,7 +377,8 @@ export function painelTipo(guild: Guild, tipo: TipoDePost, aviso?: string): Pain
 	return painel(
 		container(itens, cfg.cor),
 		linha(
-			botao(ID_PROD.inicio, 'Voltar', { emoji: icone('voltar') }),
+			// Os posts de Produtos novos ficam dentro das Vendas no Discord
+			botao(tipo === 'outros' ? ID_VND.abrir : ID_PROD.inicio, 'Voltar', { emoji: icone('voltar') }),
 			botao(`${ID_PROD.previa}:${tipo}`, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho'), desativado: !conectada || (tipo !== 'outros' && !cfg.produtos.length) }),
 		),
 	);
@@ -545,8 +556,8 @@ function aplicarEscolha(cfg: ConfigPostagem, cat: Catalogo, pagina: number, valo
 /** O formulário da chave da loja (o Tema da loja usa o mesmo, com outro customId). */
 export function modalChave(temChave: boolean, customId: string = MODAL_PROD.chave) {
 	const linhas = [
-		'Cole a chave da API **v2** da sua loja (painel da Ereemby → API), com a permissão **products:read**. Para o **Canal de compras**, também **orders:read** (e **customers:read** para mostrar quem comprou).',
-		'-# Eu só leio: nunca mexo nos produtos, no estoque ou nos pedidos. O que foi entregue aos clientes eu descarto na hora. A chave fica guardada só no bot e não aparece em nenhum painel.',
+		'Cole a chave da API **v2** da sua loja (painel da Ereemby → API), com a permissão **products:read**. Para o **Canal de compras**, também **orders:read** (e **customers:read** para mostrar quem comprou). Para as **Vendas no Discord**, **coupons:read**, **orders:read** e **customers:read**.',
+		'-# Eu só leio: nunca mexo nos produtos, nos cupons, no estoque ou nos pedidos. O que foi entregue aos clientes eu descarto na hora. A chave fica guardada só no bot e não aparece em nenhum painel.',
 	];
 	if (temChave) linhas.push('-# Deixe vazio para desconectar a loja.');
 	return new ModalBuilder()
