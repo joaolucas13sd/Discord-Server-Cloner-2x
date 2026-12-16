@@ -17,7 +17,7 @@ import { MODELOS, modeloDaIa, type ModeloDaIa } from '../ia/claude';
 import { descricaoDoModeloDoGroq, limitesDoGroq, modeloDoGroq, modelosDoGroq, nomeDoModeloDoGroq } from '../ia/groq';
 import { PROVEDORES, PROVEDORES_DA_IA, iaConfigurada, nomeCurtoDoModelo, nomeDoModelo, origemDaChave, outroProvedor, provedorDaIa, temChave } from '../ia/provedor';
 import { baseAtualizando, baseDoSite } from '../ia/conhecimento';
-import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, usoDeHoje, verIa, type Licao } from '../ia/dados';
+import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, dentroDoLimiteDiario, usoDeHoje, verIa, type Licao } from '../ia/dados';
 import { ID_PAINEL } from '../painel/ids';
 import { cargosDeSuporte } from '../permissoes';
 import {
@@ -620,6 +620,17 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 	if (provedor === 'groq' && origem) linhas.push(`-# ${icone('info')} O Groq não vê imagens: quando o cliente manda um print importante, a IA chama a equipe.`);
 	if (origem && temChave(outroProvedor(provedor))) linhas.push(`-# ${icone('info')} A outra IA (${PROVEDORES[outroProvedor(provedor)].nome}) também tem chave: troque em **Chave da IA**.`);
 	if (!estado.intentConteudo) linhas.push(`-# ${aviso('falta ativar a Message Content Intent no Developer Portal: sem ela a IA não lê as mensagens')}`);
+	// O botão mostra o estado; o texto diz o que ele quer dizer agora e, ligada, o que impede a IA de responder
+	const parada = [
+		!iaConfigurada() && 'falta a chave da IA (o dono do bot conecta em **Chave da IA**)',
+		!estado.intentConteudo && 'falta ativar a Message Content Intent no Developer Portal',
+		!dentroDoLimiteDiario(guild.id) && `os ${c.limites.porDia} pedidos de hoje acabaram (dá para aumentar em **Nome e limites**)`,
+	].filter(Boolean);
+	const atender = !c.ligada
+		? 'Desligada: ela não responde em nenhum ticket nem canal de dúvidas.'
+		: parada.length
+			? `${icone('aviso')} Ligada, mas parada: ${parada.join(' · ')}.`
+			: 'Ligada: ela responde nos tickets (nas opções com a IA ligada) e nos canais de dúvidas.';
 	const preenchidas = Object.values(c.informacoes).filter((t) => t.trim()).length;
 	const canais = c.duvidas.canais.filter((id) => canalDeTexto(guild, id));
 	const citar = c.duvidas.citarId ? guild.channels.cache.get(c.duvidas.citarId) : undefined;
@@ -628,12 +639,12 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 		separador(),
 		texto(linhas.join('\n')),
 		separador(),
-		secao(`${icone('ligar')} **Atender neste servidor**\n-# Desligada, ela não responde em nenhum ticket nem canal de dúvidas.`, alternar(ID_IAC.ligar, c.ligada)),
+		secao(`${icone('ligar')} **Atender neste servidor**\n-# ${atender}`, alternar(ID_IAC.ligar, c.ligada)),
 		secao(`${icone('cerebro')} **Aprender com a equipe**\n-# Estuda os tickets fechados e as respostas da equipe nos canais de dúvidas (sem dados dos clientes).`, alternar(ID_IAC.aprender, c.aprender)),
 		secao(`${icone('livro')} **Ensinar a IA**\n-# Regras, pagamento, entrega e o que mais ela precisa saber · ${preenchidas}/4 preenchidas`, botao(ID_IAC.ensinar, 'Ensinar', { emoji: icone('livro') })),
 		secao(`${icone('regras')} **Lições e jeito de escrever**\n-# ${plural(c.licoes.length, 'lição', 'lições')}: o que ela aprendeu e o que a equipe escreveu`, botao(`${ID_IAC.licoes}:0`, 'Ver lições', { emoji: icone('regras') })),
 		secao(
-			`${icone('chat')} **Canais de dúvidas**\n-# ${canais.length ? canais.map((id) => `<#${id}>`).join(' ') : 'nenhum'}${citar ? ` · quando não sabe, manda abrir ticket em <#${citar.id}>` : ''}`,
+			`${icone('chat')} **Canais de dúvidas**\n-# ${canais.length ? canais.map((id) => `<#${id}>`).join(' ') : 'nenhum'}${citar ? ` · quando não sabe, manda abrir ticket em <#${citar.id}>` : ''}${canais.length ? ' · não responde a equipe (só aprende com ela)' : ''}`,
 			botao(ID_IAC.duvidas, 'Canais', { emoji: icone('chat') }),
 		),
 		secao(

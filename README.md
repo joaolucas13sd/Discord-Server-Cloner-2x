@@ -188,6 +188,8 @@ O canal se chama `🎫・assunto-0001` e começa com as boas-vindas, as resposta
 
 A IA usa o **Claude**, da Anthropic (pago, o melhor atendimento), ou o **Groq** (grátis, com limite de pedidos por dia). Para ligar, o **dono do bot** conecta a chave de uma delas (veja [Chave da IA](#3-configurar-e-ligar)); sem chave, os tickets funcionam normalmente só com a equipe. Ela precisa da **Message Content Intent** para ler as mensagens.
 
+Em **/painel → Tickets → IA de atendimento**, o botão de **Atender neste servidor** mostra como ela está agora: **Ligado** (verde) ou **Desligado** (cinza); tocar nele troca. Ela já vem ligada. Se estiver ligada, mas sem conseguir responder (sem a chave, sem a Message Content Intent ou sem pedidos por hoje), o texto ao lado diz o que falta. Nos tickets, ela atende nas opções com o **Assistente virtual** ligado (já vem ligado em toda opção nova).
+
 **No ticket:**
 
 - Ela responde o cliente em poucos segundos (se ele escrever várias mensagens seguidas, ela espera e responde tudo junto) e lê as imagens que ele mandar, como prints de erro (com o Claude; o Groq não vê imagens: quando o print importa, ela chama a equipe). As respostas saem com o nome dela embaixo (padrão: *Assistente · assistente virtual*).
@@ -204,7 +206,7 @@ A IA usa o **Claude**, da Anthropic (pago, o melhor atendimento), ou o **Groq** 
 
 Em **Ver lições** a equipe vê o que ela aprendeu, edita, apaga, escreve lições novas e corrige o jeito de escrever. Ela guarda até 150 lições: quando passa disso, as aprendidas mais antigas saem primeiro (as escritas pela equipe ficam).
 
-**Canais de dúvidas:** em até 5 canais, a IA responde as perguntas dos membros com o que sabe. Quando não sabe, ela responde *"Não consigo responder essa pergunta. Abra um ticket de atendimento em #canal"* (o canal do primeiro painel ou o que você escolher). Ela ignora conversa que não é pergunta, responde quem responde a ela (continuando o assunto) e espera 20 segundos entre as perguntas da mesma pessoa (dá para mudar). Quando alguém da equipe responde uma pergunta (respondendo a mensagem), ela aprende com a resposta.
+**Canais de dúvidas:** em até 5 canais, a IA responde as perguntas dos membros com o que sabe. Quando não sabe, ela responde *"Não consigo responder essa pergunta. Abra um ticket de atendimento em #canal"* (o canal do primeiro painel ou o que você escolher). Ela ignora conversa que não é pergunta, responde quem responde a ela (continuando o assunto) e espera 20 segundos entre as perguntas da mesma pessoa (dá para mudar). Quando alguém da equipe responde uma pergunta (respondendo a mensagem), ela aprende com a resposta. Ela não responde a equipe (quem tem o Cargo de Suporte ou pode mexer nos Tickets): para testar, pergunte com uma conta sem esses cargos ou abra um ticket (no ticket, ela atende quem abriu, mesmo sendo da equipe).
 
 **Nome e limites:** o nome com que ela se apresenta, quantas respostas ela dá por ticket antes de chamar a equipe (padrão 20) e quantos pedidos ela faz por dia no servidor (padrão 400), para proteger a conta da API. **Modelo** (só o dono do bot): com o Claude, Claude Opus 5.5 (padrão, o mais capaz), Claude Sonnet 5.5 (mais rápido e barato) ou Claude Haiku 5.5 (o mais barato); se o modelo recusar um pedido, a Anthropic passa o pedido para outro modelo sozinha. Com o Groq, GPT-OSS 120B (padrão, o mais capaz do plano grátis), GPT-OSS 20B ou outro modelo de conversa da chave; quando o Groq aposenta um modelo, o bot passa sozinho para o melhor que sobrar.
 
