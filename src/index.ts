@@ -36,6 +36,7 @@ import { iniciarAvaliacoes, pararAvaliacoes } from './avaliacoes/canal';
 import { iniciarCompras, pararCompras } from './compras/canal';
 import { iniciarLeiloes, pararLeiloes } from './leilao/leiloeiro';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
+import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
 import { aoMensagemModeracao } from './protecao/moderacao';
@@ -114,6 +115,7 @@ function pararRelogios() {
 	pararRelogioDosTickets();
 	pararBase();
 	pararGroq();
+	pararPontos();
 }
 
 async function iniciar(p: Privilegiadas): Promise<void> {
@@ -190,6 +192,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		iniciarBase(c, () => iaEmUso(c));
 		// A IA grátis (Groq): confere os modelos da chave ao ligar e a cada 12 horas
 		iniciarGroq();
+		// Kiro Points: lê os pedidos aprovados na Ereemby, retoma resgates e atualiza as lojas
+		iniciarPontos(c);
 		// Enviar DM: com o token do segundo bot no .env, confiro ele em segundo plano
 		void conferirSegundoBotDoEnv();
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões, tickets e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);

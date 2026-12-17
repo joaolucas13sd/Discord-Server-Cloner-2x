@@ -1,0 +1,24 @@
+# Kiro Points: API de vínculos (Cloudflare Workers + D1). Passo a passo no README.md.
+name = "kiro-points-api"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+# Banco D1: crie com "npx wrangler d1 create kiro-points" e cole o database_id que ele mostrar.
+[[d1_databases]]
+binding = "DB"
+database_name = "kiro-points"
+database_id = "COLE_AQUI_O_DATABASE_ID"
+
+# Limpeza de hora em hora: nonces vencidos, mudanças antigas já lidas pelo bot e e-mails antigos.
+[triggers]
+crons = ["17 * * * *"]
+
+[vars]
+# "1" (padrão): o site precisa mandar o access token do login com o Discord, e a API confere no
+# Discord qual é a conta. "0": aceita só o discord_id (use apenas se o site já confere o login).
+KIRO_EXIGIR_TOKEN_DISCORD = "1"
+
+# Os 3 segredos NÃO vão aqui. Grave com:
+#   npx wrangler secret put KIRO_SEGREDO_SITE
+#   npx wrangler secret put KIRO_SEGREDO_BOT
+#   npx wrangler secret put KIRO_CHAVE_DOS_HASHES

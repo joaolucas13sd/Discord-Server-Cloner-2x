@@ -6,3 +6,7 @@ data
 
 # Pacotes gerados por "npm run pacote" (o PRIVADO tem o token)
 *.zip
+
+# Cloudflare (tools/kiro-points-api): pasta local do wrangler e segredos do "wrangler dev"
+.wrangler
+.dev.vars

@@ -20,6 +20,8 @@ import * as divulgacao from './loja/divulgacao-painel';
 import * as produtos from './loja/painel';
 import * as painel from './painel/comando';
 import { funcoesLiberadas, painelSemPermissao, podeUsar, type Funcao } from './permissoes';
+import * as pontosCliente from './pontos/cliente';
+import * as pontosPainel from './pontos/painel';
 import * as antiraid from './protecao/antiraid';
 import * as protecao from './protecao/hub';
 import * as moderacao from './protecao/moderacao';
@@ -32,7 +34,7 @@ import * as vendas from './vendas/painel';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, anuncio, boasVindas, agendamentos, dm];
+const comandos = [painel, anuncio, boasVindas, agendamentos, dm, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -64,6 +66,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	backup,
 	customizar,
 	tickets,
+	pontosPainel,
+	pontosCliente,
 ];
 
 /**
@@ -102,6 +106,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	cust: ['customizar'],
 	tkc: ['tickets'],
 	iac: ['tickets'],
+	// Kiro Points: "kp" (a loja pública) e "kpr" (os botões dos resgates, que conferem a equipe) são de todos
+	kpa: ['pontos'],
 };
 
 /** A função que falta para usar esse customId, ou null se a pessoa pode usar. */

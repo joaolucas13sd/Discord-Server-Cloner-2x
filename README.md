@@ -1,6 +1,6 @@
 # Bot do Discord com Painel de Controle
 
-Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, tickets com um assistente virtual (IA) que aprende com a equipe, sorteios (inclusive um sorteio diário com produtos da loja), leilões, vendas dos produtos do site no próprio Discord (vitrine, estoque de agora, cupom e aviso de reestoque), posts automáticos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
+Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, tickets com um assistente virtual (IA) que aprende com a equipe, sorteios (inclusive um sorteio diário com produtos da loja), leilões, vendas dos produtos do site no próprio Discord (vitrine, estoque de agora, cupom e aviso de reestoque), a Loja de Pontos (Kiro Points: pontos por compra e uma loja de recompensas), posts automáticos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
 
 | Comando | O que faz |
 |---|---|
@@ -9,6 +9,9 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensage
 | `/mensagens_automáticas` | Lista e gerencia os anúncios agendados |
 | `/boas_vindas` | Mensagem automática para quem entra |
 | `/dm user:@pessoa` | Envia uma mensagem no privado de alguém do servidor |
+| `/loja` | A loja de Kiro Points só para você, com o seu saldo |
+| `/extrato` | O extrato dos seus Kiro Points |
+| `/ranking` | Quem tem mais Kiro Points no servidor |
 
 ## `/painel`
 
@@ -23,6 +26,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
 | **Leilões** | Leilões com lances, dou-lhe e tópico de discussão, e os que estão acontecendo |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
+| **Loja de Pontos** | Os Kiro Points: a loja pública de recompensas, as recompensas, os resgates, os clientes e os saldos, os pedidos que deram pontos, as estatísticas e a auditoria |
 | **Produtos** | A divulgação dos produtos, o canal de compras, os feedbacks do site, as Vendas no Discord (com os posts de produtos novos), posts automáticos de jogos e contas novos e as atualizações do site |
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
@@ -417,6 +421,54 @@ No painel você escolhe o **canal**, a **animação** (ligada, o banner do post 
 - Se a atualização aponta para uma cena que não existe no tema (a página não mostra animação nenhuma) ou se o GIF não puder ser feito, o post vai com o banner de sempre.
 - O GIF tem uns 300 a 500 KB e fica pronto em menos de 1 segundo; a mesma atualização em vários servidores é desenhada uma vez só.
 
+## Loja de Pontos (Kiro Points)
+
+Programa de fidelidade: cada compra aprovada na loja vale pontos, e os clientes trocam os pontos por recompensas numa loja pública aqui no Discord. Tudo fica em **/painel → Loja de Pontos**. Na primeira vez, toque em **Ligar**: só as compras aprovadas a partir desse momento ganham pontos.
+
+### Como os pontos chegam
+
+- O bot lê os pedidos direto na API da Ereemby (a mesma chave do **Conectar loja**), a cada 2 minutos por padrão (de 1 a 60), respeitando o limite de consultas da Ereemby. O site não manda compras.
+- Cada compra aprovada vale **100 pontos** (dá para mudar em **Configurar**, junto com a compra mínima). Pedidos pendentes, expirados ou cancelados não ganham nada, e um pedido reembolsado perde os pontos que deu. Cada pedido conta uma vez só.
+- O cliente é reconhecido pelo **ID do Discord**, nunca pelo nome. O bot usa o Discord ligado ao pedido ou à conta do cliente na Ereemby (com a permissão `customers:read` na chave da loja) ou o vínculo mandado pelo site depois do login com o Discord (veja [Vínculos do site](#vínculos-do-site)). Uma compra sem Discord ligado espera o vínculo por até 90 dias.
+- O cliente recebe uma DM quando ganha pontos e quando um reembolso tira pontos (dá para desligar essas DMs em **Configurar**).
+- **Consultar pedido** (em **Pedidos**) busca um pedido pelo ID e aplica as regras na hora, sem repetir pontos já dados.
+
+### A loja pública
+
+Escolha o canal e toque em **Publicar**. A mensagem mostra o título, a descrição, como funciona, as recompensas ativas com o custo e um menu para resgatar, mais os botões **Meu saldo**, **Extrato**, **Ranking**, **Meus resgates** e o link da loja. O bot guarda o ID da mensagem e edita a mesma sempre que algo muda (estoque, recompensas, textos, pausa). **Postar de novo** manda uma mensagem nova e apaga a antiga. O título, a descrição, o "Como funciona?" e a cor mudam em **Textos da loja**.
+
+Quem escolhe uma recompensa vê um cartão só para ele, com o saldo antes e depois, e confirma o resgate.
+
+### Recompensas
+
+Em **Recompensas** dá para criar (ou começar pelos exemplos: cupons de 5% e de 10%, Cargo VIP, roleta de recompensas, atendimento prioritário por 24h e vale-presente de R$30), editar o nome, a descrição, o custo e o estoque, ativar e desativar, excluir e ver quantas vezes cada uma foi resgatada. A loja mostra só as ativas e disponíveis. Cada recompensa tem:
+
+- **Entrega:** a equipe entrega à mão; um cargo (para sempre ou por algumas horas); um código de uma lista (cupons e vale-presentes, um por resgate); ou uma roleta, que sorteia pontos ou outra recompensa.
+- **Modo automático:** confere o saldo, pede a confirmação, desconta, entrega na hora e manda a DM.
+- **Modo manual:** confere, pede a confirmação, desconta e abre um **tópico privado** com o cliente e a equipe (os Cargos de Administrador do bot e, se quiser, os de Suporte, que são mencionados). A mensagem do tópico traz o cliente, o ID do Discord, a recompensa, o custo, a data, o ID do resgate, o status e os botões **Aprovar resgate**, **Recusar resgate** e **Marcar como entregue**. Fica registrado quem aprovou, recusou ou entregou. Se o canal não permite tópico privado (canal de anúncios ou sem a permissão), o bot abre um canal privado só para o cliente e a equipe e explica o motivo no painel.
+- **Regras:** limite por pessoa, horas entre dois resgates da mesma pessoa e cargo exigido.
+
+Os atendimentos abrem no canal da loja ou num canal escolhido em **Resgates**.
+
+### Segurança dos pontos
+
+- O saldo nunca fica negativo e ninguém resgata sem saldo. Dois cliques ao mesmo tempo nunca resgatam duas vezes.
+- Todo crédito e débito fica no extrato. Um resgate recusado, ou que não pôde ser entregue, devolve os pontos (e o código ou a unidade do estoque) na hora.
+- Cada pessoa pode ter até 3 resgates esperando a equipe.
+- Toda ação da equipe (ajustes de saldo, aprovações, recusas, configurações) fica na **Auditoria**, com quem fez e quando.
+- Se o bot reiniciar no meio de uma entrega, ele termina sozinho quando volta (e abre os atendimentos que faltaram).
+- O banco dos pontos fica em `data/kiro-points.json`, com uma cópia por dia em `data/backups-pontos/` (as últimas 14). Os e-mails dos clientes nunca são guardados, só um hash.
+
+Para a equipe: **Clientes** (saldo, extrato e ajuste de pontos de qualquer pessoa, sempre com motivo), **Pedidos**, **Resgates** (os que esperam, com aprovar, recusar e entregar), **Estatísticas** e **Auditoria**.
+
+### Vínculos do site
+
+Para o site avisar qual conta do Discord é de cada conta da loja (pelo login com o Discord), existe a API de vínculos: um Cloudflare Worker grátis em [`tools/kiro-points-api`](tools/kiro-points-api/README.md), porque a hospedagem do bot não recebe requisições de fora. O site manda o vínculo para o Worker, e o bot lê os vínculos novos a cada leitura. A documentação para quem faz o site está em [`docs/kiro-points-site.md`](docs/kiro-points-site.md). Só o dono do bot configura a API: em **Loja de Pontos → Vínculos do site** ou com `KIRO_API_URL` e `KIRO_API_SEGREDO` no `.env`.
+
+### Mais de um servidor
+
+A carteira de cada pessoa vale para o bot inteiro. Cada servidor tem a sua loja e as suas recompensas, mas ligar e desligar os pontos, a configuração geral e os ajustes de saldo só mudam no servidor onde os pontos foram ligados (ou pelo dono do bot).
+
 ## Automações
 
 **Automações** abre um menu com cinco opções:
@@ -638,15 +690,16 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Função | Quem pode |
 |---|---|
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
-| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Customizar (e a call) e Configurações | **Gerenciar servidor** |
+| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
+| Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
-| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA e o segundo bot do Enviar DM, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM e a API de vínculos dos Kiro Points, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
-O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras), usar a loja de Kiro Points (`/loja`, `/extrato`, `/ranking` e os botões da mensagem da loja) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

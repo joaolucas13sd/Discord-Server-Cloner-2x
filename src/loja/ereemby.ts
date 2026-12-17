@@ -32,6 +32,8 @@ export class ErroDaLoja extends Error {
 	constructor(
 		mensagem: string,
 		readonly tipo: TipoDeErro,
+		/** O código HTTP da resposta (quando houve resposta) e, no 429, quantos segundos esperar. */
+		readonly extras: { status?: number; esperar?: number } = {},
 	) {
 		super(mensagem);
 	}
@@ -158,13 +160,18 @@ async function pedir<T>(rota: string, params: Record<string, string | number> = 
 	}
 	// 403 com uma chave que lê a loja: falta a permissão dessa rota (ex.: orders:read para os pedidos)
 	if (r.status === 403 && permissao !== 'products:read') {
-		throw new ErroDaLoja(`a chave da API não tem a permissão ${permissao}`, 'permissao');
+		throw new ErroDaLoja(`a chave da API não tem a permissão ${permissao}`, 'permissao', { status: 403 });
 	}
 	if (r.status === 401 || r.status === 403) {
-		throw new ErroDaLoja('a Ereemby recusou a chave da API (ela precisa ser uma chave v2 com a permissão products:read)', 'chave');
+		throw new ErroDaLoja('a Ereemby recusou a chave da API (ela precisa ser uma chave v2 com a permissão products:read)', 'chave', { status: r.status });
 	}
-	if (r.status === 429) throw new ErroDaLoja('a Ereemby pediu para esperar um pouco (muitas consultas)', 'limite');
-	if (!r.ok) throw new ErroDaLoja(`a Ereemby respondeu com o erro ${r.status}`, 'fora');
+	if (r.status === 429) {
+		// A Ereemby diz quantos segundos esperar (no corpo, em error.retry_after, ou no Retry-After)
+		const corpo = (await r.json().catch(() => null)) as { error?: { retry_after?: unknown } } | null;
+		const esperar = Number(corpo?.error?.retry_after ?? r.headers.get('retry-after'));
+		throw new ErroDaLoja('a Ereemby pediu para esperar um pouco (muitas consultas)', 'limite', { status: 429, ...(Number.isFinite(esperar) && esperar > 0 ? { esperar } : {}) });
+	}
+	if (!r.ok) throw new ErroDaLoja(`a Ereemby respondeu com o erro ${r.status}`, 'fora', { status: r.status });
 	return (await r.json()) as T;
 }
 
@@ -597,6 +604,130 @@ export async function buscarComprasDoCliente(discordId: string, max = 10): Promi
 		.filter((c) => c.cliente.discordId === discordId)
 		.sort((a, b) => b.pagoEm - a.pagoEm)
 		.slice(0, max);
+}
+
+// ---------- Kiro Points: pedidos e clientes alterados ----------
+
+/**
+ * Um pedido como o Kiro Points precisa. O e-mail vem só para virar hash na hora (quem chama nunca
+ * guarda o e-mail); nada do que foi entregue, do CPF, do telefone, do IP ou do endereço é lido.
+ */
+export interface PedidoParaPontos {
+	id: string;
+	/** payment_status da Ereemby (pending, paid, expired, canceled, canceled_paid, refunded...). */
+	status: string;
+	/** Quando o pagamento foi aprovado (ms), se foi. */
+	pagoEm: number | null;
+	/** updated_at como veio (marca da leitura). */
+	alteradoEm: string;
+	/** Total cobrado, em centavos. */
+	total: number;
+	email: string | null;
+	/** O Discord que o comprador ligou à conta na loja (só com customers:read). */
+	discordId: string | null;
+	/** O e-mail ou o IP do comprador está na lista de banidos da loja. */
+	banido: boolean;
+}
+
+const ID_DO_DISCORD = /^\d{5,25}$/;
+
+export function lerPedidoParaPontos(bruto: unknown): PedidoParaPontos | null {
+	if (!bruto || typeof bruto !== 'object') return null;
+	const p = bruto as Record<string, unknown>;
+	const id = texto(p.id);
+	const status = texto(p.payment_status);
+	const alteradoEm = texto(p.updated_at);
+	if (!id || !status || !alteradoEm || !Number.isFinite(Date.parse(alteradoEm))) return null;
+	const pagoEm = Date.parse(texto(p.paid_at) ?? '');
+	const c = p.customer && typeof p.customer === 'object' ? (p.customer as Record<string, unknown>) : {};
+	const email = texto(c.email);
+	const discordId = texto(c.discord_id);
+	return {
+		id,
+		status,
+		pagoEm: Number.isFinite(pagoEm) ? pagoEm : null,
+		alteradoEm,
+		total: Math.max(0, inteiro(p.amount_total) ?? 0),
+		email: email && email.includes('@') ? email : null,
+		discordId: discordId && ID_DO_DISCORD.test(discordId) ? discordId : null,
+		banido: p.customer_banned === true,
+	};
+}
+
+/** Um cliente da loja como o Kiro Points precisa (o e-mail, de novo, só para o hash). */
+export interface ClienteParaPontos {
+	/** cus_... */
+	id: string;
+	email: string | null;
+	discordId: string | null;
+	alteradoEm: string;
+}
+
+export function lerClienteParaPontos(bruto: unknown): ClienteParaPontos | null {
+	if (!bruto || typeof bruto !== 'object') return null;
+	const c = bruto as Record<string, unknown>;
+	const id = texto(c.id);
+	const alteradoEm = texto(c.updated_at);
+	if (!id || !alteradoEm || !Number.isFinite(Date.parse(alteradoEm))) return null;
+	const email = texto(c.email);
+	const discordId = texto(c.discord_id);
+	return { id, email: email && email.includes('@') ? email : null, discordId: discordId && ID_DO_DISCORD.test(discordId) ? discordId : null, alteradoEm };
+}
+
+export interface PaginaDaLoja<T> {
+	itens: T[];
+	/** Cursor da próxima página (null = acabou). */
+	proxima: string | null;
+}
+
+/**
+ * Pedidos pagos e reembolsados alterados depois de `depois` (ISO; o próprio instante fica de fora),
+ * do alterado há mais tempo para o mais recente: a forma de sincronizar que a Ereemby documenta
+ * (updated_after + order_by=updated_at). Só leitura (orders:read).
+ */
+export async function pedidosAlterados(depois: string | null, cursor: string | null = null): Promise<PaginaDaLoja<PedidoParaPontos>> {
+	const params: Record<string, string | number> = { payment_status: 'paid,refunded', order_by: 'updated_at', page_size: 100 };
+	if (depois) params.updated_after = depois;
+	if (cursor) params.cursor = cursor;
+	const pagina = await pedir<{ items?: unknown[]; next_cursor?: string | null }>('/orders', params, chaveDaLoja(), 'orders:read');
+	const itens = (pagina.items ?? []).map(lerPedidoParaPontos).filter((x): x is PedidoParaPontos => !!x);
+	return { itens, proxima: pagina.items?.length ? (pagina.next_cursor ?? null) : null };
+}
+
+/** Clientes alterados depois de `depois`, do mais antigo para o mais recente (customers:read). */
+export async function clientesAlterados(depois: string | null, cursor: string | null = null): Promise<PaginaDaLoja<ClienteParaPontos>> {
+	const params: Record<string, string | number> = { order_by: 'updated_at', page_size: 100 };
+	if (depois) params.updated_after = depois;
+	if (cursor) params.cursor = cursor;
+	const pagina = await pedir<{ items?: unknown[]; next_cursor?: string | null }>('/customers', params, chaveDaLoja(), 'customers:read');
+	const itens = (pagina.items ?? []).map(lerClienteParaPontos).filter((x): x is ClienteParaPontos => !!x);
+	return { itens, proxima: pagina.items?.length ? (pagina.next_cursor ?? null) : null };
+}
+
+/** Um pedido pelo id (ord_...); null se a loja não tem esse pedido. Só leitura (orders:read). */
+export async function buscarPedidoParaPontos(id: string): Promise<PedidoParaPontos | null> {
+	if (!/^ord_[A-Za-z0-9]{1,64}$/.test(id)) return null;
+	try {
+		return lerPedidoParaPontos(await pedir<unknown>(`/orders/${id}`, {}, chaveDaLoja(), 'orders:read'));
+	} catch (e) {
+		if (e instanceof ErroDaLoja && (e.extras.status === 404 || e.extras.status === 400)) return null;
+		throw e;
+	}
+}
+
+/**
+ * Os pedidos pagos de quem ligou essa conta do Discord à loja (pelo e-mail da conta), do mais novo
+ * para o mais antigo: o botão "Atualizar meus pontos" do cliente. Exige orders:read e customers:read.
+ */
+export async function pedidosDoDiscord(discordId: string, max = 50): Promise<PedidoParaPontos[]> {
+	if (!ID_DO_DISCORD.test(discordId)) return [];
+	const pagina = await pedir<{ items?: unknown[] }>(
+		'/orders',
+		{ discord_id: discordId, payment_status: 'paid', order_by: '-paid_at', page_size: Math.min(100, Math.max(1, max)) },
+		chaveDaLoja(),
+		'orders:read e customers:read',
+	);
+	return (pagina.items ?? []).map(lerPedidoParaPontos).filter((x): x is PedidoParaPontos => !!x && x.status === 'paid');
 }
 
 // ---------- Blog (base de conhecimento da IA de atendimento) ----------

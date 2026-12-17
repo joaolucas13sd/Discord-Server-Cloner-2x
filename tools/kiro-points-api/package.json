@@ -1,0 +1,10 @@
+{
+  "name": "kiro-points-api",
+  "private": true,
+  "type": "module",
+  "description": "Kiro Points: API de vínculos entre a conta da loja e a conta do Discord (Cloudflare Worker + D1)",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  }
+}

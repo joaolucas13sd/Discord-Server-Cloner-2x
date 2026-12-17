@@ -21,6 +21,7 @@ import { resumoEstoque } from '../estoque/comando';
 import { resumoLeiloes } from '../leilao/comando';
 import { resumoProdutos } from '../loja/produtos';
 import { resumoTickets } from '../tickets/comando';
+import { resumoPontos } from '../pontos/painel';
 import { estado, portalDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { podeMudarCargos, podeUsar, type Funcao } from '../permissoes';
@@ -76,6 +77,7 @@ export const DESTINOS = {
 	estoque: ['estoque'],
 	produtos: ['produtos'],
 	tickets: ['tickets'],
+	pontos: ['pontos'],
 	protecao: ['protecao'],
 	customizar: ['customizar'],
 	icones: null,
@@ -112,6 +114,7 @@ function resumo(guild: Guild): string[] {
 		`${icone('estoque')} **Pedir estoque** · ${resumoEstoque(guild)}`,
 		`${icone('sacola')} **Produtos** · ${resumoProdutos(guild)}`,
 		`${icone('ticket')} **Tickets** · ${resumoTickets(guild)}`,
+		`${icone('moedas')} **Loja de Pontos** · ${resumoPontos(guild)}`,
 	];
 }
 
@@ -149,6 +152,7 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 				botao(ir('automacoes'), 'Automações', { estilo: ButtonStyle.Primary, emoji: icone('automacao'), desativado: bloqueado('automacoes') }),
 				botao(ir('boas_vindas'), 'Boas-vindas', { estilo: ButtonStyle.Primary, emoji: icone('boas_vindas'), desativado: bloqueado('boas_vindas') }),
 				botao(ir('tickets'), 'Tickets', { estilo: ButtonStyle.Success, emoji: icone('ticket'), desativado: bloqueado('tickets') }),
+				botao(ir('pontos'), 'Loja de Pontos', { estilo: ButtonStyle.Success, emoji: icone('moedas'), desativado: bloqueado('pontos') }),
 			),
 			linha(
 				botao(ir('sorteios'), 'Sorteios', { estilo: ButtonStyle.Success, emoji: icone('sorteio'), desativado: bloqueado('sorteios') }),
