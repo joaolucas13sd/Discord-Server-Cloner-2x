@@ -100,7 +100,7 @@ export function painelAvaliacoes(guild: Guild, aviso?: string): Painel {
 	const falta = pendenciasDosFeedbacks(guild, cfg);
 	const topo = [
 		`## ${icone('estrela_cheia')} Feedbacks do site`,
-		'-# Cada avaliação nova aprovada na loja vira uma mensagem no canal escolhido, com as estrelas, o comentário e as fotos que o cliente mandou.',
+		'-# Cada avaliação nova aprovada na loja vira uma mensagem no canal escolhido, com o banner do produto, a nota em corações, quem avaliou, o comentário, as fotos e a data com o nome do produto.',
 	];
 	if (aviso) topo.push(aviso);
 
@@ -387,12 +387,10 @@ async function tratarPainel(i: Componente) {
 				const ctx = await contextoDasAvaliacoes();
 				const { a, nota } = await avaliacaoDaPrevia(i, cfg, ctx);
 				const msg = mensagemDaAvaliacao(a, ctx, cfg);
-				// Uma embed comum (como no canal), e não o painel: só a flag de mensagem privada
+				// A mesma mensagem do canal, só que privada (com a nota da prévia em cima)
 				await i.followUp({
-					content: `-# ${icone('olho')} ${nota}`,
-					embeds: msg.embeds,
-					components: msg.components,
-					flags: MessageFlags.Ephemeral,
+					components: [texto(`-# ${icone('olho')} ${nota}`), ...msg.components],
+					flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
 					allowedMentions: { parse: [] },
 				});
 			} catch (e) {

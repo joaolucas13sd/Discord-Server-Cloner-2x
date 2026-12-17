@@ -191,7 +191,7 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 			botao(ID_CMP.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
 		),
 		secao(
-			`${icone('estrela_cheia')} **Feedbacks do site** · ${situacaoDosFeedbacks(guild)}\n-# Cada avaliação nova da loja aparece no canal escolhido, com as estrelas, o comentário e as fotos do cliente.`,
+			`${icone('estrela_cheia')} **Feedbacks do site** · ${situacaoDosFeedbacks(guild)}\n-# Cada avaliação nova da loja aparece no canal escolhido, com a nota em corações, o comentário e as fotos do cliente.`,
 			botao(ID_AVS.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita'), desativado: !conectada }),
 		),
 	];

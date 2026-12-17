@@ -1,14 +1,15 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, escapeMarkdown, type MessageCreateOptions } from 'discord.js';
+import { MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
 import type { Catalogo, Produto, Variante } from '../loja/ereemby';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
+import { container, separador, texto, type ItemDoContainer } from '../util/ui';
 import type { ConfigAvaliacoes } from './dados';
 
 /**
- * O post de uma avaliação do site: uma embed com quem avaliou, o produto (com o link), as estrelas,
- * o comentário, as opiniões marcadas, a resposta da loja e as fotos do cliente. Nada do pedido ou
- * do e-mail (a Ereemby nem manda).
+ * O post de uma avaliação do site (Components V2): o banner do produto, a nota em corações, quem
+ * avaliou (com a foto ao lado) e a loja, o comentário, as fotos do cliente e, no fim, a data e o
+ * nome exato do produto. Nada do pedido ou do e-mail (a Ereemby nem manda).
  */
 
 export interface ContextoDaAvaliacao {
@@ -18,17 +19,20 @@ export interface ContextoDaAvaliacao {
 	loja: { nome: string; icone: string | null; url: string | null } | null;
 }
 
-/** Fotos dentro da embed: o Discord junta até 4 numa grade (as outras vão como link). */
+/** Fotos do cliente na galeria da mensagem (o Discord aceita até 10; as outras vão como link). */
 export const FOTOS_NA_GRADE = 4;
-/** Tamanho do comentário e da resposta (o da loja vai até 256 caracteres) e do texto pronto, com as marcações. */
-const MAX_COMENTARIO = 1500;
-const LIMITE_COMENTARIO = 2000;
-const MAX_RESPOSTA = 700;
-const LIMITE_RESPOSTA = 800;
+/**
+ * Tamanho do comentário e da resposta e do texto pronto, com as marcações. Todos os textos da
+ * mensagem juntos vão até 4000 caracteres no Discord: a soma dos limites daqui fica abaixo disso.
+ */
+const MAX_COMENTARIO = 1300;
+const LIMITE_COMENTARIO = 1700;
+const MAX_RESPOSTA = 600;
+const LIMITE_RESPOSTA = 700;
 const MAX_LINHAS = 15;
-const LIMITE_OPINIOES = 400;
-/** Um campo da embed (a embed inteira, com tudo, vai até 6000 caracteres). */
-const MAX_CAMPO = 1024;
+const LIMITE_OPINIOES = 300;
+/** Os links das fotos que não couberam na galeria. */
+const MAX_CAMPO = 600;
 
 const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 
@@ -81,6 +85,18 @@ export function estrelas(nota: number): string {
 	return `${cheia.repeat(n)}${vazia.repeat(5 - n)}`;
 }
 
+/** A nota em corações: cheios (metade roxo, metade amarelo) e vazios; sem os ícones, com os do teclado. */
+export function coracoes(nota: number): string {
+	const n = Math.min(5, Math.max(0, Math.round(nota)));
+	const cheio = icone('coracao_nota');
+	const vazio = icone('coracao_vazio');
+	if (!cheio.startsWith('<') || !vazio.startsWith('<')) return `${'💜'.repeat(n)}${'🤍'.repeat(5 - n)}`;
+	return `${cheio.repeat(n)}${vazio.repeat(5 - n)}`;
+}
+
+/** A data no horário de Brasília: 16/12/2026. */
+export const dataDaAvaliacao = (ms: number) => new Date(ms).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
+
 /** "entrega-rapida" → "Entrega rapida"; um nome já escrito ("Entrega rápida") fica como está. */
 export function nomeDaOpiniao(t: string): string {
 	const limpo = t.trim();
@@ -114,7 +130,7 @@ export function motivoParaFicarDeFora(a: Avaliacao, cat: Catalogo | undefined, l
 export const passaNosFiltros = (a: Avaliacao, cfg: Pick<ConfigAvaliacoes, 'notaMinima' | 'soComComentario'>) =>
 	a.nota >= cfg.notaMinima && (!cfg.soComComentario || a.comentario !== null);
 
-/** Junta os links das fotos que não couberam na grade, até o limite de um campo. */
+/** Junta os links das fotos que não couberam na galeria. */
 function linksDasFotos(fotos: string[], primeiraFoto: number): string {
 	let valor = '';
 	fotos.forEach((f, k) => {
@@ -125,60 +141,59 @@ function linksDasFotos(fotos: string[], primeiraFoto: number): string {
 	return valor;
 }
 
+export interface MensagemDaAvaliacao {
+	components: ReturnType<typeof container>[];
+	flags: MessageFlags.IsComponentsV2;
+	allowedMentions: { parse: never[] };
+}
+
 /** A mensagem da avaliação, pronta para o canal. */
-export function mensagemDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: Pick<ConfigAvaliacoes, 'mostrarFotos' | 'mostrarCliente'>): MessageCreateOptions {
+export function mensagemDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: Pick<ConfigAvaliacoes, 'mostrarFotos' | 'mostrarCliente'>): MensagemDaAvaliacao {
 	const { produto, variante } = produtoDaAvaliacao(a, ctx.catalogo);
 	const doProduto = produto ? textoSeguro(produto.name.trim()).texto || 'Produto' : 'Produto da loja';
 	const daVariacao = produto && variante ? textoSeguro(variante.name.trim()).texto : '';
-	const titulo = daVariacao && daVariacao !== doProduto ? `${doProduto} · ${daVariacao}` : doProduto;
+	// O nome exato do que foi comprado: o produto e a opção escolhida
+	const nomeDoProduto = corte(daVariacao && daVariacao !== doProduto ? `${doProduto} | ${daVariacao}` : doProduto, 200);
 	const paginaDoProduto = linkHttp(produto?.url);
-	const destino = paginaDoProduto ?? ctx.loja?.url ?? null;
+	const nomeDaLoja = ctx.loja?.nome ? corte(textoSeguro(ctx.loja.nome).texto, 80) : '';
+	const itens: ItemDoContainer[] = [];
 
-	const principal = new EmbedBuilder().setColor(corDoTema()).setTitle(corte(titulo, 240)).setTimestamp(a.criadaEm);
-	if (destino) principal.setURL(destino);
+	// 1. O banner do produto
+	const banner = linkHttp(variante?.image) ?? linkHttp([...(produto?.images ?? [])].sort((x, y) => x.position - y.position)[0]?.url);
+	if (banner) itens.push(new MediaGalleryBuilder().addItems((m) => m.setURL(banner).setDescription(corte(nomeDoProduto, 100))), separador());
 
-	// Quem avaliou: o nome e a foto públicos da loja; as anônimas nunca mostram
-	if (!cfg.mostrarCliente) principal.setAuthor({ name: 'Cliente da loja' });
-	else if (a.autor) principal.setAuthor({ name: corte(textoSeguro(a.autor.nome).texto || 'Cliente', 80), ...(a.autor.avatar ? { iconURL: a.autor.avatar } : {}) });
-	else principal.setAuthor({ name: a.anonima ? 'Avaliação anônima' : 'Cliente da loja' });
+	// 2. A nota, quem avaliou (com a foto ao lado) e a loja avaliada
+	const mostraQuem = cfg.mostrarCliente && a.autor;
+	const quem = mostraQuem ? `**${escapar(corte(textoSeguro(a.autor!.nome).texto || 'Cliente', 80))}**` : a.anonima && cfg.mostrarCliente ? '**Cliente anônimo**' : '**Cliente da loja**';
+	const avaliou = `${quem} avaliou **${escapar(nomeDaLoja || 'a loja')}**`;
+	const cabeca = `## ${coracoes(a.nota)}\n${avaliou}`;
+	const foto = mostraQuem ? a.autor!.avatar : null;
+	if (foto) itens.push(new SectionBuilder().addTextDisplayComponents(texto(cabeca)).setThumbnailAccessory(new ThumbnailBuilder().setURL(foto)));
+	else itens.push(texto(cabeca));
 
-	const fotos = cfg.mostrarFotos ? a.imagens : [];
-	const linhas = [`### ${estrelas(a.nota)}`];
+	// 3. O comentário (e o que mais o cliente marcou), as fotos e a resposta da loja
+	const corpo: string[] = [];
 	const comentario = a.comentario ? textoSeguro(textoDoCliente(a.comentario)).texto : '';
-	if (comentario) linhas.push(citar(comentario, MAX_COMENTARIO, LIMITE_COMENTARIO));
-	if (!cfg.mostrarFotos && a.imagens.length) linhas.push(`-# ${icone('imagem')} Com ${plural(a.imagens.length, 'foto', 'fotos')} no site.`);
-	principal.setDescription(linhas.join('\n'));
-
+	if (comentario) corpo.push(citar(comentario, MAX_COMENTARIO, LIMITE_COMENTARIO));
 	if (a.opinioes.length) {
 		const opinioes = a.opinioes.map((t) => escapar(corte(textoSeguro(textoDoCliente(nomeDaOpiniao(t))).texto, 60))).filter(Boolean);
-		if (opinioes.length) principal.addFields({ name: 'Opiniões', value: corte(opinioes.join(' · '), LIMITE_OPINIOES).replace(/\\+…$/, '…') });
+		if (opinioes.length) corpo.push(`-# ${corte(opinioes.join(' · '), LIMITE_OPINIOES).replace(/\\+…$/, '…')}`);
 	}
+	if (!cfg.mostrarFotos && a.imagens.length) corpo.push(`-# ${icone('imagem')} Com ${plural(a.imagens.length, 'foto', 'fotos')} no site.`);
+	if (corpo.length) itens.push(separador(), texto(corpo.join('\n')));
+	const fotos = cfg.mostrarFotos ? a.imagens : [];
+	const naGrade = fotos.slice(0, FOTOS_NA_GRADE);
+	if (naGrade.length) itens.push(new MediaGalleryBuilder().addItems(...naGrade.map((f, k) => (m: any) => m.setURL(f).setDescription(`Foto ${k + 1} do cliente`))));
+	const sobraram = fotos.slice(naGrade.length);
+	if (sobraram.length) itens.push(texto(`-# ${icone('imagem')} Mais fotos: ${linksDasFotos(sobraram, naGrade.length + 1)}`));
 	// A resposta é da loja: os links dela continuam abrindo
 	const resposta = a.resposta ? textoSeguro(semMencoes(a.resposta)).texto : '';
-	if (resposta) principal.addFields({ name: 'Resposta da loja', value: citar(resposta, MAX_RESPOSTA, LIMITE_RESPOSTA) });
+	if (resposta) itens.push(texto(`**${icone('loja')} Resposta da loja**\n${citar(resposta, MAX_RESPOSTA, LIMITE_RESPOSTA)}`));
 
-	// A foto do produto no canto; as do cliente embaixo (a grade de até 4 precisa do mesmo link em todas)
-	const capa = linkHttp(variante?.image) ?? linkHttp([...(produto?.images ?? [])].sort((x, y) => x.position - y.position)[0]?.url);
-	if (capa) principal.setThumbnail(capa);
-	const naGrade = destino ? fotos.slice(0, FOTOS_NA_GRADE) : fotos.slice(0, 1);
-	if (naGrade[0]) principal.setImage(naGrade[0]);
-	const sobraram = fotos.slice(naGrade.length);
-	if (sobraram.length) principal.addFields({ name: 'Mais fotos', value: linksDasFotos(sobraram, naGrade.length + 1) });
+	// 4. A data e o nome exato do produto (com o link da página dele, ou o da loja)
+	const destino = paginaDoProduto ?? linkHttp(ctx.loja?.url);
+	const produtoNoRodape = destino ? `[${escapar(nomeDoProduto)}](${paraLink(destino)})` : escapar(nomeDoProduto);
+	itens.push(separador(), texto(`${icone('calendario')} ${dataDaAvaliacao(a.criadaEm)} | ${icone('pacote')} Produto: ${produtoNoRodape}`));
 
-	const nomeDaLoja = ctx.loja?.nome ? textoSeguro(ctx.loja.nome).texto : '';
-	principal.setFooter({ text: nomeDaLoja ? `${corte(nomeDaLoja, 80)} · Avaliação do site` : 'Avaliação do site', ...(ctx.loja?.icone ? { iconURL: ctx.loja.icone } : {}) });
-
-	const embeds = [principal, ...naGrade.slice(1).map((f) => new EmbedBuilder().setURL(destino!).setImage(f))];
-	const botao = destino
-		? new ButtonBuilder()
-				.setStyle(ButtonStyle.Link)
-				.setURL(destino)
-				.setLabel(paginaDoProduto ? 'Ver produto' : 'Ver a loja')
-				.setEmoji(icone('sacola'))
-		: null;
-	return {
-		embeds,
-		components: botao ? [new ActionRowBuilder<ButtonBuilder>().addComponents(botao)] : [],
-		allowedMentions: { parse: [] },
-	};
+	return { components: [container(itens, corDoTema())], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }

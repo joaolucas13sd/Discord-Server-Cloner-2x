@@ -177,6 +177,9 @@ export const ICONES = {
 	trofeu: { padrao: '🏆', lucide: 'trophy', grupo: 'destaque' },
 	verificado: { padrao: '☑️', lucide: 'badge-check', grupo: 'destaque' },
 	coracao: { padrao: '❤️', lucide: 'heart', grupo: 'destaque' },
+	// A nota dos Feedbacks do site: coração metade roxo e metade amarelo (e o vazio, cinza). Desenhados à mão: ficam com essas cores em qualquer tema
+	coracao_nota: { padrao: '💜', fixo: true },
+	coracao_vazio: { padrao: '🤍', fixo: true },
 	foguete: { padrao: '🚀', lucide: 'rocket', grupo: 'destaque' },
 	grafico: { padrao: '📈', lucide: 'trending-up', grupo: 'destaque' },
 	aviso: { padrao: '⚠️', lucide: 'triangle-alert', grupo: 'destaque' },
