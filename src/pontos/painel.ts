@@ -1304,7 +1304,8 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			}
 		}
 		case 'ajuste': {
-			if (!ehIdDoDiscord(a) || (b !== 'add' && b !== 'rem')) return;
+			// ID que não é do Discord (formulário adulterado): volta à lista, como o botão faz
+			if (!ehIdDoDiscord(a) || (b !== 'add' && b !== 'rem')) return mostrar(i, await painelClientes(guild));
 			if (!(await podeMudarGeral(i))) return mostrar(i, painelCliente(guild, a, 0, SO_NO_PRINCIPAL()));
 			const valor = lerInteiro(i.fields.getTextInputValue('valor'), 1, 1_000_000);
 			const motivo = i.fields.getTextInputValue('motivo').replace(/\s+/g, ' ').trim().slice(0, 200);
