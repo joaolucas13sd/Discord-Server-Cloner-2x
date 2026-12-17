@@ -1,6 +1,7 @@
 /** Tipos dos dados que o bot guarda em data/dados.json. */
 
-export type Formato = 'embed' | 'container' | 'texto';
+/** "video" = Só vídeo e botões: sem texto e sem caixa, só o vídeo com os botões embaixo. */
+export type Formato = 'embed' | 'container' | 'texto' | 'video';
 export type PosicaoImagem = 'grande' | 'miniatura';
 export type TipoMencao = 'ninguem' | 'everyone' | 'here' | 'cargo';
 
@@ -55,7 +56,7 @@ export interface Anuncio {
 	rodape: string;
 	mostrarData: boolean;
 	botoes: BotaoLink[];
-	/** Linha divisória antes dos botões (Container e Texto simples). Ausente = sim. */
+	/** Linha divisória antes dos botões (Container, Texto simples e Só vídeo). Ausente = sim. */
 	divisoria?: boolean;
 }
 

@@ -27,6 +27,8 @@ export const ID = {
 	agendar: 'anu:agendar',
 	cancelarEdicao: 'anu:cancelar-edicao',
 	icones: 'anu:icones',
+	/** Liga ou desliga a linha antes dos botões (no formato Só vídeo e botões). */
+	linha: 'anu:linha',
 } as const;
 
 export const MODAL = {
@@ -47,6 +49,7 @@ export const FORMATOS: Record<Formato, { nome: string; icone: NomeIcone; descric
 	container: { nome: 'Container', icone: 'container', descricao: 'Estilo novo: caixa com linha divisória e botões dentro' },
 	embed: { nome: 'Embed clássico', icone: 'embed', descricao: 'Caixa antiga com borda colorida, sem linha divisória' },
 	texto: { nome: 'Texto simples', icone: 'texto', descricao: 'Sem caixa em volta; aceita linha divisória' },
+	video: { nome: 'Só vídeo e botões', icone: 'video', descricao: 'Sem texto e sem caixa: só o vídeo com os botões embaixo' },
 };
 
 export const CORES = [
@@ -82,6 +85,20 @@ export function rascunhoVazio(): Rascunho {
 }
 
 export const temTexto = (a: Anuncio) => Boolean(a.titulo || a.descricao);
+
+/** Formato "Só vídeo e botões": a mensagem leva só o vídeo e os botões (o texto e a imagem ficam guardados). */
+export const soVideo = (a: Anuncio) => a.formato === 'video';
+
+/** O mínimo para dar para ver o anúncio: um título ou uma descrição, ou o vídeo no formato Só vídeo e botões. */
+export const temOEssencial = (a: Anuncio) => (soVideo(a) ? Boolean(a.video) : temTexto(a));
+
+/** Como chamar o vídeo do anúncio no painel (o formato Só vídeo e botões não tem título). */
+export function nomeDoVideo(a: Anuncio): string {
+	const v = a.video;
+	if (v?.youtube) return v.youtube.titulo || 'vídeo do YouTube';
+	if (v?.arquivo) return v.nome || 'vídeo enviado';
+	return 'sem vídeo';
+}
 
 export const temConteudo = (a: Anuncio) =>
 	Boolean(a.titulo || a.descricao || a.imagem || a.video || a.botoes.length || a.rodape);

@@ -18,12 +18,12 @@ import {
 } from 'discord.js';
 import { caminhoImagem, caminhoVideo } from '../armazenamento';
 import { emojiDoBotao, icone, trocarAtalhos } from '../emojis';
-import type { AnuncioComEnvio } from '../tipos';
+import type { AnuncioComEnvio, VideoDoYoutube } from '../tipos';
 import { container, separador, texto, type ItemDoContainer } from '../util/ui';
-import { temDivisoria } from './base';
+import { soVideo, temDivisoria } from './base';
 import { TIPO_DA_EXTENSAO } from './video';
 
-/** Nos formatos novos (Container e Texto simples) a mensagem toda pode ter até 4.000 caracteres. */
+/** Nos formatos novos (Container, Texto simples e Só vídeo) a mensagem toda pode ter até 4.000 caracteres. */
 export const LIMITE_TEXTO_V2 = 4000;
 /** Cada linha "---" vira uma linha divisória, até este número (o Discord limita os componentes). */
 export const MAX_DIVISORIAS = 10;
@@ -115,20 +115,36 @@ export function tamanhoTextoV2(m: AnuncioComEnvio, guild?: Guild): number {
 /** Usa o texto com os emojis trocados só se ele ainda couber no limite do campo. */
 const seCouber = (original: string, trocado: string, limite: number) => (trocado.length <= limite ? trocado : original);
 
+/** O vídeo nos formatos novos: o arquivo toca na mensagem; do YouTube vão a capa e um botão para assistir. */
+function componentesDoVideo(urlVideo: string | null, youtube: VideoDoYoutube | undefined, guild?: Guild) {
+	if (urlVideo) return [new MediaGalleryBuilder().addItems((item) => item.setURL(urlVideo))];
+	if (!youtube) return [];
+	// Mensagens com os componentes novos não mostram o player do YouTube: vai a capa e um botão para assistir
+	const assistir = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Assistir no YouTube').setURL(youtube.link);
+	const emoji = emojiDoBotao(':play:', guild);
+	if (emoji) assistir.setEmoji(emoji);
+	return [
+		new MediaGalleryBuilder().addItems((item) => item.setURL(youtube.capa).setDescription((youtube.titulo ?? 'Vídeo do YouTube').slice(0, 1024))),
+		new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(assistir),
+	];
+}
+
 /** Monta o anúncio exatamente como ele vai aparecer no canal (ou na pré-visualização). */
 export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): MensagemPronta {
 	const { guild } = opcoes;
 	const arquivos: Anexo[] = [];
+	// No formato Só vídeo e botões a imagem fica guardada no rascunho, mas não vai na mensagem
+	const imagem = soVideo(m) ? null : m.imagem;
 	let urlImagem: string | null = null;
-	if (m.imagem?.arquivo) {
-		const extensao = path.extname(m.imagem.arquivo).slice(1);
+	if (imagem?.arquivo) {
+		const extensao = path.extname(imagem.arquivo).slice(1);
 		const nome = `imagem.${extensao}`;
-		arquivos.push({ caminho: caminhoImagem(m.imagem.arquivo), nome, tipo: TIPO_IMAGEM[extensao] ?? 'application/octet-stream' });
+		arquivos.push({ caminho: caminhoImagem(imagem.arquivo), nome, tipo: TIPO_IMAGEM[extensao] ?? 'application/octet-stream' });
 		urlImagem = `attachment://${nome}`;
-	} else if (m.imagem?.url) {
-		urlImagem = m.imagem.url;
+	} else if (imagem?.url) {
+		urlImagem = imagem.url;
 	}
-	const miniatura = urlImagem !== null && m.imagem?.posicao === 'miniatura';
+	const miniatura = urlImagem !== null && imagem?.posicao === 'miniatura';
 
 	let urlVideo: string | null = null;
 	if (m.video?.arquivo) {
@@ -157,7 +173,7 @@ export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): Mensage
 	// O aviso da prévia só entra se couber no limite de texto
 	const aviso =
 		opcoes.previa &&
-		(m.formato === 'embed' || tamanhoTextoV2(m, guild) + avisoPrevia().length <= LIMITE_TEXTO_V2)
+		(m.formato === 'embed' || soVideo(m) || tamanhoTextoV2(m, guild) + avisoPrevia().length <= LIMITE_TEXTO_V2)
 			? avisoPrevia()
 			: null;
 
@@ -184,6 +200,19 @@ export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): Mensage
 		};
 	}
 
+	if (soVideo(m)) {
+		// Só o vídeo e os botões: sem título, descrição, imagem, rodapé nem caixa em volta
+		const components: MensagemPronta['components'] = [];
+		if (aviso) components.push(texto(aviso));
+		if (mencao) components.push(texto(mencao));
+		components.push(...componentesDoVideo(urlVideo, youtube, guild));
+		if (botoes.length && temDivisoria(m) && components.length) components.push(separador());
+		components.push(...botoes);
+		// Nunca vai vazia (para enviar, o painel exige o vídeo)
+		if (!components.length) components.push(texto('\u200b'));
+		return { components, arquivos, allowedMentions, flags: MessageFlags.IsComponentsV2 };
+	}
+
 	// Container e Texto simples usam os componentes novos do Discord (Components V2)
 	const principal = textoPrincipal(m, guild);
 	const blocos = blocosDeTexto(principal);
@@ -201,17 +230,7 @@ export function montarMensagem(m: AnuncioComEnvio, opcoes: Opcoes = {}): Mensage
 		} else corpo.push(texto(bloco));
 	});
 	if (urlImagem && !miniatura) corpo.push(new MediaGalleryBuilder().addItems((item) => item.setURL(urlImagem!)));
-	if (urlVideo) corpo.push(new MediaGalleryBuilder().addItems((item) => item.setURL(urlVideo!)));
-	else if (youtube) {
-		// Mensagens com os componentes novos não mostram o player do YouTube: vai a capa e um botão para assistir
-		const assistir = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Assistir no YouTube').setURL(youtube.link);
-		const emoji = emojiDoBotao(':play:', guild);
-		if (emoji) assistir.setEmoji(emoji);
-		corpo.push(
-			new MediaGalleryBuilder().addItems((item) => item.setURL(youtube.capa).setDescription((youtube.titulo ?? 'Vídeo do YouTube').slice(0, 1024))),
-			new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(assistir),
-		);
-	}
+	corpo.push(...componentesDoVideo(urlVideo, youtube, guild));
 	const rodape = textoRodape(m, guild);
 	if (rodape) corpo.push(texto(`-# ${rodape}`));
 	if (botoes.length && temDivisoria(m)) corpo.push(separador());

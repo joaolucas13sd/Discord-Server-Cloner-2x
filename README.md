@@ -69,7 +69,7 @@ Abre um editor só para você, onde cada mudança fica salva no rascunho:
 
 | Parte do painel | O que faz |
 |---|---|
-| **Formato** | Container (padrão: caixa com linha divisória e os botões dentro), Embed clássico ou Texto simples |
+| **Formato** | Container (padrão: caixa com linha divisória e os botões dentro), Embed clássico, Texto simples ou **Só vídeo e botões** |
 | **Texto** | Título e descrição (até 4.000 caracteres, com negrito, listas, links, ícones e `-#` para texto pequeno). Uma linha só com `---` vira uma linha divisória |
 | **Imagem** | Link direto ou arquivo enviado do celular/PC, como imagem grande ou miniatura |
 | **Vídeo** | Arquivo enviado do celular/PC (MP4, MOV ou WEBM), link direto de um vídeo ou link do YouTube |
@@ -103,6 +103,18 @@ No botão **Vídeo** do editor, envie o arquivo do celular ou PC, ou cole um lin
 - **Link do YouTube**: no Container e no Texto simples, aparece a capa do vídeo com um botão **Assistir no YouTube** (o Discord não toca YouTube no formato novo). No Embed clássico, o link vai na mensagem e o Discord mostra o player.
 
 O tamanho máximo é o limite de envio do seu servidor no Discord, que aumenta com o nível de impulso; o formulário mostra quanto é. O bot guarda o vídeo na pasta `data/videos` e o envia de novo a cada anúncio, inclusive nas mensagens automáticas.
+
+### Só vídeo e botões
+
+Para postar **só o vídeo com os botões embaixo**, sem título, descrição nem caixa em volta, escolha **Só vídeo e botões** no menu de formato, no topo do editor. O painel fica mais simples:
+
+- **Vídeo**: o mesmo botão de sempre (arquivo do celular/PC, link direto ou YouTube). Neste formato, o vídeo é obrigatório e o texto não é pedido.
+- **Linha antes dos botões**: o botão **Tirar a linha** / **Pôr a linha** liga e desliga o risco entre o vídeo e os botões.
+- **Botões de link**, **Canal e menção**, **Pré-visualizar**, **Salvar modelo**, **Enviar** e **Agendar** funcionam como nos outros formatos.
+
+A mensagem sai assim: o vídeo, a linha (se estiver ligada) e os botões de link. Se você escolher uma menção, ela aparece numa linha acima do vídeo (é assim que o Discord notifica). Um vídeo do YouTube aparece como capa com o botão **Assistir no YouTube**.
+
+O texto, a imagem e a aparência que já estavam no rascunho continuam guardados: voltando para outro formato, eles reaparecem.
 
 ## `/mensagens_automáticas`
 

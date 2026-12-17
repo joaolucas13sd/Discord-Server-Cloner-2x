@@ -1,6 +1,6 @@
 import { ButtonStyle, type Guild, type GuildMember } from 'discord.js';
 import { ID, rascunhoVazio } from '../anuncio/base';
-import { nomeDoAgendamento, pendencias } from '../anuncio/painel';
+import { nomeDoAgendamento, nomeDoAgendamentoNoMenu, pendencias } from '../anuncio/painel';
 import { LIMITE_AGENDAMENTOS, listarAgendamentos } from '../armazenamento';
 import { ID_AUTO } from '../automacoes/ids';
 import { icone } from '../emojis';
@@ -75,7 +75,7 @@ export function painelAgendamentos(guild: Guild, aviso?: string): Painel {
 					ID_AG.escolher,
 					...agendamentos.map((a) => {
 						const canal = a.mensagem.canalId ? guild.channels.cache.get(a.mensagem.canalId) : undefined;
-						return opcao(a.id, nomeDoAgendamento(a), {
+						return opcao(a.id, nomeDoAgendamentoNoMenu(a), {
 							emoji: status(a).emoji,
 							descricao: `${descreverHorario(a)}${canal ? ` · #${canal.name}` : ''}`,
 						});

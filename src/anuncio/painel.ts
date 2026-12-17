@@ -29,7 +29,7 @@ import {
 	trecho,
 	type ItemDoContainer,
 } from '../util/ui';
-import { CORES, FORMATOS, ID, MAX_BOTOES, temConteudo, temDivisoria, temTexto } from './base';
+import { CORES, FORMATOS, ID, MAX_BOTOES, nomeDoVideo, soVideo, temConteudo, temDivisoria, temOEssencial, temTexto } from './base';
 import { LIMITE_TEXTO_V2, blocosDeTexto, tamanhoTextoV2 } from './mensagem';
 import { formatarTamanho } from './video';
 
@@ -58,18 +58,34 @@ export function agendamentoEmEdicao(r: Rascunho, guild: Guild): Agendamento | un
 	return r.agendamentoId ? obterAgendamento(r.agendamentoId, guild.id) : undefined;
 }
 
-export const nomeDoAgendamento = (a: Agendamento) =>
-	trecho(a.mensagem.titulo || a.mensagem.descricao.split('\n').find((l) => l.trim()) || 'Mensagem sem título', 50);
+/** O nome da mensagem automática: o título, a primeira linha do texto ou, no Só vídeo e botões, o vídeo. */
+const nomeCruDoAgendamento = (a: Agendamento) =>
+	soVideo(a.mensagem)
+		? `Vídeo ${nomeDoVideo(a.mensagem)}`
+		: a.mensagem.titulo || a.mensagem.descricao.split('\n').find((l) => l.trim()) || 'Mensagem sem título';
+
+/** Para textos do painel (com Markdown escapado). */
+export const nomeDoAgendamento = (a: Agendamento) => trecho(nomeCruDoAgendamento(a), 50);
+
+/** Para menus de seleção, que não usam Markdown: sem as barras do escape (ex.: Video_1.mp4). */
+export function nomeDoAgendamentoNoMenu(a: Agendamento): string {
+	const nome = nomeCruDoAgendamento(a).replace(/\s+/g, ' ').trim() || 'Mensagem sem título';
+	return nome.length > 50 ? `${nome.slice(0, 49)}…` : nome;
+}
 
 /** O que ainda impede o envio, em frases curtas ("escolher o canal"). */
 export function pendencias(r: Rascunho, guild: Guild, member: GuildMember): string[] {
 	const falta: string[] = [];
+	// No Só vídeo e botões o texto e a imagem não vão na mensagem: o que precisa é o vídeo
+	const soOVideo = soVideo(r);
 
-	if (!temTexto(r)) falta.push('escrever um título ou uma descrição');
+	if (soOVideo) {
+		if (!r.video) falta.push('escolher o vídeo');
+	} else if (!temTexto(r)) falta.push('escrever um título ou uma descrição');
 	else if (r.formato !== 'embed' && tamanhoTextoV2(r, guild) > LIMITE_TEXTO_V2) {
 		falta.push(`encurtar o texto (no formato ${FORMATOS[r.formato].nome} cabem até 4.000 caracteres)`);
 	}
-	if (r.imagem?.arquivo && !imagemExiste(r.imagem.arquivo)) falta.push('escolher a imagem de novo');
+	if (!soOVideo && r.imagem?.arquivo && !imagemExiste(r.imagem.arquivo)) falta.push('escolher a imagem de novo');
 	if (r.video?.arquivo && !videoExiste(r.video.arquivo)) falta.push('escolher o vídeo de novo');
 
 	const cargo = r.cargoId ? guild.roles.cache.get(r.cargoId) : undefined;
@@ -87,7 +103,7 @@ export function pendencias(r: Rascunho, guild: Guild, member: GuildMember): stri
 		if (!permissoes.has(PermissionFlagsBits.ViewChannel)) semPermissao.push('Ver canal');
 		if (!permissoes.has(PermissionFlagsBits.SendMessages)) semPermissao.push('Enviar mensagens');
 		if (r.formato === 'embed' && !permissoes.has(PermissionFlagsBits.EmbedLinks)) semPermissao.push('Inserir links');
-		if ((r.imagem?.arquivo || r.video?.arquivo) && !permissoes.has(PermissionFlagsBits.AttachFiles)) {
+		if (((!soOVideo && r.imagem?.arquivo) || r.video?.arquivo) && !permissoes.has(PermissionFlagsBits.AttachFiles)) {
 			semPermissao.push('Anexar arquivos');
 		}
 		if (semPermissao.length) falta.push(`me dar permissão em ${canal}: ${semPermissao.join(', ')}`);
@@ -145,7 +161,35 @@ function resumoMidia(r: Rascunho) {
 		linhas.push(`-# Vídeo · arquivo ${trecho(video.nome ?? 'enviado', 40)}${tamanho}`);
 		if (r.formato === 'embed') linhas.push('-# No Embed clássico o vídeo fica fora da caixa');
 	}
+	// Quem quer mandar só o vídeo costuma deixar o texto vazio (ou com um caractere só)
+	if (video && !r.titulo && r.descricao.trim().length <= 3) {
+		linhas.push(`-# ${icone('info')} Para mandar só o vídeo e os botões, sem texto, escolha **${FORMATOS.video.nome}** no menu do topo.`);
+	}
 	return `**Imagem e vídeo**\n${linhas.join('\n')}`;
+}
+
+/** No formato Só vídeo e botões: o vídeo e o que fica guardado sem aparecer. */
+function resumoSoVideo(r: Rascunho) {
+	const v = r.video;
+	const linhas: string[] = [];
+	if (!v) linhas.push('-# Vídeo · nenhum ainda. Toque em **Vídeo** para enviar do aparelho ou colar um link.');
+	else if (v.youtube) {
+		linhas.push(`-# Vídeo · YouTube · ${v.youtube.titulo ? `“${trecho(v.youtube.titulo, 50)}”` : v.youtube.id}`);
+		linhas.push('-# Aparece a capa do vídeo com um botão para assistir');
+	} else {
+		const tamanho = v.tamanho ? ` · ${formatarTamanho(v.tamanho)}` : '';
+		linhas.push(`-# Vídeo · arquivo ${trecho(v.nome ?? 'enviado', 40)}${tamanho}`);
+	}
+	linhas.push('-# A mensagem leva só o vídeo e os botões, sem texto e sem caixa em volta.');
+	if (r.titulo || r.descricao || r.imagem || r.rodape || r.mostrarData || r.cor !== null) {
+		linhas.push('-# O texto, a imagem e a aparência continuam guardados no rascunho, mas não aparecem neste formato.');
+	}
+	return `**Vídeo**\n${linhas.join('\n')}`;
+}
+
+function resumoLinha(r: Rascunho) {
+	const quando = r.botoes.length ? '' : ' Aparece quando o anúncio tiver botões.';
+	return `**Linha antes dos botões** · ${temDivisoria(r) ? 'sim' : 'não'}\n-# Um risco separando o vídeo dos botões.${quando}`;
 }
 
 function resumoAparencia(r: Rascunho) {
@@ -190,7 +234,8 @@ function resumoEnvio(r: Rascunho, guild: Guild) {
 
 export function painelEditor(r: Rascunho, ctx: Contexto) {
 	const falta = pendencias(r, ctx.guild, ctx.member);
-	const semTexto = !temTexto(r);
+	// Sem o essencial (texto, ou o vídeo no Só vídeo e botões) não há o que pré-visualizar nem salvar
+	const semEssencial = !temOEssencial(r);
 	const agendamento = agendamentoEmEdicao(r, ctx.guild);
 
 	const cabecalho = agendamento
@@ -216,17 +261,28 @@ export function painelEditor(r: Rascunho, ctx: Contexto) {
 			),
 		),
 		separador(),
-		texto(resumoTexto(r)),
-		linha(
-			botao(ID.texto, 'Editar texto', { estilo: ButtonStyle.Primary, emoji: icone('editar') }),
-			botao(ID.icones, 'Ícones', { emoji: icone('brilho') }),
-		),
-		texto(resumoMidia(r)),
-		linha(
-			botao(ID.imagem, 'Imagem', { emoji: icone('imagem') }),
-			botao(ID.video, 'Vídeo', { emoji: icone('video') }),
-		),
-		secao(resumoAparencia(r), botao(ID.aparencia, 'Aparência', { emoji: icone('aparencia') })),
+		...(soVideo(r)
+			? [
+					texto(resumoSoVideo(r)),
+					linha(botao(ID.video, 'Vídeo', { estilo: r.video ? ButtonStyle.Secondary : ButtonStyle.Primary, emoji: icone('video') })),
+					secao(
+						resumoLinha(r),
+						botao(ID.linha, temDivisoria(r) ? 'Tirar a linha' : 'Pôr a linha', { emoji: icone(temDivisoria(r) ? 'proibido' : 'mais') }),
+					),
+				]
+			: [
+					texto(resumoTexto(r)),
+					linha(
+						botao(ID.texto, 'Editar texto', { estilo: ButtonStyle.Primary, emoji: icone('editar') }),
+						botao(ID.icones, 'Ícones', { emoji: icone('brilho') }),
+					),
+					texto(resumoMidia(r)),
+					linha(
+						botao(ID.imagem, 'Imagem', { emoji: icone('imagem') }),
+						botao(ID.video, 'Vídeo', { emoji: icone('video') }),
+					),
+					secao(resumoAparencia(r), botao(ID.aparencia, 'Aparência', { emoji: icone('aparencia') })),
+				]),
 		separador(),
 		secao(
 			resumoBotoes(r, ctx.guild),
@@ -251,8 +307,8 @@ export function painelEditor(r: Rascunho, ctx: Contexto) {
 		linha(botao(ID.envio, 'Canal e menção', { emoji: icone('canal') })),
 		separador(),
 		linha(
-			botao(ID.previa, 'Pré-visualizar', { emoji: icone('olho'), desativado: semTexto }),
-			botao(ID.salvarModelo, 'Salvar modelo', { emoji: icone('modelo'), desativado: semTexto }),
+			botao(ID.previa, 'Pré-visualizar', { emoji: icone('olho'), desativado: semEssencial }),
+			botao(ID.salvarModelo, 'Salvar modelo', { emoji: icone('modelo'), desativado: semEssencial }),
 		),
 		texto(
 			falta.length
@@ -329,7 +385,7 @@ export function painelInicio(ctx: { rascunho?: Rascunho; modelos: Modelo[]; agen
 
 	const r = ctx.rascunho && temConteudo(ctx.rascunho) ? ctx.rascunho : undefined;
 	if (r) {
-		const titulo = r.titulo ? `“${trecho(r.titulo, 50)}”` : 'sem título';
+		const titulo = soVideo(r) ? `só vídeo · ${trecho(nomeDoVideo(r), 40)}` : r.titulo ? `“${trecho(r.titulo, 50)}”` : 'sem título';
 		const tipo = r.agendamentoId ? 'Edição de mensagem automática' : 'Rascunho salvo';
 		itens.push(
 			secao(
@@ -361,7 +417,7 @@ export function painelInicio(ctx: { rascunho?: Rascunho; modelos: Modelo[]; agen
 					...ctx.modelos.map((m) =>
 						opcao(m.nome, m.nome, {
 							emoji: icone(FORMATOS[m.anuncio.formato].icone),
-							descricao: m.anuncio.titulo || 'sem título',
+							descricao: soVideo(m.anuncio) ? `Só vídeo · ${nomeDoVideo(m.anuncio)}` : m.anuncio.titulo || 'sem título',
 						}),
 					),
 				).setPlaceholder('Usar um modelo…'),

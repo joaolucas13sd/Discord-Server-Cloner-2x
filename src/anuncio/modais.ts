@@ -74,7 +74,7 @@ export function modalVideo(r: Rascunho, limite: number, tentativa?: Tentativa) {
 	const tamanho = formatarTamanho(limite);
 	const explicacao = [
 		`Envie um vídeo do seu aparelho (MP4, MOV ou WEBM, até ${tamanho}) ou cole o link de um vídeo do YouTube ou de um arquivo de vídeo.`,
-		'-# No Container e no Texto simples o vídeo toca dentro do anúncio; no Embed clássico ele fica fora da caixa.',
+		'-# No Container, no Texto simples e no Só vídeo e botões o vídeo toca dentro do anúncio; no Embed clássico ele fica fora da caixa.',
 		'-# Do YouTube aparece a capa com um botão para assistir (o Discord não toca o YouTube no formato novo).',
 		atual?.arquivo ? `-# Vídeo atual: ${trecho(atual.nome ?? 'arquivo enviado', 40)}. Deixe os campos vazios para mantê-lo.` : '',
 	]

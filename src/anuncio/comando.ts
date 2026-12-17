@@ -44,7 +44,7 @@ import {
 	lerEmoji,
 	lerLink,
 } from '../util/validacao';
-import { CORES, FORMATOS, ID, MAX_BOTOES, MODAL, extrairAnuncio, rascunhoVazio, temConteudo, temTexto } from './base';
+import { CORES, FORMATOS, ID, MAX_BOTOES, MODAL, extrairAnuncio, rascunhoVazio, temConteudo, temDivisoria, temOEssencial } from './base';
 import { enviarNoCanal, enviarPrevia, publicarMensagem } from './envio';
 import { montarMensagem } from './mensagem';
 import {
@@ -167,6 +167,11 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 			return i.showModal(modalVideo(r, limiteDeVideo(i), pegarTentativa(i, 'video')));
 		case ID.aparencia:
 			return i.showModal(modalAparencia(r));
+		case ID.linha:
+			// No Só vídeo e botões a linha antes dos botões liga e desliga direto, sem formulário
+			r.divisoria = !temDivisoria(r);
+			salvarRascunho(i.guildId, i.user.id, r);
+			return atualizar(i, painelEditor(r, ctx(i)));
 		case ID.botaoNovo:
 			if (r.botoes.length >= MAX_BOTOES) return atualizar(i, painelEditor(r, ctx(i)));
 			return i.showModal(modalBotao(r, undefined, pegarTentativa(i, 'botao')));
@@ -469,7 +474,7 @@ async function salvarVideo(i: ModalSubmitInteraction<'cached'>) {
 }
 
 async function mostrarPrevia(i: ButtonInteraction<'cached'>, r: Rascunho) {
-	if (!temTexto(r)) return atualizar(i, painelEditor(r, ctx(i)));
+	if (!temOEssencial(r)) return atualizar(i, painelEditor(r, ctx(i)));
 	try {
 		await enviarPrevia(i, montarMensagem(r, { previa: true, guild: i.guild }));
 	} catch (e) {
