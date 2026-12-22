@@ -20,6 +20,7 @@ import {
 import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
 import { emojiDoBotao, icone, recarregarEmojisDoApp } from '../emojis';
 import { estado, portalDoBot } from '../estado';
+import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import { cargosDeAdmin, ehAdminDoBot } from '../permissoes';
 import type { AlertaFeedback, ConfigFeedbacks } from '../tipos';
 import { NOME_DA_PERMISSAO, nomesFaltando, permissoesFaltando } from '../util/canais';
@@ -81,6 +82,7 @@ export const ID_FEEDBACK_DM = { apagar: 'fbdm:apagar', manter: 'fbdm:manter' } a
 
 const padrao = (): ConfigFeedbacks => ({ ativo: false, canais: [], emojis: [':coracao:', ':estrela:'], alertarNegativos: true, destinatarios: [] });
 const ler = (guildId: string) => lerModulo(guildId, MODULO, padrao);
+export const lerFeedbacks = ler;
 const salvar = (guildId: string, c: ConfigFeedbacks) => salvarModulo(guildId, MODULO, c);
 
 // ---------- Mensagens nos canais de feedback ----------
@@ -109,9 +111,11 @@ export async function aoMensagemFeedback(m: Message) {
 		await m.react(emoji).catch((erro) => avisarUmaVez(`${m.guildId}:${e}`, `Não consegui reagir com ${e} em "${m.guild.name}": ${explicarErro(erro)}`));
 	}
 
-	if (!c.alertarNegativos || !estado.intentConteudo || !m.content.trim()) return;
+	if (!estado.intentConteudo || !m.content.trim()) return;
 	const analise = analisarFeedback(m.content);
 	if (!analise.negativo) return;
+	void registrarEvento(m.guild, 'feedbacks.negativo', { cor: COR_DO_LOG.ruim, pessoa: m.author, linhas: [['Onde', `<#${m.channelId}> · ${verMensagem(m.guildId, m.channelId, m.id)}`], ['Texto', m.content]] });
+	if (!c.alertarNegativos) return;
 	console.log(`Feedback negativo de ${m.author.tag} em "${m.guild.name}" (${analise.motivos.join(', ')}). Avisando na DM.`);
 	await alertarAdministradores(m, c, analise);
 }
@@ -484,14 +488,20 @@ async function tratarPainel(i: Componente) {
 	}
 }
 
+/** Guarda os canais que o monitor de feedbacks olha. Sem nenhum, ele fica desligado. */
+export function definirCanaisDosFeedbacks(guild: Guild, ids: string[]): string {
+	const c = ler(guild.id);
+	c.canais = ids;
+	if (!ids.length) c.ativo = false;
+	salvar(guild.id, c);
+	return ids.length ? `${icone('canal')} Canais salvos.` : `${icone('info')} Sem canais, o monitor fica desligado.`;
+}
+
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	const c = ler(i.guildId);
 	if (i.customId === MODAL.canais) {
-		c.canais = [...(i.fields.getSelectedChannels('canais', false, TIPOS_FEEDBACK)?.keys() ?? [])];
-		if (!c.canais.length) c.ativo = false;
-		salvar(i.guildId, c);
-		return mostrar(i, painelFeedbacks(i.guild, c.canais.length ? undefined : `${icone('info')} Sem canais, o monitor fica desligado.`));
+		return mostrar(i, painelFeedbacks(i.guild, definirCanaisDosFeedbacks(i.guild, [...(i.fields.getSelectedChannels('canais', false, TIPOS_FEEDBACK)?.keys() ?? [])])));
 	}
 	if (i.customId === MODAL.destinatarios) {
 		const pessoas = i.fields.getSelectedUsers('pessoas', false);

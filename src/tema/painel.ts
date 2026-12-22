@@ -18,7 +18,7 @@ import {
 import { lojaConfigurada } from '../loja/ereemby';
 import { modalChave, usarChaveDoFormulario } from '../loja/painel';
 import { ID_PAINEL } from '../painel/ids';
-import { painelConfiguracoes } from '../painel/painel';
+import { painelConfiguracoes } from '../painel/configuracoes';
 import { ehDonoDoBot, podeUsar } from '../permissoes';
 import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, container, linha, painel, separador, texto, trecho, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { NOME_DO_BANNER, bannerDoTema } from './banner';
@@ -152,7 +152,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			await mostrarTema(i, 'cfg');
 			break;
 		case ID_TEMA.voltar:
-			await i.update({ ...painelConfiguracoes(i.guild), attachments: [], flags: FLAGS_PAINEL });
+			await i.update({ ...painelConfiguracoes(i.member, i.memberPermissions), attachments: [], flags: FLAGS_PAINEL });
 			break;
 		case ID_TEMA.ver:
 			await mostrarTema(i, ehOrigemDoTema(partes[2]) ? partes[2] : 'cfg');

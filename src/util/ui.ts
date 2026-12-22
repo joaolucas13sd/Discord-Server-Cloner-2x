@@ -163,6 +163,9 @@ export function trecho(valor: string, max = 60): string {
 	return escapeMarkdown(limpo.length > max ? `${limpo.slice(0, max - 1)}…` : limpo);
 }
 
+/** "falta o canal" → "Falta o canal". */
+export const maiuscula = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
 export function opcao(valor: string, rotulo: string, extras: { emoji?: string; descricao?: string; padrao?: boolean } = {}) {
 	const o = new StringSelectMenuOptionBuilder().setValue(valor).setLabel(rotulo.slice(0, 100));
 	if (extras.emoji) o.setEmoji(extras.emoji);

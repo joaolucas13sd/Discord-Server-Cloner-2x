@@ -218,8 +218,10 @@ export function obterBoasVindas(guildId: string): ConfigBoasVindas | undefined {
 }
 
 export function salvarBoasVindas(guildId: string, config: ConfigBoasVindas) {
+	const antes = db().boasVindas[guildId];
 	db().boasVindas[guildId] = config;
 	salvar();
+	if (observador?.interessa()) avisarMudanca(guildId, DADOS_DAS_BOAS_VINDAS, antes, config);
 }
 
 // ---------- Configurações do servidor (/painel → Configurações) ----------
@@ -231,16 +233,32 @@ export function obterConfig(guildId: string): Readonly<ConfigServidor> {
 
 export function mudarConfig(guildId: string, mudar: (c: ConfigServidor) => void): ConfigServidor {
 	const c = (db().servidores[guildId] ??= {});
+	const antes = observador?.interessa() ? structuredClone(c) : null;
 	mudar(c);
 	salvar();
+	if (antes) avisarMudanca(guildId, DADOS_DO_SERVIDOR, antes, c);
 	return c;
 }
 
-/** IDs dos servidores com canal de saídas configurado. */
-export function servidoresComSaidas(): string[] {
-	return Object.entries(db().servidores)
-		.filter(([, c]) => c.canalSaidas)
-		.map(([id]) => id);
+/** Os dados que não são de um módulo, para quem acompanha as mudanças. */
+export const DADOS_DO_SERVIDOR = '@servidor';
+export const DADOS_DAS_BOAS_VINDAS = '@boas-vindas';
+
+type Observador = (guildId: string, nome: string, antes: unknown, depois: unknown) => void;
+let observador: { interessa: () => boolean; avisar: Observador } | null = null;
+
+/**
+ * Chama `avisar` cada vez que uma configuração é salva, com o antes e o depois (não mude nem guarde
+ * os objetos). `interessa` é perguntado primeiro: o que o bot salva sozinho não custa nada.
+ */
+export const observarMudancas = (o: typeof observador) => void (observador = o);
+
+function avisarMudanca(guildId: string, nome: string, antes: unknown, depois: unknown) {
+	try {
+		observador?.avisar(guildId, nome, antes, depois);
+	} catch (e) {
+		console.error(`Erro ao acompanhar a mudança em "${nome}":`, e);
+	}
 }
 
 // ---------- Módulos (automações, proteção, customizar) ----------
@@ -271,9 +289,12 @@ export function verModulo<T>(guildId: string, nome: string): Readonly<T> | undef
 
 /** Salva a configuração do módulo. `logo: false` junta mudanças frequentes num salvamento só. */
 export function salvarModulo<T>(guildId: string, nome: string, valor: T, { logo = true } = {}) {
-	(db().modulos[guildId] ??= {})[nome] = valor;
+	const modulos = (db().modulos[guildId] ??= {});
+	const antes = modulos[nome];
+	modulos[nome] = valor;
 	if (logo) salvar();
 	else salvarEmBreve();
+	if (observador?.interessa()) avisarMudanca(guildId, nome, antes, valor);
 }
 
 /**

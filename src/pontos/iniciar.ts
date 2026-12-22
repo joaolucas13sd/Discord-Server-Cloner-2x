@@ -5,6 +5,7 @@ import { container, linha, texto, trecho } from '../util/ui';
 import { dadosDaLoja, linkValido, type DadosDaLoja } from '../vendas/catalogo';
 import { configDosPontos, formatarPontos } from './banco';
 import { atualizarTodasAsLojas, linkDaLoja } from './loja';
+import { iniciarRegistrosDosPontos, pararRegistrosDosPontos } from './registros';
 import { recuperarResgates, retomarResgates, tirarCargosVencidos } from './resgates';
 import { lerAgora, type Aviso } from './sincronizar';
 import { lerVinculosDoSite } from './vinculos';
@@ -96,6 +97,7 @@ function agendar(ms: number) {
 export function iniciarPontos(client: Client<true>): void {
 	pararPontos();
 	cliente = client;
+	iniciarRegistrosDosPontos(client);
 	void recuperarResgates(client, corDoTema).catch((e) => console.warn('⚠️ Kiro Points: não consegui recuperar os resgates:', e instanceof Error ? e.message : e));
 	const aviso = (e: unknown) => console.warn('⚠️ Kiro Points: a rodada dos resgates falhou:', e instanceof Error ? e.message : e);
 	relogioDosCargos = setInterval(() => {
@@ -124,4 +126,5 @@ export function pararPontos(): void {
 	relogio = null;
 	relogioDosCargos = null;
 	cliente = null;
+	pararRegistrosDosPontos();
 }

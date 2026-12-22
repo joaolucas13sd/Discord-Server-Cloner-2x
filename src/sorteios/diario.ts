@@ -3,6 +3,8 @@ import { ButtonStyle, MessageFlags, escapeMarkdown, type Client, type Guild } fr
 import { FUSO, dataISO, hojeNoFuso, instanteLocal, partesNoFuso, somarDias } from '../agendamentos/tempo';
 import { LIMITE_SORTEIOS, apagarSorteio, atualizarSorteio, criarSorteio, lerModulo, obterSorteio, salvarModulo, servidoresComModulo } from '../armazenamento';
 import { icone } from '../emojis';
+import { quemFez } from '../logs/autor';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { buscarCatalogo, disponivel, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
 import { podeUsar } from '../permissoes';
 import type { CampoSorteavel, ConfigSorteioDiario, ProdutoSorteavel, Sorteio } from '../tipos';
@@ -12,7 +14,7 @@ import { buscarMembro } from '../util/membros';
 import { botao, canalDeTexto, container, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ID_SRTDM } from './ids';
-import { COR_SORTEIO, mensagemDoSorteio } from './mensagem';
+import { COR_SORTEIO, linhasDoEnviado, mensagemDoSorteio } from './mensagem';
 import { reprogramarSorteios } from './sorteador';
 import { fimDoSorteio } from './tempo';
 
@@ -491,6 +493,7 @@ export async function sortearDoDia(guild: Guild, { agora = Date.now(), sorteador
 		atual.ultimoDia = diaDe(agora);
 		atual.ultimoErro = null;
 		salvarDiario(guild.id, atual);
+		void registrarEvento(guild, 'sorteios.enviado', { titulo: 'Sorteio diário enviado', por: quemFez(), linhas: linhasDoEnviado(salvo) });
 		console.log(`Sorteio diário em "${guild.name}": ${premio} (rodada ${escolha.fimDaRodada ? atual.rodada - 1 : atual.rodada}).`);
 
 		if (escolha.fimDaRodada && atual.perguntar) {
@@ -633,6 +636,7 @@ export async function verificarDiario(agora = Date.now()) {
 			const n = t?.dia === dia ? t.n + 1 : 1;
 			tentativas.set(guildId, { dia, n, proxima: agora + ESPERA_NOVA_TENTATIVA });
 			console.warn(`Sorteio diário em "${guild.name}" não saiu (tentativa ${n}/${MAX_TENTATIVAS}): ${r.erro}.`);
+			if (n >= MAX_TENTATIVAS) void registrarEvento(guild, 'sorteios.diario_erro', { cor: COR_DO_LOG.ruim, linhas: [['Motivo', r.erro], ['Tentativas', n]] });
 			if (n >= MAX_TENTATIVAS) await avisarFalha(guild, r.erro).catch(() => {});
 		}
 	} catch (e) {

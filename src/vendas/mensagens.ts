@@ -205,7 +205,7 @@ export function dmDeReestoque(guild: Guild, item: ItemDaLoja, nome: string, pedi
 const NOMES_DOS_METODOS: Record<string, string> = { pix: 'Pix', card: 'cartão', ltc: 'Litecoin', other: 'outra forma' };
 
 /** A DM de "compra aprovada" (nunca com o que foi entregue: isso fica no site). */
-export function dmDaCompra(c: Compra, guild: Guild, d: DadosDaLoja, cor: number, cargo: string | null) {
+export function dmDaCompra(c: Compra, guild: Guild, d: DadosDaLoja, cor: number, cargos: string[]) {
 	const linhas = c.itens.slice(0, 10).map((x) => `• ${x.quantidade > 1 ? `${x.quantidade}× ` : ''}**${trecho(textoSeguro(x.nome).texto || 'Produto', 70)}** — ${formatarPreco(x.preco * x.quantidade, c.moeda)}`);
 	if (c.itens.length > 10) linhas.push(`-# E mais ${plural(c.itens.length - 10, 'item', 'itens')}.`);
 	const metodo = c.metodo ? ` · ${NOMES_DOS_METODOS[c.metodo] ?? c.metodo}` : '';
@@ -214,7 +214,7 @@ export function dmDaCompra(c: Compra, guild: Guild, d: DadosDaLoja, cor: number,
 		texto(linhas.join('\n') || '• Sua compra'),
 		texto(`${icone('dinheiro')} **Total:** ${formatarPreco(c.total, c.moeda)}${metodo}\n${icone('calendario')} <t:${Math.floor(c.pagoEm / 1000)}:f>`),
 	];
-	if (cargo) itens.push(texto(`${icone('cargo')} Você ganhou o cargo **${trecho(cargo, 60)}** no servidor **${trecho(guild.name, 60)}**.`));
+	if (cargos.length) itens.push(texto(`${icone('cargo')} Você ganhou ${cargos.length > 1 ? 'os cargos' : 'o cargo'} ${cargos.map((x) => `**${trecho(x, 60)}**`).join(' e ')} no servidor **${trecho(guild.name, 60)}**.`));
 	itens.push(separador(), texto('-# A entrega e o suporte da compra são pelo site da loja.'));
 	if (d.site) itens.push(linha(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(d.site).setLabel('Ir para a loja').setEmoji(icone('loja'))));
 	return { components: [container(itens, cor)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };

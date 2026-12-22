@@ -1,9 +1,9 @@
 import type { Client, Guild, GuildMember, PartialGuildMember } from 'discord.js';
-import { obterConfig, servidoresComSaidas } from '../armazenamento';
 import { registrarEntradaConvite, registrarSaidaConvite } from '../automacoes/convites';
 import { aoEntrarEnviarDm, aoSairEnviarDm } from '../automacoes/enviar-dm';
 import { aoEntrarMembro } from '../boas-vindas/evento';
 import { estado } from '../estado';
+import { registraEvento } from '../logs/registrar';
 import { darCargoDeMembro } from './cargo';
 import { registrarEntrada, registrarSaida } from './registros';
 
@@ -15,7 +15,7 @@ import { registrarEntrada, registrarSaida } from './registros';
 export const LIMITE_MEMBROS_NA_MEMORIA = 5000;
 
 export const acompanhaSaidas = (guild: Guild) =>
-	!!obterConfig(guild.id).canalSaidas && guild.memberCount <= LIMITE_MEMBROS_NA_MEMORIA;
+	registraEvento(guild, 'membros.saida') && guild.memberCount <= LIMITE_MEMBROS_NA_MEMORIA;
 
 /** Traz todos os membros do servidor para a memória, se ele tiver registro de saídas. */
 export async function carregarMembros(guild: Guild) {
@@ -29,10 +29,7 @@ export async function carregarMembros(guild: Guild) {
 
 /** Ao ligar: carrega os membros dos servidores com registro de saídas, um por vez. */
 export async function carregarMembrosDeTodos(client: Client<true>) {
-	for (const id of servidoresComSaidas()) {
-		const guild = client.guilds.cache.get(id);
-		if (guild) await carregarMembros(guild);
-	}
+	for (const guild of client.guilds.cache.values()) await carregarMembros(guild);
 }
 
 /** Um erro aqui não pode impedir as boas-vindas, o cargo e os registros de quem entra ou sai. */

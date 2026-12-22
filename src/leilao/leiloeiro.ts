@@ -8,6 +8,8 @@ import {
 } from 'discord.js';
 import { imagemExiste } from '../armazenamento';
 import { icone } from '../emojis';
+import { quemFez } from '../logs/autor';
+import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import { ENVIAR, permissoesFaltando, problemaDoCanal } from '../util/canais';
 import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, recusado, umaVezSo } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
@@ -259,6 +261,10 @@ export async function enviarLeilao(guild: Guild, id: string): Promise<Resultado<
 			await msg.delete().catch(() => {});
 			return { erro: 'o rascunho foi apagado enquanto eu enviava' };
 		}
+		void registrarEvento(guild, 'leiloes.enviado', {
+			por: quemFez(),
+			linhas: [['Item', enviado.titulo], ['Lance inicial', brl(enviado.inicial)], ['Vendedor', `<@${enviado.vendedorId}>`], ['Termina', `<t:${segundos(enviado.terminaEm!)}:f>`], ['Onde', `${canal} · ${verMensagem(guild.id, canal.id, msg.id)}`]],
+		});
 		console.log(`Leilão "${enviado.titulo}" começou em "${guild.name}" (#${canal.name}).`);
 		if (d.config.topico) await abrirTopico(guild, msg, enviado);
 		return { ok: true, l: lerLeiloes(guild.id).leiloes[id] ?? enviado };
@@ -398,6 +404,7 @@ export async function depoisDoLance(guild: Guild, r: LanceAceito, quem: string) 
 	atualizarMensagemEmBreve(guild, r.l.id);
 	const c = lerLeiloes(guild.id).config;
 	const valor = brl(lider(r.l)?.valor ?? 0);
+	void registrarEvento(guild, 'leiloes.lance', { por: quem, linhas: [['Item', r.l.titulo], ['Lance', valor], ['Antes', r.anterior ? `${brl(r.anterior.valor)} de <@${r.anterior.userId}>` : 'nenhum lance']] });
 	const tarefas: Promise<unknown>[] = [];
 	if (r.doleParado) tarefas.push(postarNoTopico(guild, r.l, `${icone('lance')} <@${quem}> cobriu com **${valor}**: a contagem parou.`));
 	if (r.prorrogou && r.l.terminaEm) {
@@ -503,6 +510,7 @@ export function removerUltimoLance(guild: Guild, id: string): Resultado<{ l: Lei
 			frente ? `Agora quem está na frente é <@${frente.userId}> com **${brl(frente.valor)}**.` : 'Ninguém está na frente agora.'
 		}`,
 	);
+	void registrarEvento(guild, 'leiloes.lance_removido', { cor: COR_DO_LOG.atencao, por: quemFez(), linhas: [['Item', l.titulo], ['Lance', `${brl(removido.valor)} de <@${removido.userId}>`]] });
 	return { ok: true, l, removido };
 }
 
@@ -518,6 +526,7 @@ export async function cancelarLeilao(guild: Guild, id: string): Promise<Resultad
 	reprogramarLeiloes();
 	await atualizarMensagem(guild, id);
 	await postarNoTopico(guild, l, `${icone('proibido')} Leilão cancelado pela equipe.`);
+	void registrarEvento(guild, 'leiloes.cancelado', { cor: COR_DO_LOG.ruim, por: quemFez(), linhas: [['Item', l.titulo], ['Lances', l.lances.length], ['Maior lance', lider(l) ? brl(lider(l)!.valor) : 'nenhum']] });
 	return { ok: true, l };
 }
 
@@ -585,6 +594,11 @@ export async function encerrarLeilao(guildId: string, id: string, guildAqui?: Gu
 			d.config.estatisticas.arrecadado += vencedor.valor;
 		}
 		salvarLeiloes(guildId, d);
+		void registrarEvento(guild, 'leiloes.encerrado', {
+			cor: vencedor ? COR_DO_LOG.bom : COR_DO_LOG.neutro,
+			por: quemFez(),
+			linhas: [['Item', fim.titulo], ['Arrematado por', vencedor ? `<@${vencedor.userId}>` : 'ninguém'], ['Valor', vencedor ? brl(vencedor.valor) : null], ['Vendedor', `<@${fim.vendedorId}>`], ['Lances', fim.lances.length]],
+		});
 		console.log(`Leilão "${fim.titulo}" encerrado em "${guild.name}": ${vencedor ? `vendido por ${brl(vencedor.valor)}` : 'sem vencedor'}.`);
 		await concluir(guild, id);
 		return { ok: true, l: lerLeiloes(guildId).leiloes[id] ?? fim };

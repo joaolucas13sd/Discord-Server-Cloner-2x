@@ -11,7 +11,7 @@ import {
 	type StringSelectMenuInteraction,
 } from 'discord.js';
 import { randomBytes } from 'node:crypto';
-import { reprogramar } from '../agendamentos/agendador';
+import { registrarMudanca, reprogramar } from '../agendamentos/agendador';
 import { guardarTentativa, lerModalHorario, modalHorario, pegarTentativa as pegarTentativaHorario, valoresDoAgendamento } from '../agendamentos/modal';
 import { painelDetalhe } from '../agendamentos/painel';
 import {
@@ -31,6 +31,7 @@ import {
 	salvarRascunho,
 } from '../armazenamento';
 import { icone, recarregarEmojisDoApp } from '../emojis';
+import { registrarEvento, verMensagem } from '../logs/registrar';
 import type { Funcao } from '../permissoes';
 import type { Agendamento, AnuncioComEnvio, Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
 import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, painelConfirmar, trecho, type Interacao, type Painel } from '../util/ui';
@@ -376,6 +377,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 					painelEditor(r, ctx(i, `${icone('aviso')} O servidor já tem 25 modelos. Apague um no início do /anúncio para salvar outro.`)),
 				);
 			}
+			void registrarEvento(i.guild, 'anuncios.modelo', { titulo: `Modelo ${resultado}`, por: i.user.id, linhas: [['Modelo', nome]] });
 			r.modelo = nome;
 			return salvarEMostrar(
 				resultado === 'criado'
@@ -387,6 +389,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		case MODAL.apagarModelo: {
 			const nome = i.fields.getStringSelectValues('modelo')[0];
 			const apagou = apagarModelo(i.guildId, nome);
+			if (apagou) void registrarEvento(i.guild, 'anuncios.modelo', { titulo: 'Modelo apagado', por: i.user.id, linhas: [['Modelo', nome]] });
 			return editar(
 				i,
 				inicio(i, apagou ? `${icone('lixeira')} Modelo “${trecho(nome)}” apagado.` : `${icone('aviso')} Esse modelo já tinha sido apagado.`),
@@ -554,6 +557,10 @@ async function enviar(i: ButtonInteraction<'cached'>, r: Rascunho) {
 		}
 		marcarComoEnviado(i.guildId, i.user.id, semEdicao(r));
 		enviado = { url: msg.url, canalId: canal.id, publicado };
+		void registrarEvento(i.guild, 'anuncios.enviado', {
+			por: i.user.id,
+			linhas: [['Onde', `${canal} · ${verMensagem(i.guildId, canal.id, msg.id)}`], ['Marcou', r.mencao === 'cargo' ? `<@&${r.cargoId}>` : r.mencao === 'ninguem' ? 'ninguém' : `@${r.mencao}`], ['Publicado para outros servidores', publicado ? 'sim' : null]],
+		});
 	} catch (e) {
 		console.error('Erro ao enviar anúncio:', e);
 		await editar(i, painelEditor(r, ctx(i, `${icone('aviso')} Não consegui enviar: ${explicarErro(e)}.`)));
@@ -633,5 +640,6 @@ async function agendar(i: ModalSubmitInteraction<'cached'>, r: Rascunho) {
 	}
 	marcarComoEnviado(i.guildId, i.user.id, semEdicao(r));
 	reprogramar();
+	registrarMudanca(i.guild, agendamento, emEdicao ? 'editada' : 'criada', i.user.id);
 	return editar(i, painelAgendado(agendamento, Boolean(emEdicao)));
 }

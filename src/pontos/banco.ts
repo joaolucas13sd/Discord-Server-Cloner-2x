@@ -701,8 +701,13 @@ export function transacao<T>(fazer: (t: Transacao) => T): T {
 		acoes.length = nAcoes;
 		throw erro;
 	}
+	if (novasAcoes.length) observador?.(novasAcoes);
 	return r;
 }
+
+let observador: ((acoes: readonly AcaoDeAuditoria[]) => void) | null = null;
+/** Chama `f` com as ações da equipe de cada transação, depois de gravadas (null para de chamar). */
+export const observarAcoes = (f: typeof observador) => void (observador = f);
 
 /** A loja do servidor dentro da transação (criada com o padrão se não existir). */
 export const lojaNaTransacao = (t: Transacao, guildId: string): LojaDoServidor => (t.e.lojas[guildId] ??= padraoDaLoja());

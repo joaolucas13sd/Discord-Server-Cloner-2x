@@ -5,6 +5,7 @@ import { aprender, valeAprender, type FalaParaAprender } from '../ia/aprendizado
 import { decidirNaDuvida, decidirNoTicket, pediuHumano, type DecisaoNaDuvida, type DecisaoNoTicket, type FalaDoTicket } from '../ia/atendente';
 import { iaConfigurada, refazerSemImagens, traduzirErro, type FalaParaIa, type TipoDeErroDaIa } from '../ia/provedor';
 import { contarPedido, dentroDoLimiteDiario, lerIa, respondeTodas, salvarIa, verIa, type ConfigIa } from '../ia/dados';
+import { registrarEvento } from '../logs/registrar';
 import { explicarErro } from '../util/validacao';
 import { aoApagarCanal, atualizarAbertura, chamarEquipe, ehDaEquipe, estaFechando, iaDisponivel, mudarTicket, porQueAIaEstaParada } from './atendimento';
 import {
@@ -100,6 +101,7 @@ async function noTicket(m: Message<true>, d: Readonly<DadosTickets>, t: Readonly
 			},
 			{ logo: assumir || iaEstava },
 		);
+		if (assumir) void registrarEvento(m.guild, 'tickets.assumido', { por: m.author.id, linhas: [['Ticket', `#${t.numero} · <#${t.canalId}>`], ['Cliente', `<@${t.donoId}>`]] });
 		if (assumir) await m.channel.send(avisoNoTicket(`-# ${icone('suporte')} <@${m.author.id}> assumiu o atendimento.`)).catch(() => {});
 		if (assumir || iaEstava) await atualizarAbertura(m.guild, t.canalId);
 		return;

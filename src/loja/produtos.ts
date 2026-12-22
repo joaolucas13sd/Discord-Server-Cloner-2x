@@ -10,6 +10,8 @@ import {
 } from 'discord.js';
 import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
+import { quemFez } from '../logs/autor';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import type { ConfigJogos, ConfigOutros, ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar, recusado, sumiu } from '../util/discord';
@@ -352,18 +354,24 @@ interface Resultado {
 	erro: string | null;
 }
 
+const NOME_DO_TIPO: Record<TipoDePost, string> = { outros: 'Produtos', jogos: 'Jogos', contas: 'Contas' };
+
 /** Guarda os posts feitos e o problema da vez (sem sobrescrever o que o painel mudou nesse meio-tempo). */
-function anotar(guild: Pick<Guild, 'id' | 'name'>, tipo: TipoDePost, r: Resultado) {
+function anotar(guild: Guild, tipo: TipoDePost, r: Resultado) {
 	const c = lerProdutos(guild.id);
 	const cfg = c[tipo];
 	let mudou = false;
+	for (const x of r.postados) void registrarEvento(guild, 'posts.post', { por: quemFez(), linhas: [['Tipo', NOME_DO_TIPO[tipo]], ['Post', `${x.nome} · [ver a mensagem](${x.url})`]] });
 	if (r.postados.length) {
 		cfg.historico = [...[...r.postados].reverse(), ...cfg.historico].slice(0, MAX_HISTORICO);
 		mudou = true;
 	}
 	if ((r.erro ?? null) !== (cfg.ultimoErro?.motivo ?? null)) {
 		cfg.ultimoErro = r.erro ? { em: Date.now(), motivo: r.erro } : null;
-		if (r.erro) console.warn(`Produtos (${tipo}) em "${guild.name}": ${r.erro}`);
+		if (r.erro) {
+			console.warn(`Produtos (${tipo}) em "${guild.name}": ${r.erro}`);
+			void registrarEvento(guild, 'posts.erro', { cor: COR_DO_LOG.ruim, linhas: [['Tipo', NOME_DO_TIPO[tipo]], ['Motivo', r.erro]] });
+		}
 		mudou = true;
 	}
 	if (mudou) salvarProdutos(guild.id, c);
@@ -567,7 +575,8 @@ export async function verificarProdutos(client = cliente): Promise<void> {
 			const erro = e instanceof ErroDaLoja ? e.message : 'não consegui ler a loja';
 			for (const id of servidores) {
 				const guild = client.guilds.cache.get(id);
-				for (const tipo of TIPOS_DE_POST) if (lerProdutos(id)[tipo].ativo) anotar(guild ?? { id, name: id }, tipo, { postados: [], erro });
+				if (!guild) continue;
+				for (const tipo of TIPOS_DE_POST) if (lerProdutos(id)[tipo].ativo) anotar(guild, tipo, { postados: [], erro });
 			}
 			return;
 		}

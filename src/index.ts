@@ -26,9 +26,15 @@ import { estado } from './estado';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
 import { aoMensagemModeracao } from './protecao/moderacao';
+import { mandarAlteracoes } from './logs/alteracoes';
+import { COR_DO_LOG, registrarEvento } from './logs/registrar';
+import { carregarRegistro } from './registro/registro';
 import { religar } from './religar';
 import { desligarServicos, ligarServicos } from './servicos';
 import { aoApagarCanalDosTickets, aoMensagemTickets } from './tickets/eventos';
+
+// As dependências de cada módulo: um arquivo com erro aparece já aqui, e não quando alguém abre o painel
+carregarRegistro();
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -156,6 +162,10 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		} catch (e) {
 			console.error('Erro ao registrar os comandos:', e);
 		}
+		for (const guild of c.guilds.cache.values()) {
+			const parados = estado.servicosParados.map((x) => `${x.nome} (${x.motivo})`);
+			void registrarEvento(guild, 'bot.ligou', { cor: parados.length ? COR_DO_LOG.atencao : COR_DO_LOG.bom, linhas: [['Serviços', parados.length ? `não ligaram: ${parados.join(', ')}` : 'todos ligados']] });
+		}
 		// Em segundo plano: os convites (Invite Tracker) e os membros (registro de saídas)
 		await carregarConvitesDeTodos(c).catch((e) => console.warn('Não consegui carregar os convites:', mensagemDe(e)));
 		await carregarMembrosDeTodos(c).catch((e) => console.warn('Não consegui carregar os membros:', mensagemDe(e)));
@@ -212,6 +222,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 for (const sinal of ['SIGINT', 'SIGTERM'] as const) {
 	process.once(sinal, async () => {
 		console.log('Desligando o bot...');
+		// As últimas mudanças ainda vão para os registros (sem segurar o desligamento)
+		await Promise.race([mandarAlteracoes(), new Promise((r) => setTimeout(r, 3000))]);
 		desligarServicos();
 		salvarPendencias();
 		await clienteAtual?.destroy().catch(() => {});

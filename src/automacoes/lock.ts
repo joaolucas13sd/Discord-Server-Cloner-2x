@@ -16,6 +16,8 @@ import {
 import { FUSO, formatarHorario, hojeNoFuso, instanteLocal, lerHorario, nomeDoFuso, partesNoFuso, somarDias } from '../agendamentos/tempo';
 import { lerModulo, salvarModulo, servidoresComModulo } from '../armazenamento';
 import { icone } from '../emojis';
+import { quemFez } from '../logs/autor';
+import { registrarEvento } from '../logs/registrar';
 import type { EstadoDoCanal, EstadoPermissao, RegraLock } from '../tipos';
 import { NOME_DA_PERMISSAO, nomesFaltando } from '../util/canais';
 import { apagarMensagem } from '../util/discord';
@@ -68,6 +70,8 @@ interface DadosLock {
 	regras: RegraLock[];
 }
 const ler = (guildId: string) => lerModulo<DadosLock>(guildId, MODULO, () => ({ regras: [] }));
+/** Os horários de abrir e fechar de um servidor (uma cópia). */
+export const regrasDoLock = (guildId: string) => ler(guildId).regras;
 const salvar = (guildId: string, d: DadosLock) => salvarModulo(guildId, MODULO, d);
 
 /** Muda uma regra e salva. Devolve a regra atualizada (ou undefined se ela foi apagada). */
@@ -208,6 +212,7 @@ async function aplicar(guild: Guild, r: RegraLock, novo: EstadoDoCanal, motivo: 
 				if (r.avisar) x.ultimoAvisoId = aviso;
 			});
 		}
+		void registrarEvento(guild, `lock.${novo}`, { por: quemFez(), linhas: [['Canal', `${canal}`], ['Motivo', motivo]] });
 		return null;
 	} catch (e) {
 		return explicarErro(e);
@@ -450,6 +455,24 @@ async function tratarPainel(i: Componente) {
 	}
 }
 
+/** Passa um horário para outro canal. Se o de antes estava fechado, abro ele primeiro. */
+async function trocarCanal(guild: Guild, regra: RegraLock, canalId: string) {
+	if (regra.estado === 'fechado') await aplicar(guild, regra, 'aberto', 'o horário mudou de canal');
+	return mudarRegra(guild.id, regra.id, (x) => Object.assign(x, { canalId, estado: 'aberto', anterior: null, ultimoAvisoId: null, manual: null, ultimoErro: null }));
+}
+
+/** Muda só o canal de um horário (Configurações → Canais). */
+export async function definirCanalDoLock(guild: Guild, regraId: string, canalId: string): Promise<string> {
+	const { regras } = ler(guild.id);
+	const atual = regras.find((x) => x.id === regraId);
+	if (!atual) return `${icone('aviso')} Esse horário não existe mais.`;
+	if (regras.some((x) => x.canalId === canalId && x.id !== regraId)) return `${icone('aviso')} <#${canalId}> já tem um horário: edite o que já existe.`;
+	const regra = await trocarCanal(guild, atual, canalId);
+	if (regra) await conferir(guild, regra);
+	const erro = ler(guild.id).regras.find((x) => x.id === regraId)?.ultimoErro?.motivo;
+	return erro ? `${icone('aviso')} Canal salvo, mas não consegui aplicar o horário: ${erro}.` : `${icone('sucesso')} O horário vale agora para <#${canalId}>.`;
+}
+
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	const editando = i.customId.startsWith(`${MODAL.editar}:`);
@@ -477,16 +500,8 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	await i.deferUpdate();
 	let regra: RegraLock;
 	if (atual) {
-		// Trocou de canal com o antigo fechado: abre o antigo antes
-		if (atual.canalId !== canal!.id && atual.estado === 'fechado') await aplicar(i.guild, atual, 'aberto', 'o horário mudou de canal');
-		const mudou = mudarRegra(i.guildId, atual.id, (x) => {
-			if (x.canalId !== canal!.id) {
-				x.estado = 'aberto';
-				x.anterior = null;
-				x.ultimoAvisoId = null;
-			}
-			Object.assign(x, { canalId: canal!.id, fecha: fecha!, abre: abre!, avisar: avisarNoCanal, manual: null, ultimoErro: null });
-		});
+		if (atual.canalId !== canal!.id) await trocarCanal(i.guild, atual, canal!.id);
+		const mudou = mudarRegra(i.guildId, atual.id, (x) => Object.assign(x, { fecha: fecha!, abre: abre!, avisar: avisarNoCanal, manual: null, ultimoErro: null }));
 		if (!mudou) return mostrar(i, painelLock(i.guild, `${icone('aviso')} Esse horário não existe mais.`));
 		regra = mudou;
 	} else {

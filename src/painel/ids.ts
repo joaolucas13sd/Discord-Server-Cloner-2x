@@ -12,15 +12,13 @@ export const ID_CFG = {
 	inicio: 'cfg:inicio',
 	cargos: 'cfg:cargos',
 	canais: 'cfg:canais',
-	escolherCargo: 'cfg:escolher-cargo',
-	escolherCanal: 'cfg:escolher-canal',
-} as const;
-
-export const MODAL_CFG = {
-	/** + ":admin" ou ":membro" */
-	cargo: 'cfg:m:cargo',
-	/** + ":boas_vindas", ":entradas" ou ":saidas" */
-	canal: 'cfg:m:canal',
+	diagnostico: 'cfg:diag',
+	/** O menu que abre um módulo: + ":<cargos|canais>" */
+	modulo: 'cfg:mod',
+	/** A tela de um módulo: + ":<cargos|canais>:<módulo>:<página>" */
+	ver: 'cfg:ver',
+	/** O menu de um cargo ou canal: + ":<cargos|canais>:<módulo>:<página>:<dependência>" */
+	escolher: 'cfg:dep',
 } as const;
 
 /** Botão que volta para o /painel (fica nos painéis de cada função). */

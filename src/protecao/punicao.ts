@@ -1,9 +1,9 @@
+import { linhaDoLog, mandarAoLog, registraEvento } from '../logs/registrar';
 import { MessageFlags, PermissionFlagsBits, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type Guild, type GuildMember, type User } from 'discord.js';
-import { icone } from '../emojis';
 import { ehAdminDoBot } from '../permissoes';
 import type { Punicao, TipoPunicao } from '../tipos';
-import { insistir, mandar } from '../util/discord';
-import { canalDeTexto, container, separador, texto } from '../util/ui';
+import { insistir } from '../util/discord';
+import { container, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 
 /** Punições e registros (logs) usados pela Moderação e pelo Anti-Raid. */
@@ -70,10 +70,9 @@ export async function punir(m: GuildMember, p: Punicao, motivo: string): Promise
 	}
 }
 
-/** Registro no canal de logs: uma caixa com a foto da pessoa, o que aconteceu e quando. */
-export async function registrar(guild: Guild, canalId: string | null, info: { titulo: string; cor: number; usuario?: User; linhas: string[] }) {
-	const canal = canalDeTexto(guild, canalId);
-	if (!canal) return;
+/** O registro de um evento da Proteção: uma caixa com a foto da pessoa, o que aconteceu e quando. */
+export async function registrar(guild: Guild, evento: string, info: { titulo: string; cor: number; usuario?: User; linhas: string[] }) {
+	if (!registraEvento(guild, evento)) return;
 	const corpo = [`### ${info.titulo}`, ...info.linhas].join('\n');
 	const topo = info.usuario
 		? new SectionBuilder().addTextDisplayComponents(texto(corpo)).setThumbnailAccessory(new ThumbnailBuilder().setURL(info.usuario.displayAvatarURL({ size: 256 })))
@@ -84,8 +83,8 @@ export async function registrar(guild: Guild, canalId: string | null, info: { ti
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { parse: [] },
 	};
-	await mandar(canal, mensagem).catch((e) => console.warn(`Não consegui registrar no canal de logs de "${guild.name}":`, explicarErro(e)));
+	await mandarAoLog(guild, evento, mensagem);
 }
 
 export const quem = (u: User) => `${u} (\`${u.username}\`)`;
-export const linhaDoLog = (rotulo: string, valor: string) => `${icone('seta')} **${rotulo}:** ${valor}`;
+export { linhaDoLog };

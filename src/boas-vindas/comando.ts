@@ -316,3 +316,13 @@ async function testar(i: ButtonInteraction<'cached'>, config: ConfigBoasVindas) 
 	}
 	await i.editReply({ ...painelBoasVindas(config, i.guild, aviso), flags: FLAGS_PAINEL });
 }
+
+/** O canal escolhido em Configurações → Canais: com a mensagem pronta, já liga; sem canal, desliga. */
+export function definirCanalDasBoasVindas(guild: Guild, id: string | null): string {
+	const c = configAtual(guild.id);
+	c.canalId = id;
+	c.ativo = !!id && !!c.mensagem.trim();
+	salvarBoasVindas(guild.id, c);
+	if (!id) return `${icone('cor_vermelho')} Boas-vindas desligadas. A mensagem continua salva.`;
+	return c.ativo ? `${icone('sucesso')} Boas-vindas ligadas em <#${id}>. O texto fica em **Boas-vindas**, no painel.` : `${icone('info')} Canal salvo. Escreva a mensagem em **Boas-vindas**, no painel, para ligar.`;
+}

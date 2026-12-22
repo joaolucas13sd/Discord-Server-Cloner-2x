@@ -86,7 +86,7 @@ export const padraoAntiRaid = (): ConfigAntiRaid => ({
 export const lerAntiRaid = (guildId: string) => lerModulo(guildId, MODULO, padraoAntiRaid);
 const salvar = (guildId: string, c: ConfigAntiRaid) => salvarModulo(guildId, MODULO, c);
 
-const PROTECOES: Record<TipoProtecao, { nome: string; icone: NomeIcone; limite: boolean; feito: string; descricao: string }> = {
+export const PROTECOES: Record<TipoProtecao, { nome: string; icone: NomeIcone; limite: boolean; feito: string; descricao: string }> = {
 	cargos: { nome: 'Exclusão de Cargos', icone: 'cargo', limite: true, feito: 'cargos apagados', descricao: 'Quem apagar cargos demais' },
 	canais: { nome: 'Exclusão de Canais', icone: 'canal', limite: true, feito: 'canais apagados', descricao: 'Quem apagar canais demais' },
 	banimentos: { nome: 'Banimentos em Massa', icone: 'moderacao', limite: true, feito: 'banimentos', descricao: 'Quem banir gente demais' },
@@ -166,7 +166,7 @@ async function contar(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId: str
 	if (membro !== undefined) punidos.set(chavePunido, agora);
 	const resultado = await punirExecutor(guild, c, membro, `Anti-Raid: ${PROTECOES[tipo].nome} acima do limite`);
 	console.warn(`Anti-Raid em "${guild.name}": ${membro?.user.tag ?? executorId} → ${motivo} → ${resultado}.`);
-	await registrar(guild, c.canalLogs, {
+	await registrar(guild, 'antiraid.limite', {
 		titulo: `${icone('raid')} Anti-Raid · ${PROTECOES[tipo].nome}`,
 		cor: 0xed4245,
 		usuario: membro?.user,
@@ -225,7 +225,7 @@ async function botAdicionado(guild: Guild, c: Readonly<ConfigAntiRaid>, executor
 			: 'não consegui expulsar o bot: o cargo dele está acima do meu';
 	}
 	const resultado = await punirExecutor(guild, c, executor, 'Anti-Raid: adicionou um bot sem permissão');
-	await registrar(guild, c.canalLogs, {
+	await registrar(guild, 'antiraid.bot', {
 		titulo: `${icone('raid')} Anti-Raid · Adição de Bots`,
 		cor: 0xed4245,
 		usuario: executor?.user,
@@ -257,7 +257,7 @@ async function cargoDado(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId: 
 			(e) => `não consegui desfazer: ${explicarErro(e)}`,
 		);
 	} else if (!alvo) resultado = alvo === null ? 'a pessoa que recebeu já saiu do servidor' : NAO_RESPONDEU;
-	await registrar(guild, c.canalLogs, {
+	await registrar(guild, 'antiraid.cargo', {
 		titulo: `${icone('raid')} Anti-Raid · Cargos Sensíveis`,
 		cor: 0xe67e22,
 		usuario: executor?.user,
@@ -290,7 +290,7 @@ async function cargoMudou(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId:
 				)
 			: 'não consegui desfazer: o cargo está acima do meu';
 	}
-	await registrar(guild, c.canalLogs, {
+	await registrar(guild, 'antiraid.cargo', {
 		titulo: `${icone('raid')} Anti-Raid · Cargos Sensíveis`,
 		cor: 0xe67e22,
 		usuario: executor?.user,
@@ -313,7 +313,7 @@ async function servidorMudou(guild: Guild, c: Readonly<ConfigAntiRaid>, executor
 			(e) => `não consegui voltar para discord.gg/${antigo} (${explicarErro(e)})`,
 		);
 	}
-	await registrar(guild, c.canalLogs, {
+	await registrar(guild, 'antiraid.url', {
 		titulo: `${icone('raid')} Anti-Raid · Proteção de URL`,
 		cor: 0xed4245,
 		usuario: executor?.user,
@@ -516,22 +516,33 @@ async function tratarPainel(i: Componente) {
 	}
 }
 
+/** Guarda o canal de logs do Anti-Raid. */
+export function definirLogsDoAntiRaid(guildId: string, id: string | null): string {
+	const c = lerAntiRaid(guildId);
+	c.canalLogs = id;
+	salvar(guildId, c);
+	return id ? `${icone('logs')} Canal de logs salvo.` : `${icone('info')} Sem canal de logs.`;
+}
+
+/** Guarda os cargos imunes ou os que podem adicionar bots. */
+export function definirCargosDoAntiRaid(guildId: string, quais: 'cargosImunes' | 'cargosBots', ids: string[]): string {
+	const c = lerAntiRaid(guildId);
+	c[quais] = ids;
+	salvar(guildId, c);
+	return `${icone('escudo')} Cargos salvos.`;
+}
+
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	const c = lerAntiRaid(i.guildId);
 	const [, , formulario, extra] = i.customId.split(':');
 	switch (`raid:m:${formulario}`) {
 		case MODAL.logs:
-			c.canalLogs = i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null;
-			salvar(i.guildId, c);
-			return mostrar(i, painelAntiRaid(i.guild, `${icone('logs')} Canal de logs salvo.`));
+			return mostrar(i, painelAntiRaid(i.guild, definirLogsDoAntiRaid(i.guildId, i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null)));
 		case MODAL.imunes:
 		case MODAL.bots: {
 			const cargos = [...(i.fields.getSelectedRoles('cargos')?.keys() ?? [])].filter((id) => id !== i.guildId);
-			if (formulario === 'imunes') c.cargosImunes = cargos;
-			else c.cargosBots = cargos;
-			salvar(i.guildId, c);
-			return mostrar(i, painelAntiRaid(i.guild, `${icone('escudo')} Cargos salvos.`));
+			return mostrar(i, painelAntiRaid(i.guild, definirCargosDoAntiRaid(i.guildId, formulario === 'imunes' ? 'cargosImunes' : 'cargosBots', cargos)));
 		}
 		case MODAL.protecao: {
 			if (!ehTipo(extra)) return;

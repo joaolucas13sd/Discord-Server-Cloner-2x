@@ -14,6 +14,7 @@ import {
 } from 'discord.js';
 import { guardarImagem } from '../armazenamento';
 import { icone, recarregarEmojisDoApp } from '../emojis';
+import { registrarEvento } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import type { FormularioDoPedido, IconeDoPedido, ImagemDoPedido, ModoDoCampo, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
 import { avisoDoCanal } from '../util/canais';
@@ -982,6 +983,12 @@ function aplicarParte(p: PainelDePedidos, parte: Parte, v: Valores): string | nu
 	}
 }
 
+/** Guarda o canal onde chegam os pedidos de um painel. */
+export function definirCanalDosPedidos(guild: Guild, painelId: string, canalId: string): string {
+	if (!mudarPainel(guild.id, painelId, (p) => (p.canalLogs = canalId))) return SUMIU();
+	return avisoDoCanal(guild, canalId) ?? `${icone('sucesso')} Os pedidos desse painel vão chegar em <#${canalId}>.`;
+}
+
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	// "est:m:<formulário>:<painel>[:<parte>]"
@@ -1000,10 +1007,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (qual === MODAL_EST.logs) {
 		const canal = canalDeTexto(i.guild, i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null);
 		if (!canal) return mostrar(i, telaDoPainel(i.guild, id, `${icone('info')} Nada mudou.`));
-		p.canalLogs = canal.id;
-		salvarConfig(i.guildId, c);
-		console.log(`Canal de logs do painel de estoque ${numeroDoPainel(c, id)} de "${i.guild.name}" agora é #${canal.name} (por ${i.user.tag}).`);
-		return mostrar(i, telaDoPainel(i.guild, id, avisoDoCanal(i.guild, canal.id) ?? `${icone('sucesso')} Os pedidos desse painel vão chegar em ${canal}.`));
+		return mostrar(i, telaDoPainel(i.guild, id, definirCanalDosPedidos(i.guild, id, canal.id)));
 	}
 
 	if (qual === MODAL_EST.enviar) {
@@ -1352,6 +1356,7 @@ async function avisarCliente(i: ModalSubmitInteraction<'cached'>, id: string) {
 			return i.followUp(respostaDaEquipe(`${icone('aviso')} Não consegui avisar ${cliente}: ${explicarErro(e)}. Toque em **Notificar reestoque** para tentar de novo.`, VERMELHO));
 		}
 		const atualizado = marcarAvisado(i.guildId, p.id, i.user.id) ?? { ...p, avisadoEm: Date.now(), avisadoPor: i.user.id };
+		void registrarEvento(i.guild, 'estoque.avisado', { por: i.user.id, linhas: [['Cliente', `${cliente}`], ['Produto', p.produto], ['Pedido feito', `<t:${segundos(p.criadoEm)}:R>`]] });
 		console.log(`Reestoque avisado para ${cliente.tag} em "${i.guild.name}" (${p.produto}) por ${i.user.tag}.`);
 		if (i.isFromMessage()) await i.editReply(cartaoDoPedido(atualizado, cliente, origemDoPedido(i.guild, atualizado.painelId ?? PRIMEIRO_PAINEL))).catch(() => {});
 		return i.followUp(respostaDaEquipe(`${icone('reestoque')} Avisei ${cliente} na DM que **${textoDoCliente(p.produto)}** chegou ao estoque.`, VERDE));

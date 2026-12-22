@@ -13,6 +13,7 @@ import { estado } from './estado';
 import { iniciarBase, pararBase } from './ia/conhecimento';
 import { iniciarGroq, pararGroq } from './ia/groq';
 import { iniciarLeiloes, pararLeiloes } from './leilao/leiloeiro';
+import { iniciarAlteracoes, pararAlteracoes } from './logs/alteracoes';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
@@ -21,6 +22,7 @@ import { iniciarSorteioDiario, pararSorteioDiario } from './sorteios/diario';
 import { iniciarSorteador, pararSorteador } from './sorteios/sorteador';
 import { iniciarRelogioDosTickets, pararRelogioDosTickets } from './tickets/atendimento';
 import { iaEmUso } from './tickets/eventos';
+import { iniciarRegistrosDasVendas, pararRegistrosDasVendas } from './vendas/registros';
 import { iniciarVendas, pararVendas } from './vendas/vendas';
 
 /**
@@ -35,6 +37,8 @@ interface Servico {
 }
 
 const SERVICOS: readonly Servico[] = [
+	// Primeiro: o que os outros mudarem já é acompanhado
+	{ nome: 'Registro de alterações', iniciar: iniciarAlteracoes, parar: pararAlteracoes },
 	{ nome: 'Boas-vindas', iniciar: retomarExclusoes },
 	{ nome: 'Call', iniciar: (c) => entrarNasCalls(c), parar: pararCall },
 	{ nome: 'Mensagens automáticas', iniciar: iniciarAgendador, parar: pararAgendador },
@@ -48,6 +52,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Canal de compras', iniciar: iniciarCompras, parar: pararCompras },
 	{ nome: 'Feedbacks do site', iniciar: iniciarAvaliacoes, parar: pararAvaliacoes },
 	{ nome: 'Vendas no Discord', iniciar: iniciarVendas, parar: pararVendas },
+	{ nome: 'Registros das vendas', iniciar: iniciarRegistrosDasVendas, parar: pararRegistrosDasVendas },
 	{ nome: 'Atualizações do site', iniciar: iniciarAtualizacoes, parar: pararAtualizacoes },
 	{ nome: 'Backup', iniciar: iniciarBackups, parar: pararBackups },
 	{ nome: 'Tickets', iniciar: iniciarRelogioDosTickets, parar: pararRelogioDosTickets },

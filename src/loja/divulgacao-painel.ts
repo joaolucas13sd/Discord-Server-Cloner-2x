@@ -273,6 +273,22 @@ async function comALoja(i: Componente, montar: (aviso?: string) => Painel) {
 	return mostrar(i, montar(aviso));
 }
 
+/** Guarda o canal da divulgação. */
+export function definirCanalDaDivulgacao(guild: Guild, id: string | null): string {
+	const c = mudarDivulgacao(guild.id, (x) => {
+		x.canalId = id;
+		x.ultimoErro = null;
+	});
+	const problema = pendenciasDaDivulgacao(guild, c);
+	return problema.length ? `${icone('aviso')} Canal salvo, mas falta ${problema.join(' e ')}.` : `${icone('sucesso')} A divulgação vai sair em <#${id}>.`;
+}
+
+/** Guarda o cargo marcado em cada divulgação. */
+export function definirCargoDaDivulgacao(guild: Guild, id: string | null): string {
+	mudarDivulgacao(guild.id, (c) => (c.cargoId = id));
+	return id ? `${icone('sino')} Vou marcar <@&${id}> em cada divulgação.` : `${icone('sem_sino')} Não vou marcar ninguém na divulgação.`;
+}
+
 async function tratarPainel(i: Componente) {
 	const voltar = (aviso?: string) => mostrar(i, painelDivulgacao(i.guild, aviso));
 	const [, acao, extra] = i.customId.split(':');
@@ -298,12 +314,7 @@ async function tratarPainel(i: Componente) {
 
 		case ID_DIV.canal: {
 			if (!i.isChannelSelectMenu()) return;
-			const c = mudarDivulgacao(i.guildId, (x) => {
-				x.canalId = i.values[0] ?? null;
-				x.ultimoErro = null;
-			});
-			const problema = pendenciasDaDivulgacao(i.guild, c);
-			return voltar(problema.length ? `${icone('aviso')} Canal salvo, mas falta ${problema.join(' e ')}.` : `${icone('sucesso')} A divulgação vai sair em <#${c.canalId}>.`);
+			return voltar(definirCanalDaDivulgacao(i.guild, i.values[0] ?? null));
 		}
 		case ID_DIV.intervalo: {
 			if (!i.isStringSelectMenu()) return;
@@ -316,8 +327,7 @@ async function tratarPainel(i: Componente) {
 			if (!i.isRoleSelectMenu()) return;
 			const id = i.values[0] ?? null;
 			if (id === i.guildId) return voltar(`${icone('aviso')} Não dá para marcar @everyone na divulgação. Escolha um cargo comum.`);
-			mudarDivulgacao(i.guildId, (c) => (c.cargoId = id));
-			return voltar(id ? `${icone('sino')} Vou marcar <@&${id}> em cada divulgação.` : `${icone('sem_sino')} Não vou marcar ninguém na divulgação.`);
+			return voltar(definirCargoDaDivulgacao(i.guild, id));
 		}
 		case ID_DIV.cor:
 			if (!i.isButton()) return;

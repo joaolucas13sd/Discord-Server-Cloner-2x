@@ -297,6 +297,24 @@ async function abrir(i: Componente) {
 	return mostrar(i, painelAtualizacoes(i.guild, aviso));
 }
 
+/** Guarda o canal das atualizações do site. */
+export function definirCanalDasAtualizacoes(guild: Guild, id: string | null): string {
+	const c = lerAtualizacoes(guild.id);
+	c.canalId = id;
+	c.ultimoErro = null;
+	salvarAtualizacoes(guild.id, c);
+	const problema = problemaDoCanalDosPosts(guild, c);
+	return problema ? `${icone('aviso')} Canal salvo, mas falta ${problema}.` : `${icone('sucesso')} As atualizações do site vão sair em <#${id}>.`;
+}
+
+/** Guarda o cargo marcado em cada atualização. */
+export function definirCargoDasAtualizacoes(guild: Guild, id: string | null): string {
+	const c = lerAtualizacoes(guild.id);
+	c.cargoId = id;
+	salvarAtualizacoes(guild.id, c);
+	return id ? `${icone('sino')} Vou marcar <@&${id}> em cada atualização.` : `${icone('sem_sino')} Não vou marcar ninguém nas atualizações.`;
+}
+
 async function tratarPainel(i: Componente) {
 	const voltar = (aviso?: string) => mostrar(i, painelAtualizacoes(i.guild, aviso));
 	switch (i.customId) {
@@ -327,21 +345,13 @@ async function tratarPainel(i: Componente) {
 
 		case ID_ATU.canal: {
 			if (!i.isChannelSelectMenu()) return;
-			const c = lerAtualizacoes(i.guildId);
-			c.canalId = i.values[0] ?? null;
-			c.ultimoErro = null;
-			salvarAtualizacoes(i.guildId, c);
-			const problema = problemaDoCanalDosPosts(i.guild, c);
-			return voltar(problema ? `${icone('aviso')} Canal salvo, mas falta ${problema}.` : `${icone('sucesso')} As atualizações do site vão sair em <#${c.canalId}>.`);
+			return voltar(definirCanalDasAtualizacoes(i.guild, i.values[0] ?? null));
 		}
 		case ID_ATU.cargo: {
 			if (!i.isRoleSelectMenu()) return;
 			const id = i.values[0] ?? null;
 			if (id === i.guildId) return voltar(`${icone('aviso')} Não dá para marcar @everyone nas atualizações. Escolha um cargo comum.`);
-			const c = lerAtualizacoes(i.guildId);
-			c.cargoId = id;
-			salvarAtualizacoes(i.guildId, c);
-			return voltar(id ? `${icone('sino')} Vou marcar <@&${id}> em cada atualização.` : `${icone('sem_sino')} Não vou marcar ninguém nas atualizações.`);
+			return voltar(definirCargoDasAtualizacoes(i.guild, id));
 		}
 		case ID_ATU.cor:
 			if (!i.isButton()) return;

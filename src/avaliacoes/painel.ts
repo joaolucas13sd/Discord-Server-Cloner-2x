@@ -414,6 +414,16 @@ async function abrir(i: Componente) {
 	return mostrar(i, painelAvaliacoes(i.guild, aviso));
 }
 
+/** Guarda o canal dos feedbacks do site. */
+export function definirCanalDosFeedbacks(guild: Guild, id: string | null): string {
+	const c = lerAvaliacoesDoServidor(guild.id);
+	c.canalId = id;
+	c.ultimoErro = null;
+	salvarAvaliacoesDoServidor(guild.id, c);
+	const falta = pendenciasDosFeedbacks(guild, c);
+	return falta.length ? `${icone('aviso')} Canal salvo, mas falta ${falta.join(' e ')}.` : `${icone('sucesso')} Os feedbacks vão aparecer em <#${id}>.`;
+}
+
 async function tratarPainel(i: Componente) {
 	const voltar = (aviso?: string) => mostrar(i, painelAvaliacoes(i.guild, aviso));
 	switch (i.customId) {
@@ -448,12 +458,7 @@ async function tratarPainel(i: Componente) {
 
 		case ID_AVS.canal: {
 			if (!i.isChannelSelectMenu()) return;
-			const c = lerAvaliacoesDoServidor(i.guildId);
-			c.canalId = i.values[0] ?? null;
-			c.ultimoErro = null;
-			salvarAvaliacoesDoServidor(i.guildId, c);
-			const falta = pendenciasDosFeedbacks(i.guild, c);
-			return voltar(falta.length ? `${icone('aviso')} Canal salvo, mas falta ${falta.join(' e ')}.` : `${icone('sucesso')} Os feedbacks vão aparecer em <#${c.canalId}>.`);
+			return voltar(definirCanalDosFeedbacks(i.guild, i.values[0] ?? null));
 		}
 		case ID_AVS.nota: {
 			if (!i.isStringSelectMenu()) return;

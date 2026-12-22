@@ -1,7 +1,10 @@
-import { ChannelType, type Client } from 'discord.js';
+import { ChannelType, type Client, type Guild } from 'discord.js';
 import { enviarNoCanal, publicarMensagem } from '../anuncio/envio';
 import { montarMensagem } from '../anuncio/mensagem';
+import { nomeDoAgendamento } from '../anuncio/painel';
 import { atualizarAgendamento, imagemExiste, listarAgendamentos, obterAgendamento, videoExiste } from '../armazenamento';
+import { quemFez } from '../logs/autor';
+import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import type { Agendamento } from '../tipos';
 import { apagarMensagem, codigoDe, falhaPassageira } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
@@ -69,6 +72,8 @@ function verificar() {
 				x.ultimoErro = { em: agora, motivo: `não enviei em <t:${perdido}:f> porque eu estava desligado nessa hora` };
 				avancar(x, agora);
 			});
+			const guild = cliente?.guilds.cache.get(a.guildId);
+			if (guild) void registrarEvento(guild, 'automaticas.falhou', { cor: COR_DO_LOG.ruim, linhas: [['Mensagem', nomeDoAgendamento(a)], ['Motivo', `eu estava desligado em <t:${perdido}:f>`]] });
 			continue;
 		}
 		void enviarAgendamento(a.id, 'horario');
@@ -117,6 +122,7 @@ export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'
 			a.ultimoErro = null;
 			if (de !== null) a.novaTentativa = null;
 		});
+		void registrarEvento(guild, 'automaticas.enviada', { por: quemFez(), linhas: [['Mensagem', nomeDoAgendamento(ag)], ['Onde', `${canal} · ${verMensagem(guild.id, msg.channelId, msg.id)}`]] });
 		if (de !== null) console.log(`⏰ Mensagem automática ${id} enviada em #${canal.name} (${guild.name}).`);
 
 		// A anterior só é apagada depois que a nova saiu
@@ -134,6 +140,7 @@ export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'
 			a.ultimoErro = { em: Date.now(), motivo: motivoDoErro };
 			if (de !== null) a.novaTentativa = insisto ? { em: Date.now() + NOVAS_TENTATIVAS[vezes], vezes: vezes + 1, de } : null;
 		});
+		if (guild) void registrarEvento(guild, 'automaticas.falhou', { cor: COR_DO_LOG.ruim, linhas: [['Mensagem', nomeDoAgendamento(ag)], ['Canal', `<#${ag.mensagem.canalId}>`], ['Motivo', motivoDoErro], ['E agora', insisto ? 'tento de novo sozinho em alguns minutos' : 'espero o próximo horário']] });
 		return { erro: motivoDoErro };
 	} finally {
 		enviando.delete(id);
@@ -145,4 +152,9 @@ export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'
 export function pararAgendador() {
 	clearTimeout(relogio);
 	cliente = undefined;
+}
+
+/** Registra o que a equipe fez com uma mensagem automática. */
+export function registrarMudanca(guild: Guild, a: Agendamento, oQue: 'criada' | 'editada' | 'pausada' | 'retomada' | 'apagada', porId: string) {
+	void registrarEvento(guild, 'automaticas.mudou', { titulo: `Mensagem automática ${oQue}`, cor: oQue === 'apagada' ? COR_DO_LOG.ruim : COR_DO_LOG.neutro, por: porId, linhas: [['Mensagem', nomeDoAgendamento(a)], ['Canal', a.mensagem.canalId && `<#${a.mensagem.canalId}>`]] });
 }

@@ -1,4 +1,4 @@
-import { MessageFlags, REST, Routes, type APIApplication, type Interaction } from 'discord.js';
+import { MessageFlags, REST, Routes, type APIApplication, type ChatInputCommandInteraction, type Guild, type Interaction, type User } from 'discord.js';
 import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
 import * as avaliacoes from './avaliacoes/painel';
@@ -19,8 +19,11 @@ import * as leiloes from './leilao/comando';
 import * as atualizacoes from './loja/atualizacoes-painel';
 import * as divulgacao from './loja/divulgacao-painel';
 import * as produtos from './loja/painel';
+import { comoAutor } from './logs/autor';
+import * as logs from './logs/painel';
+import { COR_DO_LOG, registrarEvento } from './logs/registrar';
 import * as painel from './painel/comando';
-import { funcoesLiberadas, painelSemPermissao, podeUsar, type Funcao } from './permissoes';
+import { FUNCOES, funcoesLiberadas, painelSemPermissao, podeUsar, type Funcao } from './permissoes';
 import * as pontosCliente from './pontos/cliente';
 import * as pontosPainel from './pontos/painel';
 import * as antiraid from './protecao/antiraid';
@@ -33,6 +36,7 @@ import * as tickets from './tickets/comando';
 import * as vendasCliente from './vendas/cliente';
 import * as vendas from './vendas/painel';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
+import { explicarErro } from './util/validacao';
 
 /** Todos os comandos de barra do bot. */
 const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, ...pontosCliente.comandosDosPontos];
@@ -40,6 +44,7 @@ const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, ...po
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	painel,
+	logs,
 	tema,
 	anuncio,
 	agendamentos,
@@ -80,6 +85,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	painel: 'qualquer',
 	cfg: ['configuracoes'],
+	log: ['configuracoes'],
 	tema: ['configuracoes'],
 	anu: ['anuncios'],
 	ag: ['automaticas'],
@@ -141,7 +147,26 @@ export async function registrarComandos(token: string, guildId = process.env.GUI
 	return { app, onde: guildId ? `no servidor ${guildId}` : 'em todos os servidores' };
 }
 
-export async function tratarInteracao(i: Interaction) {
+/** Quem tenta de novo o que não pode usar aparece uma vez por minuto nos registros. */
+const negados = new Map<string, number>();
+
+function registrarNegado(i: { user: User; guild: Guild; channelId: string | null }, oQue: string) {
+	const chave = `${i.guild.id}:${i.user.id}`;
+	if (Date.now() - (negados.get(chave) ?? 0) < 60_000) return;
+	if (negados.size > 500) negados.clear();
+	negados.set(chave, Date.now());
+	void registrarEvento(i.guild, 'comandos.negado', { cor: COR_DO_LOG.atencao, pessoa: i.user, linhas: [['Tentou usar', oQue], ['Canal', i.channelId ? `<#${i.channelId}>` : null]] });
+}
+
+function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
+	const dosClientes = pontosCliente.comandosDosPontos.some((c) => c.data.name === i.commandName);
+	void registrarEvento(i.guild, dosClientes ? 'comandos.clientes' : 'comandos.equipe', { pessoa: i.user, linhas: [['Comando', `\`/${i.commandName}\``], ['Canal', `<#${i.channelId}>`]] });
+}
+
+/** Tudo o que a interação salvar aparece nos registros como feito por essa pessoa. */
+export const tratarInteracao = (i: Interaction): Promise<void> => comoAutor(i.user.id, () => tratar(i));
+
+async function tratar(i: Interaction) {
 	try {
 		// Os botões "Apagar feedback" e "Manter" chegam na DM dos administradores, fora do servidor
 		if (i.isButton() && i.customId.startsWith('fbdm:')) {
@@ -170,9 +195,12 @@ export async function tratarInteracao(i: Interaction) {
 			if (!comando) return;
 			// As permissões são conferidas aqui (e não no Discord) para o Cargo de Administrador valer
 			if (comando.funcao && !podeUsar(i.member, comando.funcao, i.memberPermissions)) {
+				registrarNegado(i, `\`/${i.commandName}\``);
 				await i.reply({ ...painelSemPermissao(comando.funcao), flags: FLAGS_PAINEL_NOVO });
 				return;
 			}
+			if (comando === painel && !funcoesLiberadas(i.member, i.memberPermissions).length) registrarNegado(i, '`/painel`');
+			else registrarComando(i);
 			await comando.executar(i);
 			return;
 		}
@@ -187,6 +215,7 @@ export async function tratarInteracao(i: Interaction) {
 		) {
 			const falta = funcaoQueFalta(i);
 			if (falta) {
+				registrarNegado(i, falta === 'painel' ? 'o painel de controle' : FUNCOES[falta].nome);
 				await i.reply({ ...painelSemPermissao(falta === 'painel' ? undefined : falta), flags: FLAGS_PAINEL_NOVO });
 				return;
 			}
@@ -198,6 +227,11 @@ export async function tratarInteracao(i: Interaction) {
 		}
 	} catch (e) {
 		console.error('Erro ao processar interação:', e);
+		if (i.inCachedGuild()) {
+			// Só o começo do customId: o resto pode ter IDs que não dizem nada a quem lê
+			const oQue = i.isCommand() || i.isAutocomplete() ? `\`/${i.commandName}\`` : `\`${i.customId.split(':').slice(0, 2).join(':')}\``;
+			void registrarEvento(i.guild, 'bot.erro', { cor: COR_DO_LOG.ruim, pessoa: i.user, linhas: [['Estava usando', oQue], ['Erro', explicarErro(e)]] });
+		}
 		if (!i.isRepliable()) return;
 		const content = `${icone('aviso')} Algo deu errado. Tente de novo.`;
 		await (i.deferred || i.replied

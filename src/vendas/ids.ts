@@ -36,6 +36,9 @@ export const ID_VND = {
 	compra: 'vnd:compra',
 	dm: 'vnd:dm',
 	cargo: 'vnd:cargo',
+	/** Cargo de quem já gastou bastante, e quanto é bastante. */
+	vip: 'vnd:vip',
+	vipMinimo: 'vnd:vipmin',
 	estatisticas: 'vnd:estat',
 	aparencia: 'vnd:aparencia',
 	previa: 'vnd:previa',
@@ -43,6 +46,7 @@ export const ID_VND = {
 
 export const MODAL_VND = {
 	aparencia: 'vnd:m:aparencia',
+	vipMinimo: 'vnd:m:vipmin',
 } as const;
 
 /** Botões e menus da vitrine e dos posts ("vndc:"): qualquer pessoa usa. */

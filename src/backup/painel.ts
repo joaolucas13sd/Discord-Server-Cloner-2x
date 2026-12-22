@@ -1,6 +1,7 @@
 import { ButtonStyle, PermissionFlagsBits, escapeMarkdown, type Client, type Guild } from 'discord.js';
 import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { ID_PROTECAO } from '../protecao/ids';
 import {
 	COR_PERIGO,
@@ -278,6 +279,16 @@ async function confirmar(i: Interacao, chave: string) {
 	}
 }
 
+/** O automático tenta de novo a cada meia hora: o mesmo problema é registrado uma vez por dia. */
+const falhasRegistradas = new Map<string, { motivo: string; em: number }>();
+function registrarFalha(guild: Guild, por: string | null, e: unknown) {
+	const motivo = explicarErro(e);
+	const ultima = falhasRegistradas.get(guild.id);
+	if (!por && ultima?.motivo === motivo && Date.now() - ultima.em < DIA) return;
+	falhasRegistradas.set(guild.id, { motivo, em: Date.now() });
+	void registrarEvento(guild, 'backup.falhou', { cor: COR_DO_LOG.ruim, por, linhas: [['Motivo', motivo]] });
+}
+
 export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('bkp:')) return false;
 	const guild = i.guild;
@@ -301,6 +312,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			if (primeiro) salvarModulo(guild.id, MODULO, { ...ler(guild.id), automatico: true });
 			await mostrar(i, painelBackup(guild, `${icone('sucesso')} Backup feito: ${r.cargos} cargos, ${r.canais} canais e ${r.feedbacks} feedbacks.${primeiro ? ' O backup automático ficou ligado.' : ''}`));
 		} catch (e) {
+			registrarFalha(guild, i.user.id, e);
 			await mostrar(i, painelBackup(guild, `${icone('aviso')} Não consegui fazer o backup: ${explicarErro(e)}.`));
 		}
 	} else if (i.customId === ID_BACKUP.auto) {
@@ -373,6 +385,7 @@ async function backupsAutomaticos(client: Client<true>) {
 				await fazerBackup(guild, r?.feitoPor ?? guild.ownerId, { automatico: true });
 			} catch (e) {
 				console.warn(`Backup automático de "${guild.name}" não foi feito: ${explicarErro(e)}.`);
+				registrarFalha(guild, null, e);
 				if (e instanceof BackupSuspeito) await avisarBackupSuspeito(guild, e.message);
 			}
 		}

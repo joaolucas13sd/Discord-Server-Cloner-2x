@@ -13,6 +13,7 @@ import {
 	type Message,
 } from 'discord.js';
 import { dadosDoServidor, verModulo } from '../armazenamento';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { cargosDeAdmin } from '../permissoes';
 import type { ConfigFeedbacks } from '../tipos';
 import {
@@ -311,6 +312,7 @@ export function fazerBackup(guild: Guild, autorId: string, { automatico = false 
 			feedbacks: await salvarFeedbacks(guild, anterior),
 		};
 		const resumo = guardarBackup(b);
+		void registrarEvento(guild, 'backup.feito', { cor: COR_DO_LOG.bom, por: automatico ? null : autorId, linhas: [['Cargos', b.cargos.length], ['Canais', b.canais.length], ['Feedbacks', b.feedbacks.length]] });
 		console.log(`💾 Backup de "${guild.name}": ${b.cargos.length} cargos, ${b.canais.length} canais e ${b.feedbacks.length} feedbacks.`);
 		return resumo;
 	})().finally(() => fazendo.delete(guild.id));

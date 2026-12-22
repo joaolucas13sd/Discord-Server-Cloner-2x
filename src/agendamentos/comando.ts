@@ -16,7 +16,7 @@ import type { Funcao } from '../permissoes';
 import type { Rascunho } from '../tipos';
 import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, painelConfirmar, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { enviarAgendamento, reprogramar } from './agendador';
+import { enviarAgendamento, registrarMudanca, reprogramar } from './agendador';
 import { ID_AG, MODAL_AG } from './ids';
 import { guardarTentativa, lerModalHorario, modalHorario, pegarTentativa, valoresDoAgendamento } from './modal';
 import { painelAgendamentos, painelConfirmarApagar, painelDetalhe } from './painel';
@@ -140,6 +140,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 				x.novaTentativa = null;
 			});
 			reprogramar();
+			registrarMudanca(i.guild, a, 'pausada', i.user.id);
 			await atualizar(i, detalhe(`${icone('pausar')} Pausada. Não envio mais até você tocar em **Retomar**.`));
 			break;
 
@@ -155,6 +156,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 				x.novaTentativa = null;
 			});
 			reprogramar();
+			registrarMudanca(i.guild, a, 'retomada', i.user.id);
 			await atualizar(i, detalhe(`${icone('play')} Retomada. Próximo envio <t:${segundos(proximo)}:R>.`));
 			break;
 		}
@@ -178,7 +180,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			break;
 
 		case ID_AG.confirmarApagar:
-			apagarAgendamento(a.id);
+			if (apagarAgendamento(a.id)) registrarMudanca(i.guild, a, 'apagada', i.user.id);
 			reprogramar();
 			await atualizar(i, painelAgendamentos(i.guild, `${icone('lixeira')} Mensagem automática apagada.`));
 			break;
@@ -209,6 +211,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		x.ativo = true;
 		x.atualizadoEm = Date.now();
 	});
+	if (atualizado) registrarMudanca(i.guild, atualizado, 'editada', i.user.id);
 	reprogramar();
 	return editar(
 		i,

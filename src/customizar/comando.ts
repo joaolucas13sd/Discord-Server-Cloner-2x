@@ -14,6 +14,7 @@ import {
 } from 'discord.js';
 import { GLOBAL, lerModulo, salvarModulo } from '../armazenamento';
 import { icone, type NomeIcone } from '../emojis';
+import { registrarEvento } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import type { ConfigCustomizar, StatusDoBot, TipoStatus } from '../tipos';
 import {
@@ -260,11 +261,13 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	await i.deferUpdate();
 	const [, , formulario, extra] = i.customId.split(':');
 	let aviso: string;
+	let mudou: [string, string] | null = null;
 	try {
 		switch (`cust:m:${formulario}`) {
 			case MODAL.nick: {
 				const nick = i.fields.getTextInputValue('nick').trim();
 				await i.guild.members.editMe({ nick: nick || null, reason: `Customizar: por ${i.user.tag}` });
+				mudou = ['Apelido', nick || 'o nome padrão'];
 				aviso = nick ? `${icone('tag')} Nickname mudado para **${escapeMarkdown(nick)}**.` : `${icone('tag')} Voltei ao nome padrão.`;
 				break;
 			}
@@ -274,6 +277,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 				const nome = campoDaImagem === 'avatar' ? 'Avatar' : 'Banner';
 				if (marcado(i, 'padrao')) {
 					await i.guild.members.editMe({ [campoDaImagem]: null, reason: `Customizar: por ${i.user.tag}` });
+					mudou = [nome, 'voltou ao padrão'];
 					aviso = `${icone('imagem')} ${nome} padrão de volta neste servidor.`;
 					break;
 				}
@@ -283,6 +287,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 					break;
 				}
 				await i.guild.members.editMe({ [campoDaImagem]: imagem, reason: `Customizar: por ${i.user.tag}` });
+				mudou = [nome, 'imagem nova'];
 				aviso = `${icone('sucesso')} ${nome} atualizado neste servidor.`;
 				break;
 			}
@@ -303,6 +308,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 					aviso = `${icone('status')} Status ${numero} salvo: ${descreverStatus(c.status[numero - 1])}.`;
 				}
 				salvar(c);
+				mudou = [`Status ${numero}`, c.status[numero - 1]?.texto ?? 'tirado'];
 				vez = numero - 1;
 				aplicarStatus();
 				break;
@@ -314,6 +320,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		if (!(e instanceof ErroDeUsuario)) console.warn('Erro no Customizar:', e instanceof Error ? e.message : e);
 		aviso = `${icone('aviso')} Não consegui: ${explicarErro(e)}.`;
 	}
+	if (mudou) void registrarEvento(i.guild, 'call.identidade', { por: i.user.id, linhas: [mudou] });
 	// O membro do bot muda depois do editMe: busca de novo para o painel mostrar como ficou
 	await i.guild.members.fetchMe().catch(() => {});
 	return mostrar(i, painelCustomizar(i.guild, aviso));

@@ -1,6 +1,8 @@
 import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, type Client, type Guild, type Message } from 'discord.js';
 import { lerModulo, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone, type NomeIcone } from '../emojis';
+import { quemFez } from '../logs/autor';
+import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import type { ConfigDivulgacao, TextosDaDivulgacao } from '../tipos';
 import { mandar, sumiu } from '../util/discord';
 import { canalDeTexto, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
@@ -316,6 +318,7 @@ export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promi
 	return travar(guild.id, async () => {
 		const cfg = lerDivulgacao(guild.id);
 		const falhar = (motivo: string): ResultadoDaDivulgacao => {
+			if (cfg.ultimoErro?.motivo !== motivo) void registrarEvento(guild, 'divulgacao.erro', { cor: COR_DO_LOG.ruim, linhas: [['Motivo', motivo]] });
 			mudarDivulgacao(guild.id, (c) => {
 				c.ultimoErro = { em: Date.now(), motivo };
 				if (agendada && c.ativo) c.proxima = Date.now() + DE_NOVO_EM;
@@ -357,6 +360,7 @@ export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promi
 			c.proxima = c.ativo ? Date.now() + c.intervaloHoras * HORA : null;
 			c.ultimoErro = null;
 		});
+		void registrarEvento(guild, 'divulgacao.enviada', { titulo: editada ? 'Divulgação atualizada' : undefined, por: quemFez(), linhas: [['Onde', `${canal} · ${verMensagem(guild.id, canal.id, mensagemId)}`], ['Produtos', montada.vitrine.naMensagem]] });
 		return { ok: true, url: msg.url, editada, qtd: montada.vitrine.naMensagem };
 	});
 }

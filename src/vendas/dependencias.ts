@@ -1,0 +1,80 @@
+import { declararModulo, erroGuardado, soIds } from '../registro/registro';
+import { lerVendas, posCompraLigado } from './dados';
+import { ID_VND, MODULO_VENDAS } from './ids';
+import { definirCanalDaVitrine, definirCargoDeCliente } from './painel';
+import { comecarRegistros } from './registros';
+
+declararModulo({
+	id: 'vendas',
+	nome: 'Vendas',
+	emoji: 'carrinho',
+	ordem: 30,
+	funcao: 'produtos',
+	abrir: ID_VND.abrir,
+	cargos: (guild) => {
+		const c = lerVendas(guild.id);
+		return [
+			{
+				id: 'cliente',
+				nome: 'Cargo de cliente',
+				descricao: 'Dado a quem compra no site com a conta do Discord ligada à loja.',
+				emoji: 'cargo',
+				dar: 'a quem compra',
+				ids: soIds(c.cargoId),
+				salvar: ([id]) => definirCargoDeCliente(guild, id ?? null),
+			},
+			{
+				id: 'vip',
+				nome: 'Cargo de cliente VIP',
+				descricao: 'Dado a quem já gastou o valor escolhido em Vendas → Depois da compra.',
+				emoji: 'coroa',
+				dar: 'a quem compra',
+				ids: soIds(c.vip.cargoId),
+				salvar: ([id]) => definirCargoDeCliente(guild, id ?? null, true),
+			},
+		];
+	},
+	canais: (guild) => {
+		const c = lerVendas(guild.id);
+		return [
+			{
+				id: 'vitrine',
+				nome: 'Canal da vitrine',
+				descricao: 'Onde fica a vitrine com os produtos à venda. Trocar aqui leva a vitrine para o canal novo.',
+				emoji: 'loja',
+				obrigatorio: !!c.vitrine,
+				ids: soIds(c.canalId),
+				salvar: ([id]) => definirCanalDaVitrine(guild, id ?? null),
+			},
+		];
+	},
+	logs: [
+		{ id: 'venda', nome: 'Venda aprovada', descricao: 'Cada compra paga na loja: itens, total, forma de pagamento e quem comprou (nunca o e-mail).', emoji: 'dinheiro', aoLigar: comecarRegistros },
+		{ id: 'reembolso', nome: 'Pagamento devolvido', descricao: 'Um pedido pago que foi reembolsado ou cancelado depois.', emoji: 'repetir' },
+		{ id: 'cargo', nome: 'Cargo de cliente dado', descricao: 'Quem ganhou o cargo de cliente ou o de VIP, ou por que não ganhou.', emoji: 'cargo' },
+		{ id: 'aviso_estoque', nome: 'Aviso de estoque mandado', descricao: 'Quem foi avisado na DM de que um produto voltou.', emoji: 'notificar', desligado: true },
+	],
+	alteracoes: [
+		{
+			dados: MODULO_VENDAS,
+			campos: {
+				canalId: 'Canal da vitrine',
+				pausado: 'Vendas pausadas',
+				cor: 'Cor',
+				textos: 'Textos da vitrine',
+				tirados: 'Produtos fora da vitrine',
+				liberados: 'Produtos liberados',
+				esgotados: 'Mostrar esgotados',
+				avisos: 'Avisos de estoque',
+				dm: 'DM de agradecimento',
+				cargoId: 'Cargo de cliente',
+				'vip.cargoId': 'Cargo de cliente VIP',
+				'vip.minimo': 'Valor do cliente VIP (centavos)',
+			},
+		},
+	],
+	problemas: (guild) => {
+		const c = lerVendas(guild.id);
+		return c.canalId || posCompraLigado(c) ? erroGuardado(c.ultimoErro) : [];
+	},
+});

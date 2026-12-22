@@ -3,7 +3,8 @@ import { FUSO, hojeNoFuso, instanteLocal } from '../agendamentos/tempo';
 import { GLOBAL, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
 import { corDoTema, icone } from '../emojis';
-import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, lojaConfigurada, type Compra } from '../loja/ereemby';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
+import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, lojaConfigurada, pedidosDoDiscord, type Compra } from '../loja/ereemby';
 import { temEstoque } from '../loja/itens';
 import { comTrava, problemaDoCanalDosPosts } from '../loja/produtos';
 import { problemaDoCargoDeMembro, type ProblemaDoCargo } from '../membros/cargo';
@@ -335,6 +336,7 @@ export async function verificarAvisos(client: Client): Promise<number> {
 				}
 				tirarAvisos(guildId, mesmo);
 				if (foi) mudarVendas(guildId, (c) => c.contagem.avisosEnviados++, { logo: false });
+				if (foi) void registrarEvento(guild, 'vendas.aviso_estoque', { linhas: [['Cliente', `<@${a.u}>`], ['Voltou', nome]] });
 				mandados++;
 				await esperar(PAUSA_ENTRE_DMS);
 			}
@@ -369,19 +371,38 @@ function marcarDm(compraId: string) {
 	);
 }
 
-/** O cargo de cliente. Devolve o nome dele (se dei agora) ou o que faltou; lança quando o Discord não respondeu. */
-async function darCargoDeCliente(guild: Guild, membro: GuildMember, cargoId: string): Promise<{ dado: string | null; erro: string | null }> {
+interface CargoDado {
+	dado: string | null;
+	erro: string | null;
+}
+
+/** Dá um cargo a quem comprou. Devolve o nome dele (se dei agora) ou o que faltou; lança quando o Discord não respondeu. */
+async function darCargo(guild: Guild, membro: GuildMember, cargoId: string, qual: string): Promise<CargoDado> {
 	const cargo = guild.roles.cache.get(cargoId);
-	if (problemaDoCargoDeCliente(guild, cargo) || !cargo) return { dado: null, erro: 'não consegui dar o cargo de cliente (veja Depois da compra)' };
+	if (problemaDoCargoDeCliente(guild, cargo) || !cargo) return { dado: null, erro: `não consegui dar o ${qual} (veja Depois da compra)` };
 	if (membro.roles.cache.has(cargo.id)) return { dado: null, erro: null };
 	try {
-		await membro.roles.add(cargo, 'Comprou na loja');
+		await membro.roles.add(cargo, `Comprou na loja: ${qual}`);
 	} catch (e) {
 		if (falhaPassageira(e)) throw e;
-		return { dado: null, erro: `não consegui dar o cargo de cliente: ${explicarErro(e)}` };
+		return { dado: null, erro: `não consegui dar o ${qual}: ${explicarErro(e)}` };
 	}
 	mudarVendas(guild.id, (x) => x.contagem.cargos++, { logo: false });
 	return { dado: `@${cargo.name}`, erro: null };
+}
+
+/** O cargo VIP: soma as compras pagas da pessoa na loja (as reembolsadas não contam) e dá o cargo quando passa do mínimo. */
+async function darCargoVip(guild: Guild, membro: GuildMember, vip: ConfigVendas['vip'], c: Compra): Promise<CargoDado> {
+	if (!vip.cargoId || membro.roles.cache.has(vip.cargoId)) return { dado: null, erro: null };
+	if (c.total < vip.minimo) {
+		try {
+			const gasto = (await pedidosDoDiscord(membro.id, 100)).reduce((n, p) => n + p.total, 0);
+			if (gasto < vip.minimo) return { dado: null, erro: null };
+		} catch (e) {
+			return { dado: null, erro: `não consegui somar as compras para o cargo VIP: ${explicarErro(e)}` };
+		}
+	}
+	return darCargo(guild, membro, vip.cargoId, 'cargo de cliente VIP');
 }
 
 /**
@@ -395,11 +416,16 @@ export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> 
 	try {
 		const membro = await buscarMembro(guild, c.cliente.discordId);
 		if (!membro || membro.user.bot) return true;
-		const cargo = cfg.cargoId ? await darCargoDeCliente(guild, membro, cfg.cargoId) : null;
-		if (cargo?.erro) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: cargo.erro! }));
+		const cargos = [cfg.cargoId ? await darCargo(guild, membro, cfg.cargoId, 'cargo de cliente') : null, await darCargoVip(guild, membro, cfg.vip, c)];
+		const erro = cargos.find((x) => x?.erro)?.erro;
+		const dados = cargos.flatMap((x) => x?.dado ?? []);
+		if (dados.length) void registrarEvento(guild, 'vendas.cargo', { cor: COR_DO_LOG.bom, pessoa: membro.user, linhas: [['Ganhou', dados.join(' e ')], ['Pedido', `\`${c.id}\``]] });
+		// O mesmo problema se repete a cada tentativa: registro só quando ele muda
+		if (erro && erro !== cfg.ultimoErro?.motivo) void registrarEvento(guild, 'vendas.cargo', { titulo: 'Cargo de cliente não foi dado', cor: COR_DO_LOG.ruim, pessoa: membro.user, linhas: [['Motivo', erro], ['Pedido', `\`${c.id}\``]] });
+		if (erro) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: erro }));
 		if (cfg.dm && !jaTeveDm(c.id)) {
 			try {
-				const dm = dmDaCompra(c, guild, await dadosDaLoja(), corDasVendas(cfg, corDoTema()), cargo?.dado ?? null);
+				const dm = dmDaCompra(c, guild, await dadosDaLoja(), corDasVendas(cfg, corDoTema()), dados);
 				await membro.user.send({ ...dm, ...umaVezSo(codigoDe('dm-da-compra', guild.id, c.id)) });
 				mudarVendas(guild.id, (x) => x.contagem.dms++, { logo: false });
 			} catch (e) {
@@ -409,7 +435,7 @@ export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> 
 			}
 			marcarDm(c.id);
 		}
-		return !cargo?.erro;
+		return !erro;
 	} catch (e) {
 		console.warn(`Depois da compra em "${guild.name}": ${explicarErro(e)}`);
 		return false;

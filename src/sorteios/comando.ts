@@ -2,11 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { ButtonStyle, MessageFlags, escapeMarkdown, type ButtonInteraction, type ModalSubmitInteraction } from 'discord.js';
 import { LIMITE_SORTEIOS, apagarSorteio, atualizarSorteio, criarSorteio, obterSorteio } from '../armazenamento';
 import { icone } from '../emojis';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import type { Sorteio, UnidadeDeTempo } from '../tipos';
 import { botao, canalDeTexto, container, lerInteiro, linha, marcado, mostrar, painel, texto, type Componente, type Interacao } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ID_PUBLICO, ID_SRT, MODAL_SRT } from './ids';
-import { mensagemDoSorteio, totalDeParticipantes } from './mensagem';
+import { linhasDoEnviado, mensagemDoSorteio, totalDeParticipantes } from './mensagem';
 import {
 	modalPremio,
 	modalSorteio,
@@ -152,6 +153,7 @@ async function tratarPainel(i: Componente) {
 				x.encerradoEm = Date.now();
 			})!;
 			reprogramarSorteios();
+			void registrarEvento(i.guild, 'sorteios.cancelado', { cor: COR_DO_LOG.ruim, por: i.user.id, linhas: [['Prêmio', s.titulo], ['Participantes', totalDeParticipantes(cancelado)], ['Canal', s.canalId && `<#${s.canalId}>`]] });
 			const editou = await atualizarMensagem(cancelado, i.guild).then(
 				() => true,
 				() => false,
@@ -226,6 +228,7 @@ async function enviar(i: Componente, s: Sorteio) {
 			return mostrar(i, painelSorteios(i.guild, `${icone('aviso')} O rascunho foi apagado enquanto eu enviava.`));
 		}
 		reprogramarSorteios();
+		void registrarEvento(i.guild, 'sorteios.enviado', { por: i.user.id, linhas: linhasDoEnviado(salvo) });
 		console.log(`Sorteio "${s.titulo}" enviado em #${canal.name} ("${i.guild.name}") por ${i.user.tag}.`);
 		return mostrar(i, painelDetalhe(salvo, i.guild, `${icone('sucesso')} Sorteio enviado em ${canal}. Termina <t:${Math.floor(ativo.terminaEm! / 1000)}:R>.`));
 	} catch (e) {

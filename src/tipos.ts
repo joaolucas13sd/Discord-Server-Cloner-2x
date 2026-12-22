@@ -142,6 +142,8 @@ export interface ConfigServidor {
 	cargosSuporte?: string[];
 	/** Cargos que eu dou automaticamente a quem entra. */
 	cargosMembro?: string[];
+	/** Função do bot → cargos que podem usar só ela, sem ser administrador (Configurações → Cargos). */
+	cargosPorFuncao?: Record<string, string[]>;
 	/** Como ficava antes de dar para escolher vários (só leio; ao salvar, tudo vai para as listas). */
 	cargoAdmin?: string | null;
 	cargoAdminExtra?: string | null;

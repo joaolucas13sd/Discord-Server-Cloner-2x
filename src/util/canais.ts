@@ -58,3 +58,15 @@ export function avisoDoCanal(guild: Guild, canalId: string | null | undefined, p
 	const sem = nomesFaltando(guild, canal, precisa);
 	return sem.length ? `${icone('aviso')} Não consigo enviar em ${canal}: falta a permissão ${sem.join(' e ')}.` : null;
 }
+
+/** Por que marcar esse cargo no canal não avisaria ninguém (null = avisa, ou nenhum cargo foi escolhido). */
+export function problemaDaMencao(guild: Guild, cargoId: string | null, canalId: string | null): string | null {
+	if (!cargoId) return null;
+	const cargo = guild.roles.cache.get(cargoId);
+	if (!cargo) return 'o cargo escolhido foi apagado: escolha outro ou deixe vazio';
+	const eu = guild.members.me;
+	if (cargo.mentionable || !eu) return null;
+	const canal = canalDeTexto(guild, canalId);
+	const pode = canal ? !permissoesFaltando(guild, canal, ['MentionEveryone']).length : eu.permissions.has(PermissionFlagsBits.MentionEveryone);
+	return pode ? null : `${cargo} não vai ser notificado: ative **Permitir que todos @mencionem este cargo** nele, ou me dê a permissão **${NOME_DA_PERMISSAO.MentionEveryone}**`;
+}

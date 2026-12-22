@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto';
 import type { Client, Guild } from 'discord.js';
 import { atualizarSorteio, contarSorteioRealizado, listarSorteios, obterSorteio } from '../armazenamento';
+import { quemFez } from '../logs/autor';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import type { Sorteio } from '../tipos';
 import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, umaVezSo } from '../util/discord';
 import { buscarMembro } from '../util/membros';
@@ -149,6 +151,8 @@ export async function entregarPremios(id: string, guild: Guild, para: string[]):
 			x.entregas[userId] = { ok: !motivo, ...(linha !== undefined ? { linha } : {}), ...(motivo ? { motivo } : {}), ...(denovo ? { denovo } : {}) };
 			if (x.premio && linhas && linha !== undefined) x.premio.usadas = Math.max(x.premio.usadas ?? 0, linha + 1);
 		});
+		// O que vou tentar de novo sozinho ainda não é um problema para a equipe
+		if (motivo && !denovo) void registrarEvento(guild, 'sorteios.premio', { cor: COR_DO_LOG.ruim, linhas: [['Sorteio', s.titulo], ['Ganhador', `<@${userId}>`], ['Motivo', motivo], ['O que fazer', 'Sorteios → Gerenciar → Reenviar prêmios']] });
 	}
 	return entregues;
 }
@@ -204,6 +208,11 @@ export async function encerrarSorteio(id: string): Promise<{ ok: true; ganhadore
 			x.aConcluir = { anunciar: ganhadores, outro: false, vezes: 0, ate: Date.now() };
 		})!;
 		contarSorteioRealizado(s.guildId, totalDeParticipantes(encerrado));
+		void registrarEvento(guild, 'sorteios.encerrado', {
+			cor: ganhadores.length ? COR_DO_LOG.bom : COR_DO_LOG.neutro,
+			por: quemFez(),
+			linhas: [['Prêmio', s.titulo], ['Ganhadores', ganhadores.map((g) => `<@${g}>`).join(' ') || 'ninguém'], ['Participantes', totalDeParticipantes(encerrado)], ['Canal', s.canalId && `<#${s.canalId}>`]],
+		});
 		console.log(`Sorteio "${s.titulo}" encerrado em "${guild.name}": ${ganhadores.length} ganhador(es) de ${totalDeParticipantes(encerrado)} participante(s).`);
 		await concluir(id, guild);
 		return { ok: true, ganhadores };
@@ -292,6 +301,7 @@ export async function sortearOutro(id: string, guild: Guild): Promise<{ ok: true
 			x.aConcluir = { anunciar: pendentes ? [...pendentes, novo] : [novo], outro: !pendentes, vezes: 0, ate: Date.now() };
 		});
 		if (!atualizado) return { erro: 'o sorteio foi apagado' };
+		void registrarEvento(guild, 'sorteios.outro', { por: quemFez(), linhas: [['Prêmio', s.titulo], ['Novo ganhador', `<@${novo}>`]] });
 		await concluir(id, guild);
 		return { ok: true, ganhador };
 	} finally {

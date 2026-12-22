@@ -13,6 +13,7 @@ import {
 } from 'discord.js';
 import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
+import { registrarEvento } from '../logs/registrar';
 import type { ConfigCall } from '../tipos';
 import { nomesFaltando } from '../util/canais';
 import { botao, container, linha, mostrar, painel, secao, separador, texto, trecho, type Componente, type ItemDoContainer, type Painel } from '../util/ui';
@@ -259,6 +260,18 @@ export function painelCall(guild: Guild, aviso?: string): Painel {
 	return painel(container(itens), linha(botao('cust:inicio', 'Voltar', { emoji: icone('voltar') }), ...extras));
 }
 
+/** Guarda a call onde eu fico (e mudo para ela na hora, se já estou em uma). */
+export async function definirCall(guild: Guild, id: string | null): Promise<string> {
+	const c = lerCall(guild.id);
+	c.canalId = id;
+	c.ultimoErro = null;
+	salvarCall(guild.id, c);
+	if (!id) return `${icone('info')} Nenhuma call escolhida.`;
+	if (!c.ativo) return `${icone('sucesso')} Call escolhida. Para eu entrar, toque em **Entrar na call** em Customizar → Call.`;
+	const r = await entrarNaCall(guild);
+	return 'erro' in r ? `${icone('aviso')} Não consegui mudar de call: ${r.erro}.` : `${icone('call')} Mudei para ${r.canal}.`;
+}
+
 /** Botões e menus da call ("cust:call..."). */
 export async function tratarCall(i: Componente) {
 	const c = lerCall(i.guildId);
@@ -270,13 +283,8 @@ export async function tratarCall(i: Componente) {
 			if (!i.isChannelSelectMenu()) return;
 			const novo = i.values[0] ?? null;
 			if (novo === c.canalId) return mostrar(i, painelCall(i.guild));
-			c.canalId = novo;
-			c.ultimoErro = null;
-			salvarCall(i.guildId, c);
-			if (!c.ativo || !novo) return mostrar(i, painelCall(i.guild, novo ? `${icone('sucesso')} Call escolhida. Toque em **Entrar na call**.` : undefined));
 			await i.deferUpdate();
-			const r = await entrarNaCall(i.guild);
-			return mostrar(i, painelCall(i.guild, 'erro' in r ? `${icone('aviso')} Não consegui mudar de call: ${r.erro}.` : `${icone('call')} Mudei para ${r.canal}.`));
+			return mostrar(i, painelCall(i.guild, await definirCall(i.guild, novo)));
 		}
 
 		case ID_CALL.entrar: {
@@ -288,6 +296,7 @@ export async function tratarCall(i: Componente) {
 				guardarErro(i.guildId, r.erro, (x) => (x.ativo = false));
 				return mostrar(i, painelCall(i.guild, `${icone('aviso')} Não consegui entrar: ${r.erro}.`));
 			}
+			void registrarEvento(i.guild, 'call.entrou', { titulo: 'Entrei na call', por: i.user.id, linhas: [['Call', `${r.canal}`]] });
 			console.log(`🔊 Conectado na call #${r.canal.name} em "${i.guild.name}" (por ${i.user.tag}).`);
 			return mostrar(i, painelCall(i.guild, `${icone('sucesso')} Entrei em ${r.canal}. Vou ficar lá, mesmo depois de reiniciar.`));
 		}
@@ -299,6 +308,7 @@ export async function tratarCall(i: Componente) {
 			if (callAtual(i.guild) === null) return mostrar(i, painelCall(i.guild, `${icone('ligar')} Desligado: não vou mais entrar na call.`));
 			await i.deferUpdate();
 			const saiu = await sairDaCall(i.guild);
+			void registrarEvento(i.guild, 'call.entrou', { titulo: 'Saí da call', por: i.user.id });
 			return mostrar(i, painelCall(i.guild, saiu ? `${icone('saida')} Saí da call.` : `${icone('aviso')} Pedi para sair, mas o Discord ainda não confirmou.`));
 		}
 

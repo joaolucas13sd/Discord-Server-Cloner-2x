@@ -14,6 +14,8 @@ import {
 } from 'discord.js';
 import { colocarDadosNoServidor, dadosDoServidor, substituirDadosDoServidor, type DadosDoServidor } from '../armazenamento';
 import { reenviarMensagensDePedidos } from '../estoque/comando';
+import { quemFez } from '../logs/autor';
+import { registrarEvento } from '../logs/registrar';
 import { levarLojaDePontos } from '../pontos/mudanca';
 import { refazerTicketsRestaurados } from '../tickets/atendimento';
 import { reenviarPaineisDeTicket } from '../tickets/paineis';
@@ -445,6 +447,7 @@ export function restaurarBackup(guild: Guild, b: BackupDoServidor, opcoes: Opcoe
 		console.log(
 			`♻️ Backup de "${b.servidor.nome}" restaurado em "${guild.name}": ${r.relatorio.cargos} cargos, ${r.relatorio.canais} canais e ${r.relatorio.feedbacks} feedbacks.`,
 		);
+		void registrarEvento(guild, 'backup.restaurado', { por: quemFez(), linhas: [['Backup de', b.servidor.nome], ['Cargos criados', r.relatorio.cargos], ['Canais criados', r.relatorio.canais], ['Feedbacks', r.relatorio.feedbacks]] });
 		return r.relatorio;
 	})().finally(() => restaurando.delete(guild.id));
 	restaurando.set(guild.id, tarefa);

@@ -3,6 +3,8 @@
  * (o vestiário das contas): guardo só um resumo, para o catálogo caber em pouca memória.
  */
 
+import { maiuscula } from '../util/ui';
+
 const ENTIDADES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 /** Troca as entidades do HTML (&amp;, &#233;...) pelos caracteres. */
@@ -78,7 +80,6 @@ const atributo = (attrs: string, nome: string): string | null => {
 	return m ? decodificarEntidades(m[1]).replace(/\s+/g, ' ').trim() || null : null;
 };
 
-const maiuscula = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 /** O nome em português das raridades que o site marca só pelo código (data-r), sem o nome (data-rt). */
 const NOMES_DAS_RARIDADES: Record<string, string> = {

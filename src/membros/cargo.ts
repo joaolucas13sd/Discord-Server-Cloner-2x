@@ -9,7 +9,7 @@ export type ProblemaDoCargo =
 	| { tipo: 'abaixo' }
 	| { tipo: 'perigoso'; permissoes: string[] };
 
-/** O que me impede de dar o Cargo de Membro a quem entra (null = consigo dar). */
+/** O que me impede de dar esse cargo (null = consigo dar). Vale para todo cargo que o bot dá sozinho. */
 export function problemaDoCargoDeMembro(guild: Guild, cargo: Role | undefined): ProblemaDoCargo | null {
 	if (!cargo) return { tipo: 'apagado' };
 	const eu = guild.members.me;
@@ -21,8 +21,8 @@ export function problemaDoCargoDeMembro(guild: Guild, cargo: Role | undefined): 
 	return null;
 }
 
-/** O problema em uma frase. `nome` é como o cargo aparece (a menção no Discord, @nome no console). */
-export function explicarProblemaDoCargo(p: ProblemaDoCargo, nome: string): string {
+/** O problema em uma frase. `nome` é como o cargo aparece (a menção no Discord, @nome no console); `aQuem`, quem ganharia o cargo. */
+export function explicarProblemaDoCargo(p: ProblemaDoCargo, nome: string, aQuem = 'a quem entra'): string {
 	switch (p.tipo) {
 		case 'apagado':
 			return 'o cargo foi apagado do servidor; escolha outro';
@@ -33,7 +33,7 @@ export function explicarProblemaDoCargo(p: ProblemaDoCargo, nome: string): strin
 		case 'abaixo':
 			return `meu cargo precisa ficar acima de ${nome}: em Configurações do servidor → Cargos, arraste o meu cargo para cima dele`;
 		case 'perigoso':
-			return `${nome} tem permissões de moderação (${p.permissoes.join(', ')}), então não vou dar esse cargo a quem entra`;
+			return `${nome} tem permissões de moderação (${p.permissoes.join(', ')}), então não vou dar esse cargo ${aQuem}`;
 	}
 }
 

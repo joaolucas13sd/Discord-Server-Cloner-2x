@@ -101,6 +101,16 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	return true;
 }
 
+/** Guarda o canal dos comprovantes. */
+export function definirCanalDeCompras(guild: Guild, id: string | null): string {
+	const c = lerCompras(guild.id);
+	c.canalId = id;
+	c.ultimoErro = null;
+	salvarCompras(guild.id, c);
+	const falta = pendenciasDasCompras(guild, c);
+	return falta.length ? `${icone('aviso')} Canal salvo, mas falta ${falta.join(' e ')}.` : `${icone('sucesso')} As compras vão aparecer em <#${id}>.`;
+}
+
 async function tratarPainel(i: Componente) {
 	const voltar = (aviso?: string) => mostrar(i, painelCompras(i.guild, aviso));
 	switch (i.customId) {
@@ -131,12 +141,7 @@ async function tratarPainel(i: Componente) {
 
 		case ID_CMP.canal: {
 			if (!i.isChannelSelectMenu()) return;
-			const c = lerCompras(i.guildId);
-			c.canalId = i.values[0] ?? null;
-			c.ultimoErro = null;
-			salvarCompras(i.guildId, c);
-			const falta = pendenciasDasCompras(i.guild, c);
-			return voltar(falta.length ? `${icone('aviso')} Canal salvo, mas falta ${falta.join(' e ')}.` : `${icone('sucesso')} As compras vão aparecer em <#${c.canalId}>.`);
+			return voltar(definirCanalDeCompras(i.guild, i.values[0] ?? null));
 		}
 		case ID_CMP.cliente: {
 			const c = lerCompras(i.guildId);

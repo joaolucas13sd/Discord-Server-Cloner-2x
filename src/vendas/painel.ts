@@ -5,8 +5,11 @@ import { PRIVADA } from '../loja/cartoes';
 import { ErroDaLoja, buscarCatalogo, formatarPreco, lojaConfigurada } from '../loja/ereemby';
 import { ID_PROD } from '../loja/ids';
 import { painelProdutos } from '../loja/painel';
-import { explicarProblemaDoCargo, type ProblemaDoCargo } from '../membros/cargo';
+import { explicarProblemaDoCargo } from '../membros/cargo';
+import { lerValor } from '../leilao/dados';
+import { recusaParaDar } from '../permissoes';
 import {
+	maiuscula,
 	TIPOS_DE_CANAL,
 	botao,
 	campo,
@@ -299,11 +302,6 @@ function painelCanalDoPost(guild: Guild, produtoId: string): Painel {
 
 // ---------- Depois da compra ----------
 
-function explicarCargo(p: ProblemaDoCargo, nome: string): string {
-	if (p.tipo === 'perigoso') return `${nome} tem permissões de moderação (${p.permissoes.join(', ')}), então não vou dar esse cargo a quem compra`;
-	return explicarProblemaDoCargo(p, nome);
-}
-
 function painelPosCompra(guild: Guild, aviso?: string): Painel {
 	const cfg = lerVendas(guild.id);
 	const topo = [
@@ -311,8 +309,16 @@ function painelPosCompra(guild: Guild, aviso?: string): Painel {
 		'-# Quando alguém compra no site com a conta do Discord ligada (no perfil da loja) e está neste servidor, eu mando uma DM de agradecimento e dou o cargo de cliente. Só as compras aprovadas depois de ligar contam. A chave da loja precisa das permissões **orders:read** e **customers:read**.',
 	];
 	if (aviso) topo.push(aviso);
-	const cargo = new RoleSelectMenuBuilder().setCustomId(ID_VND.cargo).setMinValues(0).setMaxValues(1).setPlaceholder('Nenhum cargo');
-	if (cfg.cargoId && guild.roles.cache.has(cfg.cargoId)) cargo.setDefaultRoles(cfg.cargoId);
+	const menuDeCargo = (id: string, atual: string | null) => {
+		const menu = new RoleSelectMenuBuilder().setCustomId(id).setMinValues(0).setMaxValues(1).setPlaceholder('Nenhum cargo');
+		return atual && guild.roles.cache.has(atual) ? menu.setDefaultRoles(atual) : menu;
+	};
+	const problemaDo = (id: string | null) => {
+		if (!id) return [];
+		const r = guild.roles.cache.get(id);
+		const problema = problemaDoCargoDeCliente(guild, r);
+		return problema ? [texto(`-# ${icone('aviso')} Não vou conseguir dar o cargo: ${explicarProblemaDoCargo(problema, r ? `${r}` : 'o cargo', 'a quem compra')}.`)] : [];
+	};
 	const itens: ItemDoContainer[] = [
 		texto(topo.join('\n')),
 		separador(),
@@ -321,13 +327,15 @@ function painelPosCompra(guild: Guild, aviso?: string): Painel {
 			botao(ID_VND.dm, cfg.dm ? 'Desligar' : 'Ligar', { estilo: cfg.dm ? ButtonStyle.Secondary : ButtonStyle.Success, emoji: icone('ligar') }),
 		),
 		texto(`${icone('cargo')} **Cargo de cliente**\n-# Dado a quem comprou. Deixe vazio para não dar cargo.`),
-		linha(cargo),
+		linha(menuDeCargo(ID_VND.cargo, cfg.cargoId)),
+		...problemaDo(cfg.cargoId),
+		secao(
+			`${icone('coroa')} **Cargo de cliente VIP:** a partir de ${formatarPreco(cfg.vip.minimo)}\n-# Dado a quem já gastou esse valor na loja, somando todas as compras pagas (até as 100 mais novas). Confiro a cada compra; não tiro o cargo de ninguém.`,
+			botao(ID_VND.vipMinimo, 'Mudar valor', { emoji: icone('editar') }),
+		),
+		linha(menuDeCargo(ID_VND.vip, cfg.vip.cargoId)),
+		...problemaDo(cfg.vip.cargoId),
 	];
-	if (cfg.cargoId) {
-		const r = guild.roles.cache.get(cfg.cargoId);
-		const problema = problemaDoCargoDeCliente(guild, r);
-		if (problema) itens.push(texto(`-# ${icone('aviso')} Não vou conseguir dar o cargo: ${explicarCargo(problema, r ? `${r}` : 'o cargo')}.`));
-	}
 	if (posCompraLigado(cfg) && erroDaLeitura) itens.push(texto(`-# ${icone('aviso')} Não estou conseguindo ler as compras: ${trecho(erroDaLeitura.motivo, 160)}.`));
 	itens.push(
 		texto(
@@ -433,6 +441,30 @@ async function comALoja(i: Componente, montar: (aviso?: string) => Painel) {
 	return mostrar(i, montar(aviso));
 }
 
+/** Guarda o canal da vitrine (e leva a vitrine para ele, se ela já estava em outro). */
+export async function definirCanalDaVitrine(guild: Guild, id: string | null): Promise<string> {
+	const c = mudarVendas(guild.id, (x) => {
+		x.canalId = id;
+		x.ultimoErro = null;
+	});
+	const problema = pendenciasDaVitrine(guild, c);
+	if (problema.length) return `${icone('aviso')} Canal salvo, mas falta ${problema.join(' e ')}.`;
+	if (c.vitrine && c.vitrine.canalId !== id) return avisoDaVitrine(await postarVitrine(guild), 'Canal salvo, mas não consegui mudar a vitrine para ele');
+	return `${icone('sucesso')} A vitrine vai ficar em <#${id}>.${c.vitrine ? '' : ' Toque em **Postar vitrine**.'}`;
+}
+
+/** Guarda o cargo dado a quem compra (ou o de VIP, dado a quem já gastou bastante). */
+export function definirCargoDeCliente(guild: Guild, id: string | null, vip = false): string {
+	const c = mudarPosCompra(guild.id, (x) => {
+		if (vip) x.vip.cargoId = id;
+		else x.cargoId = id;
+	});
+	if (!id) return `${icone('info')} ${vip ? 'Ninguém ganha o cargo VIP.' : 'Ninguém ganha cargo depois da compra.'}`;
+	const cargo = guild.roles.cache.get(id);
+	const problema = problemaDoCargoDeCliente(guild, cargo);
+	return problema ? `${icone('aviso')} Cargo salvo, mas ${explicarProblemaDoCargo(problema, `${cargo}`, 'a quem compra')}.` : `${icone('sucesso')} Quem comprar daqui em diante${vip ? ` e já tiver gasto ${formatarPreco(c.vip.minimo)}` : ''} ganha ${cargo}.`;
+}
+
 async function tratarPainel(i: Componente) {
 	const voltar = (aviso?: string) => mostrar(i, painelVendas(i.guild, aviso));
 	const [, acao, extra] = i.customId.split(':');
@@ -444,19 +476,8 @@ async function tratarPainel(i: Componente) {
 
 		case ID_VND.canal: {
 			if (!i.isChannelSelectMenu()) return;
-			const id = i.values[0] ?? null;
-			const c = mudarVendas(i.guildId, (x) => {
-				x.canalId = id;
-				x.ultimoErro = null;
-			});
-			const problema = pendenciasDaVitrine(i.guild, c);
-			if (problema.length) return voltar(`${icone('aviso')} Canal salvo, mas falta ${problema.join(' e ')}.`);
-			// A vitrine já estava em outro canal: muda para o novo
-			if (c.vitrine && c.vitrine.canalId !== id) {
-				await i.deferUpdate();
-				return voltar(avisoDaVitrine(await postarVitrine(i.guild), 'Canal salvo, mas não consegui mudar a vitrine para ele'));
-			}
-			return voltar(`${icone('sucesso')} A vitrine vai ficar em <#${id}>.${c.vitrine ? '' : ' Toque em **Postar vitrine**.'}`);
+			await i.deferUpdate();
+			return voltar(await definirCanalDaVitrine(i.guild, i.values[0] ?? null));
 		}
 		case ID_VND.postar: {
 			await i.deferUpdate();
@@ -561,24 +582,27 @@ async function tratarPainel(i: Componente) {
 				),
 			);
 		}
-		case ID_VND.cargo: {
+		case ID_VND.cargo:
+		case ID_VND.vip: {
 			if (!i.isRoleSelectMenu()) return;
+			const vip = i.customId === ID_VND.vip;
+			const cfg = lerVendas(i.guildId);
 			const id = i.values[0] ?? null;
-			if (id === i.guildId) return mostrar(i, painelPosCompra(i.guild, `${icone('aviso')} Não dá para usar @everyone como cargo de cliente. Escolha um cargo comum.`));
 			const cargo = id ? i.guild.roles.cache.get(id) : undefined;
-			if (id && cargo?.managed) return mostrar(i, painelPosCompra(i.guild, `${icone('aviso')} ${cargo} é de um bot ou integração e não pode ser dado a ninguém. Escolha outro.`));
-			mudarPosCompra(i.guildId, (x) => (x.cargoId = id));
-			const problema = id ? problemaDoCargoDeCliente(i.guild, cargo) : null;
-			return mostrar(
-				i,
-				painelPosCompra(
-					i.guild,
-					!id
-						? `${icone('info')} Ninguém ganha cargo depois da compra.`
-						: problema
-							? `${icone('aviso')} Cargo salvo, mas ${explicarCargo(problema, `${cargo}`)}.`
-							: `${icone('sucesso')} Quem comprar daqui em diante ganha ${cargo}.`,
-				),
+			const recusa = cargo && id !== (vip ? cfg.vip.cargoId : cfg.cargoId) ? recusaParaDar(i.member, cargo, i.memberPermissions) : null;
+			return mostrar(i, painelPosCompra(i.guild, recusa ? `${icone('aviso')} ${maiuscula(recusa)}.` : definirCargoDeCliente(i.guild, id, vip)));
+		}
+		case ID_VND.vipMinimo: {
+			if (!i.isButton()) return;
+			return i.showModal(
+				new ModalBuilder()
+					.setCustomId(MODAL_VND.vipMinimo)
+					.setTitle('Cliente VIP')
+					.addLabelComponents(
+						rotulo('Quanto a pessoa precisa ter gasto', 'Em reais, somando as compras pagas dela na loja.').setTextInputComponent(
+							campo('minimo', { dica: '200,00', max: 12, obrigatorio: true, valor: (lerVendas(i.guildId).vip.minimo / 100).toFixed(2).replace('.', ',') }),
+						),
+					),
 			);
 		}
 
@@ -609,7 +633,14 @@ async function tratarPainel(i: Componente) {
 }
 
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
-	if (!i.isFromMessage() || i.customId !== MODAL_VND.aparencia) return;
+	if (!i.isFromMessage()) return;
+	if (i.customId === MODAL_VND.vipMinimo) {
+		const minimo = lerValor(i.fields.getTextInputValue('minimo'));
+		if (!minimo) return mostrar(i, painelPosCompra(i.guild, `${icone('aviso')} Não salvei: use um valor em reais, como 200 ou 199,90.`));
+		mudarVendas(i.guildId, (c) => (c.vip.minimo = minimo));
+		return mostrar(i, painelPosCompra(i.guild, `${icone('sucesso')} O cargo VIP vai para quem já gastou ${formatarPreco(minimo)}.`));
+	}
+	if (i.customId !== MODAL_VND.aparencia) return;
 	const valorDaCor = i.fields.getTextInputValue('cor').trim();
 	const cor = valorDaCor ? lerCorHex(valorDaCor) : null;
 	if (valorDaCor && cor === null) return mostrar(i, painelVendas(i.guild, `${icone('aviso')} “${trecho(valorDaCor, 20)}” não é uma cor. Use o formato #3B82F6 (ou deixe vazio para a cor do tema).`));

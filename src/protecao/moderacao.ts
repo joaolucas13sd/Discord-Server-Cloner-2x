@@ -121,7 +121,7 @@ async function armadilha(m: Message<true>, membro: GuildMember, c: Readonly<Conf
 	await apagarMensagem(m.client, m.channelId, m.id).catch(() => {});
 	const resultado = await punir(membro, c.armadilha.punicao, 'Moderação: mandou mensagem no canal armadilha');
 	console.log(`Canal armadilha: ${m.author.tag} em "${m.guild.name}" → ${resultado}.`);
-	await registrar(m.guild, c.canalLogs, {
+	await registrar(m.guild, 'moderacao.armadilha', {
 		titulo: `${icone('armadilha')} Canal armadilha`,
 		cor: 0xed4245,
 		usuario: m.author,
@@ -167,7 +167,7 @@ async function antiConvite(m: Message<true>, membro: GuildMember, c: Readonly<Co
 		.send({ content: `${icone('sem_link')} ${m.author}, convites de outros servidores não são permitidos aqui.`, allowedMentions: { users: [m.author.id] } })
 		.then((aviso) => setTimeout(() => void aviso.delete().catch(() => {}), 6000))
 		.catch(() => {});
-	await registrar(m.guild, c.canalLogs, {
+	await registrar(m.guild, 'moderacao.convite', {
 		titulo: `${icone('sem_link')} Anti-invite`,
 		cor: 0xe67e22,
 		usuario: m.author,
@@ -202,7 +202,7 @@ async function selfbot(m: Message<true>, membro: GuildMember, c: Readonly<Config
 	await Promise.allSettled(lista.map((r) => apagarMensagem(m.client, r.canal, r.mensagem)));
 	const resultado = await punir(membro, c.selfbot.punicao, 'Moderação: self-bot (imagens/links em vários canais)');
 	console.log(`Self-bot: ${m.author.tag} em "${m.guild.name}" (${total} imagens/links em ${canais.size} canais) → ${resultado}.`);
-	await registrar(m.guild, c.canalLogs, {
+	await registrar(m.guild, 'moderacao.selfbot', {
 		titulo: `${icone('selfbot')} Self-bot imagem + link`,
 		cor: 0xed4245,
 		usuario: m.author,
@@ -450,15 +450,38 @@ async function tratarPainel(i: Componente) {
 	}
 }
 
+/** Guarda o canal de logs da Moderação. */
+export function definirLogsDaModeracao(guildId: string, id: string | null): string {
+	const c = lerModeracao(guildId);
+	c.canalLogs = id;
+	salvar(guildId, c);
+	return id ? `${icone('logs')} Canal de logs salvo.` : `${icone('info')} Sem canal de logs.`;
+}
+
+/** Guarda os cargos que podem mandar convites. */
+export function definirWhitelist(guildId: string, ids: string[]): string {
+	const c = lerModeracao(guildId);
+	c.convites.whitelist = ids;
+	salvar(guildId, c);
+	return `${icone('verificado')} Whitelist salva.`;
+}
+
+/** Guarda os canais armadilha. Sem nenhum, a armadilha fica desativada. */
+export function definirArmadilha(guildId: string, ids: string[]): string {
+	const c = lerModeracao(guildId);
+	c.armadilha.canais = ids;
+	if (!ids.length) c.armadilha.ativo = false;
+	salvar(guildId, c);
+	return ids.length ? `${icone('armadilha')} Canais salvos.` : `${icone('info')} Sem canais, o canal armadilha fica desativado.`;
+}
+
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	const c = lerModeracao(i.guildId);
 	const [, , formulario, extra] = i.customId.split(':');
 	switch (`mod:m:${formulario}`) {
 		case MODAL.logs:
-			c.canalLogs = i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null;
-			salvar(i.guildId, c);
-			return mostrar(i, painelModeracao(i.guild, c.canalLogs ? `${icone('logs')} Canal de logs salvo.` : `${icone('info')} Sem canal de logs.`));
+			return mostrar(i, painelModeracao(i.guild, definirLogsDaModeracao(i.guildId, i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null)));
 		case MODAL.punicao: {
 			if (!ehModulo(extra)) return;
 			const tipo = i.fields.getStringSelectValues('tipo')[0] as TipoPunicao;
@@ -483,14 +506,9 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			return mostrar(i, painelModulo(i.guild, 'selfbot', `${icone('limite')} Limite salvo.`));
 		}
 		case MODAL.whitelist:
-			c.convites.whitelist = [...(i.fields.getSelectedRoles('cargos')?.keys() ?? [])].filter((id) => id !== i.guildId);
-			salvar(i.guildId, c);
-			return mostrar(i, painelModulo(i.guild, 'convites', `${icone('verificado')} Whitelist salva.`));
+			return mostrar(i, painelModulo(i.guild, 'convites', definirWhitelist(i.guildId, [...(i.fields.getSelectedRoles('cargos')?.keys() ?? [])].filter((id) => id !== i.guildId))));
 		case MODAL.canais:
-			c.armadilha.canais = [...(i.fields.getSelectedChannels('canais', false, TIPOS_DE_CANAL)?.keys() ?? [])];
-			if (!c.armadilha.canais.length) c.armadilha.ativo = false;
-			salvar(i.guildId, c);
-			return mostrar(i, painelModulo(i.guild, 'armadilha', c.armadilha.canais.length ? `${icone('armadilha')} Canais salvos.` : `${icone('info')} Sem canais, o canal armadilha fica desativado.`));
+			return mostrar(i, painelModulo(i.guild, 'armadilha', definirArmadilha(i.guildId, [...(i.fields.getSelectedChannels('canais', false, TIPOS_DE_CANAL)?.keys() ?? [])])));
 	}
 }
 

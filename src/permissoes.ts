@@ -4,8 +4,9 @@ import { icone } from './emojis';
 import { container, painel, texto, type Painel } from './util/ui';
 
 /**
- * Quem pode usar cada função do bot. Vale a permissão do Discord de cada função, ou ser
- * dono do servidor, Administrador, ou ter o Cargo de Administrador escolhido no /painel.
+ * Quem pode usar cada função do bot. Vale a permissão do Discord de cada função, ser dono do
+ * servidor ou Administrador, ter um Cargo de Administrador do bot ou um cargo liberado só para
+ * aquela função (os dois em Configurações → Cargos).
  */
 export type Funcao =
 	| 'anuncios'
@@ -86,9 +87,25 @@ export const cargosDeSuporte = (guildId: string) => cargosDoTipo(guildId, 'supor
 /** Os Cargos de Membro (dados a quem entra). */
 export const cargosDeMembro = (guildId: string) => cargosDoTipo(guildId, 'membro');
 
+/** Os cargos que podem usar só essa função, sem ser administrador do bot. */
+export const cargosDaFuncao = (guildId: string, funcao: Funcao): string[] => obterConfig(guildId).cargosPorFuncao?.[funcao] ?? [];
+
+export function salvarCargosDaFuncao(guildId: string, funcao: Funcao, ids: string[]) {
+	mudarConfig(guildId, (c) => {
+		const todos = { ...c.cargosPorFuncao };
+		if (ids.length) todos[funcao] = ids;
+		else delete todos[funcao];
+		c.cargosPorFuncao = todos;
+	});
+}
+
+/** Dono do servidor ou quem tem a permissão Administrador no Discord. */
+export const ehAdministrador = (member: GuildMember, permissoes: Permissoes = member.permissions): boolean =>
+	member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.Administrator);
+
 /** Dono do servidor, Administrador no Discord ou quem tem um Cargo de Administrador do bot. */
 export function ehAdminDoBot(member: GuildMember, permissoes: Permissoes = member.permissions): boolean {
-	if (member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.Administrator)) return true;
+	if (ehAdministrador(member, permissoes)) return true;
 	return cargosDeAdmin(member.guild.id).some((id) => member.roles.cache.has(id));
 }
 
@@ -98,8 +115,8 @@ export function ehSuporte(member: GuildMember, permissoes: Permissoes = member.p
 }
 
 export function podeUsar(member: GuildMember, funcao: Funcao, permissoes: Permissoes = member.permissions): boolean {
-	if (FUNCOES[funcao].soAdministrador) return member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.Administrator);
-	return ehAdminDoBot(member, permissoes) || permissoes.has(FUNCOES[funcao].permissao);
+	if (FUNCOES[funcao].soAdministrador) return ehAdministrador(member, permissoes);
+	return ehAdminDoBot(member, permissoes) || permissoes.has(FUNCOES[funcao].permissao) || cargosDaFuncao(member.guild.id, funcao).some((id) => member.roles.cache.has(id));
 }
 
 /** As funções que a pessoa pode usar (vazio = não pode abrir o painel). */
@@ -124,6 +141,19 @@ export const podeMudarCargos = (member: GuildMember, permissoes: Permissoes = me
 /** Só o dono passa por cima da ordem dos cargos; os outros só escolhem cargos abaixo do seu mais alto. */
 export const estaAcimaDe = (member: GuildMember, cargo: Role) =>
 	member.id === member.guild.ownerId || member.roles.highest.comparePositionTo(cargo) > 0;
+
+/**
+ * Escolher um cargo que o bot vai dar é quase o mesmo que dar o cargo: pede a permissão Gerenciar
+ * cargos e um cargo abaixo do mais alto de quem escolhe (senão quem só cuida da loja poderia
+ * comprar, ou resgatar, o cargo da equipe). Devolve o motivo da recusa, ou null se pode.
+ */
+export function recusaParaDar(member: GuildMember, cargo: Role, permissoes: Permissoes = member.permissions): string | null {
+	if (cargo.id === member.guild.id) return 'não dá para usar @everyone aqui: escolha um cargo comum';
+	if (cargo.managed) return `${cargo} é de um bot ou integração e não pode ser dado a ninguém: escolha outro`;
+	if (!podeMudarCargos(member, permissoes)) return 'só quem tem a permissão **Gerenciar cargos** escolhe um cargo que eu dou às pessoas';
+	if (!estaAcimaDe(member, cargo)) return 'você só pode escolher cargos abaixo do seu cargo mais alto';
+	return null;
+}
 
 /** Permissões que não faz sentido dar a todo mundo que entra no servidor. */
 const PERIGOSAS: [bigint, string][] = [
@@ -152,11 +182,11 @@ export function painelSemPermissao(funcao?: Funcao): Painel {
 				`${icone('cadeado')} **Você não tem permissão para usar ${FUNCOES[funcao].nome}.**`,
 				FUNCOES[funcao].soAdministrador
 					? `-# Só o dono do servidor e quem tem a permissão **Administrador** do Discord.`
-					: `-# Precisa da permissão **${FUNCOES[funcao].nomeDaPermissao}** ou do Cargo de Administrador do bot.`,
+					: `-# Precisa da permissão **${FUNCOES[funcao].nomeDaPermissao}**, de um cargo liberado para isso ou do Cargo de Administrador do bot (Configurações → Cargos).`,
 			]
 		: [
 				`${icone('cadeado')} **Você não tem acesso ao painel.**`,
-				'-# Ele é para quem tem a permissão **Gerenciar mensagens** ou **Gerenciar servidor**, ou o Cargo de Administrador do bot.',
+				'-# Ele é para quem tem a permissão **Gerenciar mensagens** ou **Gerenciar servidor**, um cargo liberado para alguma função ou o Cargo de Administrador do bot.',
 			];
 	return painel(container([texto(linhas.join('\n'))], 0xed4245));
 }

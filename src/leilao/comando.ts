@@ -1,4 +1,4 @@
-import { type ButtonInteraction, type ModalSubmitInteraction } from 'discord.js';
+import type { ButtonInteraction, Guild, ModalSubmitInteraction } from 'discord.js';
 import { guardarImagem } from '../armazenamento';
 import { icone } from '../emojis';
 import { painelSemPermissao, podeUsar } from '../permissoes';
@@ -165,6 +165,14 @@ async function tratarModalPublico(i: ModalSubmitInteraction<'cached'>) {
 
 // ---------- Painel da equipe ----------
 
+/** Guarda o canal que já vem escolhido nos leilões novos. */
+export function definirCanalDosLeiloes(guild: Guild, id: string | null): string {
+	const d = lerLeiloes(guild.id);
+	d.config.canalId = id;
+	salvarLeiloes(guild.id, d);
+	return id ? `${icone('canal')} Os leilões novos já vêm com <#${id}>.` : `${icone('canal')} Sem canal padrão: escolha em cada leilão.`;
+}
+
 async function tratarPainel(i: Componente) {
 	switch (i.customId) {
 		case ID_LEI.inicio:
@@ -184,10 +192,7 @@ async function tratarPainel(i: Componente) {
 		}
 		case ID_LEI.canalPadrao: {
 			if (!i.isChannelSelectMenu()) return;
-			const d = lerLeiloes(i.guildId);
-			d.config.canalId = i.values[0] ?? null;
-			salvarLeiloes(i.guildId, d);
-			return mostrar(i, painelConfigLeiloes(i.guild, d.config.canalId ? `${icone('canal')} Os leilões novos já vêm com <#${d.config.canalId}>.` : `${icone('canal')} Sem canal padrão: escolha em cada leilão.`));
+			return mostrar(i, painelConfigLeiloes(i.guild, definirCanalDosLeiloes(i.guild, i.values[0] ?? null)));
 		}
 		case ID_LEI.regras:
 			if (!i.isButton()) return;

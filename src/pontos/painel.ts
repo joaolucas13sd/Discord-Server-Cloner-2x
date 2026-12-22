@@ -13,8 +13,9 @@ import { corDoTema, icone } from '../emojis';
 import { botaoPainel } from '../painel/ids';
 import { ErroDaLoja, buscarPedidoParaPontos, formatarPreco, lojaConfigurada } from '../loja/ereemby';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
-import { ehDonoDoBot } from '../permissoes';
+import { ehDonoDoBot, recusaParaDar } from '../permissoes';
 import {
+	maiuscula,
 	TIPOS_DE_CANAL,
 	botao,
 	campo,
@@ -77,6 +78,7 @@ import {
 	recompensaNaTransacao,
 	chance,
 } from './recompensas';
+import { NOMES_DAS_ACOES } from './registros';
 import { ABERTOS, ICONES_DOS_STATUS, NOMES_DOS_STATUS, abrirAtendimento, agirNoResgate, cargosParados, problemaDoTopico, semAtendimento, statusEmTexto } from './resgates';
 import { aplicarPedido, esperandoAte, leituraDosClientes, leituraDosPedidos } from './sincronizar';
 import { apiDoSite, leituraDoSite, testarApiDoSite, urlValida } from './vinculos';
@@ -105,7 +107,6 @@ function caber(linhas: string[], max: number, resto = (n: number) => `-# … e m
 	return saida.join('\n');
 }
 const s = (ms: number) => Math.floor(ms / 1000);
-const maiuscula = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const corDe = (guildId: string) => lojaDe(guildId).cor ?? corDoTema();
 const erroEmTexto = (e: unknown) => `${icone('aviso')} ${maiuscula(e instanceof ErroDosPontos ? e.message : e instanceof Error ? e.message : String(e))}.`;
 const ok = (t: string) => `${icone('sucesso')} ${t}`;
@@ -122,37 +123,6 @@ async function podeMudarGeral(i: Interacao): Promise<boolean> {
 }
 const SO_NO_PRINCIPAL = () => `${icone('cadeado')} A configuração geral e os saldos só mudam no servidor principal dos pontos (onde eles foram ligados) ou pelo dono do bot.`;
 const SO_O_DONO = () => `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) configura a API de vínculos: ela vale para o bot inteiro.`;
-
-const NOMES_DAS_ACOES: Record<string, string> = {
-	ligou: 'ligou os pontos',
-	desligou: 'desligou os pontos',
-	config: 'mudou a configuração',
-	textos: 'mudou os textos',
-	canal: 'escolheu o canal da loja',
-	canal_resgates: 'escolheu o canal dos resgates',
-	suporte: 'mudou quem atende os resgates',
-	publicou: 'publicou a loja',
-	tirou: 'tirou a loja do canal',
-	recompensa_criada: 'criou uma recompensa',
-	recompensa_editada: 'editou uma recompensa',
-	recompensa_excluida: 'excluiu uma recompensa',
-	recompensa_ativada: 'ativou uma recompensa',
-	recompensa_desativada: 'desativou uma recompensa',
-	recompensa_modo: 'mudou o modo de uma recompensa',
-	recompensa_entrega: 'mudou a entrega de uma recompensa',
-	recompensa_codigos: 'mudou os códigos de uma recompensa',
-	recompensa_roleta: 'mudou os prêmios da roleta',
-	recompensa_regras: 'mudou as regras de uma recompensa',
-	exemplos: 'criou as recompensas de exemplo',
-	ajuste: 'ajustou pontos',
-	resgate_aprovado: 'aprovou um resgate',
-	resgate_recusado: 'recusou um resgate',
-	resgate_entregue: 'marcou um resgate como entregue',
-	site: 'mudou a API de vínculos',
-	consulta_pedido: 'consultou um pedido',
-	correcao_automatica: 'corrigiu saldos pelo extrato',
-	restaurou: 'restaurou a loja com o backup do servidor',
-};
 
 // ---------- Tela principal ----------
 
@@ -761,6 +731,64 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 /** Abre o painel (do botão "Loja de Pontos" do /painel). */
 export const abrirPainelPontos = (i: Componente) => mostrar(i, painelPontos(i.guild));
 
+/** Guarda o canal da loja (e leva a loja para ele, se ela já estava em outro). */
+export async function definirCanalDaLoja(guild: Guild, id: string | null, porId: string): Promise<string> {
+	const antes = lojaDe(guild.id).canalId;
+	transacao((t) => {
+		lojaNaTransacao(t, guild.id).canalId = id;
+		t.auditar(guild.id, porId, 'canal', id ? `<#${id}>` : 'nenhum');
+	});
+	const falta = pendenciasDaLoja(guild);
+	if (falta.length) return `${icone('aviso')} Canal salvo, mas falta ${falta.join(' e ')}.`;
+	if (!lojaDe(guild.id).mensagem || antes === id) return ok(`Canal da loja: <#${id}>.`);
+	const r = await publicarLoja(guild);
+	return r.ok ? ok(`Loja movida para <#${id}>.`) : `${icone('aviso')} Canal salvo, mas não consegui mover a loja: ${r.erro}.`;
+}
+
+/** Guarda onde abrem os atendimentos dos resgates (null = o canal da loja). */
+export function definirCanalDosResgates(guild: Guild, id: string | null, porId: string): string {
+	transacao((t) => {
+		lojaNaTransacao(t, guild.id).canalResgatesId = id;
+		t.auditar(guild.id, porId, 'canal_resgates', id ? `<#${id}>` : 'o canal da loja');
+	});
+	return ok(id ? `Os atendimentos abrem em <#${id}>.` : 'Os atendimentos abrem no canal da loja.');
+}
+
+/** Guarda o cargo que uma recompensa entrega. */
+export function definirCargoDaRecompensa(guild: Guild, recompensaId: string, cargoId: string, porId: string): string {
+	const cargo = guild.roles.cache.get(cargoId);
+	const problema = problemaDoCargoDeMembro(guild, cargo);
+	if (problema || !cargo) return `${icone('aviso')} ${maiuscula(explicarProblemaDoCargo(problema ?? { tipo: 'apagado' }, cargo?.toString() ?? 'o cargo', 'como recompensa'))}.`;
+	try {
+		transacao((t) => {
+			const r = recompensaNaTransacao(t, guild.id, recompensaId);
+			if (r.entrega.tipo !== 'cargo') throw new ErroDosPontos('a entrega dessa recompensa não é por cargo', 'invalido');
+			r.entrega.cargoId = cargo.id;
+			r.atualizadaEm = t.agora;
+			t.auditar(guild.id, porId, 'recompensa_entrega', `${r.id} · ${r.nome} → cargo ${cargo.name}`);
+		});
+	} catch (e) {
+		return erroEmTexto(e);
+	}
+	agendarAtualizacaoDaLoja(guild);
+	return ok(`Cargo da entrega: ${cargo}.`);
+}
+
+/** Guarda o cargo que a pessoa precisa ter para resgatar (null = todos). */
+export function definirCargoExigido(guild: Guild, recompensaId: string, cargoId: string | null, porId: string): string {
+	try {
+		transacao((t) => {
+			const r = recompensaNaTransacao(t, guild.id, recompensaId);
+			r.regras.cargoExigido = cargoId;
+			r.atualizadaEm = t.agora;
+			t.auditar(guild.id, porId, 'recompensa_regras', `${r.id} · ${r.nome}: cargo ${cargoId ? `<@&${cargoId}>` : 'todos'}`);
+		});
+	} catch (e) {
+		return erroEmTexto(e);
+	}
+	return ok(cargoId ? `Só quem tem <@&${cargoId}> resgata.` : 'Todo mundo pode resgatar.');
+}
+
 async function tratarPainel(i: Componente) {
 	const guild = i.guild;
 	const [, acao, a, b] = i.customId.split(':');
@@ -806,20 +834,8 @@ async function tratarPainel(i: Componente) {
 		case 'canal': {
 			if (!i.isChannelSelectMenu()) return;
 			const id = i.values[0] ?? null;
-			const antes = lojaDe(guild.id).canalId;
-			transacao((t) => {
-				lojaNaTransacao(t, guild.id).canalId = id;
-				t.auditar(guild.id, i.user.id, 'canal', id ? `<#${id}>` : 'nenhum');
-			});
-			const falta = pendenciasDaLoja(guild);
-			if (falta.length) return voltar(`${icone('aviso')} Canal salvo, mas falta ${falta.join(' e ')}.`);
-			// A loja já estava em outro canal: muda para o novo
-			if (lojaDe(guild.id).mensagem && antes !== id) {
-				await i.deferUpdate();
-				const r = await publicarLoja(guild);
-				return mostrar(i, painelPontos(guild, r.ok ? ok(`Loja movida para <#${id}>.`) : `${icone('aviso')} Canal salvo, mas não consegui mover a loja: ${r.erro}.`));
-			}
-			return voltar(ok(`Canal da loja: <#${id}>.`));
+			await i.deferUpdate();
+			return voltar(await definirCanalDaLoja(guild, id, i.user.id));
 		}
 
 		case 'publicar':
@@ -909,24 +925,9 @@ async function tratarPainel(i: Componente) {
 		case 'rec-cargo': {
 			if (!i.isRoleSelectMenu()) return;
 			const cargo = guild.roles.cache.get(i.values[0] ?? '');
-			const problema = problemaDoCargoDeMembro(guild, cargo);
-			if (problema || !cargo) {
-				const nome = cargo ? cargo.toString() : 'o cargo';
-				return naRecompensa(a, `${icone('aviso')} ${maiuscula(problema?.tipo === 'perigoso' ? `${nome} tem permissões de moderação (${problema.permissoes.join(', ')}), então não vou dar esse cargo como recompensa` : explicarProblemaDoCargo(problema ?? { tipo: 'apagado' }, nome))}.`);
-			}
-			try {
-				transacao((t) => {
-					const r = recompensaNaTransacao(t, guild.id, a);
-					if (r.entrega.tipo !== 'cargo') throw new ErroDosPontos('a entrega dessa recompensa não é por cargo', 'invalido');
-					r.entrega.cargoId = cargo.id;
-					r.atualizadaEm = t.agora;
-					t.auditar(guild.id, i.user.id, 'recompensa_entrega', `${r.id} · ${r.nome} → cargo ${cargo.name}`);
-				});
-				agendarAtualizacaoDaLoja(guild);
-				return naRecompensa(a, ok(`Cargo da entrega: ${cargo}.`));
-			} catch (e) {
-				return naRecompensa(a, erroEmTexto(e));
-			}
+			const recusa = cargo && recusaParaDar(i.member, cargo, i.memberPermissions);
+			if (recusa) return naRecompensa(a, `${icone('aviso')} ${maiuscula(recusa)}.`);
+			return naRecompensa(a, definirCargoDaRecompensa(guild, a, cargo?.id ?? '', i.user.id));
 		}
 		case 'rec-horas': {
 			const r = lojaDe(guild.id).recompensas.find((x) => x.id === a);
@@ -1069,11 +1070,7 @@ async function tratarPainel(i: Componente) {
 		case 'canal-resgates': {
 			if (!i.isChannelSelectMenu()) return;
 			const id = i.values[0] ?? null;
-			transacao((t) => {
-				lojaNaTransacao(t, guild.id).canalResgatesId = id;
-				t.auditar(guild.id, i.user.id, 'canal_resgates', id ? `<#${id}>` : 'o canal da loja');
-			});
-			return mostrar(i, painelResgates(guild, 'abertos', 0, ok(id ? `Os atendimentos abrem em <#${id}>.` : 'Os atendimentos abrem no canal da loja.')));
+			return mostrar(i, painelResgates(guild, 'abertos', 0, definirCanalDosResgates(guild, id, i.user.id)));
 		}
 		case 'suporte': {
 			const incluir = transacao((t) => {

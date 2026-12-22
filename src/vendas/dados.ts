@@ -64,11 +64,16 @@ export interface ConfigVendas {
 	dm: boolean;
 	/** Cargo dado a quem comprou. */
 	cargoId: string | null;
+	/** Cargo dado a quem já gastou pelo menos `minimo` (centavos) na loja, somando todas as compras pagas. */
+	vip: { cargoId: string | null; minimo: number };
 	/** Compras aprovadas depois disso ganham a DM e o cargo (null = desligado). */
 	posCompraDesde: number | null;
 	ultimoErro: { em: number; motivo: string } | null;
 	contagem: { avisosEnviados: number; dms: number; cargos: number };
 }
+
+/** R$ 200,00: só o ponto de partida, muda no painel. */
+export const MINIMO_VIP_PADRAO = 200_00;
 
 /** Posts de um produto só, no máximo, por servidor. */
 export const MAX_POSTS = 25;
@@ -86,6 +91,7 @@ export const padraoVendas = (): ConfigVendas => ({
 	avisos: true,
 	dm: false,
 	cargoId: null,
+	vip: { cargoId: null, minimo: MINIMO_VIP_PADRAO },
 	posCompraDesde: null,
 	ultimoErro: null,
 	contagem: { avisosEnviados: 0, dms: 0, cargos: 0 },
@@ -94,8 +100,8 @@ export const padraoVendas = (): ConfigVendas => ({
 export const lerVendas = (guildId: string) => lerModulo(guildId, MODULO_VENDAS, padraoVendas);
 export const salvarVendas = (guildId: string, c: ConfigVendas, opcoes?: { logo?: boolean }) => salvarModulo(guildId, MODULO_VENDAS, c, opcoes);
 
-/** A DM ou o cargo de cliente ligados. */
-export const posCompraLigado = (c: Pick<ConfigVendas, 'dm' | 'cargoId'>) => c.dm || !!c.cargoId;
+/** A DM, o cargo de cliente ou o de VIP ligados (dados antigos não têm o VIP). */
+export const posCompraLigado = (c: Pick<ConfigVendas, 'dm' | 'cargoId'> & Partial<Pick<ConfigVendas, 'vip'>>) => c.dm || !!c.cargoId || !!c.vip?.cargoId;
 
 // ---------- Avisos de estoque ----------
 

@@ -3,7 +3,6 @@ import {
 	ChannelSelectMenuBuilder,
 	MessageFlags,
 	ModalBuilder,
-	PermissionFlagsBits,
 	RoleSelectMenuBuilder,
 	escapeMarkdown,
 	type ButtonBuilder,
@@ -13,11 +12,13 @@ import {
 	type ModalSubmitInteraction,
 } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot } from '../permissoes';
 import type { ConfigJogos, ConfigPostagem, ConfigProdutos, TextosDoJogo } from '../tipos';
-import { permissoesFaltando } from '../util/canais';
+import { problemaDaMencao } from '../util/canais';
 import {
+	maiuscula,
 	painelConfirmar,
 	TIPOS_DE_CANAL,
 	botao,
@@ -238,16 +239,8 @@ export function painelProdutos(guild: Guild, aviso?: string): Painel {
 
 /** Aviso quando o cargo escolhido não pode ser marcado no canal dos posts. */
 export function avisoDoCargo(guild: Guild, cfg: Pick<ConfigPostagem, 'cargoId' | 'canalId'>): string | null {
-	if (!cfg.cargoId) return null;
-	const cargo = guild.roles.cache.get(cfg.cargoId);
-	if (!cargo) return `${icone('aviso')} O cargo escolhido foi apagado: escolha outro ou deixe vazio.`;
-	if (cargo.mentionable) return null;
-	const eu = guild.members.me;
-	const canal = canalDeTexto(guild, cfg.canalId);
-	const pode = eu && (canal ? !permissoesFaltando(guild, canal, ['MentionEveryone']).length : eu.permissions.has(PermissionFlagsBits.MentionEveryone));
-	return pode
-		? null
-		: `${icone('aviso')} ${cargo} não vai ser notificado: ative **Permitir que todos @mencionem este cargo** nele, ou me dê a permissão **Mencionar @everyone, @here e todos os cargos**.`;
+	const problema = problemaDaMencao(guild, cfg.cargoId, cfg.canalId);
+	return problema && `${icone('aviso')} ${maiuscula(problema)}.`;
 }
 
 /** Os itens que dá para postar agora: os mais novos com estoque, dos produtos acompanhados (nos de Produtos, os produtos que podem virar post). */
@@ -728,6 +721,24 @@ function exemplo(cat: Catalogo, cfg: ConfigPostagem, tipo: TipoDePost): ItemDaLo
 	return preferidos[0] ?? comEstoque[0] ?? todos[0] ?? null;
 }
 
+/** Guarda o canal dos posts de Produtos, de Jogos ou de Contas. */
+export function definirCanalDosPosts(guild: Guild, tipo: TipoDePost, id: string | null): string {
+	const c = lerProdutos(guild.id);
+	c[tipo].canalId = id;
+	c[tipo].ultimoErro = null;
+	salvarProdutos(guild.id, c);
+	const problema = problemaDoCanalDosPosts(guild, c[tipo]);
+	return problema ? `${icone('aviso')} Canal salvo, mas falta ${problema}.` : `${icone('sucesso')} Os posts de ${TEXTOS[tipo].nome} vão sair em <#${id}>.`;
+}
+
+/** Guarda o cargo marcado nos posts. */
+export function definirCargoDosPosts(guild: Guild, tipo: TipoDePost, id: string | null): string {
+	const c = lerProdutos(guild.id);
+	c[tipo].cargoId = id;
+	salvarProdutos(guild.id, c);
+	return id ? `${icone('sino')} Vou marcar <@&${id}> em cada post.` : `${icone('sem_sino')} Não vou marcar ninguém nos posts.`;
+}
+
 async function tratarPainel(i: Componente) {
 	const [, acao, tipo, extra] = i.customId.split(':');
 	if (`prod:${acao}` === ID_PROD.inicio) return mostrar(i, painelProdutos(i.guild));
@@ -739,7 +750,10 @@ async function tratarPainel(i: Componente) {
 	}
 	if (`prod:${acao}` === ID_PROD.desconectar) {
 		if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, painelProdutos(i.guild, SO_O_DONO()));
-		if (origemDaChave() === 'painel') desconectarLoja();
+		if (origemDaChave() === 'painel') {
+			desconectarLoja();
+			void registrarEvento(i.guild, 'posts.loja', { titulo: 'Loja desconectada', cor: COR_DO_LOG.ruim, por: i.user.id });
+		}
 		return mostrar(i, painelProdutos(i.guild, `${icone('cor_vermelho')} Loja desconectada. Tudo o que lê a loja para até ela ser conectada de novo.`));
 	}
 	if (!ehTipo(tipo)) return;
@@ -791,21 +805,13 @@ async function tratarPainel(i: Componente) {
 
 		case ID_PROD.canal: {
 			if (!i.isChannelSelectMenu()) return;
-			const c = lerProdutos(i.guildId);
-			c[tipo].canalId = i.values[0] ?? null;
-			c[tipo].ultimoErro = null;
-			salvarProdutos(i.guildId, c);
-			const problema = problemaDoCanalDosPosts(i.guild, c[tipo]);
-			return voltar(problema ? `${icone('aviso')} Canal salvo, mas falta ${problema}.` : `${icone('sucesso')} Os posts de ${t.nome} vão sair em <#${c[tipo].canalId}>.`);
+			return voltar(definirCanalDosPosts(i.guild, tipo, i.values[0] ?? null));
 		}
 		case ID_PROD.cargo: {
 			if (!i.isRoleSelectMenu()) return;
 			const id = i.values[0] ?? null;
 			if (id === i.guildId) return voltar(`${icone('aviso')} Não dá para marcar @everyone nos posts. Escolha um cargo comum.`);
-			const c = lerProdutos(i.guildId);
-			c[tipo].cargoId = id;
-			salvarProdutos(i.guildId, c);
-			return voltar(id ? `${icone('sino')} Vou marcar <@&${id}> em cada post.` : `${icone('sem_sino')} Não vou marcar ninguém nos posts.`);
+			return voltar(definirCargoDosPosts(i.guild, tipo, id));
 		}
 		case ID_PROD.cor: {
 			if (!i.isButton()) return;
@@ -957,6 +963,7 @@ export async function usarChaveDoFormulario(i: ModalSubmitInteraction<'cached'>,
 	await i.deferUpdate();
 	try {
 		const loja = await conectarLoja(chave);
+		void registrarEvento(i.guild, 'posts.loja', { titulo: 'Loja conectada', cor: COR_DO_LOG.bom, por: i.user.id, linhas: [['Loja', loja.name.trim()]] });
 		return `${icone('sucesso')} Loja **${escapeMarkdown(loja.name.trim() || 'da Ereemby')}** conectada!${depois}`;
 	} catch (e) {
 		return `${icone('aviso')} Não consegui conectar: ${mensagemDoErro(e)}.`;

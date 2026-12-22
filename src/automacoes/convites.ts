@@ -24,6 +24,7 @@ import type { ConfigConvites, DadosConvites, RecompensaConvite } from '../tipos'
 import { avisoDoCanal } from '../util/canais';
 import { mandar } from '../util/discord';
 import {
+	maiuscula,
 	TIPOS_DE_CANAL,
 	botao,
 	campo,
@@ -79,6 +80,7 @@ const padrao = (): ConfigConvites => ({
 	recompensas: [],
 });
 const ler = (guildId: string) => lerModulo(guildId, MODULO, padrao);
+export const lerConvites = ler;
 const salvar = (guildId: string, c: ConfigConvites) => salvarModulo(guildId, MODULO, c);
 const lerDados = (guildId: string) => lerModulo<DadosConvites>(guildId, DADOS, () => ({ contagem: {}, convidadoPor: {} }));
 const salvarDados = (guildId: string, d: DadosConvites) => salvarModulo(guildId, DADOS, d, { logo: false });
@@ -304,9 +306,7 @@ function exemplo(c: ConfigConvites, member: GuildMember): string {
 }
 
 function faltas(guild: Guild, c: ConfigConvites): string[] {
-	const alertas: string[] = [];
-	if (!podeVerConvites(guild)) alertas.push(`${icone('aviso')} Preciso da permissão **Gerenciar servidor** para ver quem criou cada convite.`);
-	if (!estado.intentMembros) alertas.push(`${icone('aviso')} Para eu perceber quem entra, ative **Server Members Intent** no Developer Portal (seu aplicativo → Bot) e me reinicie.`);
+	const alertas = faltasDosConvites(guild).map((f) => `${icone('aviso')} ${maiuscula(f)}.`);
 	const canal = avisoDoCanal(guild, c.canalId);
 	if (canal) alertas.push(canal);
 	return alertas;
@@ -452,13 +452,21 @@ async function tratarPainel(i: Componente) {
 	}
 }
 
+/** Guarda o canal do Invite Tracker. Sem canal ele não funciona: fica desligado. */
+export function definirCanalDosConvites(guild: Guild, id: string | null): string {
+	const c = ler(guild.id);
+	c.canalId = id;
+	if (!id) c.ativo = false;
+	salvar(guild.id, c);
+	return id ? `${icone('canal')} Canal salvo.` : `${icone('info')} Sem canal, o Invite Tracker fica desligado.`;
+}
+
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	const c = ler(i.guildId);
 	if (i.customId === MODAL.canal) {
-		c.canalId = i.fields.getSelectedChannels('canal', true, TIPOS_DE_CANAL).first()?.id ?? c.canalId;
-		salvar(i.guildId, c);
-		return mostrar(i, painelConvites(i.guild, i.member, `${icone('canal')} Canal salvo.`));
+		const id = i.fields.getSelectedChannels('canal', true, TIPOS_DE_CANAL).first()?.id ?? c.canalId;
+		return mostrar(i, painelConvites(i.guild, i.member, definirCanalDosConvites(i.guild, id)));
 	}
 	if (i.customId === MODAL.mensagens) {
 		c.mensagem = i.fields.getTextInputValue('mensagem').trim() || padrao().mensagem;
@@ -498,4 +506,12 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 export function resumoConvites(guildId: string): string {
 	const c = ler(guildId);
 	return c.ativo && c.canalId ? `ligado em <#${c.canalId}> · ${c.recompensas.length} recompensa(s)` : 'desligado';
+}
+
+/** O que falta para o Invite Tracker funcionar, além do canal (para o Diagnóstico). */
+export function faltasDosConvites(guild: Guild): string[] {
+	const falta: string[] = [];
+	if (!podeVerConvites(guild)) falta.push('preciso da permissão **Gerenciar servidor** para ver quem criou cada convite');
+	if (!estado.intentMembros) falta.push('para eu perceber quem entra, ative **Server Members Intent** no Developer Portal (seu aplicativo → Bot) e me reinicie');
+	return falta;
 }

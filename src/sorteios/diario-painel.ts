@@ -479,6 +479,12 @@ async function abrir(i: Componente) {
 	return mostrar(i, painelDiario(i.guild, aviso));
 }
 
+/** Guarda o canal ou os cargos que participam do sorteio diário. */
+export function definirDoDiario(guildId: string, mudou: Partial<Pick<ConfigSorteioDiario, 'canalId' | 'cargosPermitidos'>>) {
+	salvarDiario(guildId, { ...lerDiario(guildId), ...mudou });
+	liberarTentativas(guildId);
+}
+
 async function tratarPainel(i: Componente) {
 	const [, acao, a, b] = i.customId.split(':');
 	const c = lerDiario(i.guildId);
@@ -516,12 +522,12 @@ async function tratarPainel(i: Componente) {
 
 		case ID_SRTD.canal:
 			if (!i.isChannelSelectMenu()) return;
-			c.canalId = i.values[0] ?? null;
-			return salvar();
+			definirDoDiario(i.guildId, { canalId: i.values[0] ?? null });
+			return mostrar(i, painelDiario(i.guild));
 		case ID_SRTD.cargos:
 			if (!i.isRoleSelectMenu()) return;
-			c.cargosPermitidos = i.values.filter((id) => id !== i.guildId);
-			return salvar();
+			definirDoDiario(i.guildId, { cargosPermitidos: i.values.filter((id) => id !== i.guildId) });
+			return mostrar(i, painelDiario(i.guild));
 
 		case ID_SRTD.horario:
 			if (!i.isButton()) return;

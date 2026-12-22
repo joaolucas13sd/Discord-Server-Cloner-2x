@@ -20,6 +20,7 @@ import { PROVEDORES, conectar, desconectar, escolherModelo, iaConfigurada, nomeD
 import { atualizarBase, baseDoSite } from '../ia/conhecimento';
 import { CAMPOS_DA_MEMORIA, mudarMemoria, restaurarMemoria, textoPermanente } from '../ia/memoria';
 import { MAX_EXEMPLO, MAX_EXEMPLOS, MAX_LICOES, MAX_ESTILO, MAX_INFORMACAO, contarPedido, dentroDoLimiteDiario, lerIa, novoIdDeLicao, salvarIa, verIa } from '../ia/dados';
+import { registrarEvento, type Registro } from '../logs/registrar';
 import { ehDonoDoBot } from '../permissoes';
 import {
 	FLAGS_PAINEL,
@@ -79,6 +80,7 @@ import {
 	acharPainel,
 	lerHora,
 	lerTickets,
+	mudarTickets,
 	novoIdCurto,
 	novoIdDePainel,
 	numeroDoTicket,
@@ -341,7 +343,7 @@ async function tratarTicket(i: Componente) {
 			if (t.assumidoPor === i.user.id) return responder(i, soParaVoce(`${icone('info')} Você já está atendendo este ticket.`));
 			if (t.assumidoPor) return responder(i, soParaVoce(`${icone('info')} <@${t.assumidoPor}> já está atendendo. Para passar para você, use **Gerenciar → Passar para outro**.`));
 			await i.deferUpdate();
-			await assumirTicket(i.guild, t.canalId, i.user.id);
+			if (await assumirTicket(i.guild, t.canalId, i.user.id)) registrarNoTicket(i.guild, 'assumido', t, i.user.id, 'Ticket assumido');
 			await canalDeTexto(i.guild, t.canalId)?.send(avisoNoTicket(`${icone('suporte')} <@${i.user.id}> assumiu o atendimento.`)).catch(() => {});
 			return;
 		}
@@ -369,6 +371,10 @@ async function tratarTicket(i: Componente) {
 	}
 }
 
+/** O registro de algo que a equipe fez num ticket. */
+const registrarNoTicket = (guild: Guild, evento: 'assumido' | 'entregue' | 'mudou', t: Pick<Ticket, 'numero' | 'canalId' | 'donoId'>, porId: string, titulo: string, linhas: Registro['linhas'] = []) =>
+	void registrarEvento(guild, `tickets.${evento}`, { titulo, por: porId, linhas: [['Ticket', `#${numeroDoTicket(t.numero)} · <#${t.canalId}>`], ['Cliente', `<@${t.donoId}>`], ...linhas] });
+
 /** Uma tela pequena dentro do painel da equipe: um texto, um menu e o Voltar. */
 const telinha = (conteudo: string, menu: StringSelectMenuBuilder | UserSelectMenuBuilder): Painel =>
 	painel(container([texto(conteudo), linha(menu)], corDoTema()), linha(botao(`${ID_TKT.acao}:${ACAO.voltar}`, 'Voltar', { emoji: icone('voltar') })));
@@ -387,11 +393,11 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 		case ACAO.voltar:
 			return voltar();
 		case ACAO.assumir:
-			await assumirTicket(guild, t.canalId, i.user.id);
+			if (await assumirTicket(guild, t.canalId, i.user.id)) registrarNoTicket(guild, 'assumido', t, i.user.id, 'Ticket assumido');
 			await noTicket(`${icone('suporte')} <@${i.user.id}> assumiu o atendimento.`);
 			return voltar(sucesso('Você assumiu o ticket.'));
 		case ACAO.liberar:
-			await largarTicket(guild, t.canalId);
+			if (await largarTicket(guild, t.canalId)) registrarNoTicket(guild, 'assumido', t, i.user.id, 'Atendimento largado');
 			await noTicket(`-# ${icone('cadeado_aberto')} <@${i.user.id}> largou o atendimento: outra pessoa da equipe pode assumir.`);
 			return voltar(sucesso('Você largou o ticket.'));
 
@@ -414,6 +420,7 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 			});
 			await atualizarAbertura(guild, t.canalId);
 			await noTicket(`${icone('setas')} <@${membro.id}> agora atende este ticket (passado por <@${i.user.id}>).`, { users: [membro.id] });
+			registrarNoTicket(guild, 'assumido', t, i.user.id, 'Ticket passado para outra pessoa', [['Agora atende', `<@${membro.id}>`]]);
 			return voltar(sucesso(`Ticket passado para <@${membro.id}>.`));
 		}
 
@@ -457,6 +464,7 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 			const entraram = await adicionarPessoas(guild, t.canalId, ids);
 			if (!entraram.length) return voltar(aviso('ninguém foi adicionado (já estavam no ticket ou faltou permissão ao bot)'));
 			await noTicket(`${icone('mais')} ${entraram.map((id) => `<@${id}>`).join(', ')} ${entraram.length === 1 ? 'foi adicionado' : 'foram adicionados'} ao ticket por <@${i.user.id}>.`, { users: entraram });
+			registrarNoTicket(guild, 'mudou', t, i.user.id, 'Pessoas adicionadas ao ticket', [['Quem', entraram.map((id) => `<@${id}>`).join(' ')]]);
 			return voltar(sucesso(`${entraram.length === 1 ? 'Pessoa adicionada' : `${entraram.length} pessoas adicionadas`}.`));
 		}
 		case ACAO.remover: {
@@ -474,6 +482,7 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 			await i.deferUpdate();
 			if (!(await tirarPessoa(guild, t.canalId, id))) return voltar(aviso('não consegui tirar essa pessoa'));
 			await noTicket(`-# ${icone('expulsar')} <@${id}> foi tirado do ticket por <@${i.user.id}>.`);
+			registrarNoTicket(guild, 'mudou', t, i.user.id, 'Pessoa tirada do ticket', [['Quem', `<@${id}>`]]);
 			return voltar(sucesso(`<@${id}> saiu do ticket.`));
 		}
 
@@ -499,6 +508,7 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 			// Os mesmos cargos que o ticket marca quando abre (sem cargos próprios, os Cargos de Suporte)
 			const roles = nova.marcarEquipe ? cargosQueAtendem(guild, nova) : [];
 			await noTicket(`${icone('tag')} Assunto mudou para **${trecho(nova.nome, 80)}** (por <@${i.user.id}>).${roles.length ? ` ${roles.map((id) => `<@&${id}>`).join(' ')}` : ''}`, { roles });
+			registrarNoTicket(guild, 'mudou', t, i.user.id, 'Assunto do ticket mudado', [['Assunto', `${trecho(o?.nome ?? '—', 80)} → ${trecho(nova.nome, 80)}`]]);
 			return voltar(sucesso(`Assunto mudou para **${trecho(nova.nome, 80)}**.`));
 		}
 
@@ -509,6 +519,7 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 				return null;
 			});
 			if (!r) return voltar(aviso('não consegui criar a call (o bot precisa da permissão Gerenciar canais)'));
+			registrarNoTicket(guild, 'mudou', t, i.user.id, `Call do ticket ${r}`);
 			if (r === 'apagada') {
 				await noTicket(`-# ${icone('call')} A call do ticket foi apagada por <@${i.user.id}>.`);
 				return voltar(sucesso('Call apagada.'));
@@ -641,6 +652,7 @@ async function tratarModalDoTicket(i: ModalSubmitInteraction<'cached'>) {
 				),
 				new Promise<'demorou'>((r) => setTimeout(() => r('demorou'), 6000).unref()),
 			]);
+			if (resultado === 'ok' || resultado === 'demorou') registrarNoTicket(i.guild, 'mudou', t, i.user.id, 'Ticket renomeado', [['Nome', trecho(nome, 60)]]);
 			if (resultado === 'ok') return voltar(sucesso(`Canal renomeado para **${trecho(nome, 50)}**.`));
 			if (resultado === 'demorou') return voltar(`${icone('relogio')} O Discord só deixa renomear um canal 2 vezes a cada 10 minutos: o nome muda assim que liberar.`);
 			return voltar(aviso(`não consegui renomear: ${resultado}`));
@@ -660,6 +672,7 @@ async function tratarModalDoTicket(i: ModalSubmitInteraction<'cached'>) {
 			await canal
 				?.send(avisoNoTicket(`${icone('pacote')} <@${t.donoId}>, <@${i.user.id}> entregou **${trecho(produto, 100)}** na sua DM. Confira lá!`, { users: [t.donoId] }))
 				.catch(() => {});
+			registrarNoTicket(i.guild, 'entregue', t, i.user.id, 'Entrega no ticket', [['Produto', trecho(produto, 100)]]);
 			return voltar(sucesso('Produto entregue na DM do cliente. O conteúdo não fica guardado no bot.'));
 		}
 	}
@@ -751,6 +764,48 @@ async function tratarConfig(i: Componente) {
 	if (`tkc:${tipo}` === ID_TKC.painel) return tratarPainelDeTicket(i, acao, painelId);
 	if (`tkc:${tipo}` === ID_TKC.opcao) return tratarOpcao(i, acao, painelId, opcaoId);
 	if (`tkc:${tipo}` === ID_TKC.cfg) return tratarConfiguracao(i, acao);
+}
+
+/** Guarda o canal dos registros ou o das avaliações. */
+export function definirCanalDosTickets(guildId: string, qual: 'logsId' | 'avaliacoesId', id: string | null): string {
+	mudarTickets(guildId, (d) => (d.config[qual] = id));
+	return sucesso(id ? `Canal salvo: <#${id}>.` : 'Canal tirado.');
+}
+
+/** Guarda o canal de um painel de tickets. Se ele já estava no ar, a mensagem sai do canal de antes e vai para o novo. */
+export async function definirCanalDoPainel(guild: Guild, painelId: string, canalId: string): Promise<string> {
+	const antes = acharPainel(lerTickets(guild.id), painelId);
+	if (!antes) return SUMIU();
+	if (antes.mensagemId) await apagarMensagemDoPainel(guild, antes);
+	mudarPainel(guild.id, painelId, (y) => {
+		y.canalId = canalId;
+		y.mensagemId = null;
+	});
+	if (!antes.mensagemId) return sucesso(`Canal escolhido: <#${canalId}>. Toque em **Enviar painel** no painel de Tickets.`);
+	const r = await enviarPainel(guild, painelId);
+	return 'erro' in r ? aviso(`mudei o canal, mas não enviei: ${r.erro}`) : sucesso(`Painel mudou para <#${canalId}>.`);
+}
+
+/** Guarda quem atende uma opção de ticket, ou a categoria onde os tickets dela abrem. */
+export function definirDaOpcao(guild: Guild, painelId: string, opcaoId: string, mudou: { cargos: string[] } | { categoriaId: string | null }): string {
+	let achou = false;
+	mudarPainel(guild.id, painelId, (y) => {
+		const x = acharOpcao(y, opcaoId);
+		if (x) achou = !!Object.assign(x, mudou);
+	});
+	if (!achou) return SUMIU();
+	if ('cargos' in mudou) return sucesso(mudou.cargos.length ? 'Cargos salvos. Valem para os tickets novos.' : 'Sem cargos: atende o Cargo de Suporte.');
+	const categoria = guild.channels.cache.get(mudou.categoriaId ?? '');
+	return sucesso(categoria ? `Os tickets novos abrem na categoria **${trecho(categoria.name, 50)}**.` : 'Sem categoria.');
+}
+
+/** Guarda os canais de dúvidas da IA ou o canal que ela cita. */
+export function definirDasDuvidas(guildId: string, mudou: { canais: string[] } | { citarId: string | null }): string {
+	const c = lerIa(guildId);
+	c.duvidas = { ...c.duvidas, ...mudou };
+	salvarIa(guildId, c);
+	if ('citarId' in mudou) return sucesso(mudou.citarId ? `A IA manda abrir ticket em <#${mudou.citarId}>.` : 'A IA não cita nenhum canal.');
+	return sucesso(mudou.canais.length ? `A IA responde as dúvidas em ${mudou.canais.map((id) => `<#${id}>`).join(' ')}.` : 'Sem canais de dúvidas.');
 }
 
 /** Muda um painel e salva (devolve o painel mudado, ou undefined se ele não existe mais). */
@@ -997,11 +1052,7 @@ async function tratarModalDaConfig(i: ModalSubmitInteraction<'cached'>) {
 		case 'logs':
 		case 'avaliacoes': {
 			const canal = i.fields.getSelectedChannels('canal', false, [ChannelType.GuildText, ChannelType.GuildAnnouncement])?.first();
-			const d = lerTickets(guild.id);
-			if (tipo === 'logs') d.config.logsId = canal?.id ?? null;
-			else d.config.avaliacoesId = canal?.id ?? null;
-			salvarTickets(guild.id, d);
-			return mostrar(i, telaConfig(guild, sucesso(canal ? `Canal salvo: <#${canal.id}>.` : 'Canal tirado.')));
+			return mostrar(i, telaConfig(guild, definirCanalDosTickets(guild.id, tipo === 'logs' ? 'logsId' : 'avaliacoesId', canal?.id ?? null)));
 		}
 		case 'limites': {
 			const limite = lerInteiro(valorDoCampo(i, 'limite'), 1, 5);
@@ -1077,17 +1128,8 @@ async function tratarModalDaConfig(i: ModalSubmitInteraction<'cached'>) {
 			const antes = acharPainel(lerTickets(guild.id), painelId);
 			if (!antes) return mostrar(i, painelTickets(guild, SUMIU()));
 			if (antes.canalId === canal.id) return mostrar(i, telaDoPainel(guild, painelId));
-			const estavaEnviado = !!antes.mensagemId;
 			await i.deferUpdate();
-			// A mensagem antiga sai do canal de antes; se o painel já estava no ar, vai direto para o novo
-			if (estavaEnviado) await apagarMensagemDoPainel(guild, antes);
-			mudarPainel(guild.id, painelId, (y) => {
-				y.canalId = canal.id;
-				y.mensagemId = null;
-			});
-			if (!estavaEnviado) return mostrar(i, telaDoPainel(guild, painelId, sucesso(`Canal escolhido: <#${canal.id}>. Toque em **Enviar painel**.`)));
-			const r = await enviarPainel(guild, painelId);
-			return mostrar(i, telaDoPainel(guild, painelId, 'erro' in r ? aviso(`mudei o canal, mas não enviei: ${r.erro}`) : sucesso(`Painel mudou para <#${canal.id}>.`)));
+			return mostrar(i, telaDoPainel(guild, painelId, await definirCanalDoPainel(guild, painelId, canal.id)));
 		}
 
 		case 'textos': {
@@ -1116,19 +1158,11 @@ async function tratarModalDaConfig(i: ModalSubmitInteraction<'cached'>) {
 		}
 		case 'cargos': {
 			const cargos = [...(i.fields.getSelectedRoles('cargos', false)?.keys() ?? [])].filter((id) => id !== guild.id).slice(0, 10);
-			mudarPainel(guild.id, painelId, (y) => {
-				const x = acharOpcao(y, opcaoId);
-				if (x) x.cargos = cargos;
-			});
-			return mostrar(i, telaDaOpcao(guild, painelId, opcaoId, sucesso(cargos.length ? 'Cargos salvos. Valem para os tickets novos.' : 'Sem cargos: atende o Cargo de Suporte.')));
+			return mostrar(i, telaDaOpcao(guild, painelId, opcaoId, definirDaOpcao(guild, painelId, opcaoId, { cargos })));
 		}
 		case 'categoria': {
 			const categoria = i.fields.getSelectedChannels('categoria', false, [ChannelType.GuildCategory])?.first();
-			mudarPainel(guild.id, painelId, (y) => {
-				const x = acharOpcao(y, opcaoId);
-				if (x) x.categoriaId = categoria?.id ?? null;
-			});
-			return mostrar(i, telaDaOpcao(guild, painelId, opcaoId, sucesso(categoria ? `Os tickets novos abrem na categoria **${trecho(categoria.name ?? '', 50)}**.` : 'Sem categoria.')));
+			return mostrar(i, telaDaOpcao(guild, painelId, opcaoId, definirDaOpcao(guild, painelId, opcaoId, { categoriaId: categoria?.id ?? null })));
 		}
 		case 'pergunta': {
 			const titulo = valorDoCampo(i, 'titulo').replace(/\s+/g, ' ').trim();
@@ -1319,10 +1353,11 @@ async function tratarModalDaIa(i: ModalSubmitInteraction<'cached'>) {
 			const espera = lerInteiro(valorDoCampo(i, 'espera'), 0, 600);
 			if (espera === null) return mostrar(i, telaIa(guild, aviso('não salvei: a espera vai de 0 a 600 segundos')));
 			const c = lerIa(guild.id);
-			c.duvidas = { ...c.duvidas, canais, citarId: citar?.id ?? null, espera };
+			c.duvidas = { ...c.duvidas, citarId: citar?.id ?? null, espera };
 			salvarIa(guild.id, c);
+			const salvos = definirDasDuvidas(guild.id, { canais });
 			const semChave = !iaConfigurada() ? `\n-# ${icone('info')} A IA ainda não tem chave: ela começa a responder quando o dono do bot conectar.` : '';
-			return mostrar(i, telaIa(guild, `${sucesso(canais.length ? `A IA responde as dúvidas em ${canais.map((id) => `<#${id}>`).join(' ')}.` : 'Sem canais de dúvidas.')}${semChave}`));
+			return mostrar(i, telaIa(guild, `${salvos}${semChave}`));
 		}
 		case 'limites': {
 			const nome = valorDoCampo(i, 'nome').replace(/\s+/g, ' ').trim();

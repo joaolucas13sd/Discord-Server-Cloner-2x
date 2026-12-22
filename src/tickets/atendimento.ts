@@ -18,6 +18,7 @@ import { icone } from '../emojis';
 import { estado } from '../estado';
 import { aprender, type FalaParaAprender } from '../ia/aprendizado';
 import { iaConfigurada } from '../ia/provedor';
+import { mandarAoLog, registraEvento } from '../logs/registrar';
 import { dentroDoLimiteDiario, verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
 import { buscarCanal, insistir, mensagemExiste } from '../util/discord';
@@ -246,8 +247,7 @@ export async function abrirTicket(member: GuildMember, painelId: string, opcaoId
 		} catch (e) {
 			console.warn(`Não consegui mandar as boas-vindas do ticket #${numero}:`, explicarErro(e));
 		}
-		const logs = canalDeTexto(guild, atual.config.logsId);
-		if (logs) await logs.send(registroDaAbertura(t, o)).catch(() => {});
+		if (registraEvento(guild, 'tickets.aberto')) await mandarAoLog(guild, 'tickets.aberto', registroDaAbertura(t, o));
 		return { canal, ticket: t };
 	} finally {
 		abrindo.delete(chave);
@@ -593,14 +593,11 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 				})().catch(() => {}),
 			);
 		}
-		const logs = canalDeTexto(guild, d.config.logsId);
-		if (logs) {
+		if (registraEvento(guild, 'tickets.fechado')) {
 			envios.push(
-				logs
-					.send({ ...registroDoFechamento(fechado, info), files: anexo })
+				mandarAoLog(guild, 'tickets.fechado', { ...registroDoFechamento(fechado, info), files: anexo })
 					// Se foi o arquivo que não passou (grande demais), o registro vai sem ele
-					.catch((e) => (anexo.length ? logs.send(registroDoFechamento(fechado, { ...info, arquivo: null })) : Promise.reject(e)))
-					.catch((e) => console.warn('Não consegui registrar o ticket fechado:', explicarErro(e))),
+					.then((foi) => foi || !anexo.length || mandarAoLog(guild, 'tickets.fechado', registroDoFechamento(fechado, { ...info, arquivo: null }))),
 			);
 		}
 		await Promise.all(envios);

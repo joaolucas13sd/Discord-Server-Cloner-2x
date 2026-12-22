@@ -19,6 +19,7 @@ import { LIMITE_TEXTO_V2, blocosDeTexto } from '../anuncio/mensagem';
 import { GLOBAL, lerModulo, salvarModulo, verModulo } from '../armazenamento';
 import { ICONES, ehIcone, icone } from '../emojis';
 import { estado } from '../estado';
+import { registrarEvento } from '../logs/registrar';
 import { ehDonoDoBot } from '../permissoes';
 import { falhaPassageira } from '../util/discord';
 import { buscarMembro } from '../util/membros';
@@ -326,6 +327,7 @@ async function entregar(item: NaFila) {
 	} else if (r === 'fechada') novo.fechadas++;
 	else novo.ultimoErro = { em: Date.now(), motivo: r.erro };
 	salvar(guild.id, novo, false);
+	void registrarEvento(guild, 'enviar_dm.resultado', { pessoa: membro.user, linhas: [['Resultado', r === 'enviada' ? 'chegou' : r === 'fechada' ? 'a pessoa está com a DM fechada' : `não saiu: ${r.erro}`]] });
 }
 
 /** Alguém entrou: vai para a fila da DM (bots não recebem). */
@@ -379,7 +381,7 @@ export function resumoEnviarDm(guildId: string): string {
 }
 
 /** O que falta para as DMs saírem. */
-function pendencias(guild: Guild): string[] {
+export function pendenciasDoEnviarDm(guild: Guild): string[] {
 	const falta: string[] = [];
 	if (!estado.intentMembros) falta.push('ativar o **Server Members Intent** deste bot no Developer Portal (para eu saber quem entra)');
 	if (tokenDoSegundoBotRecusado()) falta.push('conectar o segundo bot de novo (o Discord recusou o token)');
@@ -390,7 +392,7 @@ function pendencias(guild: Guild): string[] {
 
 export function painelEnviarDm(guild: Guild, aviso?: string): Painel {
 	const c = lerEnviarDm(guild.id);
-	const falta = pendencias(guild);
+	const falta = pendenciasDoEnviarDm(guild);
 	const topo = [
 		`## ${icone('email')} Enviar DM`,
 		'-# Quando alguém entra no servidor, um segundo bot manda uma mensagem no privado da pessoa. Se entrarem 30 pessoas em 3 minutos, as mensagens passam a sair uma a cada 15 segundos.',
@@ -536,7 +538,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			if (ligar) {
 				await i.deferUpdate();
 				await segundoBotNoServidor(i.guild, true);
-				const falta = pendencias(i.guild);
+				const falta = pendenciasDoEnviarDm(i.guild);
 				if (falta.length) {
 					await mostrar(i, painelEnviarDm(i.guild, `${icone('aviso')} Para ligar falta: ${falta.join(' · ')}`));
 					break;

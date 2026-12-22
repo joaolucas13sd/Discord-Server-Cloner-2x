@@ -10,9 +10,10 @@ import {
 	type GuildMember,
 } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
+import { registrarEvento } from '../logs/registrar';
 import { ErroDaLoja, lojaConfigurada } from '../loja/ereemby';
 import { textoSeguro } from '../loja/regras-do-discord';
-import { FLAGS_PAINEL_NOVO, botao, container, linha, lista, mostrar, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
+import { FLAGS_PAINEL_NOVO, botao, container, linha, lista, maiuscula, mostrar, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { dadosDaLojaJa } from '../vendas/catalogo';
 import { ErroDosPontos, PADRAO_TEXTOS_DA_LOJA, carteiraDe, configDosPontos, extratoDe, formatarPontos, lojaDe, pontos, transacao, type Movimento, type Recompensa, type Resgate } from './banco';
 import { KP, KPR } from './ids';
@@ -29,7 +30,6 @@ const ESPERA_ATUALIZAR = 60_000;
 const VALIDADE_DO_RANKING = 60_000;
 
 const s = (ms: number) => Math.floor(ms / 1000);
-const maiuscula = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 /** Do botão na mensagem pública: resposta nova, só sua. De uma resposta só sua: troca ela. */
 async function responder(i: Componente, p: Painel) {
@@ -322,6 +322,7 @@ async function confirmar(i: Componente, recompensaId: string, nonce: string) {
 		await i.editReply({ ...painel(container([texto(`${icone('aviso')} ${maiuscula(msg)}.`), linha(voltarALoja())], cor)), flags: MessageFlags.IsComponentsV2 });
 		return;
 	}
+	void registrarEvento(guild, 'pontos.pedido', { pessoa: i.user, linhas: [['Recompensa', principal.nome], ['Resgate', `\`${principal.id}\``], ['Custou', formatarPontos(principal.custo)]] });
 	await seguirResgates(guild, seguir, cor);
 	agendarAtualizacaoDaLoja(guild);
 	const x = pontos().resgates[principal.id] ?? principal;

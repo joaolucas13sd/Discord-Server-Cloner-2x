@@ -20,6 +20,7 @@ import {
 } from 'discord.js';
 import { lerModulo, salvarModulo } from '../armazenamento';
 import { corDoTema, icone } from '../emojis';
+import { registrarEvento } from '../logs/registrar';
 import { corDaCapa } from '../loja/cor-da-capa';
 import {
 	ErroDaLoja,
@@ -441,6 +442,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 		const c = lerEntregas(i.guildId);
 		c.historico = [...c.historico, { em: Date.now(), por: p.porId, para: p.para.id, produto: p.nome, quantidade: r.entregues }].slice(-MAX_HISTORICO);
 		salvarEntregas(i.guildId, c);
+		void registrarEvento(i.guild, 'entregas.feita', { por: i.user.id, pessoa: p.para, linhas: [['Produto', p.nome], ['Quantidade', r.entregues]] });
 		console.log(`🚚 /entregar em "${i.guild.name}": ${i.user.tag} entregou ${r.entregues}× ${p.nome} para ${p.para.tag}.`);
 		if (p.item.varianteId) void variacoesDoProduto(p.item.produtoId, { atualizar: true }).catch(() => {});
 	}
