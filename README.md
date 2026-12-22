@@ -360,7 +360,7 @@ Nos Jogos, **Personalizar** abre a **aparência dos posts**:
 
 - **Editar textos**: o **destaque** (a linha abaixo do nome do jogo), a **lista** (uma vantagem por linha), o **rodapé** e o **texto do botão**. Deixe o destaque, a lista ou o rodapé vazios para tirar essa parte do post.
 - Os textos aceitam `{jogo}`, `{loja}`, `{preco}`, `{qtd}` (só o número), `{unidades}` (`[10] unidades disponíveis`) e `{entrega}` (`Entrega imediata` ou `Entrega pelo atendimento`). Em maiúsculas, como `{LOJA}`, o valor sai em maiúsculas. Ícones do bot também funcionam (`:raio:`, `:cadeado:`…). Linhas com `{qtd}` ou `{unidades}` somem quando a loja não controla o estoque daquele jogo. Exemplo de botão: `Comprar por {preco}`.
-- **Mudar cor**: deixe vazio para usar a cor da capa de cada jogo, ou escreva um código (como `#895CF5`) para todos os posts saírem com a mesma cor. Quando a capa não abre (ou não é JPG nem PNG), o post usa essa cor.
+- **Mudar cor**: deixe vazio para usar a cor da capa de cada jogo, ou escreva um código (como `#895CF5`) para todos os posts saírem com a mesma cor. Quando a capa não abre (ou não é JPG, PNG nem WebP), o post usa essa cor.
 - **Prévia** mostra o post com o jogo mais novo e o código da cor que o bot achou na capa. **Restaurar padrão** volta os textos, o botão e a cor ao que eram.
 
 - O bot olha a loja a cada 2 minutos. O que já estava à venda quando você ligou não vira post, só o que entrar depois.

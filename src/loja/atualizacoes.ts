@@ -161,8 +161,8 @@ async function bannerDoPost(n: Novidade, cfg: ConfigAtualizacoes, ctx: Contexto)
 }
 
 /**
- * A cor da barra: a que mais aparece no banner do post. Se ele não dá para ler (GIF da animação,
- * WebP), a da foto do produto da atualização; sem nenhuma, a cor do painel.
+ * A cor da barra: a que mais aparece no banner do post. Se ele não dá para ler (o GIF da
+ * animação), a da foto do produto da atualização; sem nenhuma, a cor do painel.
  */
 export async function corDaAtualizacao(n: Novidade, banner: BannerDoPost | null, cfg: Pick<ConfigAtualizacoes, 'cor'>, ctx: Pick<Contexto, 'cat'>): Promise<number> {
 	const doBanner = banner ? await (banner.arquivo ? corDoArquivo(banner.arquivo.conteudo) : corDaCapa(banner.url)) : null;

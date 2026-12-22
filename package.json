@@ -17,6 +17,7 @@
 	"license": "ISC",
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.20.0",
+		"@cwasm/webp": "^0.1.5",
 		"discord.js": "^14.28.1",
 		"dotenv": "^16.4.5",
 		"jpeg-js": "^0.4.4",

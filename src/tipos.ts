@@ -301,7 +301,8 @@ export interface ConfigDivulgacao {
 /** Uma conta acompanhada: o estoque visto por último e o post dela que está à venda no canal. */
 export interface ContaVista {
 	qtd: number;
-	post?: { canalId: string; mensagemId: string; qtd: number };
+	/** `banner`: o banner que deu a cor da barra do post (sem ele, a barra está com a cor do painel). */
+	post?: { canalId: string; mensagemId: string; qtd: number; banner?: string };
 }
 
 /** O que já vi na loja, para postar só o que é novo (null = ainda sem a primeira olhada). */

@@ -285,6 +285,9 @@ export async function comCorDoBanner<T extends Pick<DadosDoPost, 'cor'>>(conta: 
 	return cor === null ? d : { ...d, cor };
 }
 
+/** O banner da conta, se deu para tirar a cor dele (para saber quando a barra do post precisa mudar). */
+const bannerComCor = async (conta: Conta) => (conta.banner && (await corDaCapa(conta.banner)) !== null ? conta.banner : undefined);
+
 /** O post tem alguma imagem que o Discord pode recusar (o banner, as fotos ou o cartão da skin). */
 const comImagens = (conta: Conta, post: ReturnType<typeof mensagemDaConta>) => temImagens(conta) || post.files.length > 0;
 
@@ -299,7 +302,7 @@ async function postarConta(canal: TextChannel | NewsChannel, item: ItemDaLoja, c
 		if (!comImagens(conta, post) || !recusado(e)) throw e;
 		msg = await canal.send(mensagemDaConta(item, semImagens(conta), codigo, 'venda', await comCorDoBanner(conta, d)));
 	}
-	return { postado: { em: Date.now(), nome: conta.nome, url: msg.url }, mensagemId: msg.id };
+	return { postado: { em: Date.now(), nome: conta.nome, url: msg.url }, mensagemId: msg.id, banner: await bannerComCor(conta) };
 }
 
 type Post = NonNullable<ContaVista['post']>;
@@ -446,6 +449,7 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 	const postados: Postado[] = [];
 	let erro: string | null = null;
 	const acompanhadas = new Set<string>();
+	let recoloridos = 0;
 	for (const item of itens) {
 		// Sem controle de estoque, não dá para ver conta nova entrando
 		if (item.qtd === null) continue;
@@ -463,7 +467,7 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 				const r = await postarConta(canalDeTexto(guild, cfg.canalId)!, item, cat, d);
 				// Um post por conta: o antigo sai e o novo (com o estoque de agora) fica no fim do canal
 				if (vista.post) await mudarPost(guild, vista.post, null);
-				vista.post = { canalId: cfg.canalId!, mensagemId: r.mensagemId, qtd: item.qtd };
+				vista.post = { canalId: cfg.canalId!, mensagemId: r.mensagemId, qtd: item.qtd, ...(r.banner && { banner: r.banner }) };
 				vista.qtd = item.qtd;
 				postados.push(r.postado);
 			} catch (e) {
@@ -473,15 +477,24 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 			}
 			continue;
 		}
-		if (vista.post && vista.post.qtd !== item.qtd) {
-			const conta = contaDoItem(item, cat);
+		const conta = vista.post ? contaDoItem(item, cat) : null;
+		// O banner mudou (ou a cor dele ainda não foi para a barra): o post é editado, uns poucos por vez
+		let banner = vista.post?.banner;
+		if (conta?.banner && conta.banner !== banner && recoloridos < MAX_POR_VEZ) {
+			recoloridos++;
+			banner = (await bannerComCor(conta)) ?? banner;
+		}
+		if (vista.post && conta && (vista.post.qtd !== item.qtd || vista.post.banner !== banner)) {
 			const estado = item.qtd === 0 ? 'vendido' : 'venda';
 			const post = await postDaConta(item, conta, codigo(item), estado, d);
 			let r = await mudarPost(guild, vista.post, post);
 			// Sem as imagens, se foram elas que o Discord recusou. Recusado de novo, desiste: senão tentaria a cada olhada
 			if (r === 'recusado' && comImagens(conta, post)) r = await mudarPost(guild, vista.post, mensagemDaConta(item, semImagens(conta), codigo(item), estado, await comCorDoBanner(conta, d)));
 			if (r === 'sumiu' || (r !== 'erro' && item.qtd === 0)) delete vista.post;
-			else if (r !== 'erro') vista.post.qtd = item.qtd;
+			else if (r !== 'erro') {
+				vista.post.qtd = item.qtd;
+				if (banner) vista.post.banner = banner;
+			}
 		}
 		vista.qtd = item.qtd;
 	}
@@ -681,7 +694,7 @@ export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Pro
 					const contas = (v.contas ??= {});
 					const vista = (contas[item.id] ??= { qtd: item.qtd });
 					if (vista.post) await mudarPost(guild, vista.post, null);
-					vista.post = { canalId: canal.id, mensagemId: r.mensagemId, qtd: item.qtd };
+					vista.post = { canalId: canal.id, mensagemId: r.mensagemId, qtd: item.qtd, ...(r.banner && { banner: r.banner }) };
 					vista.qtd = item.qtd;
 				}
 			}

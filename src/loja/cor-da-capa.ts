@@ -1,10 +1,11 @@
 import fs from 'node:fs';
+import { decode as lerWebp } from '@cwasm/webp';
 import { decode as lerJpeg } from 'jpeg-js';
 import { PNG } from 'pngjs';
 
 /**
  * A cor que mais aparece na capa de um jogo, para a faixa colorida do post (cada jogo com a sua
- * cor). Lê JPG e PNG (as capas da Steam são JPG); outros formatos ficam sem cor (null) e o post
+ * cor). Lê JPG, PNG e WebP, pelo conteúdo (o nome do arquivo pode enganar); outros formatos ficam sem cor (null) e o post
  * usa a cor escolhida no painel.
  */
 
@@ -24,7 +25,21 @@ export interface Imagem {
 	data: Uint8Array;
 }
 
-/** Lê os pixels de um JPG ou PNG (null para outros formatos ou imagens grandes demais). */
+/** O tamanho de um WebP, lido do cabeçalho (sem abrir a imagem); null se não for um WebP parado. */
+function tamanhoDoWebp(b: Buffer): [number, number] | null {
+	if (b.length < 30 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WEBP') return null;
+	const tipo = b.toString('latin1', 12, 16);
+	if (tipo === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+	if (tipo === 'VP8L') {
+		const n = b.readUInt32LE(21);
+		return [(n & 0x3fff) + 1, ((n >>> 14) & 0x3fff) + 1];
+	}
+	// Estendido (com transparência, por exemplo): a marca 0x02 é de animação, que não dá para ler
+	if (tipo === 'VP8X' && !(b[20] & 0x02)) return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+	return null;
+}
+
+/** Lê os pixels de um JPG, PNG ou WebP (null para outros formatos ou imagens grandes demais). */
 export function lerPixels(bytes: Buffer): Imagem | null {
 	if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
 		return lerJpeg(bytes, { useTArray: true, formatAsRGBA: true, tolerantDecoding: true, maxResolutionInMP: MAX_PIXELS / 1e6, maxMemoryUsageInMB: 128 });
@@ -35,6 +50,11 @@ export function lerPixels(bytes: Buffer): Imagem | null {
 		const altura = bytes.readUInt32BE(20);
 		if (!largura || !altura || largura * altura > MAX_PIXELS) return null;
 		return PNG.sync.read(bytes);
+	}
+	const webp = tamanhoDoWebp(bytes);
+	if (webp && webp[0] && webp[1] && webp[0] * webp[1] <= MAX_PIXELS) {
+		const { width, height, data } = lerWebp(bytes);
+		return { width, height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
 	}
 	return null;
 }
@@ -175,26 +195,37 @@ export async function baixarImagem(url: string, tempo = TEMPO_MAXIMO): Promise<B
 	return Buffer.concat(partes);
 }
 
-/** A cor da capa (guardada por um dia); null se a imagem não abrir ou não for JPG/PNG. */
+/** Por que uma imagem ficou sem cor, para o registro do bot: o formato (pelos primeiros bytes) e o tamanho. */
+function oQueEra(b: Buffer | null): string {
+	if (!b) return 'não baixou (ou passa de 8 MB)';
+	const inicio = b.toString('latin1', 0, 12).replace(/[^\x20-\x7e]/g, '.');
+	return `${b.length} bytes, começa com "${inicio}"`;
+}
+
+/** A cor da capa (guardada por um dia); null se a imagem não abrir ou não for JPG, PNG ou WebP. */
 export async function corDaCapa(url: string): Promise<number | null> {
 	const guardada = guardadas.get(url);
 	if (guardada && Date.now() - guardada.em < (guardada.cor === null ? VALIDADE_SEM_COR : VALIDADE)) return guardada.cor;
 	let cor: number | null = null;
+	let motivo = 'o endereço não é https';
 	try {
 		if (/^https:\/\//i.test(url)) {
 			const bytes = await baixarImagem(url);
 			const img = bytes && lerPixels(bytes);
 			cor = img ? corPredominante(img) : null;
+			motivo = oQueEra(bytes);
 		}
-	} catch {
+	} catch (e) {
 		// Imagem quebrada ou fora do ar: o post sai com a cor do painel
+		motivo = e instanceof Error ? e.message : String(e);
 	}
+	if (cor === null) console.warn(`Não consegui tirar a cor de uma imagem da loja: ${motivo}`);
 	if (guardadas.size > 1000) guardadas.clear();
 	guardadas.set(url, { cor, em: Date.now() });
 	return cor;
 }
 
-/** A cor de uma imagem já em mãos (o caminho do arquivo ou os bytes); null se não for JPG/PNG ou não abrir. */
+/** A cor de uma imagem já em mãos (o caminho do arquivo ou os bytes); null se não for JPG, PNG ou WebP ou não abrir. */
 export async function corDoArquivo(conteudo: string | Buffer): Promise<number | null> {
 	try {
 		if (typeof conteudo === 'string' && (await fs.promises.stat(conteudo)).size > MAX_BYTES) return null;
