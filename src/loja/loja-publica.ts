@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
-import { ErroDaLoja } from './ereemby';
+import { ErroDaLoja, lerJson } from './ereemby';
 
 /**
  * A parte pública da loja na Ereemby (API v2, /public-store): o que qualquer visitante do site vê.
@@ -62,7 +62,7 @@ async function pedirPublico<T>(rota: string, params: Record<string, string | num
 	if (r.status === 403) throw new ErroDaLoja('a Ereemby diz que a loja não está disponível', 'fora');
 	if (r.status === 429) throw new ErroDaLoja('a Ereemby pediu para esperar um pouco (muitas consultas)', 'limite');
 	if (!r.ok) throw new ErroDaLoja(`a Ereemby respondeu com o erro ${r.status}`, 'fora');
-	return (await r.json()) as T;
+	return lerJson<T>(r);
 }
 
 /** Só endereços http(s) que abrem (o Discord recusa a mensagem inteira com um endereço quebrado). */

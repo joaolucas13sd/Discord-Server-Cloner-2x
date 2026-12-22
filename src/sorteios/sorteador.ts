@@ -2,6 +2,8 @@ import { randomInt } from 'node:crypto';
 import type { Client, Guild } from 'discord.js';
 import { atualizarSorteio, contarSorteioRealizado, listarSorteios, obterSorteio } from '../armazenamento';
 import type { Sorteio } from '../tipos';
+import { esperaDaTentativa, falhaPassageira } from '../util/discord';
+import { buscarMembro } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { mensagemDoPremio, mensagemDoResultado, mensagemDoSorteio, totalDeParticipantes } from './mensagem';
@@ -9,10 +11,14 @@ import { mensagemDoPremio, mensagemDoResultado, mensagemDoSorteio, totalDePartic
 /**
  * Encerra os sorteios na hora certa, sorteia quem ganhou e entrega os prêmios na DM.
  * Tudo fica salvo em data/dados.json: se o bot estiver desligado na hora, ele encerra quando voltar.
+ * Se o Discord não responder na hora de escolher os ganhadores, ninguém é eliminado: tento de novo
+ * daqui a pouco. O anúncio e os prêmios também continuam de onde pararam.
  */
 
 /** Olha os sorteios pelo menos a cada hora (e exatamente na hora do próximo fim). */
 const INTERVALO_MAXIMO = 60 * 60_000;
+/** Novas tentativas de contar o resultado no canal (perto de 6 horas ao todo). */
+const MAX_CONCLUIR = 16;
 /** Espera para juntar várias entradas numa edição só da mensagem do sorteio. */
 const ESPERA_ATUALIZAR = 5_000;
 
@@ -40,15 +46,25 @@ export function reprogramarSorteios() {
 	const agora = Date.now();
 	let proximo = agora + INTERVALO_MAXIMO;
 	for (const s of listarSorteios()) {
-		if (s.status === 'ativo' && s.terminaEm !== null && !encerrando.has(s.id)) proximo = Math.min(proximo, s.terminaEm);
+		const quando = proximoPasso(s);
+		if (quando !== null && !encerrando.has(s.id)) proximo = Math.min(proximo, quando);
 	}
 	relogio = setTimeout(verificar, Math.max(proximo - agora + 50, 250));
+}
+
+/** Quando mexer nesse sorteio de novo: encerrar (ou tentar outra vez) ou terminar o anúncio e as entregas. */
+function proximoPasso(s: Sorteio): number | null {
+	if (s.status === 'ativo') return s.terminaEm === null ? null : Math.max(s.terminaEm, s.adiado?.ate ?? 0);
+	return s.status === 'encerrado' && s.aConcluir ? s.aConcluir.ate : null;
 }
 
 function verificar() {
 	const agora = Date.now();
 	for (const s of listarSorteios()) {
-		if (s.status === 'ativo' && s.terminaEm !== null && s.terminaEm <= agora && !encerrando.has(s.id)) void encerrarSorteio(s.id);
+		const quando = proximoPasso(s);
+		if (quando === null || quando > agora || encerrando.has(s.id)) continue;
+		const passo = s.status === 'ativo' ? encerrarSorteio(s.id) : retomarConclusao(s.id);
+		passo.catch((e) => console.error(`Erro ao encerrar o sorteio ${s.id}:`, e));
 	}
 	reprogramarSorteios();
 }
@@ -84,6 +100,7 @@ export function atualizarMensagemEmBreve(id: string, guild: Guild) {
 /**
  * Sorteia até `quantos` ganhadores. Quem tem 2 entradas tem o dobro de chance. Quem saiu do
  * servidor ou perdeu o cargo que permitia participar é pulado (e outra pessoa é sorteada).
+ * Lança quando o Discord não responde: sem saber se a pessoa está aqui, ninguém pode ser pulado.
  */
 export async function sortear(guild: Guild, s: Sorteio, quantos: number, excluir: ReadonlySet<string> = new Set()): Promise<string[]> {
 	const sacola = Object.entries(s.participantes)
@@ -95,7 +112,7 @@ export async function sortear(guild: Guild, s: Sorteio, quantos: number, excluir
 		let indice = 0;
 		while ((sorteado -= sacola[indice].peso) >= 0) indice++;
 		const [escolhido] = sacola.splice(indice, 1);
-		const membro = await guild.members.fetch(escolhido.id).catch(() => null);
+		const membro = await buscarMembro(guild, escolhido.id);
 		if (!membro) continue;
 		if (s.cargosPermitidos.length && !s.cargosPermitidos.some((c) => membro.roles.cache.has(c))) continue;
 		ganhadores.push(escolhido.id);
@@ -116,6 +133,7 @@ export async function entregarPremios(id: string, guild: Guild, para: string[]):
 		const premio = linhas ? (linha !== undefined ? linhas[linha] : undefined) : s.premio.texto;
 
 		let motivo: string | undefined;
+		let denovo = false;
 		if (!premio) motivo = 'acabaram as linhas do prêmio';
 		else {
 			try {
@@ -124,10 +142,11 @@ export async function entregarPremios(id: string, guild: Guild, para: string[]):
 				entregues++;
 			} catch (e) {
 				motivo = explicarErro(e);
+				denovo = falhaPassageira(e);
 			}
 		}
 		atualizarSorteio(id, (x) => {
-			x.entregas[userId] = { ok: !motivo, ...(linha !== undefined ? { linha } : {}), ...(motivo ? { motivo } : {}) };
+			x.entregas[userId] = { ok: !motivo, ...(linha !== undefined ? { linha } : {}), ...(motivo ? { motivo } : {}), ...(denovo ? { denovo } : {}) };
 			if (x.premio && linhas && linha !== undefined) x.premio.usadas = Math.max(x.premio.usadas ?? 0, linha + 1);
 		});
 	}
@@ -143,6 +162,17 @@ async function anunciar(s: Sorteio, guild: Guild, novos: string[], outro: boolea
 	});
 }
 
+/** O Discord não respondeu: o sorteio continua aberto (sem aceitar mais gente) e tento de novo. */
+function adiar(id: string, e: unknown): string {
+	const motivo = explicarErro(e);
+	const s = atualizarSorteio(id, (x) => {
+		const vezes = (x.adiado?.vezes ?? 0) + 1;
+		x.adiado = { vezes, motivo, ate: Date.now() + esperaDaTentativa(vezes) };
+	});
+	console.warn(`⚠️ O Discord não respondeu ao escolher os ganhadores de "${s?.titulo ?? id}" (${motivo}). Ninguém foi eliminado; tento de novo.`);
+	return motivo;
+}
+
 /** Encerra o sorteio agora: sorteia, atualiza a mensagem, anuncia e entrega os prêmios. */
 export async function encerrarSorteio(id: string): Promise<{ ok: true; ganhadores: string[] } | { erro: string }> {
 	const s = obterSorteio(id);
@@ -153,20 +183,86 @@ export async function encerrarSorteio(id: string): Promise<{ ok: true; ganhadore
 
 	encerrando.add(id);
 	try {
-		const ganhadores = await sortear(guild, s, s.vencedores);
+		// Fecha as entradas antes de esperar qualquer coisa (quem entrasse agora não concorreria)
+		if (s.terminaEm === null || s.terminaEm > Date.now()) atualizarSorteio(id, (x) => (x.terminaEm = Date.now()));
+		let ganhadores: string[];
+		try {
+			ganhadores = await sortear(guild, s, s.vencedores);
+		} catch (e) {
+			return { erro: `o Discord não respondeu agora (${adiar(id, e)}); ninguém foi eliminado e eu tento de novo sozinho daqui a pouco` };
+		}
+		// Cancelado (ou apagado) pela equipe enquanto eu escolhia: a decisão dela vale
+		const atual = obterSorteio(id);
+		if (!atual) return { erro: 'o sorteio foi apagado' };
+		if (atual.status !== 'ativo') return { erro: 'esse sorteio não está mais acontecendo' };
 		const encerrado = atualizarSorteio(id, (x) => {
 			x.status = 'encerrado';
 			x.ganhadores = ganhadores;
 			x.encerradoEm = Date.now();
-		});
-		if (!encerrado) return { erro: 'o sorteio foi apagado' };
+			x.adiado = null;
+			x.aConcluir = { anunciar: ganhadores, outro: false, vezes: 0, ate: Date.now() };
+		})!;
 		contarSorteioRealizado(s.guildId, totalDeParticipantes(encerrado));
 		console.log(`Sorteio "${s.titulo}" encerrado em "${guild.name}": ${ganhadores.length} ganhador(es) de ${totalDeParticipantes(encerrado)} participante(s).`);
-
-		await atualizarMensagem(encerrado, guild).catch((e) => console.warn('Não consegui atualizar a mensagem do sorteio:', e instanceof Error ? e.message : e));
-		await anunciar(encerrado, guild, ganhadores, false).catch((e) => console.warn('Não consegui anunciar o resultado do sorteio:', e instanceof Error ? e.message : e));
-		if (encerrado.premio && ganhadores.length) await entregarPremios(id, guild, ganhadores);
+		await concluir(id, guild);
 		return { ok: true, ganhadores };
+	} finally {
+		encerrando.delete(id);
+		reprogramarSorteios();
+	}
+}
+
+/**
+ * Depois de escolhidos os ganhadores: atualiza a mensagem, conta o resultado no canal e entrega os
+ * prêmios. O que já foi feito fica salvo, então um reinício no meio continua sem repetir. Se o
+ * Discord falhar, tento de novo mais tarde; se for um "não pode" (sem permissão, canal apagado),
+ * repetir não adianta: sigo para as entregas.
+ */
+async function concluir(id: string, guild: Guild): Promise<void> {
+	const s = obterSorteio(id);
+	if (!s?.aConcluir) return;
+	const { anunciar: novos, outro } = s.aConcluir;
+	let falhou = false;
+	if (novos) {
+		await atualizarMensagem(s, guild).catch((e) => console.warn('Não consegui atualizar a mensagem do sorteio:', e instanceof Error ? e.message : e));
+		try {
+			await anunciar(s, guild, novos, outro);
+		} catch (e) {
+			console.warn('Não consegui anunciar o resultado do sorteio:', e instanceof Error ? e.message : e);
+			falhou = falhaPassageira(e);
+		}
+		if (!falhou) atualizarSorteio(id, (x) => (x.aConcluir ? (x.aConcluir.anunciar = null) : undefined));
+	}
+	// Quem ainda não teve uma tentativa, ou teve uma que falhou por instabilidade (a DM fechada fica no
+	// painel, em "Reenviar prêmios")
+	const falta = (g: string) => {
+		const e = obterSorteio(id)?.entregas[g];
+		return !e || !!e.denovo;
+	};
+	if (s.premio) {
+		await entregarPremios(id, guild, s.ganhadores.filter(falta));
+		falhou ||= s.ganhadores.some(falta);
+	}
+	atualizarSorteio(id, (x) => {
+		if (!x.aConcluir) return;
+		const vezes = x.aConcluir.vezes + 1;
+		x.aConcluir = !falhou || vezes > MAX_CONCLUIR ? null : { ...x.aConcluir, vezes, ate: Date.now() + esperaDaTentativa(vezes) };
+	});
+}
+
+/** Continua um sorteio que terminou sem contar o resultado (o bot reiniciou no meio ou o Discord falhou). */
+async function retomarConclusao(id: string): Promise<void> {
+	const s = obterSorteio(id);
+	if (s?.status !== 'encerrado' || !s.aConcluir || encerrando.has(id)) return;
+	const guild = cliente?.guilds.cache.get(s.guildId);
+	if (!guild) {
+		// Fora do servidor não há para quem contar: olho de novo na próxima hora
+		atualizarSorteio(id, (x) => (x.aConcluir ? (x.aConcluir.ate = Date.now() + INTERVALO_MAXIMO) : undefined));
+		return;
+	}
+	encerrando.add(id);
+	try {
+		await concluir(id, guild);
 	} finally {
 		encerrando.delete(id);
 		reprogramarSorteios();
@@ -180,17 +276,25 @@ export async function sortearOutro(id: string, guild: Guild): Promise<{ ok: true
 	if (encerrando.has(id)) return { erro: 'espere o sorteio terminar de ser encerrado' };
 	encerrando.add(id);
 	try {
-		const [ganhador] = await sortear(guild, s, 1, new Set(s.ganhadores));
+		let ganhador: string | undefined;
+		try {
+			[ganhador] = await sortear(guild, s, 1, new Set(s.ganhadores));
+		} catch (e) {
+			return { erro: `o Discord não respondeu agora (${explicarErro(e)}); tente de novo daqui a pouco` };
+		}
 		if (!ganhador) return { ok: true, ganhador: null };
+		const novo = ganhador;
 		const atualizado = atualizarSorteio(id, (x) => {
-			x.ganhadores.push(ganhador);
+			x.ganhadores.push(novo);
+			// Se o resultado do sorteio ainda não tinha saído no canal, os dois vão na mesma mensagem
+			const pendentes = x.aConcluir?.anunciar;
+			x.aConcluir = { anunciar: pendentes ? [...pendentes, novo] : [novo], outro: !pendentes, vezes: 0, ate: Date.now() };
 		});
 		if (!atualizado) return { erro: 'o sorteio foi apagado' };
-		await atualizarMensagem(atualizado, guild).catch(() => {});
-		await anunciar(atualizado, guild, [ganhador], true).catch((e) => console.warn('Não consegui anunciar o novo ganhador:', e instanceof Error ? e.message : e));
-		if (atualizado.premio) await entregarPremios(id, guild, [ganhador]);
+		await concluir(id, guild);
 		return { ok: true, ganhador };
 	} finally {
 		encerrando.delete(id);
+		reprogramarSorteios();
 	}
 }

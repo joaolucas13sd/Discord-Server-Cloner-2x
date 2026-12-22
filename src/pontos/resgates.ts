@@ -12,6 +12,7 @@ import {
 	type GuildMember,
 	type ModalSubmitInteraction,
 	type OverwriteResolvable,
+	type Role,
 	type TextChannel,
 	type ThreadChannel,
 } from 'discord.js';
@@ -19,6 +20,8 @@ import { icone } from '../emojis';
 import { estado as estadoDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { cargosDeAdmin, cargosDeSuporte, ehAdminDoBot, ehSuporte, podeUsar } from '../permissoes';
+import { buscarCanal, esperaDaTentativa, falhaPassageira } from '../util/discord';
+import { buscarMembro } from '../util/membros';
 import { botao, campo, canalDeTexto, container, linha, rotulo, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import {
 	MAX_PENDENTES_POR_PESSOA,
@@ -266,7 +269,21 @@ export function devolver(t: Transacao, id: string, status: 'recusado' | 'falhou'
 
 const motivoDe = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
-/** Dá o cargo de um resgate (e agenda a saída, se for temporário). Se não der, os pontos voltam. */
+/** Se o Discord ficar sem responder por esse tempo, desisto da entrega e os pontos voltam. */
+const DESISTIR_DA_ENTREGA = 86_400_000;
+/** Resgates que esperam o Discord voltar (ao ligar o bot, `recuperarResgates` olha todos de novo). */
+const esperando = new Map<string, { ate: number; vezes: number }>();
+
+/** O Discord falhou agora: marca a próxima tentativa. */
+function tentarMaisTarde(id: string) {
+	const vezes = (esperando.get(id)?.vezes ?? 0) + 1;
+	esperando.set(id, { vezes, ate: Date.now() + esperaDaTentativa(vezes) });
+}
+
+/**
+ * Dá o cargo de um resgate (e agenda a saída, se for temporário). Se não der, os pontos voltam. Se o
+ * Discord só não respondeu agora, o resgate continua "em entrega" e tento de novo sozinho.
+ */
 export async function darCargo(guild: Guild, id: string): Promise<void> {
 	const x = pontos().resgates[id];
 	if (!x || x.status !== 'processando' || !x.entrega?.cargoId) return;
@@ -277,9 +294,10 @@ export async function darCargo(guild: Guild, id: string): Promise<void> {
 		const cargo = guild.roles.cache.get(cargoId);
 		const problema = problemaDoCargoDeMembro(guild, cargo);
 		if (problema) throw new Error(problema.tipo === 'perigoso' ? 'o cargo tem permissões de moderação' : explicarProblemaDoCargo(problema, cargo ? `@${cargo.name}` : 'o cargo'));
-		const membro = await guild.members.fetch(x.userId).catch(() => null);
+		const membro = await buscarMembro(guild, x.userId);
 		if (!membro) throw new Error('a pessoa não está mais no servidor');
 		if (!membro.roles.cache.has(cargoId)) await membro.roles.add(cargoId, `Kiro Points: resgate ${id}`);
+		esperando.delete(id);
 		transacao((t) => {
 			const y = t.e.resgates[id];
 			if (!y || y.status !== 'processando') return t.descartar();
@@ -298,6 +316,12 @@ export async function darCargo(guild: Guild, id: string): Promise<void> {
 		});
 	} catch (e) {
 		const motivo = motivoDe(e);
+		if (falhaPassageira(e) && Date.now() - x.criadoEm < DESISTIR_DA_ENTREGA) {
+			tentarMaisTarde(id);
+			console.warn(`⚠️ Kiro Points: o Discord não respondeu na entrega do resgate ${id} (${motivo}); tento de novo.`);
+			return;
+		}
+		esperando.delete(id);
 		console.warn(`⚠️ Kiro Points: não consegui entregar o resgate ${id} (${motivo}); os pontos voltaram.`);
 		try {
 			transacao((t) => {
@@ -449,53 +473,92 @@ export function mensagemDaEquipe(guild: Guild, x: Resgate, cargos: string[], cor
 	};
 }
 
-/** Abre o atendimento privado de um resgate manual (tópico privado; se não der, um canal privado). */
+type LugarDoAtendimento = { canal: ThreadChannel | TextChannel; tipo: 'topico' | 'canal' };
+
+/** O atendimento que já abri para esse resgate e ficou sem a mensagem (o Discord falhou no meio). Lança quando o Discord não respondeu. */
+async function atendimentoAberto(guild: Guild, x: Resgate): Promise<LugarDoAtendimento | null> {
+	if (!x.canalId) return null;
+	const canal = await buscarCanal(guild, x.canalId);
+	return canal && (canal.isThread() || canal.type === ChannelType.GuildText) ? { canal, tipo: x.privado ?? (canal.isThread() ? 'topico' : 'canal') } : null;
+}
+
+/** Falta abrir (ou terminar de abrir) o atendimento desse resgate? */
+export const semAtendimento = (x: Resgate) => x.status === 'pendente' && !(x.canalId && x.mensagemId);
+
+/**
+ * Abre o atendimento privado de um resgate manual (tópico privado; se não der, um canal privado). O
+ * lugar fica salvo assim que é criado: se a mensagem falhar, a próxima tentativa usa o mesmo.
+ */
 export async function abrirAtendimento(guild: Guild, id: string, cor: number): Promise<{ ok: boolean; motivo: string | null }> {
 	const x = pontos().resgates[id];
-	if (!x || x.status !== 'pendente' || x.canalId) return { ok: !!x?.canalId, motivo: null };
+	if (!x || !semAtendimento(x)) return { ok: !!x?.canalId, motivo: null };
 	const cargos = cargosDaEquipe(guild.id).filter((c) => guild.roles.cache.has(c));
 	const equipe = await equipeDoServidor(guild, cargos);
-	let lugar: { canal: ThreadChannel | TextChannel; tipo: 'topico' | 'canal' } | null = null;
+	let lugar: LugarDoAtendimento | null;
+	try {
+		lugar = await atendimentoAberto(guild, x);
+	} catch (e) {
+		// Não sei se ele ainda existe: abrir outro agora deixaria dois
+		tentarMaisTarde(id);
+		return { ok: false, motivo: motivoDe(e) };
+	}
 	const motivos: string[] = [];
-	const problema = problemaDoTopico(guild);
-	if (!problema) {
-		try {
-			lugar = { canal: await criarTopico(canalDosResgates(guild)!, x, equipe), tipo: 'topico' };
-		} catch (e) {
-			motivos.push(`tópico privado: ${motivoDe(e)}`);
+	let passageira = false;
+	if (!lugar) {
+		const problema = problemaDoTopico(guild);
+		if (problema) motivos.push(problema);
+		else {
+			try {
+				lugar = { canal: await criarTopico(canalDosResgates(guild)!, x, equipe), tipo: 'topico' };
+			} catch (e) {
+				motivos.push(`tópico privado: ${motivoDe(e)}`);
+				passageira = falhaPassageira(e);
+			}
 		}
-	} else motivos.push(problema);
+	}
 	if (!lugar) {
 		try {
 			lugar = { canal: await criarCanalPrivado(guild, x, cargos), tipo: 'canal' };
 		} catch (e) {
 			motivos.push(`canal privado: ${motivoDe(e)}`);
+			passageira ||= falhaPassageira(e);
 		}
 	}
-	if (!lugar) {
-		const motivo = motivos.join('; ');
-		transacao((t) => {
-			const y = t.e.resgates[id];
-			if (!y) return t.descartar();
-			passo(y, t, null, 'sem atendimento privado', motivo);
-		});
-		return { ok: false, motivo };
+	if (lugar) {
+		const { canal, tipo } = lugar;
+		if (x.canalId !== canal.id) {
+			transacao((t) => {
+				const y = t.e.resgates[id];
+				if (!y) return t.descartar();
+				y.canalId = canal.id;
+				y.mensagemId = null;
+				y.privado = tipo;
+				passo(y, t, null, tipo === 'topico' ? 'abriu o tópico privado' : 'abriu o canal privado');
+			});
+		}
+		try {
+			const msg = await canal.send(mensagemDaEquipe(guild, x, cargos, cor));
+			transacao((t) => {
+				const y = t.e.resgates[id];
+				if (!y) return t.descartar();
+				y.mensagemId = msg.id;
+			});
+			esperando.delete(id);
+			return { ok: true, motivo: null };
+		} catch (e) {
+			motivos.push(`mensagem: ${motivoDe(e)}`);
+			passageira = falhaPassageira(e);
+		}
 	}
-	try {
-		const msg = await lugar.canal.send(mensagemDaEquipe(guild, x, cargos, cor));
-		const onde = lugar;
-		transacao((t) => {
-			const y = t.e.resgates[id];
-			if (!y) return t.descartar();
-			y.canalId = onde.canal.id;
-			y.mensagemId = msg.id;
-			y.privado = onde.tipo;
-			passo(y, t, null, onde.tipo === 'topico' ? 'abriu o tópico privado' : 'abriu o canal privado');
-		});
-		return { ok: true, motivo: null };
-	} catch (e) {
-		return { ok: false, motivo: motivoDe(e) };
-	}
+	const motivo = motivos.join('; ');
+	if (passageira) tentarMaisTarde(id);
+	else esperando.delete(id);
+	transacao((t) => {
+		const y = t.e.resgates[id];
+		if (!y || (y.historico.at(-1)?.acao === 'sem atendimento privado' && y.historico.at(-1)?.nota === motivo)) return t.descartar();
+		passo(y, t, null, 'sem atendimento privado', motivo);
+	});
+	return { ok: false, motivo };
 }
 
 /** Atualiza a mensagem da equipe com o status de agora. */
@@ -538,7 +601,10 @@ export async function agirNoResgate(guild: Guild, id: string, acao: AcaoDaEquipe
 			t.auditar(guild.id, por, 'resgate_recusado', `${id} · ${antes.nome}${nota ? ` · motivo: ${nota}` : ''}`);
 		});
 	} else {
-		const membro = await guild.members.fetch(antes.userId).catch(() => null);
+		// Os cargos da pessoa contam para o prêmio da roleta: sem resposta do Discord, melhor tentar de novo
+		const membro = await buscarMembro(guild, antes.userId).catch(() => {
+			throw new ErroDosPontos('o Discord não respondeu agora; tente de novo daqui a pouco', 'entrega');
+		});
 		const quem: QuemResgata = { userId: antes.userId, cargos: new Set(membro?.roles.cache.keys() ?? []) };
 		transacao((t) => {
 			const x = t.e.resgates[id];
@@ -640,48 +706,89 @@ export async function tratarBotaoDaEquipe(i: ButtonInteraction<'cached'> | Modal
 
 // ---------- Recuperação ----------
 
-/** Ao ligar o bot: termina as entregas que pararam no meio e reabre atendimentos que não abriram. */
-export async function recuperarResgates(client: Client<true>, cor: () => number): Promise<void> {
-	for (const x of Object.values(pontos().resgates)) {
-		if (!ABERTOS.includes(x.status)) continue;
-		const guild = client.guilds.cache.get(x.guildId);
-		if (!guild) continue;
-		try {
-			if (x.status === 'processando') await darCargo(guild, x.id);
-			else if (x.status === 'pendente' && !x.canalId) await abrirAtendimento(guild, x.id, cor());
-		} catch (e) {
-			console.warn(`⚠️ Kiro Points: não consegui recuperar o resgate ${x.id}:`, motivoDe(e));
-		}
+/** Termina a entrega (ou abre o atendimento) de um resgate parado, e conta para o cliente se ele andou. */
+async function retomar(client: Client<true>, x: Resgate, cor: number): Promise<void> {
+	const guild = client.guilds.cache.get(x.guildId);
+	if (!guild) return;
+	try {
+		if (x.status === 'processando') {
+			await darCargo(guild, x.id);
+			const depois = pontos().resgates[x.id];
+			if (depois && depois.status !== 'processando') await avisarDoResgate(client, guild, depois, cor);
+		} else if (semAtendimento(x)) await abrirAtendimento(guild, x.id, cor);
+	} catch (e) {
+		console.warn(`⚠️ Kiro Points: não consegui recuperar o resgate ${x.id}:`, motivoDe(e));
 	}
 }
 
-/** Cargos temporários vencidos saem (de minuto em minuto). */
+/** Ao ligar o bot: termina as entregas que pararam no meio e reabre atendimentos que não abriram. */
+export async function recuperarResgates(client: Client<true>, cor: () => number): Promise<void> {
+	for (const x of Object.values(pontos().resgates)) {
+		if (ABERTOS.includes(x.status) && !esperando.has(x.id)) await retomar(client, x, cor());
+	}
+}
+
+/** De minuto em minuto: tenta de novo o que parou porque o Discord não respondeu. */
+export async function retomarResgates(client: Client<true>, cor: () => number, agora = Date.now()): Promise<void> {
+	for (const [id, { ate }] of [...esperando]) {
+		if (ate > agora) continue;
+		const x = pontos().resgates[id];
+		if (!x || !ABERTOS.includes(x.status) || (x.status !== 'processando' && !semAtendimento(x))) esperando.delete(id);
+		else await retomar(client, x, cor());
+	}
+}
+
+/** Fora do servidor, guardo a retirada do cargo por esse tempo (o bot pode voltar). */
+const ESPERAR_O_SERVIDOR = 30 * 86_400_000;
+
+/** Consigo mexer nesse cargo? Olho só o que já sei, sem pedir nada ao Discord. */
+function alcancoOCargo(guild: Guild, cargo: Role): boolean {
+	const eu = guild.members.me;
+	return !!eu?.permissions.has(PermissionFlagsBits.ManageRoles) && !cargo.managed && eu.roles.highest.comparePositionTo(cargo) > 0;
+}
+
+/** Os cargos temporários vencidos que não consigo tirar (o painel avisa o que falta). */
+export function cargosParados(guild: Guild, agora = Date.now()): { cargoId: string; pessoas: number }[] {
+	const conta = new Map<string, number>();
+	for (const c of pontos().cargosTemporarios) {
+		const cargo = c.guildId === guild.id && c.expiraEm <= agora ? guild.roles.cache.get(c.cargoId) : undefined;
+		if (cargo && !alcancoOCargo(guild, cargo)) conta.set(c.cargoId, (conta.get(c.cargoId) ?? 0) + 1);
+	}
+	return [...conta].map(([cargoId, pessoas]) => ({ cargoId, pessoas }));
+}
+
+/**
+ * Cargos temporários vencidos saem (de minuto em minuto). Só esqueço o cargo quando ele saiu mesmo (ou
+ * a pessoa saiu, ou o cargo foi apagado): sem permissão ou sem resposta do Discord, tento de novo.
+ */
 export async function tirarCargosVencidos(client: Client<true>): Promise<number> {
 	const agora = Date.now();
 	const vencidos = pontos().cargosTemporarios.filter((c) => c.expiraEm <= agora);
 	let tirados = 0;
 	for (const c of vencidos) {
 		const guild = client.guilds.cache.get(c.guildId);
-		let pronto = true;
-		if (guild) {
-			const membro = await guild.members.fetch(c.userId).catch(() => null);
-			if (membro?.roles.cache.has(c.cargoId)) {
+		if (!guild) {
+			if (agora - c.expiraEm <= ESPERAR_O_SERVIDOR) continue;
+		} else {
+			const cargo = guild.roles.cache.get(c.cargoId);
+			if (cargo) {
+				if (!alcancoOCargo(guild, cargo)) continue;
 				try {
-					await membro.roles.remove(c.cargoId, `Kiro Points: o cargo do resgate ${c.resgateId} venceu`);
-					tirados++;
+					const membro = await buscarMembro(guild, c.userId);
+					if (membro?.roles.cache.has(c.cargoId)) {
+						await membro.roles.remove(c.cargoId, `Kiro Points: o cargo do resgate ${c.resgateId} venceu`);
+						tirados++;
+					}
 				} catch {
-					// Tenta de novo por até 1 dia (o bot pode estar sem permissão agora)
-					pronto = agora - c.expiraEm > 86_400_000;
+					continue;
 				}
 			}
-		} else pronto = agora - c.expiraEm > 86_400_000;
-		if (pronto) {
-			transacao((t) => {
-				const antes = t.e.cargosTemporarios.length;
-				t.e.cargosTemporarios = t.e.cargosTemporarios.filter((y) => !(y.guildId === c.guildId && y.userId === c.userId && y.cargoId === c.cargoId && y.expiraEm <= agora));
-				if (t.e.cargosTemporarios.length === antes) t.descartar();
-			});
 		}
+		transacao((t) => {
+			const antes = t.e.cargosTemporarios.length;
+			t.e.cargosTemporarios = t.e.cargosTemporarios.filter((y) => !(y.guildId === c.guildId && y.userId === c.userId && y.cargoId === c.cargoId && y.expiraEm <= agora));
+			if (t.e.cargosTemporarios.length === antes) t.descartar();
+		});
 	}
 	return tirados;
 }
@@ -699,4 +806,5 @@ export { disponivel };
 
 export function _esquecerResgates() {
 	membrosCarregadosEm = new Map();
+	esperando.clear();
 }

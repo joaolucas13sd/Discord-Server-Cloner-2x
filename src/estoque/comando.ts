@@ -6,7 +6,6 @@ import {
 	FileUploadBuilder,
 	MessageFlags,
 	ModalBuilder,
-	PermissionFlagsBits,
 	RESTJSONErrorCodes,
 	StringSelectMenuBuilder,
 	type ButtonInteraction,
@@ -17,9 +16,11 @@ import { guardarImagem } from '../armazenamento';
 import { icone, recarregarEmojisDoApp } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
 import type { FormularioDoPedido, IconeDoPedido, ImagemDoPedido, ModoDoCampo, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
+import { avisoDoCanal } from '../util/canais';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
+	painelConfirmar,
 	TIPOS_DE_CANAL,
 	botao,
 	campo,
@@ -41,6 +42,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
+import { mensagemExiste } from '../util/discord';
 import { ErroDeUsuario, LIMITE_IMAGEM_MB, baixarImagem, corHex, ehAnexoDoDiscord, ehLinkDeImagem, explicarErro, lerCorHex, lerEmoji, lerLink } from '../util/validacao';
 import {
 	MAX_COOLDOWN,
@@ -55,6 +57,7 @@ import {
 	lerConfig,
 	liberadoEm,
 	marcarAvisado,
+	mudarPainel,
 	novoIdDePainel,
 	novoIdDePedido,
 	numeroDoPainel,
@@ -104,16 +107,6 @@ const AMARELO = 0xfee75c;
 const VERDE = 0x57f287;
 
 // ---------- Painel (equipe) ----------
-
-/** Aviso quando eu não consigo enviar no canal. */
-function faltaNoCanal(guild: Guild, id: string | null): string | null {
-	const canal = canalDeTexto(guild, id);
-	const eu = guild.members.me;
-	if (!canal || !eu) return null;
-	const p = canal.permissionsFor(eu);
-	const falta = [!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal', !p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens'].filter(Boolean);
-	return falta.length ? `${icone('aviso')} Não consigo enviar em ${canal}: falta a permissão ${falta.join(' e ')}.` : null;
-}
 
 /** Um texto do painel como ele aparece (as palavras trocadas), numa linha e sem markdown. */
 const comoAparece = (guild: Guild, p: PainelDePedidos, modelo: string, max: number) =>
@@ -207,7 +200,7 @@ function telaDoPainel(guild: Guild, id: string, aviso?: string): Painel {
 			`${icone('grafico')} **Pedidos deste painel:** ${p.total} ${p.total === 1 ? 'recebido' : 'recebidos'} · ${aguardando(guild.id, id)} aguardando reestoque · ${p.avisados} ${p.avisados === 1 ? 'cliente avisado' : 'clientes avisados'}`,
 		),
 	];
-	const alertas = [faltaNoCanal(guild, p.canalLogs)].filter((a): a is string => !!a);
+	const alertas = [avisoDoCanal(guild, p.canalLogs)].filter((a): a is string => !!a);
 	if (canalDaMensagem && !logs) alertas.push(`${icone('aviso')} A mensagem está no canal, mas sem canal de logs os clientes não conseguem pedir.`);
 	if (alertas.length) itens.push(texto(alertas.map((a) => `-# ${a}`).join('\n')));
 	return painel(
@@ -751,30 +744,26 @@ export async function atualizarMensagensDePedidos(guild: Guild): Promise<number>
  * servidor novo, os canais são outros). Devolve quantas foram enviadas.
  */
 export async function reenviarMensagensDePedidos(guild: Guild): Promise<number> {
-	const c = lerConfig(guild.id);
 	let enviadas = 0;
-	for (const p of c.paineis) {
+	for (const p of lerConfig(guild.id).paineis) {
 		const m = p.mensagem;
 		if (!m) continue;
 		const canal = canalDeTexto(guild, m.canalId);
-		if (!canal) {
-			p.mensagem = null;
-			continue;
+		if (canal && (await mensagemExiste(canal, m.mensagemId))) continue;
+		let nova: PainelDePedidos['mensagem'] = null;
+		if (canal) {
+			try {
+				const msg = await canal.send(mensagemDePedidos(guild, p, m.enviadaEm));
+				nova = { canalId: canal.id, mensagemId: msg.id, enviadaEm: m.enviadaEm };
+				enviadas++;
+			} catch (e) {
+				console.warn(`Não consegui mandar de novo a mensagem de pedidos em #${canal.name}:`, explicarErro(e));
+			}
 		}
-		const existe = await canal.messages.fetch({ message: m.mensagemId, cache: false }).then(
-			() => true,
-			() => false,
-		);
-		if (existe) continue;
-		try {
-			const msg = await canal.send(mensagemDePedidos(guild, p, m.enviadaEm));
-			p.mensagem = { canalId: canal.id, mensagemId: msg.id, enviadaEm: m.enviadaEm };
-			enviadas++;
-		} catch {
-			p.mensagem = null;
-		}
+		mudarPainel(guild.id, p.id, (x) => {
+			x.mensagem = nova;
+		});
 	}
-	salvarConfig(guild.id, c);
 	return enviadas;
 }
 
@@ -865,7 +854,22 @@ async function tratarPainel(i: Componente) {
 		case ID_EST.testar:
 			if (!i.isButton()) return;
 			return i.showModal(modalPedido(p, undefined, `${MODAL_EST.teste}:${id}`));
-		case ID_EST.padrao: {
+		case ID_EST.padrao:
+			return mostrar(
+				i,
+				painelConfirmar({
+					emoji: icone('repetir'),
+					titulo: 'Voltar ao padrão?',
+					linhas: [
+						`Os textos, o visual, o formulário e a cor que você escolheu para esse painel são apagados${p.mensagem ? ', e a mensagem no canal muda na hora' : ''}.`,
+						'-# O canal, os pedidos e a espera entre um pedido e outro continuam.',
+					],
+					sim: { id: `${ID_EST.padraoSim}:${id}`, rotulo: 'Restaurar padrão' },
+					nao: { id: `${ID_EST.personalizar}:${id}` },
+					emojiVoltar: icone('voltar'),
+				}),
+			);
+		case ID_EST.padraoSim: {
 			p.textos = { ...PADRAO_TEXTOS_PEDIDO };
 			p.formulario = structuredClone(PADRAO_FORMULARIO) as FormularioDoPedido;
 			p.cor = PADRAO_COR;
@@ -999,14 +1003,14 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		p.canalLogs = canal.id;
 		salvarConfig(i.guildId, c);
 		console.log(`Canal de logs do painel de estoque ${numeroDoPainel(c, id)} de "${i.guild.name}" agora é #${canal.name} (por ${i.user.tag}).`);
-		return mostrar(i, telaDoPainel(i.guild, id, faltaNoCanal(i.guild, canal.id) ?? `${icone('sucesso')} Os pedidos desse painel vão chegar em ${canal}.`));
+		return mostrar(i, telaDoPainel(i.guild, id, avisoDoCanal(i.guild, canal.id) ?? `${icone('sucesso')} Os pedidos desse painel vão chegar em ${canal}.`));
 	}
 
 	if (qual === MODAL_EST.enviar) {
 		const canal = canalDeTexto(i.guild, i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null);
 		if (!canal) return mostrar(i, telaDoPainel(i.guild, id, `${icone('info')} Nada foi enviado.`));
 		if (!canalDeTexto(i.guild, p.canalLogs)) return mostrar(i, telaDoPainel(i.guild, id, `${icone('aviso')} Escolha o **canal de logs** antes: é para lá que os pedidos vão.`));
-		const falta = faltaNoCanal(i.guild, canal.id);
+		const falta = avisoDoCanal(i.guild, canal.id);
 		if (falta) return mostrar(i, telaDoPainel(i.guild, id, falta));
 		await i.deferUpdate();
 		try {
@@ -1120,7 +1124,7 @@ const fechado = () =>
 
 /** Por que a pessoa não pode pedir agora (painel apagado, sem canal de logs ou a espera entre pedidos). */
 function bloqueioDoPedido(guild: Guild, p: PainelDePedidos | undefined, userId: string): Painel | null {
-	if (!p || !canalDeTexto(guild, p.canalLogs) || faltaNoCanal(guild, p.canalLogs)) return fechado();
+	if (!p || !canalDeTexto(guild, p.canalLogs) || avisoDoCanal(guild, p.canalLogs)) return fechado();
 	const fim = liberadoEm(guild.id, userId, p.cooldown, p.id);
 	if (fim) {
 		return painel(container([texto(`${icone('ampulheta')} **Você fez um pedido há pouco.**\nVocê pode pedir de novo <t:${segundos(fim)}:R>.`)], AMARELO));

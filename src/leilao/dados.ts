@@ -60,7 +60,15 @@ export interface Leilao {
 	dole: { etapa: 1 | 2 | 3; proxima: number; por: string } | null;
 	prorrogacoes: number;
 	vencedor: { userId: string; valor: number } | null;
+	/** O Discord não respondeu na hora de escolher o vencedor: quando tento de novo (os lances já fecharam). */
+	adiado?: { ate: number; vezes: number; motivo: string } | null;
+	/** Já terminou, mas falta contar para alguém. Fica salvo para continuar depois de um reinício ou de uma falha. */
+	aConcluir?: { falta: PassoDoFim[]; ate: number; vezes: number } | null;
 }
+
+/** O que acontece depois de escolhido o vencedor, nesta ordem. */
+export const PASSOS_DO_FIM = ['canal', 'topico', 'vencedor', 'vendedor'] as const;
+export type PassoDoFim = (typeof PASSOS_DO_FIM)[number];
 
 export interface ConfigLeiloes {
 	/** Canal escolhido para os leilões novos (dá para trocar em cada um). */

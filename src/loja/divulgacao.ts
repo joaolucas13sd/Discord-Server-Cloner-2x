@@ -1,13 +1,14 @@
-import { ButtonBuilder, ButtonStyle, DiscordAPIError, MediaGalleryBuilder, MessageFlags, RESTJSONErrorCodes, type Client, type Guild, type Message } from 'discord.js';
-import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
+import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, type Client, type Guild, type Message } from 'discord.js';
+import { lerModulo, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone, type NomeIcone } from '../emojis';
 import type { ConfigDivulgacao, TextosDaDivulgacao } from '../tipos';
+import { sumiu } from '../util/discord';
 import { canalDeTexto, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, formatarPreco, lojaConfigurada, type Catalogo } from './ereemby';
 import { MODULO_DIVULGACAO } from './ids';
 import { itemDoProduto, temEstoque, type ItemDaLoja } from './itens';
-import { comTrava, problemaDoCanal } from './produtos';
+import { comTrava, problemaDoCanalDosPosts } from './produtos';
 import { motivoDasRegras, textoSeguro } from './regras-do-discord';
 
 /**
@@ -51,7 +52,8 @@ export const padraoDivulgacao = (): ConfigDivulgacao => ({
 	ultimoErro: null,
 });
 export const lerDivulgacao = (guildId: string) => lerModulo(guildId, MODULO_DIVULGACAO, padraoDivulgacao);
-export const salvarDivulgacao = (guildId: string, c: ConfigDivulgacao) => salvarModulo(guildId, MODULO_DIVULGACAO, c);
+/** Lê, muda e salva de uma vez (postar demora: a equipe pode ter mudado algo no meio). */
+export const mudarDivulgacao = (guildId: string, mudar: (c: ConfigDivulgacao) => void) => mudarModulo(guildId, MODULO_DIVULGACAO, padraoDivulgacao, mudar);
 
 /** O post e as mudanças do painel: um de cada vez por servidor (separado dos outros posts). */
 const travar = <T>(guildId: string, fazer: () => Promise<T>) => comTrava(`div:${guildId}`, fazer);
@@ -279,12 +281,10 @@ export function mensagemDaDivulgacao(v: Vitrine, d: DadosDaVitrine, agora = Date
 export function pendenciasDaDivulgacao(guild: Guild, cfg: ConfigDivulgacao): string[] {
 	const falta: string[] = [];
 	if (!lojaConfigurada()) falta.push('conectar a loja');
-	const canal = problemaDoCanal(guild, cfg);
+	const canal = problemaDoCanalDosPosts(guild, cfg);
 	if (canal) falta.push(canal);
 	return falta;
 }
-
-const sumiu = (e: unknown) => e instanceof DiscordAPIError && (e.code === RESTJSONErrorCodes.UnknownMessage || e.code === RESTJSONErrorCodes.UnknownChannel);
 
 /** Os dados da loja para a mensagem (os já buscados, se a Ereemby não responder agora). */
 async function dadosDaLoja(guild: Guild, cfg: ConfigDivulgacao): Promise<DadosDaVitrine> {
@@ -316,9 +316,10 @@ export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promi
 	return travar(guild.id, async () => {
 		const cfg = lerDivulgacao(guild.id);
 		const falhar = (motivo: string): ResultadoDaDivulgacao => {
-			cfg.ultimoErro = { em: Date.now(), motivo };
-			if (agendada && cfg.ativo) cfg.proxima = Date.now() + DE_NOVO_EM;
-			salvarDivulgacao(guild.id, cfg);
+			mudarDivulgacao(guild.id, (c) => {
+				c.ultimoErro = { em: Date.now(), motivo };
+				if (agendada && c.ativo) c.proxima = Date.now() + DE_NOVO_EM;
+			});
 			return { erro: motivo };
 		};
 		const falta = pendenciasDaDivulgacao(guild, cfg);
@@ -350,10 +351,12 @@ export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promi
 		} catch (e) {
 			return falhar(explicarErro(e));
 		}
-		cfg.mensagem = { canalId: canal.id, mensagemId: msg.id, em: Date.now() };
-		cfg.proxima = cfg.ativo ? Date.now() + cfg.intervaloHoras * HORA : null;
-		cfg.ultimoErro = null;
-		salvarDivulgacao(guild.id, cfg);
+		const { id: mensagemId } = msg;
+		mudarDivulgacao(guild.id, (c) => {
+			c.mensagem = { canalId: canal.id, mensagemId, em: Date.now() };
+			c.proxima = c.ativo ? Date.now() + c.intervaloHoras * HORA : null;
+			c.ultimoErro = null;
+		});
 		return { ok: true, url: msg.url, editada, qtd: montada.vitrine.naMensagem };
 	});
 }
@@ -380,33 +383,31 @@ async function apagarMensagem(guild: Guild, m: NonNullable<ConfigDivulgacao['men
 /** Liga (e posta a primeira na hora) ou desliga. Se a primeira não sai, continua desligada. */
 export async function ligarDivulgacao(guild: Guild, ligar: boolean): Promise<ResultadoDaDivulgacao | null> {
 	await travar(guild.id, async () => {
-		const c = lerDivulgacao(guild.id);
-		c.ativo = ligar;
-		c.ultimoErro = null;
-		c.proxima = ligar ? Date.now() : null;
-		salvarDivulgacao(guild.id, c);
+		mudarDivulgacao(guild.id, (c) => {
+			c.ativo = ligar;
+			c.ultimoErro = null;
+			c.proxima = ligar ? Date.now() : null;
+		});
 	});
 	if (!ligar) return null;
 	const r = await postarDivulgacao(guild);
 	if ('erro' in r) {
 		await travar(guild.id, async () => {
-			const c = lerDivulgacao(guild.id);
-			c.ativo = false;
-			c.proxima = null;
-			salvarDivulgacao(guild.id, c);
+			mudarDivulgacao(guild.id, (c) => {
+				c.ativo = false;
+				c.proxima = null;
+			});
 		});
 	}
 	return r;
 }
 
 /** Muda de quanto em quanto tempo ela sai: conta a partir da última. */
-export function mudarIntervalo(guildId: string, horas: number) {
-	const c = lerDivulgacao(guildId);
-	c.intervaloHoras = horas;
-	if (c.ativo) c.proxima = (c.mensagem?.em ?? Date.now()) + horas * HORA;
-	salvarDivulgacao(guildId, c);
-	return c;
-}
+export const mudarIntervalo = (guildId: string, horas: number) =>
+	mudarDivulgacao(guildId, (c) => {
+		c.intervaloHoras = horas;
+		if (c.ativo) c.proxima = (c.mensagem?.em ?? Date.now()) + horas * HORA;
+	});
 
 /** A linha da Divulgação no painel de Produtos. */
 export function situacaoDaDivulgacao(guild: Guild): string {

@@ -1,5 +1,5 @@
 import { montarVitrine, type ProdutoDaVitrine, type Vitrine } from '../loja/divulgacao';
-import { buscarLoja, formatarPreco, variacoesDoProduto, type Catalogo, type Produto, type Variante } from '../loja/ereemby';
+import { buscarLoja, formatarPreco, variacoesDoProduto, type Catalogo, type Loja, type Produto, type Variante } from '../loja/ereemby';
 import { itensDoProduto, temEstoque, type ItemDaLoja } from '../loja/itens';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
 import { trecho } from '../util/ui';
@@ -155,14 +155,27 @@ export function opcaoPadrao(itens: ItemDaLoja[]): ItemDaLoja | null {
 
 export const linkValido = (url: string | null | undefined): url is string => !!url && /^https?:\/\/[^\s()<>]+$/i.test(url) && url.length <= 512;
 
+const paraMostrar = (loja: Loja | undefined) => ({
+	loja: loja?.name.trim() || 'Loja',
+	site: linkValido(loja?.url) ? loja!.url : null,
+	banner: linkValido(loja?.banner_url) ? loja!.banner_url : null,
+	icone: linkValido(loja?.icon) ? loja!.icon : null,
+});
+export type DadosDaLoja = ReturnType<typeof paraMostrar>;
+
 /** O nome, o site, o banner e o ícone da loja (os já buscados, se a Ereemby não responder agora). */
-export async function dadosDaLoja() {
-	const loja = await buscarLoja().catch(() => buscarLoja.agora());
-	return {
-		loja: loja?.name.trim() || 'Loja',
-		site: linkValido(loja?.url) ? loja!.url : null,
-		banner: linkValido(loja?.banner_url) ? loja!.banner_url : null,
-		icone: linkValido(loja?.icon) ? loja!.icon : null,
-	};
+export const dadosDaLoja = async (): Promise<DadosDaLoja> => paraMostrar(await buscarLoja().catch(() => buscarLoja.agora()));
+
+/** O Discord espera 3 segundos por uma resposta: sem nada guardado, espero a loja só por este tempo. */
+const ESPERA_CURTA = 1500;
+
+/**
+ * O mesmo, para responder na hora a quem tocou num botão: uso o que já tenho guardado (e renovo por
+ * trás), sem fazer a pessoa esperar a Ereemby.
+ */
+export async function dadosDaLojaJa(): Promise<DadosDaLoja> {
+	const buscando = buscarLoja().catch(() => undefined);
+	const guardado = buscarLoja.agora();
+	if (guardado) return paraMostrar(guardado);
+	return paraMostrar(await Promise.race([buscando, new Promise<undefined>((r) => setTimeout(() => r(undefined), ESPERA_CURTA).unref?.())]));
 }
-export type DadosDaLoja = Awaited<ReturnType<typeof dadosDaLoja>>;

@@ -14,6 +14,7 @@ import { LIMITE_AGENDAMENTOS, LIMITE_MODELOS, imagemExiste, obterAgendamento, vi
 import { emojiDoBotao, emojisDoAplicativo, galeria, icone, iconesProntos } from '../emojis';
 import { ID_PAINEL, botaoPainel } from '../painel/ids';
 import type { Agendamento, Modelo, Rascunho } from '../tipos';
+import { ENVIAR, NOME_DA_PERMISSAO, permissoesFaltando, problemaDoCanal } from '../util/canais';
 import { corHex } from '../util/validacao';
 import {
 	botao,
@@ -93,29 +94,19 @@ export function pendencias(r: Rascunho, guild: Guild, member: GuildMember): stri
 		falta.push(r.cargoId ? 'escolher outro cargo (o escolhido foi apagado)' : 'escolher o cargo da menção');
 	}
 
+	const arquivos = (!soOVideo && r.imagem?.arquivo) || r.video?.arquivo;
+	const problema = problemaDoCanal(guild, r.canalId, { precisa: [...ENVIAR, ...(r.formato === 'embed' ? (['EmbedLinks'] as const) : []), ...(arquivos ? (['AttachFiles'] as const) : [])] });
+	if (problema) falta.push(problema);
 	const canal = canalDeTexto(guild, r.canalId);
-	if (!r.canalId) falta.push('escolher o canal');
-	else if (!canal) falta.push('escolher outro canal (o escolhido não existe mais)');
-	else {
-		const me = guild.members.me!;
-		const permissoes = canal.permissionsFor(me);
-		const semPermissao: string[] = [];
-		if (!permissoes.has(PermissionFlagsBits.ViewChannel)) semPermissao.push('Ver canal');
-		if (!permissoes.has(PermissionFlagsBits.SendMessages)) semPermissao.push('Enviar mensagens');
-		if (r.formato === 'embed' && !permissoes.has(PermissionFlagsBits.EmbedLinks)) semPermissao.push('Inserir links');
-		if (((!soOVideo && r.imagem?.arquivo) || r.video?.arquivo) && !permissoes.has(PermissionFlagsBits.AttachFiles)) {
-			semPermissao.push('Anexar arquivos');
-		}
-		if (semPermissao.length) falta.push(`me dar permissão em ${canal}: ${semPermissao.join(', ')}`);
-
+	if (canal) {
 		// @everyone, @here e cargos não mencionáveis exigem a permissão "Mencionar todos"
 		const mencionaTodos =
 			r.mencao === 'everyone' || r.mencao === 'here' || (r.mencao === 'cargo' && cargo && !cargo.mentionable);
 		if (mencionaTodos) {
 			if (!canal.permissionsFor(member).has(PermissionFlagsBits.MentionEveryone)) {
 				falta.push('ter permissão para mencionar todos (você não tem nesse canal)');
-			} else if (!permissoes.has(PermissionFlagsBits.MentionEveryone)) {
-				falta.push('me dar a permissão "Mencionar @everyone, @here e todos os cargos"');
+			} else if (permissoesFaltando(guild, canal, ['MentionEveryone']).length) {
+				falta.push(`me dar a permissão "${NOME_DA_PERMISSAO.MentionEveryone}"`);
 			}
 		}
 	}

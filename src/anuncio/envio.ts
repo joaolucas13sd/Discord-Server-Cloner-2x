@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { MessageFlags, MessagePayload, Routes, type ButtonInteraction, type NewsChannel, type TextChannel } from 'discord.js';
+import { umaVezSo } from '../util/discord';
 import type { Anexo, MensagemPronta } from './mensagem';
 
 export interface MensagemEnviada {
@@ -27,9 +28,10 @@ async function formulario(corpo: object, arquivos: Anexo[]): Promise<FormData> {
 	return form;
 }
 
-/** Envia o anúncio no canal. */
-export async function enviarNoCanal(canal: TextChannel | NewsChannel, m: MensagemPronta): Promise<MensagemEnviada> {
-	const { arquivos, ...opcoes } = m;
+/** Envia o anúncio no canal. `codigo`: o mesmo código nos minutos seguintes não posta de novo (veja umaVezSo). */
+export async function enviarNoCanal(canal: TextChannel | NewsChannel, m: MensagemPronta, codigo?: string): Promise<MensagemEnviada> {
+	const { arquivos, ...resto } = m;
+	const opcoes = { ...resto, ...umaVezSo(codigo) };
 	let id: string;
 	if (!arquivos.length) {
 		id = (await canal.send(opcoes)).id;

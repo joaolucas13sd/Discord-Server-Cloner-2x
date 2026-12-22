@@ -1,13 +1,106 @@
-import { DiscordAPIError, RESTJSONErrorCodes, Routes, type Client } from 'discord.js';
+import {
+	DiscordAPIError,
+	HTTPError,
+	RESTJSONErrorCodes,
+	RateLimitError,
+	Routes,
+	SnowflakeUtil,
+	type Client,
+	type Guild,
+	type GuildBasedChannel,
+	type Message,
+	type MessageCreateOptions,
+	type MessageManager,
+} from 'discord.js';
+
+/** O Discord respondeu que a mensagem (ou o canal dela) não existe mais. */
+export const sumiu = (e: unknown): boolean => e instanceof DiscordAPIError && (e.code === RESTJSONErrorCodes.UnknownMessage || e.code === RESTJSONErrorCodes.UnknownChannel);
+
+/** O Discord recusou o conteúdo (ex.: uma imagem com endereço que ele não aceita): mandar igual de novo dá no mesmo. */
+export const recusado = (e: unknown): boolean => e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.InvalidFormBodyOrContentType;
 
 /** Apaga uma mensagem pelo canal e ID. Se ela (ou o canal) já sumiu, não é erro. */
 export async function apagarMensagem(client: Client, canalId: string, mensagemId: string): Promise<void> {
 	try {
 		await client.rest.delete(Routes.channelMessage(canalId, mensagemId));
 	} catch (e) {
-		const jaSumiu =
-			e instanceof DiscordAPIError &&
-			[RESTJSONErrorCodes.UnknownMessage, RESTJSONErrorCodes.UnknownChannel].includes(e.code as RESTJSONErrorCodes);
-		if (!jaSumiu) throw e;
+		if (!sumiu(e)) throw e;
 	}
+}
+
+/**
+ * A mensagem ainda está no canal? Só digo que não quando o Discord confirma: se ele não respondeu,
+ * vale como "está lá" (melhor do que mandar a mesma mensagem duas vezes).
+ */
+export async function mensagemExiste(canal: { messages: Pick<MessageManager, 'fetch'> }, id: string): Promise<boolean> {
+	try {
+		return !!(await canal.messages.fetch({ message: id, cache: false, force: true }));
+	} catch (e) {
+		return !sumiu(e);
+	}
+}
+
+/** O canal (ou tópico), ou null se ele não existe mais. Lança quando o Discord não respondeu. */
+export async function buscarCanal(guild: Guild, id: string): Promise<GuildBasedChannel | null> {
+	try {
+		return guild.channels.cache.get(id) ?? (await guild.channels.fetch(id)) ?? null;
+	} catch (e) {
+		if (sumiu(e)) return null;
+		throw e;
+	}
+}
+
+// ---------- Falhas que passam sozinhas ----------
+
+const NOMES_DE_REDE = new Set(['AbortError', 'TimeoutError', 'ConnectTimeoutError', 'HeadersTimeoutError', 'BodyTimeoutError', 'SocketError']);
+const CODIGOS_DE_REDE = /^(?:UND_ERR_\w+|ECONNRESET|ECONNREFUSED|ECONNABORTED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EPIPE|ENETUNREACH|EHOSTUNREACH)$/;
+
+function falhaDeRede(e: unknown, nivel = 0): boolean {
+	if (!(e instanceof Error) || nivel > 3) return false;
+	const codigo = (e as NodeJS.ErrnoException).code;
+	return NOMES_DE_REDE.has(e.name) || (typeof codigo === 'string' && CODIGOS_DE_REDE.test(codigo)) || /^fetch failed$/i.test(e.message) || falhaDeRede(e.cause, nivel + 1);
+}
+
+/**
+ * O Discord (ou a rede) falhou agora, e tentar de novo daqui a pouco pode dar certo? Um "não pode"
+ * do Discord (sem permissão, o canal sumiu, conteúdo recusado) não conta: repetir dá no mesmo.
+ */
+export function falhaPassageira(e: unknown): boolean {
+	if (e instanceof DiscordAPIError || e instanceof HTTPError) return e.status >= 500 || e.status === 429;
+	return e instanceof RateLimitError || falhaDeRede(e);
+}
+
+/** Minutos até a próxima tentativa, depois de `vezes` falhas seguidas (1, 2, 5, 10, 15 e depois de 30 em 30). */
+const ESPERAS = [1, 2, 5, 10, 15, 30];
+export const esperaDaTentativa = (vezes: number): number => ESPERAS[Math.min(Math.max(vezes, 1), ESPERAS.length) - 1] * 60_000;
+
+let ESPERAS_CURTAS = [2_000, 10_000, 30_000];
+/** Para os testes: esperas curtas entre as tentativas de `insistir`. */
+export const _mudarEsperas = (ms: number[]) => void (ESPERAS_CURTAS = ms);
+
+/**
+ * Faz e, se o Discord ou a rede falhar por um instante, tenta de novo (depois de 2, 10 e 30 s).
+ * Para o que o bot faz sozinho (avisos, cargos, registros): quem tocou num botão não espera tanto.
+ */
+export async function insistir<T>(fazer: () => Promise<T>, vezes = ESPERAS_CURTAS.length): Promise<T> {
+	for (let k = 0; ; k++) {
+		try {
+			return await fazer();
+		} catch (e) {
+			if (k >= Math.min(vezes, ESPERAS_CURTAS.length) || !falhaPassageira(e)) throw e;
+			await new Promise((r) => setTimeout(r, ESPERAS_CURTAS[k]));
+		}
+	}
+}
+
+/**
+ * Identifica uma mensagem para o Discord: mandada de novo com o mesmo código nos minutos seguintes (porque
+ * a resposta da primeira se perdeu), ele devolve a que já saiu em vez de postar duas vezes.
+ */
+export const umaVezSo = (codigo: string = SnowflakeUtil.generate().toString()) => ({ nonce: codigo.slice(0, 25), enforceNonce: true });
+
+/** Manda no canal, insistindo se o Discord falhar por um instante (sem repetir a mensagem). */
+export function mandar(canal: { send(m: MessageCreateOptions): Promise<Message> }, mensagem: MessageCreateOptions): Promise<Message> {
+	const pronta = { ...mensagem, ...umaVezSo() };
+	return insistir(() => canal.send(pronta));
 }

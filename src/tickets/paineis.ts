@@ -1,4 +1,6 @@
-import { DiscordAPIError, PermissionFlagsBits, RESTJSONErrorCodes, type Guild } from 'discord.js';
+import { DiscordAPIError, RESTJSONErrorCodes, type Guild } from 'discord.js';
+import { ENVIAR, nomesFaltando } from '../util/canais';
+import { mensagemExiste } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { iaDisponivel } from './atendimento';
@@ -16,14 +18,7 @@ export const iaNoPainel = (guildId: string, p: PainelDeTicket) => iaDisponivel(g
 /** O que falta ao bot para mandar o painel nesse canal (null = nada). */
 export function faltaNoCanal(guild: Guild, canalId: string | null, p?: PainelDeTicket): string | null {
 	const canal = canalDeTexto(guild, canalId);
-	const eu = guild.members.me;
-	if (!canal || !eu) return null;
-	const perm = canal.permissionsFor(eu);
-	const falta = [
-		!perm.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
-		!perm.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens',
-		p?.imagem && 'arquivo' in p.imagem && !perm.has(PermissionFlagsBits.AttachFiles) && 'Anexar arquivos',
-	].filter((x): x is string => !!x);
+	const falta = canal ? nomesFaltando(guild, canal, p?.imagem && 'arquivo' in p.imagem ? [...ENVIAR, 'AttachFiles'] : ENVIAR) : [];
 	return falta.length ? `não consigo mandar em ${canal}: falta a permissão ${falta.join(' e ')}` : null;
 }
 
@@ -120,8 +115,7 @@ export async function reenviarPaineisDeTicket(guild: Guild): Promise<number> {
 	for (const p of verTickets(guild.id)?.paineis ?? []) {
 		if (!p.mensagemId) continue;
 		const canal = canalDeTexto(guild, p.canalId);
-		const existe = canal ? await canal.messages.fetch({ message: p.mensagemId, cache: false }).then(() => true, () => false) : false;
-		if (existe) continue;
+		if (canal && (await mensagemExiste(canal, p.mensagemId))) continue;
 		const atual = lerTickets(guild.id);
 		const x = acharPainel(atual, p.id);
 		if (!x) continue;

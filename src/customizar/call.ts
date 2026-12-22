@@ -4,7 +4,6 @@ import {
 	ChannelType,
 	Events,
 	GatewayOpcodes,
-	PermissionFlagsBits,
 	Status,
 	type ButtonBuilder,
 	type Client,
@@ -15,6 +14,7 @@ import {
 import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import type { ConfigCall } from '../tipos';
+import { nomesFaltando } from '../util/canais';
 import { botao, container, linha, mostrar, painel, secao, separador, texto, trecho, type Componente, type ItemDoContainer, type Painel } from '../util/ui';
 
 /**
@@ -57,10 +57,8 @@ export const callAtual = (guild: Guild): string | null => guild.voiceStates.cach
 
 /** O que me impede de entrar nessa call (vazio = posso). */
 export function problemasDaCall(guild: Guild, canal: VoiceBasedChannel): string[] {
-	const eu = guild.members.me;
-	if (!eu) return ['não me achei no servidor'];
-	const p = canal.permissionsFor(eu);
-	const sem = [!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal', !p.has(PermissionFlagsBits.Connect) && 'Conectar'].filter(Boolean);
+	if (!guild.members.me) return ['me achar no servidor (tente de novo em instantes)'];
+	const sem = nomesFaltando(guild, canal, ['ViewChannel', 'Connect']);
 	return sem.length ? [`me dar permissão em ${canal}: ${sem.join(', ')}`] : [];
 }
 

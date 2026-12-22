@@ -1,10 +1,12 @@
-import { DiscordAPIError, PermissionFlagsBits, type Client, type Guild } from 'discord.js';
+import { type Client, type Guild } from 'discord.js';
 import { GLOBAL, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type TipoDeErro } from '../loja/ereemby';
 import { buscarAvaliacoes, buscarLojaPublica, linkHttp, lojaPublicaAgora, marcaDaChavePublica, temChavePublica, type Avaliacao } from '../loja/loja-publica';
 import { comTrava } from '../loja/produtos';
+import { ENVIAR, problemaDoCanal } from '../util/canais';
+import { sumiu } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { lerVendas } from '../vendas/dados';
@@ -112,22 +114,9 @@ function podar(l: LeituraDasAvaliacoes, agora: number) {
 
 // ---------- Postar ----------
 
-/** O que falta no canal para postar os feedbacks (null = tudo certo). */
-export function problemaDoCanalDosFeedbacks(guild: Guild, cfg: Pick<ConfigAvaliacoes, 'canalId'>): string | null {
-	if (!cfg.canalId) return 'escolher o canal dos feedbacks';
-	const canal = canalDeTexto(guild, cfg.canalId);
-	if (!canal) return 'escolher outro canal (o escolhido não existe mais)';
-	const eu = guild.members.me;
-	if (!eu) return 'me achar no servidor (tente de novo em instantes)';
-	const p = canal.permissionsFor(eu);
-	const sem = [
-		!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
-		!p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens',
-		// Sem ela, o Discord tira a embed da mensagem
-		!p.has(PermissionFlagsBits.EmbedLinks) && 'Inserir links',
-	].filter(Boolean);
-	return sem.length ? `me dar permissão em ${canal}: ${sem.join(', ')}` : null;
-}
+/** O que falta no canal para postar os feedbacks (null = tudo certo). Sem "Inserir links", o Discord tira a embed da mensagem. */
+export const problemaDoCanalDosFeedbacks = (guild: Guild, cfg: Pick<ConfigAvaliacoes, 'canalId'>): string | null =>
+	problemaDoCanal(guild, cfg.canalId, { escolher: 'escolher o canal dos feedbacks', precisa: [...ENVIAR, 'EmbedLinks'] });
 
 export function pendenciasDosFeedbacks(guild: Guild, cfg: ConfigAvaliacoes): string[] {
 	const falta: string[] = [];
@@ -204,7 +193,6 @@ function lembrarMensagem(cfg: ConfigAvaliacoes, id: string, canalId: string, men
 }
 
 /** A mensagem ou o canal não existem mais. */
-const sumiu = (e: unknown) => e instanceof DiscordAPIError && (e.code === 10003 || e.code === 10008);
 
 /**
  * Passa as últimas avaliações já postadas aqui (até MAX_ULTIMAS) para o visual de agora: os textos, a

@@ -3,6 +3,7 @@ import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../arma
 import { icone } from '../emojis';
 import { ID_PROTECAO } from '../protecao/ids';
 import {
+	COR_PERIGO,
 	FLAGS_PAINEL,
 	botao,
 	container,
@@ -14,14 +15,15 @@ import {
 	secao,
 	separador,
 	texto,
+	trecho,
 	type Interacao,
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { lerBackup, mudarResumo, resumoDoBackup, type BackupDoServidor, type ResumoDoBackup } from './dados';
-import { BackupSuspeito, fazerBackup, fazendoBackup } from './fazer';
-import { backupsDeServidoresCaidos, estaRestaurando, restaurarBackup, restaurarSozinho, type RelatorioDaRestauracao } from './restaurar';
+import { lerBackup, mudarResumo, resumoDoBackup, type BackupDoServidor, type QualBackup, type ResumoDoBackup } from './dados';
+import { BackupSuspeito, fazerBackup, fazendoBackup, perdaDesdeOUltimo } from './fazer';
+import { backupsDeServidoresCaidos, estaRestaurando, mudaOEveryone, restaurarBackup, restaurarSozinho, type RelatorioDaRestauracao } from './restaurar';
 
 /** Proteção → Backup: fazer o backup, o backup automático, o Restaurar sozinho e restaurar pelo painel. */
 
@@ -38,11 +40,13 @@ interface ConfigBackup {
 export const ID_BACKUP = {
 	inicio: 'bkp:inicio',
 	fazer: 'bkp:fazer',
+	/** Fazer mesmo com o servidor bem menor que no último backup. */
+	fazerSim: 'bkp:fazer-sim',
 	auto: 'bkp:auto',
 	sozinho: 'bkp:sozinho',
 	restaurar: 'bkp:restaurar',
 	escolher: 'bkp:escolher',
-	/** + ":<servidor do backup>" */
+	/** + ":<servidor do backup>[:anterior]" */
 	confirmar: 'bkp:confirmar',
 } as const;
 
@@ -101,10 +105,38 @@ export function painelBackup(guild: Guild, aviso?: string): Painel {
 	);
 }
 
-/** Os backups que dá para restaurar aqui: o deste servidor e os dos servidores que caíram (de quem pode). */
-function backupsParaRestaurar(guild: Guild, userId: string): ResumoDoBackup[] {
+/** Um backup na lista de restaurar: o de agora ou o anterior de um servidor. */
+interface Escolha {
+	r: ResumoDoBackup;
+	qual: QualBackup;
+	quando: number;
+	cargos: number;
+	canais: number;
+	feedbacks: number;
+}
+const chaveDaEscolha = (guildId: string, qual: QualBackup) => (qual === 'atual' ? guildId : `${guildId}:anterior`);
+const lerEscolha = (chave: string): { guildId: string; qual: QualBackup } => {
+	const [guildId, qual] = chave.split(':');
+	return { guildId, qual: qual === 'anterior' ? 'anterior' : 'atual' };
+};
+
+/** Os backups que dá para restaurar aqui: o deste servidor e os dos servidores que caíram (de quem pode), com os anteriores. */
+function backupsParaRestaurar(guild: Guild, userId: string): Escolha[] {
 	const daqui = resumoDoBackup(guild.id);
-	return [...(daqui ? [daqui] : []), ...backupsDeServidoresCaidos(guild, [userId, guild.ownerId])].slice(0, 25);
+	return [...(daqui ? [daqui] : []), ...backupsDeServidoresCaidos(guild, [userId, guild.ownerId])]
+		.flatMap((r): Escolha[] => [
+			{ r, qual: 'atual', quando: r.feitoEm, cargos: r.cargos, canais: r.canais, feedbacks: r.feedbacks },
+			...(r.anterior ? [{ r, qual: 'anterior' as const, quando: r.anterior.feitoEm, cargos: r.anterior.cargos, canais: r.anterior.canais, feedbacks: r.anterior.feedbacks }] : []),
+		])
+		.slice(0, 25);
+}
+
+/** O backup escolhido, se essa pessoa puder restaurar ele aqui. */
+function abrirEscolha(guild: Guild, userId: string, chave: string): { b: BackupDoServidor; qual: QualBackup } | null {
+	const { guildId, qual } = lerEscolha(chave);
+	if (!backupsParaRestaurar(guild, userId).some((x) => x.r.guildId === guildId && x.qual === qual)) return null;
+	const b = lerBackup(guildId, qual);
+	return b && { b, qual };
 }
 
 function telaRestaurar(guild: Guild, userId: string, aviso?: string): Painel {
@@ -118,17 +150,45 @@ function telaRestaurar(guild: Guild, userId: string, aviso?: string): Painel {
 				linha(
 					lista(
 						ID_BACKUP.escolher,
-						...backups.map((r) =>
-							opcao(r.guildId, r.guildId === guild.id ? 'Este servidor' : `${r.nome} (servidor que caiu)`, {
-								emoji: icone(r.guildId === guild.id ? 'backup' : 'restaurar'),
-								descricao: `${new Date(r.feitoEm).toLocaleDateString('pt-BR')} · ${r.cargos} cargos · ${r.canais} canais · ${r.feedbacks} feedbacks`,
-							}),
-						),
+						...backups.map((x) => {
+							const daqui = x.r.guildId === guild.id;
+							const nome = `${daqui ? 'Este servidor' : `${trecho(x.r.nome, 60)} (servidor que caiu)`}${x.qual === 'anterior' ? ' · backup anterior' : ''}`;
+							return opcao(chaveDaEscolha(x.r.guildId, x.qual), nome, {
+								emoji: icone(x.qual === 'anterior' ? 'historico' : daqui ? 'backup' : 'restaurar'),
+								descricao: `${new Date(x.quando).toLocaleDateString('pt-BR')} · ${x.cargos} cargos · ${x.canais} canais · ${x.feedbacks} feedbacks`,
+							});
+						}),
 					).setPlaceholder('Selecione o backup'),
 				),
 			]
 		: [];
 	return painel(container(itens), ...rows, linha(botao(ID_BACKUP.inicio, 'Voltar', { emoji: icone('voltar') })));
+}
+
+/** O servidor encolheu desde o último backup: antes de trocar o backup bom por um incompleto, pergunto. */
+function telaPerda(p: NonNullable<ReturnType<typeof perdaDesdeOUltimo>>): Painel {
+	return painel(
+		container(
+			[
+				texto(
+					[
+						`## ${icone('aviso')} O servidor está bem menor que no último backup`,
+						`**Antes** (<t:${segundos(p.antes.feitoEm)}:R>): ${p.antes.canais} canais e ${p.antes.cargos} cargos`,
+						`**Agora:** ${p.canais} canais e ${p.cargos} cargos`,
+						'',
+						'Se o servidor foi atacado, **restaure** o backup em vez de fazer outro. Se a mudança foi de propósito, pode fazer o novo.',
+						'-# O backup de antes continua guardado: ele aparece em **Restaurar** como "backup anterior".',
+					].join('\n'),
+				),
+				linha(
+					botao(ID_BACKUP.restaurar, 'Restaurar', { estilo: ButtonStyle.Primary, emoji: icone('restaurar') }),
+					botao(ID_BACKUP.fazerSim, 'Fazer o backup mesmo assim', { estilo: ButtonStyle.Danger, emoji: icone('backup') }),
+					botao(ID_BACKUP.inicio, 'Voltar', { emoji: icone('voltar') }),
+				),
+			],
+			COR_PERIGO,
+		),
+	);
 }
 
 /** O que a restauração vai fazer aqui (no mesmo servidor, só o que falta). */
@@ -140,7 +200,7 @@ function previa(guild: Guild, b: BackupDoServidor) {
 	return { mesmo, cargos, canais, feedbacks };
 }
 
-function telaConfirmar(guild: Guild, b: BackupDoServidor): Painel {
+function telaConfirmar(guild: Guild, b: BackupDoServidor, qual: QualBackup): Painel {
 	const p = previa(guild, b);
 	const semAdmin = !guild.members.me?.permissions.has(PermissionFlagsBits.Administrator);
 	const linhas = [
@@ -154,14 +214,14 @@ function telaConfirmar(guild: Guild, b: BackupDoServidor): Painel {
 	];
 	if (!p.mesmo) vai.push(`${icone('editar')} O nome, o ícone e as configurações gerais do servidor viram os de lá`);
 	const rodape = p.mesmo
-		? `-# Só crio o que falta aqui: nada que existe é apagado ou mudado.`
+		? `-# Só crio o que falta aqui: nada que existe é apagado.${mudaOEveryone(guild, b) ? ' A única coisa que muda é o **@everyone**, que volta às permissões do backup.' : ''}`
 		: `-# Nada daqui é apagado, menos os canais que o Discord cria sozinho num servidor novo ("geral").`;
 	const itens: ItemDoContainer[] = [texto(linhas.join('\n')), separador(), texto(`${icone('seta')} Vou criar aqui:\n${vai.join('\n')}`), texto(rodape)];
 	if (semAdmin) itens.push(texto(`${icone('aviso')} Preciso da permissão **Administrador** para restaurar (para criar os cargos e dar as permissões de cada canal).`));
 	return painel(
 		container(itens),
 		linha(
-			botao(`${ID_BACKUP.confirmar}:${b.guildId}`, 'Restaurar agora', { estilo: ButtonStyle.Danger, emoji: icone('restaurar'), desativado: semAdmin }),
+			botao(`${ID_BACKUP.confirmar}:${chaveDaEscolha(b.guildId, qual)}`, 'Restaurar agora', { estilo: ButtonStyle.Danger, emoji: icone('restaurar'), desativado: semAdmin }),
 			botao(ID_BACKUP.restaurar, 'Voltar', { emoji: icone('voltar') }),
 		),
 	);
@@ -176,6 +236,7 @@ export function relatorioEmTexto(r: RelatorioDaRestauracao): string[] {
 		`${icone('configuracoes')} ${r.config ? 'Configurações postas com os canais e cargos novos' : 'Configurações: não mexi'}`,
 	];
 	if (r.mensagensDePedidos) linhas.push(`${icone('estoque')} **${r.mensagensDePedidos}** ${r.mensagensDePedidos === 1 ? 'mensagem' : 'mensagens'} de pedir estoque enviadas de novo`);
+	if (r.lojaDePontos) linhas.push(`${icone('moedas')} A **Loja de Pontos** veio junto, com as recompensas e os resgates`);
 	if (r.paineisDeTicket) linhas.push(`${icone('ticket')} **${r.paineisDeTicket}** ${r.paineisDeTicket === 1 ? 'painel de ticket enviado' : 'painéis de ticket enviados'} de novo`);
 	linhas.push(`${icone('webhook')} **${r.feedbacks}** ${r.feedbacks === 1 ? 'feedback reenviado' : 'feedbacks reenviados'}`);
 	if (r.avisos.length) linhas.push(`-# ${icone('aviso')} Não deu certo: ${r.avisos.slice(0, 6).join(' · ')}${r.avisos.length > 6 ? ` (+${r.avisos.length - 6})` : ''}`);
@@ -188,13 +249,14 @@ const telaRelatorio = (guild: Guild, r: RelatorioDaRestauracao) =>
 		linha(botao(ID_BACKUP.inicio, 'Voltar', { emoji: icone('voltar') })),
 	);
 
-async function confirmar(i: Interacao, origem: string) {
+async function confirmar(i: Interacao, chave: string) {
 	if (!i.isButton()) return;
 	const guild = i.guild;
-	const permitido = backupsParaRestaurar(guild, i.user.id).some((r) => r.guildId === origem);
-	const b = permitido ? lerBackup(origem) : null;
-	if (!b) return mostrar(i, telaRestaurar(guild, i.user.id, `${icone('aviso')} Esse backup não está mais disponível para você.`));
-	if (!guild.members.me?.permissions.has(PermissionFlagsBits.Administrator)) return mostrar(i, telaConfirmar(guild, b));
+	const escolha = abrirEscolha(guild, i.user.id, chave);
+	if (!escolha) return mostrar(i, telaRestaurar(guild, i.user.id, `${icone('aviso')} Esse backup não está mais disponível para você.`));
+	const { b, qual } = escolha;
+	const origem = b.guildId;
+	if (!guild.members.me?.permissions.has(PermissionFlagsBits.Administrator)) return mostrar(i, telaConfirmar(guild, b, qual));
 	if (estaRestaurando(guild.id)) return mostrar(i, painelBackup(guild, `${icone('ampulheta')} Já estou restaurando um backup aqui.`));
 	await i.update({ ...telaProgresso('Começando...'), flags: FLAGS_PAINEL });
 	let ultima = 0;
@@ -220,9 +282,14 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('bkp:')) return false;
 	const guild = i.guild;
 	if (i.customId === ID_BACKUP.inicio) await mostrar(i, painelBackup(guild));
-	else if (i.customId === ID_BACKUP.fazer) {
+	else if (i.customId === ID_BACKUP.fazer || i.customId === ID_BACKUP.fazerSim) {
 		if (fazendoBackup(guild.id) || estaRestaurando(guild.id)) {
 			await mostrar(i, painelBackup(guild, `${icone('ampulheta')} Espere terminar o que está acontecendo agora.`));
+			return true;
+		}
+		const perda = i.customId === ID_BACKUP.fazer ? perdaDesdeOUltimo(guild) : null;
+		if (perda) {
+			await mostrar(i, telaPerda(perda));
 			return true;
 		}
 		const primeiro = !resumoDoBackup(guild.id);
@@ -246,10 +313,9 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 		await mostrar(i, painelBackup(guild, r ? (r.restaurarSozinho ? `${icone('sucesso')} Restaurar sozinho ligado.` : `${icone('cor_vermelho')} Restaurar sozinho desligado.`) : undefined));
 	} else if (i.customId === ID_BACKUP.restaurar) await mostrar(i, telaRestaurar(guild, i.user.id));
 	else if (i.customId === ID_BACKUP.escolher && i.isStringSelectMenu()) {
-		const origem = i.values[0];
-		const b = backupsParaRestaurar(guild, i.user.id).some((r) => r.guildId === origem) ? lerBackup(origem) : null;
-		await mostrar(i, b ? telaConfirmar(guild, b) : telaRestaurar(guild, i.user.id, `${icone('aviso')} Esse backup não está mais disponível.`));
-	} else if (i.customId.startsWith(`${ID_BACKUP.confirmar}:`)) await confirmar(i, i.customId.split(':')[2]);
+		const escolha = abrirEscolha(guild, i.user.id, i.values[0]);
+		await mostrar(i, escolha ? telaConfirmar(guild, escolha.b, escolha.qual) : telaRestaurar(guild, i.user.id, `${icone('aviso')} Esse backup não está mais disponível.`));
+	} else if (i.customId.startsWith(`${ID_BACKUP.confirmar}:`)) await confirmar(i, i.customId.slice(ID_BACKUP.confirmar.length + 1));
 	return true;
 }
 

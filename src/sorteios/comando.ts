@@ -11,7 +11,9 @@ import {
 	modalPremio,
 	modalSorteio,
 	painelConfigurar,
+	painelConfirmarApagar,
 	painelConfirmarCancelar,
+	painelConfirmarEncerrar,
 	painelDetalhe,
 	painelGerenciar,
 	painelSorteios,
@@ -118,7 +120,9 @@ async function tratarPainel(i: Componente) {
 		case ID_SRT.enviar:
 			return enviar(i, s);
 
-		case ID_SRT.encerrar: {
+		case ID_SRT.encerrar:
+			return mostrar(i, s.status === 'ativo' ? painelConfirmarEncerrar(s) : painelDetalhe(s, i.guild));
+		case ID_SRT.confirmarEncerrar: {
 			if (s.status !== 'ativo') return mostrar(i, painelDetalhe(s, i.guild));
 			await i.deferUpdate();
 			const r = await encerrarSorteio(s.id);
@@ -192,6 +196,9 @@ async function tratarPainel(i: Componente) {
 		}
 
 		case ID_SRT.apagar:
+			if (s.status !== 'ativo') return mostrar(i, painelConfirmarApagar(s));
+			return mostrar(i, painelDetalhe(s, i.guild, `${icone('aviso')} Encerre ou cancele o sorteio antes de apagar.`));
+		case ID_SRT.confirmarApagar:
 			if (s.status === 'ativo') return mostrar(i, painelDetalhe(s, i.guild, `${icone('aviso')} Encerre ou cancele o sorteio antes de apagar.`));
 			apagarSorteio(s.id);
 			return mostrar(

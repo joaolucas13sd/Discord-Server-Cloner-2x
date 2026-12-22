@@ -15,6 +15,8 @@ export const ID_AVS = {
 	cliente: 'avs:cliente',
 	/** A chave pública da loja (só o dono do bot). */
 	chave: 'avs:chave',
+	/** Tira a chave pública (depois do "tem certeza?"). */
+	chaveTirar: 'avs:chavetirar',
 	previa: 'avs:previa',
 	/** O painel "Personalizar": formato, cor e textos da mensagem. */
 	personalizar: 'avs:pers',
@@ -29,6 +31,8 @@ export const ID_AVS = {
 	/** Passa as já postadas para o visual de agora. */
 	atualizar: 'avs:pers:atualizar',
 	restaurar: 'avs:pers:restaurar',
+	/** Depois do "tem certeza?". */
+	restaurarSim: 'avs:pers:restaurarsim',
 	/** Menu "Postar as últimas" (o valor é quantas). */
 	ultimas: 'avs:ultimas',
 } as const;

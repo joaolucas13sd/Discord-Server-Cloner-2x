@@ -32,11 +32,11 @@ import {
 	ligarDivulgacao,
 	montarMensagem,
 	montarVitrine,
+	mudarDivulgacao,
 	mudarIntervalo,
 	padraoDivulgacao,
 	pendenciasDaDivulgacao,
 	postarDivulgacao,
-	salvarDivulgacao,
 	type ResultadoDaDivulgacao,
 	type Vitrine,
 } from './divulgacao';
@@ -214,10 +214,11 @@ function aplicarEscolha(guildId: string, pagina: number, valores: string[]): str
 	}
 	// Só guarda o que ainda existe na loja
 	const existem = new Set(cat.produtos.map((x) => x.id));
-	cfg.tirados = [...tirados].filter((id) => existem.has(id));
-	cfg.liberados = [...liberados].filter((id) => existem.has(id));
-	salvarDivulgacao(guildId, cfg);
-	const v = montarVitrine(cat, cfg);
+	const salvo = mudarDivulgacao(guildId, (c) => {
+		c.tirados = [...tirados].filter((id) => existem.has(id));
+		c.liberados = [...liberados].filter((id) => existem.has(id));
+	});
+	const v = montarVitrine(cat, salvo);
 	const comRegra = aqui.filter((p) => p.regra && marcados.has(p.id));
 	return `${icone('sucesso')} Salvo: ${plural(v.naMensagem, 'produto entra', 'produtos entram')} na próxima mensagem.${comRegra.length ? `\n-# ${icone('aviso')} Você colocou de volta ${listaCurta(comRegra.map((p) => trecho(p.nomeNaLoja, 40)))}: eles podem ir contra as regras do Discord, e o servidor pode ser punido por isso.` : ''}`;
 }
@@ -297,10 +298,10 @@ async function tratarPainel(i: Componente) {
 
 		case ID_DIV.canal: {
 			if (!i.isChannelSelectMenu()) return;
-			const c = lerDivulgacao(i.guildId);
-			c.canalId = i.values[0] ?? null;
-			c.ultimoErro = null;
-			salvarDivulgacao(i.guildId, c);
+			const c = mudarDivulgacao(i.guildId, (x) => {
+				x.canalId = i.values[0] ?? null;
+				x.ultimoErro = null;
+			});
 			const problema = pendenciasDaDivulgacao(i.guild, c);
 			return voltar(problema.length ? `${icone('aviso')} Canal salvo, mas falta ${problema.join(' e ')}.` : `${icone('sucesso')} A divulgação vai sair em <#${c.canalId}>.`);
 		}
@@ -315,9 +316,7 @@ async function tratarPainel(i: Componente) {
 			if (!i.isRoleSelectMenu()) return;
 			const id = i.values[0] ?? null;
 			if (id === i.guildId) return voltar(`${icone('aviso')} Não dá para marcar @everyone na divulgação. Escolha um cargo comum.`);
-			const c = lerDivulgacao(i.guildId);
-			c.cargoId = id;
-			salvarDivulgacao(i.guildId, c);
+			mudarDivulgacao(i.guildId, (c) => (c.cargoId = id));
 			return voltar(id ? `${icone('sino')} Vou marcar <@&${id}> em cada divulgação.` : `${icone('sem_sino')} Não vou marcar ninguém na divulgação.`);
 		}
 		case ID_DIV.cor:
@@ -327,9 +326,7 @@ async function tratarPainel(i: Componente) {
 			if (!i.isButton()) return;
 			return i.showModal(modalTextos(lerDivulgacao(i.guildId)));
 		case ID_DIV.esgotados: {
-			const c = lerDivulgacao(i.guildId);
-			c.esgotados = !c.esgotados;
-			salvarDivulgacao(i.guildId, c);
+			const c = mudarDivulgacao(i.guildId, (x) => (x.esgotados = !x.esgotados));
 			return voltar(c.esgotados ? `${icone('olho')} Os esgotados aparecem na mensagem como "esgotado".` : `${icone('info')} Os esgotados ficam de fora da mensagem.`);
 		}
 
@@ -371,18 +368,15 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			const valor = i.fields.getTextInputValue('cor').trim();
 			const cor = valor ? lerCorHex(valor) : padraoDivulgacao().cor;
 			if (cor === null) return mostrar(i, painelDivulgacao(i.guild, `${icone('aviso')} “${trecho(valor, 20)}” não é uma cor. Use o formato #3B82F6.`));
-			const c = lerDivulgacao(i.guildId);
-			c.cor = cor;
-			salvarDivulgacao(i.guildId, c);
+			mudarDivulgacao(i.guildId, (c) => (c.cor = cor));
 			return mostrar(i, painelDivulgacao(i.guild, `${icone('aparencia')} Cor da divulgação: \`${corHex(cor)}\`${valor ? '' : ' (a padrão)'}. Vale a partir da próxima.`));
 		}
 		case MODAL_DIV.textos: {
-			const c = lerDivulgacao(i.guildId);
-			c.textos = {
+			const textos = {
 				titulo: i.fields.getTextInputValue('titulo').trim() || PADRAO_TEXTOS_DIVULGACAO.titulo,
 				chamada: i.fields.getTextInputValue('chamada').trim() || PADRAO_TEXTOS_DIVULGACAO.chamada,
 			};
-			salvarDivulgacao(i.guildId, c);
+			mudarDivulgacao(i.guildId, (c) => (c.textos = textos));
 			return mostrar(i, painelDivulgacao(i.guild, `${icone('sucesso')} Textos salvos. Vale a partir da próxima (toque em **Prévia** para ver).`));
 		}
 	}

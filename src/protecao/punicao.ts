@@ -2,6 +2,7 @@ import { MessageFlags, PermissionFlagsBits, SectionBuilder, ThumbnailBuilder, es
 import { icone } from '../emojis';
 import { ehAdminDoBot } from '../permissoes';
 import type { Punicao, TipoPunicao } from '../tipos';
+import { insistir, mandar } from '../util/discord';
 import { canalDeTexto, container, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 
@@ -52,16 +53,16 @@ export async function punir(m: GuildMember, p: Punicao, motivo: string): Promise
 				return 'mensagem apagada';
 			case 'castigo':
 				if (!m.moderatable) return 'não consegui dar castigo (o cargo da pessoa está acima do meu, ou ela é administradora)';
-				await m.timeout(p.minutos * 60_000, motivo);
+				await insistir(() => m.timeout(p.minutos * 60_000, motivo));
 				return `castigo de ${formatarMinutos(p.minutos)}`;
 			case 'expulsar':
 				if (!m.kickable) return 'não consegui expulsar (o cargo da pessoa está acima do meu)';
-				await m.kick(motivo);
+				await insistir(() => m.kick(motivo));
 				return 'expulso(a) do servidor';
 			case 'banir':
 				if (!m.bannable) return 'não consegui banir (o cargo da pessoa está acima do meu)';
 				// Apaga também o que a pessoa mandou na última hora (golpes costumam ir para vários canais)
-				await m.ban({ reason: motivo, deleteMessageSeconds: 3600 });
+				await insistir(() => m.ban({ reason: motivo, deleteMessageSeconds: 3600 }));
 				return 'banido(a) do servidor';
 		}
 	} catch (e) {
@@ -78,13 +79,12 @@ export async function registrar(guild: Guild, canalId: string | null, info: { ti
 		? new SectionBuilder().addTextDisplayComponents(texto(corpo)).setThumbnailAccessory(new ThumbnailBuilder().setURL(info.usuario.displayAvatarURL({ size: 256 })))
 		: texto(corpo);
 	const nomeDoBot = escapeMarkdown(guild.members.me?.displayName ?? guild.client.user.username);
-	await canal
-		.send({
-			components: [container([topo, separador(), texto(`-# ${nomeDoBot} • <t:${Math.floor(Date.now() / 1000)}:f>`)], info.cor)],
-			flags: MessageFlags.IsComponentsV2,
-			allowedMentions: { parse: [] },
-		})
-		.catch((e) => console.warn(`Não consegui registrar no canal de logs de "${guild.name}":`, explicarErro(e)));
+	const mensagem = {
+		components: [container([topo, separador(), texto(`-# ${nomeDoBot} • <t:${Math.floor(Date.now() / 1000)}:f>`)], info.cor)],
+		flags: MessageFlags.IsComponentsV2 as const,
+		allowedMentions: { parse: [] },
+	};
+	await mandar(canal, mensagem).catch((e) => console.warn(`Não consegui registrar no canal de logs de "${guild.name}":`, explicarErro(e)));
 }
 
 export const quem = (u: User) => `${u} (\`${u.username}\`)`;

@@ -1,4 +1,4 @@
-import { ButtonStyle, ChannelSelectMenuBuilder, ModalBuilder, RoleSelectMenuBuilder, type Guild, type ModalSubmitInteraction } from 'discord.js';
+import { ButtonStyle, ChannelSelectMenuBuilder, ModalBuilder, RoleSelectMenuBuilder, escapeMarkdown, type Guild, type ModalSubmitInteraction } from 'discord.js';
 import { erroDaLeitura } from '../compras/canal';
 import { corDoTema, icone } from '../emojis';
 import { PRIVADA } from '../loja/cartoes';
@@ -17,6 +17,7 @@ import {
 	mostrar,
 	opcao,
 	painel,
+	painelConfirmar,
 	rotulo,
 	secao,
 	separador,
@@ -461,7 +462,22 @@ async function tratarPainel(i: Componente) {
 			await i.deferUpdate();
 			return voltar(avisoDaVitrine(await postarVitrine(i.guild, { novaMensagem: extra === 'novo' }), 'Não consegui postar'));
 		}
-		case ID_VND.apagar: {
+		case ID_VND.apagar:
+			return mostrar(
+				i,
+				painelConfirmar({
+					emoji: icone('lixeira'),
+					titulo: 'Apagar a vitrine?',
+					linhas: [
+						`A mensagem da vitrine some do canal${lerVendas(i.guildId).vitrine ? ` <#${lerVendas(i.guildId).vitrine!.canalId}>` : ''} e os clientes deixam de ver os produtos por ela.`,
+						'-# As configurações, os posts de um produto e os avisos de estoque continuam. Dá para postar de novo quando quiser. Para só parar por um tempo, use **Pausar**.',
+					],
+					sim: { id: ID_VND.apagarSim, rotulo: 'Apagar vitrine' },
+					nao: { id: ID_VND.abrir },
+					emojiVoltar: icone('voltar'),
+				}),
+			);
+		case ID_VND.apagarSim: {
 			await i.deferUpdate();
 			return voltar((await apagarVitrine(i.guild)) ? `${icone('lixeira')} Vitrine apagada do canal.` : `${icone('info')} Não tinha vitrine postada.`);
 		}
@@ -513,8 +529,23 @@ async function tratarPainel(i: Componente) {
 		}
 		case ID_VND.apagarPost: {
 			if (!i.isStringSelectMenu() || !i.values[0]) return;
+			const post = lerVendas(i.guildId).posts.find((p) => p.mensagemId === i.values[0]);
+			if (!post) return voltar(`${icone('info')} Esse post já não existia.`);
+			return mostrar(
+				i,
+				painelConfirmar({
+					emoji: icone('lixeira'),
+					titulo: 'Apagar esse post?',
+					linhas: [`O post de **${escapeMarkdown(trecho(post.nome, 60))}** some de <#${post.canalId}>.`, '-# O produto continua à venda na vitrine e no site. Dá para postar de novo quando quiser.'],
+					sim: { id: `${ID_VND.apagarPostSim}:${post.mensagemId}`, rotulo: 'Apagar post' },
+					nao: { id: ID_VND.abrir },
+					emojiVoltar: icone('voltar'),
+				}),
+			);
+		}
+		case ID_VND.apagarPostSim: {
 			await i.deferUpdate();
-			const post = await apagarPost(i.guild, i.values[0]);
+			const post = await apagarPost(i.guild, extra ?? '');
 			return voltar(post ? `${icone('lixeira')} Apaguei o post de **${trecho(post.nome, 60)}**.` : `${icone('info')} Esse post já não existia.`);
 		}
 

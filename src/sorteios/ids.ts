@@ -24,6 +24,8 @@ export const ID_SRT = {
 	/** + ":<id>" */
 	encerrar: 'srt:encerrar',
 	/** + ":<id>" */
+	confirmarEncerrar: 'srt:encerrar-sim',
+	/** + ":<id>" */
 	cancelar: 'srt:cancelar',
 	/** + ":<id>" */
 	confirmarCancelar: 'srt:cancelar-sim',
@@ -33,6 +35,8 @@ export const ID_SRT = {
 	reentregar: 'srt:reentregar',
 	/** + ":<id>" */
 	apagar: 'srt:apagar',
+	/** + ":<id>" */
+	confirmarApagar: 'srt:apagar-sim',
 } as const;
 
 export const MODAL_SRT = {

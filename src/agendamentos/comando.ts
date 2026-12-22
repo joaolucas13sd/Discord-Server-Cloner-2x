@@ -14,7 +14,7 @@ import { apagarAgendamento, apagarRascunho, atualizarAgendamento, obterAgendamen
 import { icone } from '../emojis';
 import type { Funcao } from '../permissoes';
 import type { Rascunho } from '../tipos';
-import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, type Interacao, type Painel } from '../util/ui';
+import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, painelConfirmar, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { enviarAgendamento, reprogramar } from './agendador';
 import { ID_AG, MODAL_AG } from './ids';
@@ -93,12 +93,26 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			await atualizar(i, detalhe());
 			break;
 
-		case ID_AG.editar: {
+		case ID_AG.editar:
+		case ID_AG.editarSim: {
 			const atual = obterRascunho(i.guildId, i.user.id);
-			const substituiu = atual && temConteudo(atual) && atual.agendamentoId !== a.id;
+			if (`ag:${acao}` === ID_AG.editar && atual && temConteudo(atual) && atual.agendamentoId !== a.id) {
+				await atualizar(
+					i,
+					painelConfirmar({
+						emoji: icone('aviso'),
+						titulo: 'Trocar o rascunho por essa mensagem?',
+						linhas: ['O anúncio que você estava montando no /anúncio é apagado para abrir essa mensagem no editor.', '-# Para guardar ele, abra **Anúncios** → **Continuar** → **Salvar modelo** antes.'],
+						sim: { id: `${ID_AG.editarSim}:${a.id}`, rotulo: 'Trocar e editar', emoji: icone('editar') },
+						nao: { id: `${ID_AG.ver}:${a.id}` },
+						emojiVoltar: icone('voltar'),
+					}),
+				);
+				break;
+			}
 			const r: Rascunho = { ...rascunhoVazio(), ...structuredClone(a.mensagem), agendamentoId: a.id };
 			salvarRascunho(i.guildId, i.user.id, r);
-			const aviso = `${icone('editar')} Mude o que quiser e toque em **Salvar** no fim do painel.${substituiu ? ' O rascunho que você tinha foi substituído.' : ''}`;
+			const aviso = `${icone('editar')} Mude o que quiser e toque em **Salvar** no fim do painel.`;
 			await atualizar(i, painelEditor(r, { guild: i.guild, member: i.member, aviso }));
 			break;
 		}
@@ -123,6 +137,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 		case ID_AG.pausar:
 			atualizarAgendamento(a.id, (x) => {
 				x.ativo = false;
+				x.novaTentativa = null;
 			});
 			reprogramar();
 			await atualizar(i, detalhe(`${icone('pausar')} Pausada. Não envio mais até você tocar em **Retomar**.`));
@@ -137,6 +152,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			atualizarAgendamento(a.id, (x) => {
 				x.ativo = true;
 				x.proximoEnvio = proximo;
+				x.novaTentativa = null;
 			});
 			reprogramar();
 			await atualizar(i, detalhe(`${icone('play')} Retomada. Próximo envio <t:${segundos(proximo)}:R>.`));
@@ -189,6 +205,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		Object.assign(x, lido.horario);
 		x.apagarAnterior = lido.apagarAnterior;
 		x.proximoEnvio = lido.proximo;
+		x.novaTentativa = null;
 		x.ativo = true;
 		x.atualizadoEm = Date.now();
 	});

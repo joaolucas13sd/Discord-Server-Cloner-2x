@@ -20,6 +20,8 @@ import {
 	lerBackup,
 	pastaDoBackup,
 	pastaDosFeedbacks,
+	perdeuMuito,
+	resumoDoBackup,
 	type BackupDoServidor,
 	type CanalSalvo,
 	type CargoSalvo,
@@ -239,14 +241,12 @@ async function salvarFeedbacks(guild: Guild, anterior: BackupDoServidor | null):
 	return [...coleta.feedbacks, ...guardados].sort((a, b) => a.em - b.em).slice(-MAX_FEEDBACKS);
 }
 
-/** Proporção mínima de canais e cargos do backup anterior para o backup automático trocar o que está guardado. */
-const MINIMO_DO_ANTERIOR = 0.5;
-
-/** O backup novo perdeu metade (ou mais) dos canais ou dos cargos: parece um ataque, não uma mudança. */
-export function parecePerda(anterior: Pick<BackupDoServidor, 'cargos' | 'canais'> | null, cargos: number, canais: number): boolean {
-	if (!anterior) return false;
-	const caiu = (antes: number, agora: number) => antes >= 4 && agora < antes * MINIMO_DO_ANTERIOR;
-	return caiu(anterior.canais.length, canais) || caiu(anterior.cargos.length, cargos);
+/** Quanto o servidor tem agora e quanto tinha no último backup, se ele perdeu metade (ou mais) dos canais ou dos cargos. */
+export function perdaDesdeOUltimo(guild: Guild): { antes: ResumoDoBackup; cargos: number; canais: number } | null {
+	const antes = resumoDoBackup(guild.id);
+	const canais = guild.channels.cache.filter((c) => !!salvarCanal(c)).size;
+	const cargos = salvarCargos(guild).length;
+	return antes && perdeuMuito(antes, { cargos, canais }) ? { antes, cargos, canais } : null;
 }
 
 export class BackupSuspeito extends Error {}
@@ -281,9 +281,9 @@ export function fazerBackup(guild: Guild, autorId: string, { automatico = false 
 		const canais = [...guild.channels.cache.values()].map(salvarCanal).filter((c): c is CanalSalvo => !!c);
 		const cargos = salvarCargos(guild);
 		const anterior = lerBackup(guild.id);
-		if (automatico && parecePerda(anterior, cargos.length, canais.length)) {
+		if (automatico && anterior && perdeuMuito({ cargos: anterior.cargos.length, canais: anterior.canais.length }, { cargos: cargos.length, canais: canais.length })) {
 			throw new BackupSuspeito(
-				`o servidor tem ${canais.length} canais e ${cargos.length} cargos, bem menos que no último backup (${anterior!.canais.length} e ${anterior!.cargos.length}). Mantive o backup anterior`,
+				`o servidor tem ${canais.length} canais e ${cargos.length} cargos, bem menos que no último backup (${anterior.canais.length} e ${anterior.cargos.length}). Mantive o backup anterior`,
 			);
 		}
 		const b: BackupDoServidor = {

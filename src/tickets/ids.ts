@@ -90,8 +90,9 @@ export const ID_IAC = {
 	ver: 'iac:ver',
 	/** iac:editar:<lição>:<página> */
 	editar: 'iac:editar',
-	/** iac:apagar:<lição>:<página> */
+	/** Pergunta antes: iac:apagar:<lição>:<página> (e iac:apagarsim: apaga) */
 	apagar: 'iac:apagar',
+	apagarSim: 'iac:apagarsim',
 	adicionar: 'iac:add',
 	estilo: 'iac:estilo',
 	limpar: 'iac:limpar',
@@ -101,6 +102,8 @@ export const ID_IAC = {
 	todas: 'iac:todas',
 	limites: 'iac:limites',
 	chave: 'iac:chave',
+	/** Apaga a chave (depois do "tem certeza?"): iac:chavetirar:<claude ou groq> */
+	chaveTirar: 'iac:chavetirar',
 	modelo: 'iac:modelo',
 	/** A memória permanente. */
 	memoria: 'iac:memoria',

@@ -8,6 +8,7 @@ import {
 	SectionBuilder,
 	ThumbnailBuilder,
 	escapeMarkdown,
+	type Client,
 	type Guild,
 	type GuildMember,
 	type ModalSubmitInteraction,
@@ -15,11 +16,13 @@ import {
 	type RESTPostAPIChannelMessageJSONBody,
 } from 'discord.js';
 import { LIMITE_TEXTO_V2, blocosDeTexto } from '../anuncio/mensagem';
-import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
+import { GLOBAL, lerModulo, salvarModulo, verModulo } from '../armazenamento';
 import { ICONES, ehIcone, icone } from '../emojis';
 import { estado } from '../estado';
 import { ehDonoDoBot } from '../permissoes';
-import { botao, campo, container, linha, mostrar, painel, rotulo, secao, separador, texto, trecho, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
+import { falhaPassageira } from '../util/discord';
+import { buscarMembro } from '../util/membros';
+import { botao, campo, container, linha, mostrar, painel, painelConfirmar, rotulo, secao, separador, texto, trecho, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { ID_AUTO } from './ids';
 import {
@@ -47,6 +50,8 @@ export const ID_EDM = {
 	mensagem: 'edm:mensagem',
 	testar: 'edm:testar',
 	token: 'edm:token',
+	/** Desconecta o segundo bot (depois do "tem certeza?"). */
+	tokenTirar: 'edm:tokentirar',
 } as const;
 export const MODAL_EDM = {
 	mensagem: 'edm:m:mensagem',
@@ -150,7 +155,13 @@ async function segundoBotNoServidor(guild: Guild, conferirAgora = false): Promis
 	if (!id) return false;
 	const guardado = noServidor.get(guild.id);
 	if (!conferirAgora && guardado && Date.now() - guardado.em < VALIDADE_NO_SERVIDOR) return guardado.sim;
-	const sim = guild.members.cache.has(id) || !!(await guild.members.fetch(id).catch(() => null));
+	let sim: boolean;
+	try {
+		sim = !!(await buscarMembro(guild, id));
+	} catch {
+		// O Discord não respondeu: vale o que eu sabia (e, sem saber nada, tento mandar mesmo assim)
+		return guardado?.sim ?? true;
+	}
 	noServidor.set(guild.id, { sim, em: Date.now() });
 	return sim;
 }
@@ -160,7 +171,8 @@ export const linkDeConvite = (id: string) => `https://discord.com/oauth2/authori
 
 // ---------- Mandar ----------
 
-type Resultado = 'enviada' | 'fechada' | 'rapido' | { erro: string };
+/** `passageiro`: o Discord falhou agora, e tentar de novo daqui a pouco pode dar certo. */
+type Resultado = 'enviada' | 'fechada' | 'rapido' | { erro: string; passageiro?: boolean };
 
 const TOKEN_RECUSADO = 'o Discord recusou o token do segundo bot (ele foi trocado ou apagado no Developer Portal?): o dono do bot precisa conectar de novo';
 const FORA_DO_SERVIDOR = 'o segundo bot não está no servidor: convide ele pelo botão Convidar do painel';
@@ -185,7 +197,7 @@ export async function enviarParaMembro(membro: GuildMember, t: TextosDaDm): Prom
 			if (e.code === RESTJSONErrorCodes.CannotSendMessagesToThisUser) return 'fechada';
 			if (e.code === RESTJSONErrorCodes.OpeningDirectMessagesTooFast) return 'rapido';
 		}
-		return { erro: explicarErro(e) };
+		return { erro: explicarErro(e), passageiro: falhaPassageira(e) };
 	}
 }
 
@@ -204,8 +216,33 @@ export function ajustarRitmoDaDm(r?: Partial<typeof RITMO_PADRAO_DA_DM>) {
 interface NaFila {
 	guild: Guild;
 	userId: string;
+	/** Quando entrou no servidor (ms). */
+	em: number;
+	/** Quantas vezes o Discord já falhou com essa DM. */
+	vezes?: number;
 }
 const fila: NaFila[] = [];
+/** Tentativas por pessoa quando o Discord falha. */
+const MAX_TENTATIVAS = 4;
+
+/** A fila também fica salva: um reinício no meio não deixa ninguém sem a DM. */
+const MODULO_FILA = 'enviar_dm_fila';
+/** Mais velha que isso, a boas-vindas na DM já perdeu o sentido. */
+const VALIDADE_DA_FILA = 60 * 60_000;
+type FilaSalva = [guildId: string, userId: string, em: number][];
+const guardarFila = () => salvarModulo<FilaSalva>(GLOBAL, MODULO_FILA, fila.map((x) => [x.guild.id, x.userId, x.em]), { logo: false });
+
+/** Ao ligar: volta para a fila quem ainda esperava a DM quando o bot desligou. */
+export function retomarFilaDaDm(client: Client<true>) {
+	const agora = Date.now();
+	for (const [guildId, userId, em] of verModulo<FilaSalva>(GLOBAL, MODULO_FILA) ?? []) {
+		const guild = client.guilds.cache.get(guildId);
+		if (!guild || agora - em > VALIDADE_DA_FILA || fila.some((x) => x.guild.id === guildId && x.userId === userId)) continue;
+		fila.push({ guild, userId, em });
+	}
+	guardarFila();
+	agendar();
+}
 /** Quando cada pessoa entrou (só as dos últimos 3 minutos ficam). */
 const entradas: number[] = [];
 let devagar = false;
@@ -247,9 +284,18 @@ async function mandarAProxima() {
 		console.error('Enviar DM: erro ao mandar uma DM da fila:', e);
 	} finally {
 		enviando = false;
+		guardarFila();
 		proximoEnvio = Date.now() + intervalo();
 		agendar();
 	}
+}
+
+/** O Discord falhou com essa DM: ela volta para o fim da fila (até MAX_TENTATIVAS vezes). */
+function voltarParaAFila(item: NaFila): boolean {
+	const vezes = (item.vezes ?? 0) + 1;
+	if (vezes >= MAX_TENTATIVAS) return false;
+	fila.push({ ...item, vezes });
+	return true;
 }
 
 async function entregar(item: NaFila) {
@@ -257,7 +303,12 @@ async function entregar(item: NaFila) {
 	const c = lerEnviarDm(guild.id);
 	if (!c.ativo || !segundoBotConectado()) return;
 	// Quem saiu antes da vez não recebe
-	const membro = guild.members.cache.get(userId) ?? (await guild.members.fetch(userId).catch(() => null));
+	let membro: GuildMember | null;
+	try {
+		membro = await buscarMembro(guild, userId);
+	} catch {
+		return void voltarParaAFila(item);
+	}
 	if (!membro) return;
 	const r = await enviarParaMembro(membro, c);
 	if (r === 'rapido') {
@@ -266,6 +317,7 @@ async function entregar(item: NaFila) {
 		devagar = true;
 		return;
 	}
+	if (typeof r === 'object' && r.passageiro && voltarParaAFila(item)) return;
 	const novo = lerEnviarDm(guild.id);
 	if (r === 'enviada') {
 		novo.enviadas++;
@@ -290,7 +342,8 @@ export function aoEntrarEnviarDm(membro: GuildMember) {
 		salvar(membro.guild.id, novo, false);
 		return;
 	}
-	fila.push({ guild: membro.guild, userId: membro.id });
+	fila.push({ guild: membro.guild, userId: membro.id, em: Date.now() });
+	guardarFila();
 	intervalo();
 	agendar();
 }
@@ -299,7 +352,9 @@ export function aoEntrarEnviarDm(membro: GuildMember) {
 export function aoSairEnviarDm(membro: GuildMember | PartialGuildMember) {
 	if (membro.id === idDoSegundoBot()) noServidor.set(membro.guild.id, { sim: false, em: Date.now() });
 	const k = fila.findIndex((x) => x.guild.id === membro.guild.id && x.userId === membro.id);
-	if (k >= 0) fila.splice(k, 1);
+	if (k < 0) return;
+	fila.splice(k, 1);
+	guardarFila();
 }
 
 const naFilaDoServidor = (guildId: string) => fila.filter((x) => x.guild.id === guildId).length;
@@ -477,8 +532,8 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			await mostrarPainel(i);
 			break;
 		case ID_EDM.ligar: {
-			const c = lerEnviarDm(i.guildId);
-			if (!c.ativo) {
+			const ligar = !lerEnviarDm(i.guildId).ativo;
+			if (ligar) {
 				await i.deferUpdate();
 				await segundoBotNoServidor(i.guild, true);
 				const falta = pendencias(i.guild);
@@ -487,9 +542,14 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 					break;
 				}
 			}
-			c.ativo = !c.ativo;
-			if (c.ativo) c.ultimoErro = null;
-			else for (let k = fila.length - 1; k >= 0; k--) if (fila[k].guild.id === i.guildId) fila.splice(k, 1);
+			// Relido agora: a conferência acima espera o Discord, e a mensagem pode ter mudado nesse meio-tempo
+			const c = lerEnviarDm(i.guildId);
+			c.ativo = ligar;
+			if (ligar) c.ultimoErro = null;
+			else {
+				for (let k = fila.length - 1; k >= 0; k--) if (fila[k].guild.id === i.guildId) fila.splice(k, 1);
+				guardarFila();
+			}
 			salvar(i.guildId, c);
 			await mostrarPainel(
 				i,
@@ -527,6 +587,20 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			else await i.showModal(modalToken(origemDoSegundoBot() === 'painel'));
 			break;
 		}
+		case ID_EDM.tokenTirar: {
+			if (!(await ehDonoDoBot(i.client, i.user.id))) {
+				await mostrarPainel(i, SO_O_DONO());
+				break;
+			}
+			if (origemDoSegundoBot() === 'painel') {
+				desconectarSegundoBot();
+				fila.length = 0;
+				guardarFila();
+				noServidor.clear();
+			}
+			await mostrarPainel(i, `${icone('cor_vermelho')} Segundo bot desconectado. As DMs param até outro ser conectado.`);
+			break;
+		}
 	}
 	return true;
 }
@@ -558,17 +632,24 @@ async function salvarMensagem(i: ModalSubmitInteraction<'cached'>) {
 	return mostrarPainel(i, linhas.join('\n'));
 }
 
-/** O token colado no formulário: confere no Discord antes de guardar. Vazio desconecta. */
+/** O token colado no formulário: confere no Discord antes de guardar. Vazio desconecta (perguntando antes). */
 async function salvarToken(i: ModalSubmitInteraction<'cached'>) {
 	if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrarPainel(i, SO_O_DONO());
 	if (origemDoSegundoBot() === 'env') return mostrarPainel(i, TOKEN_NO_ENV());
 	const token = lerTokenColado(i.fields.getTextInputValue('token'));
 	if (!token) {
 		if (origemDoSegundoBot() !== 'painel') return mostrarPainel(i, `${icone('aviso')} Cole o token do segundo bot para conectar.`);
-		desconectarSegundoBot();
-		fila.length = 0;
-		noServidor.clear();
-		return mostrarPainel(i, `${icone('cor_vermelho')} Segundo bot desconectado. As DMs param até outro ser conectado.`);
+		return mostrar(
+			i,
+			painelConfirmar({
+				emoji: icone('robo'),
+				titulo: 'Desconectar o segundo bot?',
+				linhas: ['As DMs de quem entra param até outro bot ser conectado, e quem está na fila não recebe mais.', '-# A mensagem continua salva. Para conectar de novo, será preciso colar o token.'],
+				sim: { id: ID_EDM.tokenTirar, rotulo: 'Desconectar' },
+				nao: { id: ID_EDM.inicio },
+				emojiVoltar: icone('voltar'),
+			}),
+		);
 	}
 	await i.deferUpdate();
 	try {

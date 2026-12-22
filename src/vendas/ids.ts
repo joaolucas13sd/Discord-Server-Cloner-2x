@@ -11,7 +11,9 @@ export const ID_VND = {
 	canal: 'vnd:canal',
 	/** Posta a vitrine (ou atualiza a que já está no canal); + ":novo" posta de novo, no fim do canal. */
 	postar: 'vnd:postar',
+	/** Pergunta antes de apagar a vitrine do canal. */
 	apagar: 'vnd:apagar',
+	apagarSim: 'vnd:apagarsim',
 	pausar: 'vnd:pausar',
 	esgotados: 'vnd:esgotados',
 	/** + ":<página>": a lista dos produtos à venda. */
@@ -24,8 +26,10 @@ export const ID_VND = {
 	postProduto: 'vnd:postprod',
 	/** + ":<produto>": o menu do canal do post. */
 	postCanal: 'vnd:postcanal',
-	/** Menu dos posts para apagar. */
+	/** Menu dos posts para apagar (pergunta antes). */
 	apagarPost: 'vnd:apagarpost',
+	/** + ":<mensagem>". */
+	apagarPostSim: 'vnd:apagarpostsim',
 	/** Avisos de estoque ligados ou não. */
 	avisos: 'vnd:avisos',
 	/** Depois da compra: a DM e o cargo de cliente. */

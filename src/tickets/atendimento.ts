@@ -1,7 +1,9 @@
 import {
 	ChannelType,
+	DiscordAPIError,
 	OverwriteType,
 	PermissionFlagsBits,
+	RESTJSONErrorCodes,
 	type CategoryChannel,
 	type Client,
 	type Guild,
@@ -18,6 +20,8 @@ import { aprender, type FalaParaAprender } from '../ia/aprendizado';
 import { iaConfigurada } from '../ia/provedor';
 import { dentroDoLimiteDiario, verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
+import { buscarCanal, insistir, mensagemExiste } from '../util/discord';
+import { buscarMembro, buscarUsuario } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import {
@@ -29,6 +33,7 @@ import {
 	dentroDoHorario,
 	descreverHorario,
 	lerTickets,
+	mudarTickets,
 	numeroDoTicket,
 	opcaoPadrao,
 	salvarTickets,
@@ -402,9 +407,12 @@ export async function mudarAssunto(guild: Guild, canalId: string, painelId: stri
 	for (const id of sair) await canal.permissionOverwrites.delete(id, 'Assunto do ticket mudou').catch(() => {});
 	const categoria = categoriaDoTicket(guild, nova, painel.canalId);
 	if (categoria && categoria.id !== canal.parentId) await canal.setParent(categoria.id, { lockPermissions: false, reason: 'Assunto do ticket mudou' }).catch(() => {});
-	t.painelId = painel.id;
-	t.opcaoId = nova.id;
-	salvarTickets(guild.id, d);
+	// Só agora mexo no ticket, em cima do que está salvo (as permissões levaram um tempo)
+	const mudou = mudarTicket(guild.id, canalId, (x) => {
+		x.painelId = painel.id;
+		x.opcaoId = nova.id;
+	});
+	if (!mudou) return null;
 	await atualizarAbertura(guild, canalId);
 	return nova;
 }
@@ -524,8 +532,8 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 			comentario: null,
 			avaliacao: null,
 		};
-		const dono = await guild.client.users.fetch(t.donoId).catch(() => null);
-		const atendente = fechado.assumidoPor ? await guild.members.fetch(fechado.assumidoPor).catch(() => null) : null;
+		const dono = await insistir(() => buscarUsuario(guild.client, t.donoId), 1).catch(() => null);
+		const atendente = fechado.assumidoPor ? await buscarMembro(guild, fechado.assumidoPor).catch(() => null) : null;
 		const nomeDoArquivo = `ticket-${numeroDoTicket(t.numero)}.html`;
 		let arquivo: Buffer | null = null;
 		if (canal) {
@@ -550,15 +558,20 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 			);
 		}
 
-		// Registra o fechamento antes de qualquer envio (se o bot cair no meio, o ticket não volta)
-		delete d.abertos[canalId];
-		d.fechados.push(fechado);
-		d.config.estatisticas.fechados++;
-		if (fechado.assumidoPor) {
-			const e = (d.config.equipe[fechado.assumidoPor] ??= { atendidos: 0, notas: 0, somaNotas: 0 });
-			e.atendidos++;
-		}
-		salvarTickets(guild.id, d);
+		// Registra o fechamento antes de qualquer envio (se o bot cair no meio, o ticket não volta), em cima
+		// do que está salvo agora: ler a conversa demora, e outros tickets podem ter mudado enquanto isso
+		mudarTickets(guild.id, (x) => {
+			const callId = x.abertos[canalId]?.callId ?? t.callId;
+			delete x.abertos[canalId];
+			x.fechados.push(fechado);
+			x.config.estatisticas.fechados++;
+			if (fechado.assumidoPor) {
+				const e = (x.config.equipe[fechado.assumidoPor] ??= { atendidos: 0, notas: 0, somaNotas: 0 });
+				e.atendidos++;
+			}
+			const canais = [...(canal ? [canalId] : []), ...(callId ? [callId] : [])];
+			if (canais.length) x.apagar.push({ numero: t.numero, canais, em: apagaEm });
+		});
 
 		const info: InfoDoFechamento = {
 			servidor: guild.name,
@@ -581,21 +594,53 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 			);
 		}
 		const logs = canalDeTexto(guild, d.config.logsId);
-		if (logs) envios.push(logs.send({ ...registroDoFechamento(fechado, info), files: anexo }).catch((e) => console.warn('Não consegui registrar o ticket fechado:', explicarErro(e))));
+		if (logs) {
+			envios.push(
+				logs
+					.send({ ...registroDoFechamento(fechado, info), files: anexo })
+					// Se foi o arquivo que não passou (grande demais), o registro vai sem ele
+					.catch((e) => (anexo.length ? logs.send(registroDoFechamento(fechado, { ...info, arquivo: null })) : Promise.reject(e)))
+					.catch((e) => console.warn('Não consegui registrar o ticket fechado:', explicarErro(e))),
+			);
+		}
 		await Promise.all(envios);
 
 		// A IA estuda o atendimento da equipe (em segundo plano)
 		const falas = falasDoTicket(guild, t, o, mensagens);
 		if (falas.some((x) => x.quem === 'equipe')) aprender(guild.id, falas, 'ticket').catch((e) => console.warn('A IA não conseguiu estudar o ticket:', explicarErro(e)));
 
-		setTimeout(() => {
-			void canal?.delete(`Ticket #${numeroDoTicket(t.numero)} fechado`).catch(() => {});
-			const call = t.callId ? guild.channels.cache.get(t.callId) : undefined;
-			void call?.delete('Ticket fechado').catch(() => {});
-		}, Math.max(0, apagaEm - Date.now())).unref();
+		setTimeout(() => void apagarCanaisFechados(guild), Math.max(0, apagaEm - Date.now()) + 50).unref();
 		return true;
 	} finally {
 		fechando.delete(canalId);
+	}
+}
+
+/** Um canal que não consigo apagar por tanto tempo (sem permissão) sai da lista: a equipe apaga na mão. */
+const DESISTIR_DE_APAGAR = 7 * 24 * 60 * 60_000;
+
+/**
+ * Apaga os canais (e as calls) dos tickets já fechados. O que o Discord recusar agora continua na
+ * lista e o relógio tenta de novo; o que alguém já apagou sai dela.
+ */
+export async function apagarCanaisFechados(guild: Guild, agora = Date.now()): Promise<void> {
+	for (const x of verTickets(guild.id)?.apagar ?? []) {
+		if (x.em > agora) continue;
+		const sumiram: string[] = [];
+		for (const id of x.canais) {
+			try {
+				await (await buscarCanal(guild, id))?.delete(`Ticket #${numeroDoTicket(x.numero)} fechado`);
+				sumiram.push(id);
+			} catch (e) {
+				if (e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownChannel) sumiram.push(id);
+				else console.warn(`Não consegui apagar o canal do ticket #${numeroDoTicket(x.numero)}: ${explicarErro(e)}. Tento de novo.`);
+			}
+		}
+		mudarTickets(guild.id, (d) => {
+			const y = d.apagar.find((z) => z.numero === x.numero);
+			if (y) y.canais = y.canais.filter((id) => !sumiram.includes(id));
+			d.apagar = d.apagar.filter((z) => z.canais.length && agora - z.em < DESISTIR_DE_APAGAR);
+		});
 	}
 }
 
@@ -672,8 +717,7 @@ export async function refazerTicketsRestaurados(guild: Guild): Promise<number> {
 			salvarTickets(guild.id, atual);
 			continue;
 		}
-		const existe = t.mensagemId ? await canal.messages.fetch({ message: t.mensagemId, cache: false }).then(() => true, () => false) : false;
-		if (existe) continue;
+		if (t.mensagemId && (await mensagemExiste(canal, t.mensagemId))) continue;
 		const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId) ?? { ...opcaoPadrao('Ticket'), boasVindas: 'Este ticket foi restaurado do backup.' };
 		const fora = d.config.horario.ligado && !dentroDoHorario(d.config.horario) ? d.config.horario : null;
 		const msg = await canal
@@ -698,6 +742,11 @@ export function iniciarRelogioDosTickets(client: Client<true>) {
 	pararRelogioDosTickets();
 	cliente = client;
 	limparTicketsSumidos(client);
+	// Canais que ficaram para apagar quando o bot desligou
+	for (const id of servidoresComTickets()) {
+		const guild = client.guilds.cache.get(id);
+		if (guild?.available) void apagarCanaisFechados(guild).catch((e) => console.warn('Erro ao apagar os canais dos tickets fechados:', explicarErro(e)));
+	}
 	relogio = setInterval(() => void conferirTickets(client).catch((e) => console.warn('Erro ao conferir os tickets:', explicarErro(e))), A_CADA);
 }
 
@@ -711,7 +760,8 @@ export function limparTicketsSumidos(client: Client<true>) {
 	for (const guildId of servidoresComTickets()) {
 		const guild = client.guilds.cache.get(guildId);
 		const d = verTickets(guildId);
-		if (!guild || !d) continue;
+		// Com o servidor fora do ar no Discord, a lista de canais vem vazia: nada foi apagado de verdade
+		if (!guild?.available || !guild.channels.cache.size || !d) continue;
 		const sumidos = Object.keys(d.abertos).filter((id) => !guild.channels.cache.has(id));
 		if (!sumidos.length) continue;
 		const atual = lerTickets(guildId);
@@ -726,6 +776,7 @@ export async function conferirTickets(client: Client<true> = cliente!, agora = D
 		const guild = client.guilds.cache.get(guildId);
 		const d = verTickets(guildId);
 		if (!guild || !d) continue;
+		await apagarCanaisFechados(guild, agora);
 		const { fecharInativo, lembrarEquipe, horario } = d.config;
 		for (const t of Object.values(d.abertos)) {
 			const canal = canalDeTexto(guild, t.canalId);

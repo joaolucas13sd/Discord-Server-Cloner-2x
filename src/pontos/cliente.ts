@@ -13,7 +13,7 @@ import { corDoTema, icone } from '../emojis';
 import { ErroDaLoja, lojaConfigurada } from '../loja/ereemby';
 import { textoSeguro } from '../loja/regras-do-discord';
 import { FLAGS_PAINEL_NOVO, botao, container, linha, lista, mostrar, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
-import { dadosDaLoja } from '../vendas/catalogo';
+import { dadosDaLojaJa } from '../vendas/catalogo';
 import { ErroDosPontos, PADRAO_TEXTOS_DA_LOJA, carteiraDe, configDosPontos, extratoDe, formatarPontos, lojaDe, pontos, transacao, type Movimento, type Recompensa, type Resgate } from './banco';
 import { KP, KPR } from './ids';
 import { ID_KP, LIMITE_DE_TEXTO, agendarAtualizacaoDaLoja, iconeDaEntrega, listaDeRecompensas, opcoesDasRecompensas, preencher, recompensasNaLoja } from './loja';
@@ -158,7 +158,7 @@ export function cartaoDaRecompensa(guild: Guild, member: GuildMember, recompensa
 export async function lojaSoSua(guild: Guild, member: GuildMember): Promise<Painel> {
 	const loja = lojaDe(guild.id);
 	const cfg = configDosPontos();
-	const d = await dadosDaLoja();
+	const d = await dadosDaLojaJa();
 	const cor = loja.cor ?? corDoTema();
 	const rs = recompensasNaLoja(loja);
 	const titulo = trecho(preencher(loja.textos.titulo, PADRAO_TEXTOS_DA_LOJA.titulo, d.loja, cfg.pontosPorCompra), 150);
@@ -199,7 +199,7 @@ export function contaLigada(userId: string): boolean {
 export async function cartaoDoSaldo(guild: Guild, userId: string): Promise<Painel> {
 	const c = carteiraDe(userId);
 	const cfg = configDosPontos();
-	const d = await dadosDaLoja();
+	const d = await dadosDaLojaJa();
 	const cor = lojaDe(guild.id).cor ?? corDoTema();
 	const linhas = [`## ${icone('moedas')} Seus Kiro Points`, `**Saldo:** ${formatarPontos(c.saldo)}`, `-# Ganhos: ${c.ganhos.toLocaleString('pt-BR')} · Gastos: ${c.gastos.toLocaleString('pt-BR')}`];
 	if (c.devendo > 0) linhas.push(`${icone('aviso')} Faltam **${formatarPontos(c.devendo)}** de uma compra reembolsada: os próximos pontos pagam isso primeiro.`);

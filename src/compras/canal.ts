@@ -3,7 +3,6 @@ import {
 	ButtonStyle,
 	MediaGalleryBuilder,
 	MessageFlags,
-	PermissionFlagsBits,
 	escapeMarkdown,
 	type Client,
 	type Guild,
@@ -17,12 +16,14 @@ import { baixarImagem, lerPixels } from '../loja/cor-da-capa';
 import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, buscarLoja, chaveDaLoja, formatarPreco, lojaConfigurada, type Catalogo, type Compra, type Loja, type TipoDeErro } from '../loja/ereemby';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
+import { ENVIAR, problemaDoCanal } from '../util/canais';
+import { esperaDaTentativa, recusado } from '../util/discord';
 import { lerPngReduzido } from '../util/png';
 import { Tela, type Pixels } from '../util/tela';
 import { canalDeTexto, container, linha, texto, trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { NOME_DO_COMPROVANTE, desenharComprovante, type DadosDoComprovante, type ItemDoComprovante } from './banner';
-import { MODULO_COMPRAS, MODULO_LEITURA_DAS_COMPRAS, lerCompras, padraoLeitura, salvarCompras, type ConfigCompras, type LeituraDasCompras } from './dados';
+import { MODULO_COMPRAS, MODULO_LEITURA_DAS_COMPRAS, lerCompras, mudarCompras, padraoLeitura, salvarCompras, type ConfigCompras, type LeituraDasCompras } from './dados';
 
 /**
  * Canal de compras: a cada 30 segundos leio na Ereemby as compras aprovadas e posto cada uma nova,
@@ -59,9 +60,12 @@ export let erroDaLeitura: { tipo: TipoDeErro; motivo: string; em: number } | nul
 
 /** Quem mais quer saber das compras novas, além do canal de compras (ex.: a DM e o cargo das Vendas no Discord). */
 export interface OuvinteDasCompras {
+	/** Um nome fixo: fica salvo enquanto uma compra espera outra tentativa. */
+	nome: string;
 	/** Os servidores interessados e desde quando (ms): as compras aprovadas antes disso ficam de fora. */
-	servidores(client: Client): { guild: Guild; desde: number }[];
-	aoComprar(client: Client, guild: Guild, compra: Compra): Promise<void>;
+	servidores(): { id: string; desde: number }[];
+	/** Devolve false se não deu agora e vale tentar de novo daqui a pouco. */
+	aoComprar(guild: Guild, compra: Compra): Promise<boolean>;
 }
 const ouvintes = new Set<OuvinteDasCompras>();
 
@@ -259,20 +263,8 @@ export function mensagemDaCompra(c: Compra, m: CompraMontada, ctx: ContextoDasCo
 // ---------- Postar ----------
 
 /** O que falta no canal para postar as compras (null = tudo certo). */
-export function problemaDoCanalDeCompras(guild: Guild, cfg: Pick<ConfigCompras, 'canalId'>): string | null {
-	if (!cfg.canalId) return 'escolher o canal das compras';
-	const canal = canalDeTexto(guild, cfg.canalId);
-	if (!canal) return 'escolher outro canal (o escolhido não existe mais)';
-	const eu = guild.members.me;
-	if (!eu) return 'me achar no servidor (tente de novo em instantes)';
-	const p = canal.permissionsFor(eu);
-	const sem = [
-		!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
-		!p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens',
-		!p.has(PermissionFlagsBits.AttachFiles) && 'Anexar arquivos',
-	].filter(Boolean);
-	return sem.length ? `me dar permissão em ${canal}: ${sem.join(', ')}` : null;
-}
+export const problemaDoCanalDeCompras = (guild: Guild, cfg: Pick<ConfigCompras, 'canalId'>): string | null =>
+	problemaDoCanal(guild, cfg.canalId, { escolher: 'escolher o canal das compras', precisa: [...ENVIAR, 'AttachFiles'] });
 
 export function pendenciasDasCompras(guild: Guild, cfg: ConfigCompras): string[] {
 	const falta: string[] = [];
@@ -282,47 +274,77 @@ export function pendenciasDasCompras(guild: Guild, cfg: ConfigCompras): string[]
 	return falta;
 }
 
-/** Posta a compra no canal do servidor. Devolve o erro (ou null). */
-async function postarCompra(client: Client, guild: Guild, c: Compra, ctx: ContextoDasCompras): Promise<string | null> {
+/** Posta a compra no canal do servidor. Devolve false se não deu e vale tentar de novo (o painel mostra o erro). */
+async function postarCompra(guild: Guild, c: Compra, ctx: ContextoDasCompras): Promise<boolean> {
 	const cfg = lerCompras(guild.id);
 	const problema = problemaDoCanalDeCompras(guild, cfg);
-	let erro: string | null = problema ? `para postar as compras falta ${problema}` : null;
+	let erro = problema ? `para postar as compras falta ${problema}` : '';
+	let deNovo = true;
 	if (!erro) {
 		try {
-			const m = await montarCompra(client, c, ctx, cfg, new Set(lerDivulgacao(guild.id).liberados));
+			const m = await montarCompra(guild.client, c, ctx, cfg, new Set(lerDivulgacao(guild.id).liberados));
 			const canal = canalDeTexto(guild, cfg.canalId)!;
 			const enviada = await canal.send(mensagemDaCompra(c, m, ctx));
-			const atual = lerCompras(guild.id);
-			atual.postadas++;
-			atual.ultima = { canalId: canal.id, mensagemId: enviada.id, em: Date.now() };
-			atual.ultimoErro = null;
-			salvarCompras(guild.id, atual);
-			return null;
+			mudarCompras(guild.id, (x) => {
+				x.postadas++;
+				x.ultima = { canalId: canal.id, mensagemId: enviada.id, em: Date.now() };
+				x.ultimoErro = null;
+			});
+			return true;
 		} catch (e) {
 			erro = explicarErro(e);
+			// O Discord não aceita esse comprovante: repetir dá no mesmo
+			deNovo = !recusado(e);
 		}
 	}
-	const atual = lerCompras(guild.id);
-	if (atual.ultimoErro?.motivo !== erro) console.warn(`Canal de compras em "${guild.name}": ${erro}`);
-	atual.ultimoErro = { em: Date.now(), motivo: erro };
-	salvarCompras(guild.id, atual);
-	return erro;
+	if (lerCompras(guild.id).ultimoErro?.motivo !== erro) console.warn(`Canal de compras em "${guild.name}": ${erro}`);
+	mudarCompras(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: erro }));
+	return !deNovo;
 }
 
-/** Os servidores com o canal de compras ligado. */
-function servidoresLigados(client: Client): { guild: Guild; desde: number }[] {
-	const lista: { guild: Guild; desde: number }[] = [];
+/** Para onde cada compra vai. */
+interface Destino {
+	/** "<quem>:<servidor>": o que fica salvo enquanto a compra espera outra tentativa. */
+	chave: string;
+	guildId: string;
+	desde: number;
+	fazer(guild: Guild, c: Compra): Promise<boolean>;
+}
+
+/** O canal de compras de cada servidor e quem mais estiver ouvindo (só dos servidores em que ainda estou). */
+function destinosDasCompras(client: Client): Destino[] {
+	// O logo, a cor e o catálogo: buscados uma vez só, na primeira compra
+	let ctx: Promise<ContextoDasCompras> | undefined;
+	const lista: Destino[] = [];
 	for (const id of servidoresComModulo(MODULO_COMPRAS)) {
 		const c = verModulo<ConfigCompras>(id, MODULO_COMPRAS);
 		if (!c?.ativo || !c.canalId || !c.desde) continue;
-		const guild = client.guilds.cache.get(id);
-		if (guild?.available) lista.push({ guild, desde: c.desde });
+		lista.push({ chave: `canal:${id}`, guildId: id, desde: c.desde, fazer: async (guild, compra) => postarCompra(guild, compra, await (ctx ??= contextoDasCompras())) });
 	}
-	return lista;
+	for (const o of ouvintes) for (const { id, desde } of o.servidores()) lista.push({ chave: `${o.nome}:${id}`, guildId: id, desde, fazer: (guild, compra) => o.aoComprar(guild, compra) });
+	return lista.filter((d) => client.guilds.cache.has(d.guildId));
 }
 
-function lerLeitura(): LeituraDasCompras {
-	return lerModulo(GLOBAL, MODULO_LEITURA_DAS_COMPRAS, padraoLeitura);
+const lerLeitura = (): LeituraDasCompras => lerModulo(GLOBAL, MODULO_LEITURA_DAS_COMPRAS, padraoLeitura);
+
+/** Leva a compra a cada destino que falta. Devolve as chaves dos que não deram certo agora. */
+async function entregarCompra(client: Client, c: Compra, destinos: Destino[], so: string[] | undefined): Promise<string[]> {
+	const faltam: string[] = [];
+	for (const d of destinos) {
+		// Na primeira vez, vai para quem já estava ligado quando ela foi paga; depois, só para onde ainda não chegou
+		if (so ? !so.includes(d.chave) : c.pagoEm <= d.desde) continue;
+		const guild = client.guilds.cache.get(d.guildId);
+		if (!guild) continue;
+		let foi = false;
+		try {
+			// Com o servidor fora do ar no Discord, a compra espera ele voltar
+			foi = guild.available && (await d.fazer(guild, c));
+		} catch (e) {
+			console.warn(`Compras em "${guild.name}": ${explicarErro(e)}`);
+		}
+		if (!foi) faltam.push(d.chave);
+	}
+	return faltam;
 }
 
 /** Lê as compras novas e posta cada uma nos servidores ligados. Devolve quantas compras foram tratadas. */
@@ -330,14 +352,13 @@ export async function verificarCompras(client = cliente): Promise<number> {
 	if (olhando || !client || !lojaConfigurada()) return 0;
 	// Com outra chave (trocada no painel ou no .env), tento de novo na hora
 	if (pausa && Date.now() < pausa.ate && pausa.chave === chaveDaLoja()) return 0;
-	const ligados = servidoresLigados(client);
-	const outros = [...ouvintes].map((o) => ({ o, lista: o.servidores(client) })).filter((x) => x.lista.length);
-	if (!ligados.length && !outros.length) return 0;
+	const destinos = destinosDasCompras(client);
+	if (!destinos.length) return 0;
 	olhando = true;
 	try {
 		const agora = Date.now();
 		const leitura = lerLeitura();
-		const inicio = leitura.ate ?? Math.min(...ligados.map((l) => l.desde), ...outros.flatMap((x) => x.lista.map((l) => l.desde)));
+		const inicio = leitura.ate ?? Math.min(...destinos.map((d) => d.desde));
 		const depois = Math.max(inicio - SOBREPOR, agora - MAX_ATRASO);
 		let compras: Compra[];
 		try {
@@ -349,20 +370,26 @@ export async function verificarCompras(client = cliente): Promise<number> {
 		erroDaLeitura = null;
 		pausa = null;
 		ultimoAviso = '';
-		const novas = compras.filter((c) => !Object.hasOwn(leitura.vistas, c.id) && c.pagoEm > agora - MAX_ATRASO);
+		const guardar = () => salvarModulo(GLOBAL, MODULO_LEITURA_DAS_COMPRAS, leitura);
+		// Velhas demais para postar: não tento mais
+		for (const [id, x] of Object.entries(leitura.faltando)) if (x.pagoEm <= agora - MAX_ATRASO) delete leitura.faltando[id];
+		const novas = compras.filter((c) => !Object.hasOwn(leitura.vistas, c.id) && c.pagoEm > agora - MAX_ATRASO && !((leitura.faltando[c.id]?.ate ?? 0) > agora));
 		const agoraVai = novas.slice(0, MAX_POR_VEZ);
-		const ctx = agoraVai.length && ligados.length ? await contextoDasCompras() : null;
 		for (const c of agoraVai) {
-			for (const { guild, desde } of ligados) if (c.pagoEm > desde) await postarCompra(client, guild, c, ctx!);
-			for (const { o, lista } of outros) {
-				for (const { guild, desde } of lista) {
-					if (c.pagoEm > desde) await o.aoComprar(client, guild, c).catch((e: unknown) => console.warn(`Compras em "${guild.name}": ${explicarErro(e)}`));
-				}
+			const antes = leitura.faltando[c.id];
+			const destinosQueFaltam = await entregarCompra(client, c, destinos, antes?.destinos);
+			if (destinosQueFaltam.length) {
+				const vezes = (antes?.vezes ?? 0) + 1;
+				leitura.faltando[c.id] = { pagoEm: c.pagoEm, destinos: destinosQueFaltam, vezes, ate: Date.now() + esperaDaTentativa(vezes) };
+			} else {
+				delete leitura.faltando[c.id];
+				leitura.vistas[c.id] = c.pagoEm;
 			}
-			leitura.vistas[c.id] = c.pagoEm;
+			// Uma por uma: um reinício no meio não posta de novo as que já saíram
+			guardar();
 		}
-		// Com compras para depois, a próxima consulta começa na última postada; senão, agora
-		leitura.ate = novas.length > agoraVai.length ? agoraVai[agoraVai.length - 1].pagoEm : agora;
+		// Com compras para depois, a próxima consulta começa na última postada; senão, agora. As que esperam outra tentativa precisam caber nela.
+		leitura.ate = Math.min(novas.length > agoraVai.length ? agoraVai[agoraVai.length - 1].pagoEm : agora, ...Object.values(leitura.faltando).map((x) => x.pagoEm));
 		const limite = leitura.ate - SOBREPOR - 60_000;
 		for (const [id, em] of Object.entries(leitura.vistas)) if (em < limite) delete leitura.vistas[id];
 		salvarModulo(GLOBAL, MODULO_LEITURA_DAS_COMPRAS, leitura, { logo: false });

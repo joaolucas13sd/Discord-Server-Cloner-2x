@@ -3,7 +3,6 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
 	Agendamento,
-	Anuncio,
 	ConfigBoasVindas,
 	ConfigServidor,
 	EstatisticasSorteios,
@@ -109,13 +108,36 @@ function daCopia(): Banco | null {
 
 let salvarDepois: NodeJS.Timeout | undefined;
 
+/** Com o disco cheio ou sem permissão, tento salvar de novo a cada 30 segundos. */
+const TENTAR_DE_NOVO = 30_000;
+let falhaAoSalvar: { desde: number; motivo: string } | null = null;
+/** O que me impede de gravar os dados agora (null = tudo certo). O /painel avisa. */
+export const problemaAoSalvar = () => falhaAoSalvar;
+
+/**
+ * Grava tudo (num arquivo novo, que só troca de lugar com o antigo quando está completo). Se o disco
+ * recusar, o que mudou continua na memória e tento de novo sozinho: um disco cheio não derruba o bot.
+ */
 function salvar() {
 	clearTimeout(salvarDepois);
 	salvarDepois = undefined;
-	const tmp = `${ARQUIVO}.tmp`;
-	fs.writeFileSync(tmp, JSON.stringify(banco));
-	fs.renameSync(tmp, ARQUIVO);
-	limparArquivos();
+	const json = JSON.stringify(banco);
+	try {
+		const tmp = `${ARQUIVO}.tmp`;
+		fs.writeFileSync(tmp, json);
+		fs.renameSync(tmp, ARQUIVO);
+	} catch (e) {
+		const motivo = e instanceof Error ? e.message : String(e);
+		if (!falhaAoSalvar) console.error(`❌ Não consegui gravar os dados (${motivo}). O que mudou continua na memória: tento de novo a cada 30 segundos.`);
+		falhaAoSalvar = { desde: falhaAoSalvar?.desde ?? Date.now(), motivo };
+		salvarDepois = setTimeout(salvar, TENTAR_DE_NOVO);
+		return;
+	}
+	if (falhaAoSalvar) {
+		console.log('✅ Voltei a conseguir gravar os dados.');
+		falhaAoSalvar = null;
+	}
+	if (Date.now() >= proximaLimpeza) limparArquivos(json);
 }
 
 /** Para mudanças muito frequentes (ex.: gente entrando num sorteio): junta várias num salvamento só. */
@@ -254,6 +276,18 @@ export function salvarModulo<T>(guildId: string, nome: string, valor: T, { logo 
 	else salvarEmBreve();
 }
 
+/**
+ * Muda a configuração do módulo de uma vez: lê o que está salvo agora, aplica `mudar` e salva, sem
+ * nada no meio. Depois de um `await`, use isto em vez de salvar uma cópia lida antes dele (ela
+ * apagaria o que mudou enquanto isso).
+ */
+export function mudarModulo<T>(guildId: string, nome: string, padrao: () => T, mudar: (valor: T) => void, opcoes: { logo?: boolean } = {}): T {
+	const valor = lerModulo(guildId, nome, padrao);
+	mudar(valor);
+	salvarModulo(guildId, nome, valor, opcoes);
+	return valor;
+}
+
 /** IDs dos servidores com algo salvo nesse módulo. */
 export function servidoresComModulo(nome: string): string[] {
 	return Object.entries(db().modulos)
@@ -269,6 +303,8 @@ export interface DadosDoServidor {
 	boasVindas: ConfigBoasVindas | null;
 	modulos: Record<string, unknown>;
 	agendamentos: Agendamento[];
+	/** Os sorteios só voltam no mesmo servidor (quem participou está lá). Backups antigos não têm. */
+	sorteios?: Sorteio[];
 }
 
 /** Uma cópia de tudo o que o bot guarda desse servidor. */
@@ -279,6 +315,7 @@ export function dadosDoServidor(guildId: string): DadosDoServidor {
 		boasVindas: d.boasVindas[guildId] ?? null,
 		modulos: d.modulos[guildId] ?? {},
 		agendamentos: d.agendamentos.filter((a) => a.guildId === guildId),
+		sorteios: d.sorteios.filter((s) => s.guildId === guildId),
 	});
 }
 
@@ -309,6 +346,7 @@ export function substituirDadosDoServidor(guildId: string, dados: DadosDoServido
 	else delete d.boasVindas[guildId];
 	d.modulos[guildId] = structuredClone(dados.modulos);
 	d.agendamentos = [...d.agendamentos.filter((a) => a.guildId !== guildId), ...structuredClone(dados.agendamentos).map((a) => ({ ...a, guildId }))];
+	if (dados.sorteios) d.sorteios = [...d.sorteios.filter((s) => s.guildId !== guildId), ...structuredClone(dados.sorteios).map((s) => ({ ...s, guildId }))];
 	salvar();
 }
 
@@ -480,51 +518,37 @@ export function videoExiste(nome: string): boolean {
 
 // ---------- Limpeza ----------
 
-/** Apaga as imagens e vídeos que nenhum rascunho, modelo, anúncio enviado ou mensagem automática usa mais. */
-function limparArquivos() {
-	const d = db();
-	const usados = new Set<string>();
-	const marcar = (a: Anuncio | undefined) => {
-		if (a?.imagem?.arquivo) usados.add(a.imagem.arquivo);
-		if (a?.video?.arquivo) usados.add(a.video.arquivo);
-	};
-	Object.values(d.rascunhos).forEach(marcar);
-	Object.values(d.enviados).forEach(marcar);
-	Object.values(d.modelos).flat().forEach((m) => marcar(m.anuncio));
-	d.agendamentos.forEach((a) => marcar(a.mensagem));
-	// O banner enviado para as Atualizações do site (/painel → Produtos)
-	for (const modulos of Object.values(d.modulos)) {
-		const banner = (modulos?.atualizacoes as { banner?: { arquivo?: unknown } | null } | undefined)?.banner;
-		if (typeof banner?.arquivo === 'string') usados.add(banner.arquivo);
-		// As imagens enviadas para os leilões (/painel → Leilões)
-		const leiloes = (modulos?.leiloes as { leiloes?: Record<string, { imagem?: { arquivo?: unknown } | null }> } | undefined)?.leiloes;
-		for (const l of Object.values(leiloes ?? {})) if (typeof l?.imagem?.arquivo === 'string') usados.add(l.imagem.arquivo);
-		// As imagens dos painéis de ticket (/painel → Tickets)
-		const paineis = (modulos?.tickets as { paineis?: { imagem?: { arquivo?: unknown } | null }[] } | undefined)?.paineis;
-		for (const p of Array.isArray(paineis) ? paineis : []) if (typeof p?.imagem?.arquivo === 'string') usados.add(p.imagem.arquivo);
-		// As imagens das mensagens de pedidos (/painel → Pedir estoque → Visual)
-		type ComVisual = { visual?: { imagem?: { arquivo?: unknown } | null; miniatura?: { arquivo?: unknown } | null } };
-		const pedidos = (modulos?.estoque as { paineis?: ComVisual[] } | undefined)?.paineis;
-		for (const p of Array.isArray(pedidos) ? pedidos : []) {
-			for (const img of [p?.visual?.imagem, p?.visual?.miniatura]) if (typeof img?.arquivo === 'string') usados.add(img.arquivo);
-		}
-	}
+/** Margem para não apagar um arquivo que acabou de chegar. */
+const MARGEM_DA_LIMPEZA = 60_000;
+/** O mesmo, para um vídeo que ainda está sendo baixado. */
+const MARGEM_DO_PARCIAL = 60 * 60_000;
+let proximaLimpeza = 0;
 
+/**
+ * Apaga as imagens e os vídeos que nada mais usa (no máximo uma vez por minuto). "Usado" é todo
+ * arquivo citado em qualquer lugar dos dados salvos: um módulo novo não precisa se registrar aqui.
+ */
+function limparArquivos(json: string) {
 	const agora = Date.now();
+	proximaLimpeza = agora + 60_000;
+	const usados = new Set(json.match(/[0-9a-f]{8}-[0-9a-f-]{27}\.(?:png|jpg|gif|webp|mp4|mov|webm)/g));
 	const limpar = (pasta: string, valido: RegExp) => {
 		for (const nome of fs.readdirSync(pasta)) {
 			const parcial = nome.endsWith(SUFIXO_PARCIAL);
 			if (!parcial && (!valido.test(nome) || usados.has(nome))) continue;
 			const arquivo = path.join(pasta, nome);
-			try {
-				// Margem para não apagar um arquivo que acabou de chegar (ou um vídeo que ainda está baixando)
-				const margem = parcial ? 60 * 60_000 : 60_000;
-				if (agora - fs.statSync(arquivo).mtimeMs > margem) fs.unlinkSync(arquivo);
-			} catch {
-				/* ignora */
-			}
+			if (agora - fs.statSync(arquivo).mtimeMs > (parcial ? MARGEM_DO_PARCIAL : MARGEM_DA_LIMPEZA)) fs.unlinkSync(arquivo);
 		}
 	};
-	limpar(PASTA_IMAGENS, NOME_IMAGEM);
-	limpar(PASTA_VIDEOS, NOME_VIDEO);
+	try {
+		limpar(PASTA_IMAGENS, NOME_IMAGEM);
+		limpar(PASTA_VIDEOS, NOME_VIDEO);
+	} catch {
+		/* fica para a próxima */
+	}
 }
+
+/** Só para os testes: a próxima gravação já limpa os arquivos. */
+export const _limparNaProxima = () => {
+	proximaLimpeza = 0;
+};

@@ -14,6 +14,7 @@ import {
 } from 'discord.js';
 import { colocarDadosNoServidor, dadosDoServidor, substituirDadosDoServidor, type DadosDoServidor } from '../armazenamento';
 import { reenviarMensagensDePedidos } from '../estoque/comando';
+import { levarLojaDePontos } from '../pontos/mudanca';
 import { refazerTicketsRestaurados } from '../tickets/atendimento';
 import { reenviarPaineisDeTicket } from '../tickets/paineis';
 import type { ContaVista } from '../tipos';
@@ -53,6 +54,8 @@ export interface RelatorioDaRestauracao {
 	mensagensDePedidos: number;
 	/** Painéis de ticket enviados de novo (e tickets abertos refeitos). */
 	paineisDeTicket: number;
+	/** A Loja de Pontos veio do servidor antigo (ou teve os canais e cargos trocados pelos novos). */
+	lojaDePontos: boolean;
 	config: boolean;
 	/** O que não deu certo (já explicado). */
 	avisos: string[];
@@ -66,6 +69,9 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Nomes dos canais que o Discord cria num servidor novo. */
 const PADRAO = new Set(['text channels', 'voice channels', 'canais de texto', 'canais de voz', 'general', 'geral']);
 const SERVIDOR_NOVO = 7 * 24 * 60 * 60_000;
+
+/** As permissões do @everyone daqui são diferentes das do backup? */
+export const mudaOEveryone = (guild: Guild, b: Pick<BackupDoServidor, 'everyone'>) => guild.roles.everyone.permissions.bitfield.toString() !== b.everyone;
 
 /** Módulos que não fazem sentido em outro servidor (mensagens e convites de lá). */
 const SO_DE_LA = ['feedbacks_alertas', 'estoque_pedidos', 'convites_dados'];
@@ -91,7 +97,7 @@ export function nomeDeWebhook(nome: string): string {
 
 class Restauracao {
 	readonly mapa = new Map<string, string>();
-	readonly relatorio: RelatorioDaRestauracao = { cargos: 0, canais: 0, feedbacks: 0, mensagensDePedidos: 0, paineisDeTicket: 0, config: false, avisos: [] };
+	readonly relatorio: RelatorioDaRestauracao = { cargos: 0, canais: 0, feedbacks: 0, mensagensDePedidos: 0, paineisDeTicket: 0, lojaDePontos: false, config: false, avisos: [] };
 	private readonly admin: boolean;
 	private readonly minhas: bigint;
 	readonly mesmo: boolean;
@@ -150,8 +156,9 @@ class Restauracao {
 			}
 		}
 		if (this.mesmo && this.relatorio.cargos) await this.arrumarOrdemDosCargos();
+		// Quem ataca um servidor costuma mexer no @everyone: ele volta ao que era no backup
 		try {
-			await this.guild.roles.everyone.setPermissions(this.podeDar(this.b.everyone), MOTIVO);
+			if (mudaOEveryone(this.guild, this.b)) await this.guild.roles.everyone.setPermissions(this.podeDar(this.b.everyone), MOTIVO);
 		} catch (e) {
 			this.aviso(`permissões de @everyone: ${explicarErro(e)}`);
 		}
@@ -302,9 +309,11 @@ class Restauracao {
 		// O que está guardado agora (mais novo que o backup), ou o do backup se o servidor de lá não tem mais nada
 		const atual = dadosDoServidor(this.b.guildId);
 		const fonte: DadosDoServidor = atual.servidor || Object.keys(atual.modulos).length ? atual : structuredClone(this.b.config);
-		for (const nome of SO_DE_LA) delete fonte.modulos[nome];
-		// Quem pode usar o /entregar foi liberado pelo dono do bot só para aquele servidor
-		if (!this.mesmo) delete fonte.modulos.entregas;
+		if (!this.mesmo) {
+			for (const nome of SO_DE_LA) delete fonte.modulos[nome];
+			// Quem pode usar o /entregar foi liberado pelo dono do bot só para aquele servidor
+			delete fonte.modulos.entregas;
+		}
 		// As contas à venda são postadas de novo onde os posts não existem mais (no mesmo servidor, só nos canais recriados)
 		const vistos = fonte.modulos.produtos_vistos as { contas?: Record<string, ContaVista> | null } | undefined;
 		for (const vista of Object.values(vistos?.contas ?? {})) {
@@ -319,6 +328,12 @@ class Restauracao {
 		this.relatorio.mensagensDePedidos = await reenviarMensagensDePedidos(this.guild).catch(() => 0);
 		this.relatorio.paineisDeTicket = await reenviarPaineisDeTicket(this.guild).catch(() => 0);
 		await refazerTicketsRestaurados(this.guild).catch(() => 0);
+		try {
+			const pontos = await levarLojaDePontos(this.guild, this.b.guildId, this.mapa);
+			this.relatorio.lojaDePontos = pontos.levou;
+		} catch (e) {
+			this.aviso(`Loja de Pontos: ${explicarErro(e)}`);
+		}
 	}
 
 	/** Reenvia os feedbacks por webhook: o nome e a foto de cada cliente, o texto e as imagens. */
@@ -412,7 +427,7 @@ export const estaRestaurando = (guildId: string) => restaurando.has(guildId);
 /**
  * Restaura o backup neste servidor: cria os cargos e os canais que faltam (com as permissões),
  * põe as minhas configurações com os IDs novos e reenvia os feedbacks. Nada que já existe é apagado
- * (só, num servidor novo, os canais que o Discord cria sozinho).
+ * (só, num servidor novo, os canais que o Discord cria sozinho); o @everyone volta às permissões do backup.
  */
 export function restaurarBackup(guild: Guild, b: BackupDoServidor, opcoes: OpcoesDaRestauracao, progresso: Progresso = () => {}): Promise<RelatorioDaRestauracao> {
 	const atual = restaurando.get(guild.id);

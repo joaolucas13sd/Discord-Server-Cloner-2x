@@ -21,6 +21,8 @@ import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../arma
 import { icone, trocarAtalhos } from '../emojis';
 import { estado } from '../estado';
 import type { ConfigConvites, DadosConvites, RecompensaConvite } from '../tipos';
+import { avisoDoCanal } from '../util/canais';
+import { mandar } from '../util/discord';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -195,6 +197,7 @@ async function processarEntrada(member: GuildMember) {
 		dados.convidadoPor[member.id] = quem;
 		total = cont.entradas - cont.saidas;
 	} else delete dados.convidadoPor[member.id];
+	delete dados.fora?.[member.id];
 	salvarDados(guild.id, dados);
 
 	const canal = canalDeTexto(guild, c.canalId);
@@ -212,9 +215,9 @@ async function processarEntrada(member: GuildMember) {
 			contagem: guild.memberCount.toLocaleString('pt-BR'),
 		};
 		const modelo = quem ? c.mensagem : pelaVanity ? c.mensagemVanity : c.mensagemDesconhecido;
-		await canal
-			.send({ content: preencher(modelo, valores, guild), allowedMentions: { parse: [] } })
-			.catch((e) => avisarUmaVez(`${guild.id}:canal`, `Invite Tracker: não consegui avisar em #${canal.name} ("${guild.name}"): ${explicarErro(e)}`));
+		await mandar(canal, { content: preencher(modelo, valores, guild), allowedMentions: { parse: [] } }).catch((e) =>
+			avisarUmaVez(`${guild.id}:canal`, `Invite Tracker: não consegui avisar em #${canal.name} ("${guild.name}"): ${explicarErro(e)}`),
+		);
 	}
 	if (quem) await entregarRecompensas(guild, quem, total, c);
 }
@@ -226,8 +229,10 @@ export function registrarSaidaConvite(member: GuildMember | PartialGuildMember) 
 		const dados = lerDados(guildId);
 		const quem = dados.convidadoPor[member.id];
 		const cont = quem ? dados.contagem[quem] : undefined;
-		if (!cont) return;
+		// Já descontada: a pessoa voltou com o Invite Tracker desligado e saiu de novo
+		if (!cont || dados.fora?.[member.id]) return;
 		cont.saidas++;
+		(dados.fora ??= {})[member.id] = true;
 		salvarDados(guildId, dados);
 	});
 }
@@ -302,11 +307,8 @@ function faltas(guild: Guild, c: ConfigConvites): string[] {
 	const alertas: string[] = [];
 	if (!podeVerConvites(guild)) alertas.push(`${icone('aviso')} Preciso da permissão **Gerenciar servidor** para ver quem criou cada convite.`);
 	if (!estado.intentMembros) alertas.push(`${icone('aviso')} Para eu perceber quem entra, ative **Server Members Intent** no Developer Portal (seu aplicativo → Bot) e me reinicie.`);
-	const canal = canalDeTexto(guild, c.canalId);
-	if (canal && guild.members.me) {
-		const p = canal.permissionsFor(guild.members.me);
-		if (!p.has(PermissionFlagsBits.ViewChannel) || !p.has(PermissionFlagsBits.SendMessages)) alertas.push(`${icone('aviso')} Não consigo enviar em ${canal}: falta Ver canal ou Enviar mensagens.`);
-	}
+	const canal = avisoDoCanal(guild, c.canalId);
+	if (canal) alertas.push(canal);
 	return alertas;
 }
 
@@ -420,9 +422,9 @@ async function tratarPainel(i: Componente) {
 			return mostrar(i, painelConvites(i.guild, i.member));
 		case ID.alternar: {
 			if (!c.ativo && !canalDeTexto(i.guild, c.canalId)) return mostrar(i, painelConvites(i.guild, i.member));
-			await i.deferUpdate();
 			c.ativo = !c.ativo;
 			salvar(i.guildId, c);
+			await i.deferUpdate();
 			if (c.ativo) await carregarConvites(i.guild);
 			return mostrar(i, painelConvites(i.guild, i.member, c.ativo ? `${icone('cor_verde')} Invite Tracker ligado.` : `${icone('cor_vermelho')} Invite Tracker desligado. A contagem continua salva.`));
 		}

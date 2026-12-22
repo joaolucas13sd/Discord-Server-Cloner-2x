@@ -2,6 +2,7 @@ import type { Client, Guild, NewsChannel, TextChannel } from 'discord.js';
 import { caminhoImagem, imagemExiste, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import type { ConfigAtualizacoes } from '../tipos';
+import { recusado } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { corDaCapa, corDoArquivo } from './cor-da-capa';
@@ -10,7 +11,7 @@ import { gifDaNovidade } from './demo-da-novidade';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo } from './ereemby';
 import { MODULO_ATUALIZACOES } from './ids';
 import { enderecoDaNovidade, imagemDaNovidade, lerNovidades, type Novidade } from './novidades';
-import { comTrava, problemaDoCanal, recusado } from './produtos';
+import { comTrava, problemaDoCanalDosPosts } from './produtos';
 import { esquecerTema, lerArquivoDasNovidades, temaConectado } from './tema';
 
 /**
@@ -240,7 +241,7 @@ async function olharServidor(guild: Guild, novidades: Novidade[], contexto: () =
 	const novas = novidades.filter((n) => !vistas.has(n.id)).reverse();
 	if (!novas.length) return anotar(guild, { erro: null });
 	if (novas.length > MAX_NOVAS) return anotar(guild, { vistas: novas.map((n) => n.id), pulou: novas.length, erro: null });
-	const falta = problemaDoCanal(guild, cfg);
+	const falta = problemaDoCanalDosPosts(guild, cfg);
 	if (falta) return anotar(guild, { erro: `falta ${falta}` });
 	const ctx = await contexto();
 	if ('erro' in ctx) return anotar(guild, { erro: ctx.erro });
@@ -318,7 +319,7 @@ export function pendenciasDasAtualizacoes(guild: Guild, cfg: ConfigAtualizacoes)
 	const falta: string[] = [];
 	if (!temaConectado()) falta.push('conectar o tema do site (o dono do bot, em **Conectar tema**)');
 	if (!lojaConfigurada()) falta.push('conectar a loja (em **Conectar loja**, no painel de Produtos)');
-	const canal = problemaDoCanal(guild, cfg);
+	const canal = problemaDoCanalDosPosts(guild, cfg);
 	if (canal) falta.push(canal);
 	return falta;
 }
@@ -362,7 +363,7 @@ export function ligarAtualizacoes(guild: Guild, ligar: boolean): Promise<{ vista
 export function postarAgora(guild: Guild, id: string): Promise<{ ok: true; nome: string; url: string } | { erro: string }> {
 	return travar(guild.id, async () => {
 		const cfg = lerAtualizacoes(guild.id);
-		const falta = problemaDoCanal(guild, cfg);
+		const falta = problemaDoCanalDosPosts(guild, cfg);
 		if (falta) return { erro: `falta ${falta}` };
 		let novidades: Novidade[];
 		try {

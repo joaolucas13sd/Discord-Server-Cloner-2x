@@ -1,5 +1,6 @@
 import { PermissionFlagsBits, type Guild, type GuildMember, type Role } from 'discord.js';
 import { cargosDeMembro, permissoesPerigosas } from '../permissoes';
+import { insistir } from '../util/discord';
 
 export type ProblemaDoCargo =
 	| { tipo: 'apagado' }
@@ -61,7 +62,7 @@ export async function darCargoDeMembro(member: GuildMember): Promise<void> {
 	}
 	if (!dar.length) return;
 	try {
-		await member.roles.add(dar, 'Cargo de Membro automático');
+		await insistir(() => member.roles.add(dar, 'Cargo de Membro automático'));
 	} catch (e) {
 		console.warn(`Não consegui dar o Cargo de Membro a ${member.user.tag} em "${member.guild.name}":`, e instanceof Error ? e.message : e);
 	}

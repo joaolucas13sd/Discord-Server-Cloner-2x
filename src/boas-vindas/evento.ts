@@ -2,7 +2,7 @@ import { escapeMarkdown, type Client, type GuildMember, type Message } from 'dis
 import { adicionarExclusao, listarExclusoes, obterBoasVindas, removerExclusao } from '../armazenamento';
 import { trocarAtalhos } from '../emojis';
 import type { ConfigBoasVindas, ExclusaoAgendada } from '../tipos';
-import { apagarMensagem } from '../util/discord';
+import { apagarMensagem, insistir, umaVezSo } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { ErroDeUsuario } from '../util/validacao';
 
@@ -23,13 +23,14 @@ export function preencherMensagem(modelo: string, member: GuildMember): string {
 	return modelo.replace(/\{(\w+)\}/g, (original, chave: string) => valores[chave.toLowerCase()] ?? original).slice(0, 2000);
 }
 
-export async function enviarBoasVindas(member: GuildMember, config: ConfigBoasVindas): Promise<Message> {
+export async function enviarBoasVindas(member: GuildMember, config: ConfigBoasVindas, umaVez = umaVezSo()): Promise<Message> {
 	const canal = canalDeTexto(member.guild, config.canalId);
 	if (!canal) throw new ErroDeUsuario('o canal de boas-vindas não existe mais');
 	const msg = await canal.send({
 		content: preencherMensagem(config.mensagem, member),
 		// Só quem entrou é notificado, mesmo que a mensagem tenha outras menções
 		allowedMentions: { users: [member.id] },
+		...umaVez,
 	});
 	if (config.apagarApos > 0) {
 		agendarExclusao(member.client, {
@@ -46,7 +47,8 @@ export async function aoEntrarMembro(member: GuildMember) {
 	const config = obterBoasVindas(member.guild.id);
 	if (!config?.ativo || !config.canalId || !config.mensagem) return;
 	try {
-		await enviarBoasVindas(member, config);
+		const umaVez = umaVezSo();
+		await insistir(() => enviarBoasVindas(member, config, umaVez));
 	} catch (e) {
 		console.error(`Erro ao enviar boas-vindas em "${member.guild.name}":`, e);
 	}
@@ -66,7 +68,7 @@ function programar(client: Client, exclusao: ExclusaoAgendada) {
 
 async function apagar(client: Client, { canalId, mensagemId }: ExclusaoAgendada) {
 	try {
-		await apagarMensagem(client, canalId, mensagemId);
+		await insistir(() => apagarMensagem(client, canalId, mensagemId));
 	} catch (e) {
 		console.warn('Não consegui apagar a mensagem de boas-vindas:', e instanceof Error ? e.message : e);
 	} finally {

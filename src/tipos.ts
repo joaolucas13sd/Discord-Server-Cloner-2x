@@ -127,6 +127,8 @@ export interface Agendamento extends Horario {
 	proximoEnvio: number | null;
 	ultimoEnvio: { em: number; canalId: string; mensagemId: string } | null;
 	ultimoErro: { em: number; motivo: string } | null;
+	/** O Discord falhou na hora marcada (`de`): tento de novo em `em`, depois de `vezes` tentativas. */
+	novaTentativa?: { em: number; vezes: number; de: number } | null;
 	autorId: string;
 	criadoEm: number;
 	atualizadoEm: number;
@@ -176,6 +178,8 @@ export interface EntregaPremio {
 	linha?: number;
 	/** Por que não chegou (ex.: DM fechada). */
 	motivo?: string;
+	/** O Discord falhou agora (e não a DM fechada): tento de novo sozinho. */
+	denovo?: boolean;
 }
 
 export interface Sorteio {
@@ -211,6 +215,13 @@ export interface Sorteio {
 	link?: string | null;
 	/** Feito pelo sorteio diário. */
 	diario?: boolean;
+	/** O Discord não respondeu na hora de escolher os ganhadores: quando tento de novo. */
+	adiado?: { ate: number; vezes: number; motivo: string } | null;
+	/**
+	 * Já terminou, mas ainda falta contar o resultado no canal ou entregar os prêmios. Fica salvo para
+	 * continuar depois de um reinício ou de uma falha do Discord.
+	 */
+	aConcluir?: { anunciar: string[] | null; outro: boolean; ate: number; vezes: number } | null;
 }
 
 /** Produtos: um tipo de post automático da loja (Produtos, Jogos ou Contas). */
@@ -521,6 +532,8 @@ export interface DadosConvites {
 	contagem: Record<string, ContagemConvites>;
 	/** Quem entrou → quem convidou. */
 	convidadoPor: Record<string, string>;
+	/** Quem saiu e já foi descontado de quem convidou (até voltar). */
+	fora?: Record<string, true>;
 }
 
 // ---------- Proteção ----------

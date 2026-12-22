@@ -122,7 +122,12 @@ export interface ResumoDoBackup {
 	restaurarSozinho: boolean;
 	/** Já foi restaurado sozinho (para não restaurar duas vezes). */
 	restaurado: { para: string; em: number } | null;
+	/** O backup de antes deste, que continua guardado (para voltar se o novo saiu de um servidor atacado). */
+	anterior?: { feitoEm: number; cargos: number; canais: number; feedbacks: number } | null;
 }
+
+/** Qual dos dois backups guardados de um servidor. */
+export type QualBackup = 'atual' | 'anterior';
 
 const PASTA = () => naPastaDeDados('backups');
 const INDICE = () => path.join(PASTA(), 'indice.json');
@@ -168,18 +173,48 @@ export function mudarResumo(guildId: string, mudar: (r: ResumoDoBackup) => void)
 	return r;
 }
 
-export function lerBackup(guildId: string): BackupDoServidor | null {
+const arquivoDoBackup = (guildId: string, qual: QualBackup) => path.join(pastaDoBackup(guildId), qual === 'atual' ? 'backup.json' : 'backup.anterior.json');
+
+export function lerBackup(guildId: string, qual: QualBackup = 'atual'): BackupDoServidor | null {
 	try {
-		const b = JSON.parse(fs.readFileSync(path.join(pastaDoBackup(guildId), 'backup.json'), 'utf8')) as BackupDoServidor;
+		const b = JSON.parse(fs.readFileSync(arquivoDoBackup(guildId, qual), 'utf8')) as BackupDoServidor;
 		return b?.versao === 1 ? b : null;
 	} catch {
 		return null;
 	}
 }
 
+/** Se em outro backup os canais ou os cargos caíram para menos disso, algo aconteceu com o servidor. */
+const MINIMO_DO_ANTERIOR = 0.5;
+type Tamanho = { cargos: number; canais: number };
+const tamanho = (b: BackupDoServidor): Tamanho => ({ cargos: b.cargos.length, canais: b.canais.length });
+
+/** O novo perdeu metade (ou mais) dos canais ou dos cargos: parece um ataque, não uma mudança. */
+export function perdeuMuito(antes: Tamanho | null, agora: Tamanho): boolean {
+	if (!antes) return false;
+	const caiu = (a: number, b: number) => a >= 4 && b < a * MINIMO_DO_ANTERIOR;
+	return caiu(antes.canais, agora.canais) || caiu(antes.cargos, agora.cargos);
+}
+
+/** Um backup completo, feito antes de uma queda, não é trocado por esse tempo. */
+const PROTEGER_O_COMPLETO = 30 * 24 * 60 * 60_000;
+
+/**
+ * O backup que vai ficar como "anterior" depois de guardar um novo: o de agora, menos quando ele já
+ * era muito menor que o anterior (aí o completo continua guardado por mais 30 dias).
+ */
+function proximoAnterior(guildId: string): BackupDoServidor | null {
+	const atual = lerBackup(guildId);
+	const velho = lerBackup(guildId, 'anterior');
+	if (!atual || !velho) return atual ?? velho;
+	return perdeuMuito(tamanho(velho), tamanho(atual)) && Date.now() - velho.feitoEm < PROTEGER_O_COMPLETO ? velho : atual;
+}
+
 /** Guarda o backup e o resumo dele (o Restaurar sozinho continua como estava; o padrão é ligado). */
 export function guardarBackup(b: BackupDoServidor): ResumoDoBackup {
-	gravar(path.join(pastaDoBackup(b.guildId), 'backup.json'), JSON.stringify(b));
+	const anterior = proximoAnterior(b.guildId);
+	if (anterior) gravar(arquivoDoBackup(b.guildId, 'anterior'), JSON.stringify(anterior));
+	gravar(arquivoDoBackup(b.guildId, 'atual'), JSON.stringify(b));
 	const indice = lerIndice();
 	const antes = indice[b.guildId];
 	const resumo: ResumoDoBackup = {
@@ -194,11 +229,12 @@ export function guardarBackup(b: BackupDoServidor): ResumoDoBackup {
 		feedbacks: b.feedbacks.length,
 		restaurarSozinho: antes?.restaurarSozinho ?? true,
 		restaurado: null,
+		anterior: anterior ? { feitoEm: anterior.feitoEm, ...tamanho(anterior), feedbacks: anterior.feedbacks.length } : null,
 	};
 	indice[b.guildId] = resumo;
 	gravar(INDICE(), JSON.stringify(indice));
-	// As imagens que nenhum feedback usa mais saem da pasta
-	const usadas = new Set(b.feedbacks.flatMap((f) => f.imagens));
+	// As imagens que nenhum dos dois backups usa mais saem da pasta
+	const usadas = new Set([...b.feedbacks, ...(anterior?.feedbacks ?? [])].flatMap((f) => f.imagens));
 	try {
 		for (const nome of fs.readdirSync(pastaDosFeedbacks(b.guildId))) if (!usadas.has(nome)) fs.rmSync(path.join(pastaDosFeedbacks(b.guildId), nome), { force: true });
 	} catch {

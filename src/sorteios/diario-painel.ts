@@ -17,6 +17,7 @@ import { icone } from '../emojis';
 import { ErroDaLoja, buscarCatalogo, comoConectarALoja, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
 import { podeUsar } from '../permissoes';
 import type { ConfigSorteioDiario, UnidadeDeTempo } from '../tipos';
+import { buscarMembro } from '../util/membros';
 import {
 	FLAGS_PAINEL,
 	TIPOS_DE_CANAL,
@@ -625,7 +626,11 @@ export async function tratarDm(i: InteracaoDm): Promise<void> {
 		await mostrarNaDm(i, avisoNaDm([`${icone('aviso')} Não estou mais nesse servidor.`], null));
 		return;
 	}
-	const membro = await guild.members.fetch(i.user.id).catch(() => null);
+	const membro = await buscarMembro(guild, i.user.id).catch(() => undefined);
+	if (membro === undefined) {
+		await i.reply({ content: `${icone('aviso')} O Discord não respondeu agora. Tente de novo.`, flags: MessageFlags.Ephemeral });
+		return;
+	}
 	if (!membro || !podeUsar(membro, 'sorteios')) {
 		await i.reply({ content: `${icone('cadeado')} Só quem pode mexer nos sorteios de **${escapeMarkdown(guild.name)}** decide isso.`, flags: MessageFlags.Ephemeral });
 		return;

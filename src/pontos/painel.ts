@@ -26,6 +26,7 @@ import {
 	mostrar,
 	opcao,
 	painel,
+	painelConfirmar,
 	rotulo,
 	secao,
 	separador,
@@ -61,7 +62,7 @@ import {
 import { linhaDoMovimento, topDoServidor } from './cliente';
 import { KPA } from './ids';
 import { lerPontosAgora } from './iniciar';
-import { agendarAtualizacaoDaLoja, atualizarTodasAsLojas, iconeDaEntrega, linkDaLoja, pendenciasDaLoja, publicarLoja, recompensasNaLoja, tirarLoja } from './loja';
+import { agendarAtualizacaoDaLoja, atualizarTodasAsLojas, iconeDaEntrega, pendenciasDaLoja, publicarLoja, recompensasNaLoja, tirarLoja } from './loja';
 import {
 	LIMITES,
 	adicionarCodigos,
@@ -76,7 +77,7 @@ import {
 	recompensaNaTransacao,
 	chance,
 } from './recompensas';
-import { ABERTOS, ICONES_DOS_STATUS, NOMES_DOS_STATUS, abrirAtendimento, agirNoResgate, problemaDoTopico, statusEmTexto } from './resgates';
+import { ABERTOS, ICONES_DOS_STATUS, NOMES_DOS_STATUS, abrirAtendimento, agirNoResgate, cargosParados, problemaDoTopico, semAtendimento, statusEmTexto } from './resgates';
 import { aplicarPedido, esperandoAte, leituraDosClientes, leituraDosPedidos } from './sincronizar';
 import { apiDoSite, leituraDoSite, testarApiDoSite, urlValida } from './vinculos';
 import { mandarAvisos } from './iniciar';
@@ -150,6 +151,7 @@ const NOMES_DAS_ACOES: Record<string, string> = {
 	site: 'mudou a API de vínculos',
 	consulta_pedido: 'consultou um pedido',
 	correcao_automatica: 'corrigiu saldos pelo extrato',
+	restaurou: 'restaurou a loja com o backup do servidor',
 };
 
 // ---------- Tela principal ----------
@@ -182,6 +184,12 @@ export function painelPontos(guild: Guild, aviso?: string): Painel {
 		`${icone('link')} **Vínculos do site:** ${site ? `configurado${leituraDoSite() ? (leituraDoSite()!.ok ? ` · leitura <t:${s(leituraDoSite()!.em)}:R>` : ` · ${icone('aviso')} ${trecho(leituraDoSite()!.motivo ?? 'erro', 80)}`) : ''}` : 'não configurado'}`,
 	);
 	if (cfg.servidorPrincipal && cfg.servidorPrincipal !== guild.id) status.push(`-# ${icone('cadeado')} A configuração geral e os saldos só mudam no servidor principal dos pontos.`);
+
+	for (const p of cargosParados(guild)) {
+		status.push(
+			`${icone('aviso')} Não consigo tirar o cargo <@&${p.cargoId}> de ${p.pessoas === 1 ? '1 pessoa' : `${p.pessoas} pessoas`} (o tempo do resgate venceu): preciso de **Gerenciar cargos** e do meu cargo acima dele. Tiro sozinho assim que der.`,
+		);
+	}
 
 	const falta = pendenciasDaLoja(guild);
 	const msg = loja.mensagem;
@@ -513,7 +521,7 @@ export function painelResgate(guild: Guild, id: string, aviso?: string): Painel 
 			botao(`${KPA}:res-aprovar:${x.id}`, 'Aprovar', { estilo: ButtonStyle.Success, emoji: icone('sucesso'), desativado: x.status !== 'pendente' }),
 			botao(`${KPA}:res-recusar:${x.id}`, 'Recusar', { estilo: ButtonStyle.Danger, emoji: icone('fechar'), desativado: !aberto }),
 			botao(`${KPA}:res-entregue:${x.id}`, 'Marcar como entregue', { estilo: ButtonStyle.Primary, emoji: icone('pacote'), desativado: !aberto }),
-			botao(`${KPA}:res-abrir:${x.id}`, 'Abrir atendimento', { emoji: icone('chat'), desativado: x.status !== 'pendente' || !!x.canalId }),
+			botao(`${KPA}:res-abrir:${x.id}`, 'Abrir atendimento', { emoji: icone('chat'), desativado: !semAtendimento(x) }),
 		),
 	);
 	return painel(container(itens, corDe(guild.id)), linha(botao(`${KPA}:resgates:abertos:0`, 'Voltar', { emoji: icone('voltar') })));
@@ -943,6 +951,22 @@ async function tratarPainel(i: Componente) {
 					.addLabelComponents(rotulo('Códigos').setTextInputComponent(campo('codigos', { longo: true, obrigatorio: true, max: 4000 }))),
 			);
 		case 'rec-limpar': {
+			const r = lojaDe(guild.id).recompensas.find((x) => x.id === a);
+			if (r?.entrega.tipo !== 'codigo' || !r.entrega.codigos.length) return naRecompensa(a);
+			const n = r.entrega.codigos.length;
+			return mostrar(
+				i,
+				painelConfirmar({
+					emoji: icone('lixeira'),
+					titulo: `Apagar ${n === 1 ? 'o código' : `os ${n} códigos`} de ${trecho(r.nome, 60)}?`,
+					linhas: ['Eles somem do bot e não dá para recuperar. A recompensa fica sem estoque até você adicionar outros.', '-# Os códigos que já foram entregues continuam no histórico dos resgates.'],
+					sim: { id: `${KPA}:rec-limpar-sim:${a}`, rotulo: 'Sim, apagar' },
+					nao: { id: `${KPA}:rec:${a}` },
+					emojiVoltar: icone('voltar'),
+				}),
+			);
+		}
+		case 'rec-limpar-sim': {
 			try {
 				const n = transacao((t) => {
 					const r = recompensaNaTransacao(t, guild.id, a);
@@ -1103,7 +1127,8 @@ async function tratarPainel(i: Componente) {
 		case 'site':
 		case 'site-config':
 		case 'site-testar':
-		case 'site-tirar': {
+		case 'site-tirar':
+		case 'site-tirar-sim': {
 			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO());
 			if (acao === 'site') return mostrar(i, painelSite(guild));
 			if (acao === 'site-config') {
@@ -1122,6 +1147,19 @@ async function tratarPainel(i: Componente) {
 				await i.deferUpdate();
 				const r = await testarApiDoSite();
 				return mostrar(i, painelSite(guild, r.ok ? ok('A API de vínculos respondeu e aceitou o segredo do bot.') : `${icone('aviso')} ${maiuscula(r.motivo ?? 'erro')}.`));
+			}
+			if (acao === 'site-tirar') {
+				return mostrar(
+					i,
+					painelConfirmar({
+						emoji: icone('aviso'),
+						titulo: 'Desconectar a API de vínculos?',
+						linhas: ['Eu esqueço o endereço e o segredo, e paro de receber os vínculos novos do site. Para ligar de novo, você precisa colar o segredo outra vez.', '-# Os vínculos que já chegaram continuam valendo.'],
+						sim: { id: `${KPA}:site-tirar-sim`, rotulo: 'Sim, desconectar', emoji: icone('lixeira') },
+						nao: { id: `${KPA}:site` },
+						emojiVoltar: icone('voltar'),
+					}),
+				);
 			}
 			transacao((t) => {
 				t.e.config.site.url = null;

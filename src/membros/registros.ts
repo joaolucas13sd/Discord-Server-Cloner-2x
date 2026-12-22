@@ -1,6 +1,7 @@
 import { MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type GuildMember, type PartialGuildMember } from 'discord.js';
 import { obterConfig } from '../armazenamento';
 import { icone } from '../emojis';
+import { mandar } from '../util/discord';
 import { canalDeTexto, container, separador, texto } from '../util/ui';
 
 /** Registros de quem entra e sai do servidor (Configurações → Canais). */
@@ -82,11 +83,11 @@ const motivo = (e: unknown) => (e instanceof Error ? e.message : e);
 export async function registrarEntrada(m: GuildMember) {
 	const canal = canalDeTexto(m.guild, obterConfig(m.guild.id).canalEntradas ?? null);
 	if (!canal) return;
-	await canal.send(mensagemDeEntrada(m)).catch((e) => console.warn(`Não consegui registrar a entrada em "${m.guild.name}":`, motivo(e)));
+	await mandar(canal, mensagemDeEntrada(m)).catch((e) => console.warn(`Não consegui registrar a entrada em "${m.guild.name}":`, motivo(e)));
 }
 
 export async function registrarSaida(m: Membro) {
 	const canal = canalDeTexto(m.guild, obterConfig(m.guild.id).canalSaidas ?? null);
 	if (!canal) return;
-	await canal.send(mensagemDeSaida(m)).catch((e) => console.warn(`Não consegui registrar a saída em "${m.guild.name}":`, motivo(e)));
+	await mandar(canal, mensagemDeSaida(m)).catch((e) => console.warn(`Não consegui registrar a saída em "${m.guild.name}":`, motivo(e)));
 }

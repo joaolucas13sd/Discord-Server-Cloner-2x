@@ -16,6 +16,8 @@ import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
 import { icone, type NomeIcone } from '../emojis';
 import { nomesDasPerigosas, permissoesPerigosas } from '../permissoes';
 import type { ConfigAntiRaid, PunicaoAntiRaid, TipoProtecao } from '../tipos';
+import { insistir } from '../util/discord';
+import { buscarMembro } from '../util/membros';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -156,11 +158,12 @@ async function contar(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId: str
 				? `${lista.length} ${PROTECOES[tipo].feito} em 1 hora (limite: ${limite.porHora}/hora)`
 				: null;
 	if (!motivo) return;
-	const membro = await guild.members.fetch(executorId).catch(() => null);
+	const membro = await procurar(guild, executorId);
 	if (membro && ehImune(membro, c)) return;
 	const chavePunido = `${guild.id}:${executorId}`;
 	if (agora - (punidos.get(chavePunido) ?? 0) < MINUTO) return;
-	punidos.set(chavePunido, agora);
+	// Sem saber quem é, ainda não puni: a próxima ação dessa pessoa tenta de novo
+	if (membro !== undefined) punidos.set(chavePunido, agora);
 	const resultado = await punirExecutor(guild, c, membro, `Anti-Raid: ${PROTECOES[tipo].nome} acima do limite`);
 	console.warn(`Anti-Raid em "${guild.name}": ${membro?.user.tag ?? executorId} → ${motivo} → ${resultado}.`);
 	await registrar(guild, c.canalLogs, {
@@ -171,9 +174,13 @@ async function contar(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId: str
 	});
 }
 
+/** Quem fez (ou quem recebeu): null se já saiu; undefined se o Discord não respondeu, mesmo depois de insistir. */
+const procurar = (guild: Guild, id: string): Promise<GuildMember | null | undefined> => insistir(() => buscarMembro(guild, id), 2).catch(() => undefined);
+const NAO_RESPONDEU = 'o Discord não respondeu: confira e resolva na mão';
+
 /** Pune quem passou do limite. Devolve o que aconteceu, numa frase curta. */
-async function punirExecutor(guild: Guild, c: Readonly<ConfigAntiRaid>, membro: GuildMember | null, motivo: string): Promise<string> {
-	if (!membro) return 'a pessoa não está mais no servidor';
+async function punirExecutor(guild: Guild, c: Readonly<ConfigAntiRaid>, membro: GuildMember | null | undefined, motivo: string): Promise<string> {
+	if (!membro) return membro === null ? 'a pessoa não está mais no servidor' : NAO_RESPONDEU;
 	try {
 		switch (c.punicao) {
 			case 'banir':
@@ -205,10 +212,10 @@ async function punirExecutor(guild: Guild, c: Readonly<ConfigAntiRaid>, membro: 
 
 async function botAdicionado(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId: string, botId: string | null) {
 	if (!c.protecoes.bots.ativo || !botId) return;
-	const executor = await guild.members.fetch(executorId).catch(() => null);
+	const executor = await procurar(guild, executorId);
 	if (executor && (ehImune(executor, c) || executor.roles.cache.hasAny(...c.cargosBots))) return;
-	const bot = await guild.members.fetch(botId).catch(() => null);
-	let resultadoBot = 'o bot já tinha saído';
+	const bot = await procurar(guild, botId);
+	let resultadoBot = bot === null ? 'o bot já tinha saído' : NAO_RESPONDEU;
 	if (bot) {
 		resultadoBot = bot.kickable
 			? await bot.kick('Anti-Raid: bot adicionado por quem não tem permissão').then(
@@ -238,9 +245,9 @@ async function cargoDado(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId: 
 		.map((r) => guild.roles.cache.get(r.id))
 		.filter((r): r is Role => !!r && !r.managed && permissoesPerigosas(r).length > 0);
 	if (!perigosos.length) return;
-	const executor = await guild.members.fetch(executorId).catch(() => null);
+	const executor = await procurar(guild, executorId);
 	if (executor && ehImune(executor, c)) return;
-	const alvo = await guild.members.fetch(entrada.targetId).catch(() => null);
+	const alvo = await procurar(guild, entrada.targetId);
 	const meu = guild.members.me!.roles.highest;
 	const removiveis = perigosos.filter((r) => meu.comparePositionTo(r) > 0);
 	let resultado = removiveis.length ? '' : 'não consegui desfazer: o cargo está acima do meu';
@@ -249,7 +256,7 @@ async function cargoDado(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId: 
 			() => `${removiveis.map((r) => `<@&${r.id}>`).join(', ')} tirado(s) de volta`,
 			(e) => `não consegui desfazer: ${explicarErro(e)}`,
 		);
-	} else if (!alvo) resultado = 'a pessoa que recebeu já saiu do servidor';
+	} else if (!alvo) resultado = alvo === null ? 'a pessoa que recebeu já saiu do servidor' : NAO_RESPONDEU;
 	await registrar(guild, c.canalLogs, {
 		titulo: `${icone('raid')} Anti-Raid · Cargos Sensíveis`,
 		cor: 0xe67e22,
@@ -271,7 +278,7 @@ async function cargoMudou(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId:
 	const depois = BigInt(String(mudanca.new ?? '0'));
 	const ganhou = nomesDasPerigosas(depois & ~antes);
 	if (!ganhou.length) return;
-	const executor = await guild.members.fetch(executorId).catch(() => null);
+	const executor = await procurar(guild, executorId);
 	if (executor && ehImune(executor, c)) return;
 	const cargo = guild.roles.cache.get(entrada.targetId);
 	let resultado = 'o cargo já foi apagado';
@@ -295,7 +302,7 @@ async function servidorMudou(guild: Guild, c: Readonly<ConfigAntiRaid>, executor
 	if (!c.protegerUrl) return;
 	const mudanca = entrada.changes.find((x) => x.key === 'vanity_url_code');
 	if (!mudanca) return;
-	const executor = await guild.members.fetch(executorId).catch(() => null);
+	const executor = await procurar(guild, executorId);
 	if (executor && ehImune(executor, c)) return;
 	const antigo = typeof mudanca.old === 'string' ? mudanca.old : null;
 	const resultado = await punirExecutor(guild, c, executor, 'Anti-Raid: mudou o link personalizado do servidor');

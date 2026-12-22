@@ -167,6 +167,15 @@ export interface DadosTickets {
 	paineis: PainelDeTicket[];
 	abertos: Record<string, Ticket>;
 	fechados: TicketFechado[];
+	/** Canais de tickets fechados que ainda vou apagar. Fica salvo: um reinício ou uma falha não deixa o canal para trás. */
+	apagar: CanalParaApagar[];
+}
+
+export interface CanalParaApagar {
+	numero: number;
+	/** O canal do ticket e a call dele (cada um sai da lista quando some de verdade). */
+	canais: string[];
+	em: number;
 }
 
 export const novoIdCurto = () => randomBytes(3).toString('hex');
@@ -219,6 +228,7 @@ export const padraoTickets = (): DadosTickets => ({
 	paineis: [],
 	abertos: {},
 	fechados: [],
+	apagar: [],
 });
 
 /** Uma cópia dos tickets do servidor. Para mudar, use salvarTickets. */
@@ -226,6 +236,14 @@ export const lerTickets = (guildId: string) => lerModulo(guildId, MODULO_TICKETS
 /** Sem copiar (para olhar rápido). Não mude o objeto. */
 export const verTickets = (guildId: string) => verModulo<DadosTickets>(guildId, MODULO_TICKETS);
 export const servidoresComTickets = () => servidoresComModulo(MODULO_TICKETS);
+
+/** Lê, muda e salva de uma vez. Depois de um `await`, use isto: outro ticket pode ter mudado enquanto isso. */
+export function mudarTickets(guildId: string, mudar: (d: DadosTickets) => void): DadosTickets {
+	const d = lerTickets(guildId);
+	mudar(d);
+	salvarTickets(guildId, d);
+	return d;
+}
 
 export function salvarTickets(guildId: string, d: DadosTickets) {
 	if (d.fechados.length > GUARDAR_FECHADOS) d.fechados = d.fechados.slice(-GUARDAR_FECHADOS);

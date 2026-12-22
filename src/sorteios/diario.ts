@@ -1,11 +1,14 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { ButtonStyle, MessageFlags, PermissionFlagsBits, escapeMarkdown, type Client, type Guild } from 'discord.js';
+import { ButtonStyle, MessageFlags, escapeMarkdown, type Client, type Guild } from 'discord.js';
 import { FUSO, dataISO, hojeNoFuso, instanteLocal, partesNoFuso, somarDias } from '../agendamentos/tempo';
 import { LIMITE_SORTEIOS, apagarSorteio, atualizarSorteio, criarSorteio, lerModulo, obterSorteio, salvarModulo, servidoresComModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { buscarCatalogo, disponivel, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
 import { podeUsar } from '../permissoes';
 import type { CampoSorteavel, ConfigSorteioDiario, ProdutoSorteavel, Sorteio } from '../tipos';
+import { problemaDoCanal } from '../util/canais';
+import { insistir } from '../util/discord';
+import { buscarMembro } from '../util/membros';
 import { botao, canalDeTexto, container, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ID_SRTDM } from './ids';
@@ -380,14 +383,8 @@ export function comecarNoHorario(c: ConfigSorteioDiario, agora = Date.now()): bo
 /** O que falta para o sorteio diário funcionar (vazio = pronto). */
 export function pendenciasDoDiario(c: ConfigSorteioDiario, guild: Guild): string[] {
 	const falta: string[] = [];
-	const canal = canalDeTexto(guild, c.canalId);
-	if (!c.canalId) falta.push('escolher o canal');
-	else if (!canal) falta.push('escolher outro canal (o escolhido não existe mais)');
-	else {
-		const p = canal.permissionsFor(guild.members.me!);
-		const sem = [!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal', !p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens'].filter(Boolean);
-		if (sem.length) falta.push(`me dar permissão em ${canal}: ${sem.join(', ')}`);
-	}
+	const canal = problemaDoCanal(guild, c.canalId);
+	if (canal) falta.push(canal);
 	if (!c.produtos.length) falta.push('escolher os produtos');
 	else if (!c.produtos.some((p) => p.campos.length)) falta.push('escolher os campos dos produtos');
 	return falta;
@@ -510,7 +507,7 @@ export async function sortearDoDia(guild: Guild, { agora = Date.now(), sorteador
 /** Quem ligou o sorteio (se ainda pode mexer nos sorteios) ou o dono do servidor. */
 export async function quemCuida(guild: Guild, c: Pick<ConfigSorteioDiario, 'responsavel'>): Promise<string> {
 	if (c.responsavel) {
-		const membro = await guild.members.fetch(c.responsavel).catch(() => null);
+		const membro = await insistir(() => buscarMembro(guild, c.responsavel!), 1).catch(() => null);
 		if (membro && podeUsar(membro, 'sorteios')) return membro.id;
 	}
 	return guild.ownerId;

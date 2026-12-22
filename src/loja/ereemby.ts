@@ -190,7 +190,21 @@ async function pedir<T>(rota: string, params: Record<string, string | number> = 
 		throw new ErroDaLoja('a Ereemby pediu para esperar um pouco (muitas consultas)', 'limite', { status: 429, ...(Number.isFinite(esperar) && esperar > 0 ? { esperar } : {}) });
 	}
 	if (!r.ok) throw new ErroDaLoja(`a Ereemby respondeu com o erro ${r.status}`, 'fora', { status: r.status });
-	return (await r.json()) as T;
+	if (escrita) {
+		// Uma escrita aceita já valeu: ninguém usa o corpo dela (que pode vir vazio ou cortado)
+		await r.arrayBuffer().catch(() => {});
+		return undefined as T;
+	}
+	return lerJson<T>(r);
+}
+
+/** O JSON de uma resposta aceita. Vazio ou cortado no meio conta como falta de resposta (dá para tentar de novo). */
+export async function lerJson<T>(r: Response): Promise<T> {
+	try {
+		return (await r.json()) as T;
+	} catch {
+		throw new ErroDaLoja('a resposta da Ereemby chegou incompleta', 'fora');
+	}
 }
 
 /** Junta todas as páginas de uma lista, já trocando cada item pela versão guardada (sem a descrição). */

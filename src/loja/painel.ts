@@ -16,7 +16,9 @@ import { icone, type NomeIcone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot } from '../permissoes';
 import type { ConfigJogos, ConfigPostagem, ConfigProdutos, TextosDoJogo } from '../tipos';
+import { permissoesFaltando } from '../util/canais';
 import {
+	painelConfirmar,
 	TIPOS_DE_CANAL,
 	botao,
 	campo,
@@ -114,7 +116,7 @@ import {
 	pendenciasDosPosts,
 	postDaConta,
 	postarAgora,
-	problemaDoCanal,
+	problemaDoCanalDosPosts,
 	produtosParaPostar,
 	salvarProdutos,
 	sugerirProdutos,
@@ -242,7 +244,7 @@ export function avisoDoCargo(guild: Guild, cfg: Pick<ConfigPostagem, 'cargoId' |
 	if (cargo.mentionable) return null;
 	const eu = guild.members.me;
 	const canal = canalDeTexto(guild, cfg.canalId);
-	const pode = eu && (canal ? canal.permissionsFor(eu).has(PermissionFlagsBits.MentionEveryone) : eu.permissions.has(PermissionFlagsBits.MentionEveryone));
+	const pode = eu && (canal ? !permissoesFaltando(guild, canal, ['MentionEveryone']).length : eu.permissions.has(PermissionFlagsBits.MentionEveryone));
 	return pode
 		? null
 		: `${icone('aviso')} ${cargo} não vai ser notificado: ative **Permitir que todos @mencionem este cargo** nele, ou me dê a permissão **Mencionar @everyone, @here e todos os cargos**.`;
@@ -367,7 +369,7 @@ export function painelTipo(guild: Guild, tipo: TipoDePost, aviso?: string): Pain
 			linha(
 				lista(`${ID_PROD.postar}:${tipo}`, ...aVenda.map((x) => opcao(x.id, nomeDoItem(x, tipo), { emoji: icone(t.icone), descricao: descricaoDoItem(x) })))
 					.setPlaceholder('Escolha um item para postar…')
-					.setDisabled(!!problemaDoCanal(guild, cfg)),
+					.setDisabled(!!problemaDoCanalDosPosts(guild, cfg)),
 			),
 		);
 	}
@@ -559,6 +561,10 @@ function aplicarEscolha(cfg: ConfigPostagem, cat: Catalogo, pagina: number, valo
 	return { produtos, aviso: avisos.join('\n') };
 }
 
+/** O dono do bot mandou o formulário da chave vazio, com uma chave guardada pelo painel: quer tirar ela (eu pergunto antes). */
+const pediuParaTirar = async (i: ModalSubmitInteraction<'cached'>, origem: string | null) =>
+	origem === 'painel' && !i.fields.getTextInputValue('chave').trim() && (await ehDonoDoBot(i.client, i.user.id));
+
 /** O formulário da chave da loja (o Tema da loja usa o mesmo, com outro customId). */
 export function modalChave(temChave: boolean, customId: string = MODAL_PROD.chave) {
 	const linhas = [
@@ -611,16 +617,12 @@ export function modalBrawl(temChave: boolean) {
 		);
 }
 
-/** A chave colada no formulário: confere na API do Brawl Stars antes de guardar. Vazio tira a chave. */
+/** A chave colada no formulário: confere na API do Brawl Stars antes de guardar. */
 async function usarChaveDoBrawl(i: ModalSubmitInteraction<'cached'>): Promise<string> {
 	if (!(await ehDonoDoBot(i.client, i.user.id))) return SO_O_DONO_BRAWL();
 	if (origemDaChaveDoBrawl() === 'env') return BRAWL_NO_ENV();
 	const chave = i.fields.getTextInputValue('chave').trim();
-	if (!chave) {
-		if (origemDaChaveDoBrawl() !== 'painel') return `${icone('aviso')} Cole o token da chave do Brawl Stars.`;
-		desconectarBrawl();
-		return `${icone('cor_vermelho')} Chave do Brawl Stars tirada. Os próximos posts de contas de Brawl Stars mostram só a lista da descrição.`;
-	}
+	if (!chave) return `${icone('aviso')} Cole o token da chave do Brawl Stars.`;
 	if (/\s/.test(chave)) return `${icone('aviso')} O token não tem espaços nem quebras de linha: copie de novo, só o token.`;
 	await i.deferUpdate();
 	try {
@@ -632,6 +634,19 @@ async function usarChaveDoBrawl(i: ModalSubmitInteraction<'cached'>): Promise<st
 }
 
 async function salvarChaveDoBrawl(i: ModalSubmitInteraction<'cached'>) {
+	if (await pediuParaTirar(i, origemDaChaveDoBrawl())) {
+		return mostrar(
+			i,
+			painelConfirmar({
+				emoji: icone('chave'),
+				titulo: 'Tirar a chave do Brawl Stars?',
+				linhas: ['Os próximos posts de contas de Brawl Stars mostram só a lista da descrição, sem os botões **Brawlers** e **Classes**.', '-# Para voltar atrás, será preciso colar uma chave de novo.'],
+				sim: { id: `${ID_PROD.brawlTirar}:contas`, rotulo: 'Tirar chave' },
+				nao: { id: `${ID_PROD.tipo}:contas` },
+				emojiVoltar: icone('voltar'),
+			}),
+		);
+	}
 	const aviso = await usarChaveDoBrawl(i);
 	return mostrar(i, painelTipo(i.guild, 'contas', aviso));
 }
@@ -722,6 +737,11 @@ async function tratarPainel(i: Componente) {
 		if (origemDaChave() === 'env') return mostrar(i, painelProdutos(i.guild, CHAVE_NO_ENV()));
 		return i.showModal(modalChave(origemDaChave() === 'painel'));
 	}
+	if (`prod:${acao}` === ID_PROD.desconectar) {
+		if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, painelProdutos(i.guild, SO_O_DONO()));
+		if (origemDaChave() === 'painel') desconectarLoja();
+		return mostrar(i, painelProdutos(i.guild, `${icone('cor_vermelho')} Loja desconectada. Tudo o que lê a loja para até ela ser conectada de novo.`));
+	}
 	if (!ehTipo(tipo)) return;
 	const t = TEXTOS[tipo];
 	const voltar = (aviso?: string) => mostrar(i, painelTipo(i.guild, tipo, aviso));
@@ -735,6 +755,11 @@ async function tratarPainel(i: Componente) {
 			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO_BRAWL());
 			if (origemDaChaveDoBrawl() === 'env') return voltar(BRAWL_NO_ENV());
 			return i.showModal(modalBrawl(origemDaChaveDoBrawl() === 'painel'));
+		}
+		case ID_PROD.brawlTirar: {
+			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO_BRAWL());
+			if (origemDaChaveDoBrawl() === 'painel') desconectarBrawl();
+			return voltar(`${icone('cor_vermelho')} Chave do Brawl Stars tirada. Os próximos posts de contas de Brawl Stars mostram só a lista da descrição.`);
 		}
 
 		case ID_PROD.ligar: {
@@ -770,7 +795,7 @@ async function tratarPainel(i: Componente) {
 			c[tipo].canalId = i.values[0] ?? null;
 			c[tipo].ultimoErro = null;
 			salvarProdutos(i.guildId, c);
-			const problema = problemaDoCanal(i.guild, c[tipo]);
+			const problema = problemaDoCanalDosPosts(i.guild, c[tipo]);
 			return voltar(problema ? `${icone('aviso')} Canal salvo, mas falta ${problema}.` : `${icone('sucesso')} Os posts de ${t.nome} vão sair em <#${c[tipo].canalId}>.`);
 		}
 		case ID_PROD.cargo: {
@@ -797,7 +822,20 @@ async function tratarPainel(i: Componente) {
 			tentativasTextos.delete(chave);
 			return i.showModal(modalTextos(tipo, t ?? lerProdutos(i.guildId)[tipo].textos));
 		}
-		case ID_PROD.padrao: {
+		case ID_PROD.padrao:
+			if (!temAparencia(tipo)) return;
+			return mostrar(
+				i,
+				painelConfirmar({
+					emoji: icone('repetir'),
+					titulo: 'Voltar ao padrão?',
+					linhas: [`Os textos, o botão e a cor que você escolheu para os posts de ${t.nome} são apagados.`, '-# Os posts que já saíram não mudam.'],
+					sim: { id: `${ID_PROD.padraoSim}:${tipo}`, rotulo: 'Restaurar padrão' },
+					nao: { id: `${ID_PROD.aparencia}:${tipo}` },
+					emojiVoltar: icone('voltar'),
+				}),
+			);
+		case ID_PROD.padraoSim: {
 			if (!temAparencia(tipo)) return;
 			const c = lerProdutos(i.guildId);
 			c[tipo].textos = { ...APARENCIA[tipo].padrao };
@@ -907,18 +945,14 @@ async function tratarPainel(i: Componente) {
 }
 
 /**
- * A chave colada no formulário: confere na Ereemby antes de guardar. Vazio desconecta. Devolve o
- * aviso para mostrar no painel (`depois`: o que fazer em seguida, quando a loja conecta).
+ * A chave colada no formulário: confere na Ereemby antes de guardar. Devolve o aviso para mostrar no
+ * painel (`depois`: o que fazer em seguida, quando a loja conecta).
  */
 export async function usarChaveDoFormulario(i: ModalSubmitInteraction<'cached'>, depois = ''): Promise<string> {
 	if (!(await ehDonoDoBot(i.client, i.user.id))) return SO_O_DONO();
 	if (origemDaChave() === 'env') return CHAVE_NO_ENV();
 	const chave = i.fields.getTextInputValue('chave').trim();
-	if (!chave) {
-		if (origemDaChave() !== 'painel') return `${icone('aviso')} Cole a chave da API para conectar a loja.`;
-		desconectarLoja();
-		return `${icone('cor_vermelho')} Loja desconectada. Os posts de produtos e o sorteio diário param até a loja ser conectada de novo.`;
-	}
+	if (!chave) return `${icone('aviso')} Cole a chave da API para conectar a loja.`;
 	if (/\s/.test(chave)) return `${icone('aviso')} A chave não tem espaços: copie de novo, só a chave.`;
 	await i.deferUpdate();
 	try {
@@ -930,6 +964,22 @@ export async function usarChaveDoFormulario(i: ModalSubmitInteraction<'cached'>,
 }
 
 async function salvarChave(i: ModalSubmitInteraction<'cached'>) {
+	if (await pediuParaTirar(i, origemDaChave())) {
+		return mostrar(
+			i,
+			painelConfirmar({
+				emoji: icone('loja'),
+				titulo: 'Desconectar a loja?',
+				linhas: [
+					'Param até a loja ser conectada de novo: os posts de produtos, jogos e contas, as vendas, o canal de compras, a divulgação, as atualizações, o sorteio diário e os pontos das compras novas.',
+					'-# As configurações continuam salvas. Para conectar de novo, será preciso colar uma chave da API.',
+				],
+				sim: { id: ID_PROD.desconectar, rotulo: 'Desconectar loja' },
+				nao: { id: ID_PROD.inicio },
+				emojiVoltar: icone('voltar'),
+			}),
+		);
+	}
 	const aviso = await usarChaveDoFormulario(i, ' Agora abra **Jogos** ou **Contas**.');
 	return mostrar(i, painelProdutos(i.guild, aviso));
 }

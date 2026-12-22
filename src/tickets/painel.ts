@@ -22,6 +22,7 @@ import { CAMPOS_DA_MEMORIA, MAX_PERMANENTE, MAX_VERSOES, lerMemoria, textoPerman
 import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, respondeTodas, usoDeHoje, verIa, type Licao } from '../ia/dados';
 import { ID_PAINEL } from '../painel/ids';
 import { cargosDeSuporte } from '../permissoes';
+import { ENVIAR, avisoDoCanal } from '../util/canais';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -32,6 +33,7 @@ import {
 	lista,
 	opcao,
 	painel,
+	painelConfirmar,
 	rotulo,
 	secao,
 	separador,
@@ -381,6 +383,27 @@ export function telaDaOpcao(guild: Guild, painelId: string, opcaoId: string, avi
 	);
 }
 
+/** Tirar a opção leva junto o formulário, os cargos e os textos dela: pergunto antes. */
+export function telaRemoverOpcao(guild: Guild, painelId: string, opcaoId: string): Painel | null {
+	const d = dados(guild.id);
+	const o = acharOpcao(acharPainel(d, painelId), opcaoId);
+	if (!o) return null;
+	const abertos = Object.values(d.abertos).filter((t) => t.painelId === painelId && t.opcaoId === opcaoId).length;
+	return painelConfirmar({
+		emoji: icone('lixeira'),
+		emojiVoltar: icone('voltar'),
+		titulo: 'Remover a opção?',
+		linhas: [
+			`**${trecho(o.nome, 80)}** sai do painel, e os textos, os cargos, a categoria e o formulário dela são apagados.`,
+			abertos
+				? `-# ${plural(abertos, 'ticket aberto continua', 'tickets abertos continuam')}, mas sem os cargos próprios da opção (atende quem tem o Cargo de Suporte).`
+				: '-# Os tickets já fechados continuam nos registros.',
+		],
+		sim: { id: idO('removersim', painelId, opcaoId), rotulo: 'Sim, remover' },
+		nao: { id: idO('ver', painelId, opcaoId) },
+	});
+}
+
 // ---------- Formulários da opção ----------
 
 export function modalTextosDaOpcao(painelId: string, o: OpcaoDeTicket) {
@@ -440,6 +463,7 @@ export function telaConfig(guild: Guild, avisoNoTopo?: string): Painel {
 	const c = dados(guild.id).config;
 	const topo = [`## ${icone('configuracoes')} Configurações dos tickets`, '-# Valem para todos os painéis.'];
 	if (avisoNoTopo) topo.push(avisoNoTopo);
+	for (const a of [avisoDoCanal(guild, c.logsId, [...ENVIAR, 'AttachFiles']), avisoDoCanal(guild, c.avaliacoesId)]) if (a) topo.push(`-# ${a}`);
 	const tempos = [
 		plural(c.limitePorPessoa, 'ticket aberto por pessoa', 'tickets abertos por pessoa'),
 		c.espera ? `espera de ${c.espera} min entre um e outro` : 'sem espera entre um e outro',
@@ -934,6 +958,19 @@ export function telaLicao(guild: Guild, id: string, pagina: number, avisoNoTopo?
 			botao(`${ID_IAC.apagar}:${l.id}:${pagina}`, 'Apagar', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
 		),
 	);
+}
+
+export function telaApagarLicao(guild: Guild, id: string, pagina: number): Painel {
+	const l = verIa(guild.id).licoes.find((x) => x.id === id);
+	if (!l) return telaLicoes(guild, pagina, aviso('essa lição não existe mais'));
+	return painelConfirmar({
+		emoji: icone('lixeira'),
+		emojiVoltar: icone('voltar'),
+		titulo: 'Apagar a lição?',
+		linhas: [`**${trecho(l.problema, 200)}**`, `A IA deixa de saber responder isso.${l.origem === 'manual' ? ' Essa foi escrita pela equipe.' : ''}`],
+		sim: { id: `${ID_IAC.apagarSim}:${l.id}:${pagina}`, rotulo: 'Sim, apagar' },
+		nao: { id: `${ID_IAC.ver}:${l.id}:${pagina}` },
+	});
 }
 
 export function modalLicao(l?: Licao, pagina = 0) {

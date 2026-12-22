@@ -1,8 +1,5 @@
 import { randomBytes } from 'node:crypto';
 import {
-	DiscordAPIError,
-	PermissionFlagsBits,
-	RESTJSONErrorCodes,
 	ThreadAutoArchiveDuration,
 	type Client,
 	type Guild,
@@ -11,12 +8,16 @@ import {
 } from 'discord.js';
 import { imagemExiste } from '../armazenamento';
 import { icone } from '../emojis';
+import { ENVIAR, permissoesFaltando, problemaDoCanal } from '../util/canais';
+import { esperaDaTentativa, falhaPassageira, recusado } from '../util/discord';
+import { buscarMembro, buscarUsuario } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import {
 	LIMITE_LEILOES,
 	MAX_DURACAO,
 	MAX_VALOR,
+	PASSOS_DO_FIM,
 	brl,
 	lerLeiloes,
 	lider,
@@ -26,6 +27,7 @@ import {
 	verLeiloes,
 	type Lance,
 	type Leilao,
+	type PassoDoFim,
 } from './dados';
 import {
 	anexosDoLeilao,
@@ -49,6 +51,8 @@ import {
 const INTERVALO_MAXIMO = 60 * 60_000;
 /** Espaço mínimo entre duas edições da mensagem do leilão (vários lances juntos viram uma edição). */
 export const ESPERA_EDICAO = 1500;
+/** Novas tentativas de contar o fim do leilão (perto de 6 horas ao todo). */
+const MAX_CONCLUIR = 16;
 /** Quem teve o lance coberto recebe no máximo uma DM por minuto de cada leilão. */
 const ESPERA_AVISO = 60_000;
 
@@ -91,22 +95,35 @@ export function reprogramarLeiloes() {
 	const agora = Date.now();
 	let proximo = agora + INTERVALO_MAXIMO;
 	for (const guildId of servidoresComLeiloes()) {
+		if (!servidor(guildId)) continue;
 		for (const l of Object.values(verLeiloes(guildId)?.leiloes ?? {})) {
-			if (l.status !== 'ativo' || ocupados.has(l.id)) continue;
-			if (l.terminaEm !== null) proximo = Math.min(proximo, l.terminaEm);
-			if (l.dole) proximo = Math.min(proximo, l.dole.proxima);
+			if (ocupados.has(l.id)) continue;
+			const quando = proximoPasso(l);
+			if (quando !== null) proximo = Math.min(proximo, quando);
+			if (l.status === 'ativo' && l.dole) proximo = Math.min(proximo, l.dole.proxima);
 		}
 	}
 	relogio = setTimeout(verificar, Math.max(proximo - agora + 50, 250));
 }
 
+/** Quando mexer nesse leilão de novo: encerrar (ou tentar outra vez) ou terminar de contar o resultado. */
+function proximoPasso(l: Leilao): number | null {
+	if (l.status === 'ativo') return l.terminaEm === null ? null : Math.max(l.terminaEm, l.adiado?.ate ?? 0);
+	return l.status === 'encerrado' && l.aConcluir ? l.aConcluir.ate : null;
+}
+
 function verificar() {
 	const agora = Date.now();
 	for (const guildId of servidoresComLeiloes()) {
+		// Fora do servidor não há o que fazer agora (nem o que ficar tentando)
+		if (!servidor(guildId)) continue;
 		for (const l of Object.values(verLeiloes(guildId)?.leiloes ?? {})) {
-			if (l.status !== 'ativo' || ocupados.has(l.id)) continue;
-			if (l.terminaEm !== null && l.terminaEm <= agora) void encerrarLeilao(guildId, l.id);
-			else if (l.dole && l.dole.proxima <= agora) void avancarDole(guildId, l.id);
+			if (ocupados.has(l.id)) continue;
+			const quando = proximoPasso(l);
+			let passo: Promise<unknown> | undefined;
+			if (quando !== null && quando <= agora) passo = l.status === 'ativo' ? encerrarLeilao(guildId, l.id) : retomarConclusao(guildId, l.id);
+			else if (l.status === 'ativo' && l.dole && l.dole.proxima <= agora) passo = avancarDole(guildId, l.id);
+			passo?.catch((e) => console.error(`Erro no leilão ${l.id}:`, e));
 		}
 	}
 	reprogramarLeiloes();
@@ -187,18 +204,8 @@ export function apagarLeilao(guildId: string, id: string): Resultado {
 /** O que falta para enviar o leilão (vazio = pronto). */
 export function pendenciasDoLeilao(l: Leilao, guild: Guild): string[] {
 	const falta: string[] = [];
-	const canal = canalDeTexto(guild, l.canalId);
-	if (!l.canalId) falta.push('escolher o canal');
-	else if (!canal) falta.push('escolher outro canal (o escolhido não existe mais)');
-	else {
-		const p = canal.permissionsFor(guild.members.me!);
-		const sem = [
-			!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
-			!p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens',
-			l.imagem && 'arquivo' in l.imagem && !p.has(PermissionFlagsBits.AttachFiles) && 'Anexar arquivos',
-		].filter(Boolean);
-		if (sem.length) falta.push(`me dar permissão em ${canal}: ${sem.join(', ')}`);
-	}
+	const canal = problemaDoCanal(guild, l.canalId, { precisa: l.imagem && 'arquivo' in l.imagem ? [...ENVIAR, 'AttachFiles'] : ENVIAR });
+	if (canal) falta.push(canal);
 	if (l.imagem && 'arquivo' in l.imagem && !imagemExiste(l.imagem.arquivo)) falta.push('escolher a imagem de novo (o arquivo sumiu)');
 	return falta;
 }
@@ -206,9 +213,7 @@ export function pendenciasDoLeilao(l: Leilao, guild: Guild): string[] {
 /** Sem a permissão de criar tópicos o leilão sai igual, só sem a "Discussão". */
 export function podeAbrirTopico(guild: Guild, canalId: string | null): boolean {
 	const canal = canalDeTexto(guild, canalId);
-	if (!canal) return false;
-	const p = canal.permissionsFor(guild.members.me!);
-	return p.has(PermissionFlagsBits.CreatePublicThreads) && p.has(PermissionFlagsBits.SendMessagesInThreads);
+	return !!canal && !permissoesFaltando(guild, canal, ['CreatePublicThreads', 'SendMessagesInThreads']).length;
 }
 
 async function abrirTopico(guild: Guild, msg: Message, l: Leilao) {
@@ -304,7 +309,7 @@ export async function atualizarMensagem(guild: Guild, id: string): Promise<boole
 	} catch (erro) {
 		// A imagem enviada é um anexo da mensagem: se o Discord não achar, vai de novo junto
 		const anexos = anexosDoLeilao(l);
-		if (anexos.length && erro instanceof DiscordAPIError && erro.code === RESTJSONErrorCodes.InvalidFormBodyOrContentType) {
+		if (anexos.length && recusado(erro)) {
 			return canal.messages.edit(l.mensagemId, { ...mensagemDoLeilao(l, guild, d.config), files: anexos, attachments: [] }).then(
 				() => true,
 				(e2) => {
@@ -332,12 +337,15 @@ export function atualizarMensagemEmBreve(guild: Guild, id: string) {
 	);
 }
 
-async function postarNoTopico(guild: Guild, l: Leilao, conteudo: string) {
+/** Escreve na "Discussão" do leilão. Lança se o Discord falhar (o tópico apagado não é erro). */
+async function escreverNoTopico(guild: Guild, l: Leilao, conteudo: string) {
 	if (!l.topicoId) return;
-	const topico = await guild.channels.fetch(l.topicoId).catch(() => null);
-	if (!topico?.isThread()) return;
-	await topico.send(avisoNoTopico(conteudo)).catch(() => {});
+	const topico = await guild.channels.fetch(l.topicoId);
+	if (topico?.isThread()) await topico.send(avisoNoTopico(conteudo));
 }
+
+/** O mesmo, para os avisos do meio do leilão: se não der, segue sem ele. */
+const postarNoTopico = (guild: Guild, l: Leilao, conteudo: string) => escreverNoTopico(guild, l, conteudo).catch(() => {});
 
 // ---------- Lances ----------
 
@@ -467,6 +475,7 @@ export function prorrogarLeilao(guild: Guild, id: string, ms: number): Resultado
 	const fim = Math.max(l.terminaEm ?? agora, agora) + ms;
 	if (fim - agora > MAX_DURACAO) return { erro: 'o leilão pode ir até 30 dias a partir de agora' };
 	l.terminaEm = fim;
+	l.adiado = null;
 	salvarLeiloes(guild.id, d);
 	reprogramarLeiloes();
 	atualizarMensagemEmBreve(guild, id);
@@ -514,14 +523,16 @@ export async function cancelarLeilao(guild: Guild, id: string): Promise<Resultad
 
 // ---------- Fim ----------
 
-/** O maior lance de quem ainda está no servidor (quem saiu perde a vez para o próximo). */
+/**
+ * O maior lance de quem ainda está no servidor (quem saiu perde a vez para o próximo). Lança quando
+ * o Discord não responde: sem saber se a pessoa está aqui, o item não pode ir para outra.
+ */
 async function escolherVencedor(guild: Guild, lances: Lance[]): Promise<{ userId: string; valor: number } | null> {
 	const vistos = new Set<string>();
 	for (const x of [...lances].reverse()) {
 		if (vistos.has(x.userId)) continue;
 		vistos.add(x.userId);
-		const membro = await guild.members.fetch(x.userId).catch(() => null);
-		if (membro) return { userId: x.userId, valor: x.valor };
+		if (await buscarMembro(guild, x.userId)) return { userId: x.userId, valor: x.valor };
 	}
 	return null;
 }
@@ -536,54 +547,113 @@ export async function encerrarLeilao(guildId: string, id: string, guildAqui?: Gu
 	const guild = guildAqui ?? servidor(guildId);
 	if (!guild) return { erro: 'não estou mais nesse servidor' };
 	if (ocupados.has(id)) return { erro: 'esse leilão já está sendo encerrado' };
-	const d = lerLeiloes(guildId);
-	const l = d.leiloes[id];
+	const l = lerLeiloes(guildId).leiloes[id];
 	if (!l || l.status !== 'ativo') return { erro: 'esse leilão não está acontecendo' };
 
 	ocupados.add(id);
 	try {
-		// Fecha os lances antes de esperar qualquer coisa
-		l.status = 'encerrado';
-		l.encerradoEm = Date.now();
-		l.dole = null;
-		salvarLeiloes(guildId, d);
-
-		const vencedor = await escolherVencedor(guild, l.lances);
-		const d2 = lerLeiloes(guildId);
-		const fim = d2.leiloes[id];
+		// Fecha os lances antes de esperar qualquer coisa. Ele só vira "encerrado" junto com o vencedor:
+		// se o bot desligar no meio, continua daqui quando voltar
+		const fechado = mudarLeilao(guildId, id, (x) => {
+			x.terminaEm = Math.min(x.terminaEm ?? Date.now(), Date.now());
+			x.dole = null;
+		})!;
+		let vencedor: Leilao['vencedor'];
+		try {
+			vencedor = await escolherVencedor(guild, fechado.lances);
+		} catch (e) {
+			const motivo = explicarErro(e);
+			mudarLeilao(guildId, id, (x) => {
+				const vezes = (x.adiado?.vezes ?? 0) + 1;
+				x.adiado = { vezes, motivo, ate: Date.now() + esperaDaTentativa(vezes) };
+			});
+			console.warn(`⚠️ O Discord não respondeu ao escolher o vencedor do leilão "${fechado.titulo}" (${motivo}). Os lances estão fechados; tento de novo.`);
+			return { erro: `o Discord não respondeu agora (${motivo}); os lances já fecharam e eu termino sozinho daqui a pouco` };
+		}
+		const d = lerLeiloes(guildId);
+		const fim = d.leiloes[id];
 		if (!fim) return { erro: 'o leilão foi apagado' };
+		if (fim.status !== 'ativo') return { erro: 'esse leilão não está mais acontecendo' };
+		fim.status = 'encerrado';
+		fim.encerradoEm = Date.now();
+		fim.adiado = null;
 		fim.vencedor = vencedor;
-		d2.config.estatisticas.encerrados++;
+		fim.aConcluir = { falta: PASSOS_DO_FIM.filter((p) => p !== 'vencedor' || vencedor), vezes: 0, ate: Date.now() };
+		d.config.estatisticas.encerrados++;
 		if (vencedor) {
-			d2.config.estatisticas.vendidos++;
-			d2.config.estatisticas.arrecadado += vencedor.valor;
+			d.config.estatisticas.vendidos++;
+			d.config.estatisticas.arrecadado += vencedor.valor;
 		}
-		salvarLeiloes(guildId, d2);
+		salvarLeiloes(guildId, d);
 		console.log(`Leilão "${fim.titulo}" encerrado em "${guild.name}": ${vencedor ? `vendido por ${brl(vencedor.valor)}` : 'sem vencedor'}.`);
+		await concluir(guild, id);
+		return { ok: true, l: lerLeiloes(guildId).leiloes[id] ?? fim };
+	} finally {
+		ocupados.delete(id);
+		reprogramarLeiloes();
+	}
+}
 
-		await atualizarMensagem(guild, id);
-		const canal = canalDeTexto(guild, fim.canalId);
-		if (canal) {
-			await canal
-				.send({ ...mensagemDoResultado(fim, guildId), ...(fim.mensagemId ? { reply: { messageReference: fim.mensagemId, failIfNotExists: false } } : {}) })
-				.catch((e) => console.warn('Não consegui anunciar o fim do leilão:', explicarErro(e)));
+/**
+ * Conta o fim do leilão no canal, no tópico e na DM de quem ganhou e de quem vendeu. Cada passo feito
+ * sai da lista salva, então um reinício no meio não repete nem esquece. Se o Discord falhar, tento de
+ * novo mais tarde; um "não pode" (DM fechada, canal apagado) não se repete.
+ */
+async function concluir(guild: Guild, id: string): Promise<void> {
+	const l = lerLeiloes(guild.id).leiloes[id];
+	if (!l?.aConcluir) return;
+	const { vencedor } = l;
+	const fazer: Record<PassoDoFim, () => Promise<unknown>> = {
+		canal: async () => {
+			await atualizarMensagem(guild, id);
+			await canalDeTexto(guild, l.canalId)?.send({
+				...mensagemDoResultado(l, guild.id),
+				...(l.mensagemId ? { reply: { messageReference: l.mensagemId, failIfNotExists: false } } : {}),
+			});
+		},
+		topico: () =>
+			escreverNoTopico(
+				guild,
+				l,
+				vencedor
+					? `### ${icone('trofeu')} Vendido!\n<@${vencedor.userId}> arrematou por **${brl(vencedor.valor)}**.`
+					: `### ${icone('info')} Leilão encerrado sem vencedor`,
+			),
+		vencedor: async () => {
+			if (!vencedor) return;
+			const usuario = await buscarUsuario(guild.client, vencedor.userId);
+			await usuario?.send(mensagemParaOVencedor(l, guild, lerLeiloes(guild.id).config, await nomeDe(guild, l.vendedorId)));
+		},
+		vendedor: async () => {
+			const usuario = await buscarUsuario(guild.client, l.vendedorId);
+			if (usuario && !usuario.bot) await usuario.send(mensagemParaOVendedor(l, guild, vencedor ? await nomeDe(guild, vencedor.userId) : null));
+		},
+	};
+	for (const passo of l.aConcluir.falta) {
+		try {
+			await fazer[passo]();
+		} catch (e) {
+			console.warn(`Não consegui contar o fim do leilão ${id} (${passo}):`, explicarErro(e));
+			if (falhaPassageira(e)) continue;
 		}
-		await postarNoTopico(
-			guild,
-			fim,
-			vencedor
-				? `### ${icone('trofeu')} Vendido!\n<@${vencedor.userId}> arrematou por **${brl(vencedor.valor)}**.`
-				: `### ${icone('info')} Leilão encerrado sem vencedor`,
-		);
-		if (vencedor) {
-			const usuario = await guild.client.users.fetch(vencedor.userId).catch(() => null);
-			await usuario?.send(mensagemParaOVencedor(fim, guild, d2.config, await nomeDe(guild, fim.vendedorId))).catch(() => {});
-		}
-		const vendedor = await guild.client.users.fetch(fim.vendedorId).catch(() => null);
-		if (vendedor && !vendedor.bot) {
-			await vendedor.send(mensagemParaOVendedor(fim, guild, vencedor ? await nomeDe(guild, vencedor.userId) : null)).catch(() => {});
-		}
-		return { ok: true, l: fim };
+		mudarLeilao(guild.id, id, (x) => {
+			if (x.aConcluir) x.aConcluir.falta = x.aConcluir.falta.filter((p) => p !== passo);
+		});
+	}
+	mudarLeilao(guild.id, id, (x) => {
+		if (!x.aConcluir) return;
+		const vezes = x.aConcluir.vezes + 1;
+		x.aConcluir = !x.aConcluir.falta.length || vezes > MAX_CONCLUIR ? null : { ...x.aConcluir, vezes, ate: Date.now() + esperaDaTentativa(vezes) };
+	});
+}
+
+/** Continua um leilão que terminou sem contar o resultado (o bot reiniciou no meio ou o Discord falhou). */
+async function retomarConclusao(guildId: string, id: string): Promise<void> {
+	const guild = servidor(guildId);
+	if (!guild || ocupados.has(id)) return;
+	ocupados.add(id);
+	try {
+		await concluir(guild, id);
 	} finally {
 		ocupados.delete(id);
 		reprogramarLeiloes();

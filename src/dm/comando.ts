@@ -21,6 +21,7 @@ import { LIMITE_TEXTO_V2, blocosDeTexto } from '../anuncio/mensagem';
 import { icone, trocarAtalhos } from '../emojis';
 import { botaoPainel } from '../painel/ids';
 import type { Funcao } from '../permissoes';
+import { buscarMembro } from '../util/membros';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
@@ -183,8 +184,7 @@ async function enviarDm(i: ModalSubmitInteraction<'cached'>) {
 	try {
 		const motivo = motivoParaNaoEnviar(usuario);
 		if (motivo) throw new ErroDeUsuario(motivo);
-		const membro = await i.guild.members.fetch(usuario.id).catch(() => null);
-		if (!membro) throw new ErroDeUsuario('essa pessoa não está no servidor');
+		if (!(await buscarMembro(i.guild, usuario.id))) throw new ErroDeUsuario('essa pessoa não está no servidor');
 		await usuario.send(montarDm(dados, i.guild, i.member));
 		console.log(`DM enviada para ${usuario.tag} por ${i.user.tag} em "${i.guild.name}".`);
 		await responder(painelEnviada(usuario));

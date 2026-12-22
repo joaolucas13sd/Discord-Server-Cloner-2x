@@ -1,4 +1,4 @@
-import { lerModulo, salvarModulo } from '../armazenamento';
+import { lerModulo, mudarModulo, salvarModulo } from '../armazenamento';
 
 /** Canal de compras: a configuração de cada servidor e o que já li dos pedidos da loja. */
 
@@ -32,12 +32,25 @@ export const padraoCompras = (): ConfigCompras => ({
 
 export const lerCompras = (guildId: string) => lerModulo(guildId, MODULO_COMPRAS, padraoCompras);
 export const salvarCompras = (guildId: string, c: ConfigCompras) => salvarModulo(guildId, MODULO_COMPRAS, c);
+/** Lê, muda e salva de uma vez. */
+export const mudarCompras = (guildId: string, mudar: (c: ConfigCompras) => void) => mudarModulo(guildId, MODULO_COMPRAS, padraoCompras, mudar);
 
 export interface LeituraDasCompras {
 	/** Até quando (ms) já li as compras: a próxima consulta começa um pouco antes disso. */
 	ate: number | null;
 	/** Compras já tratadas (id → pagamento em ms), para não postar duas vezes a mesma. */
 	vistas: Record<string, number>;
+	/** Compras que não chegaram a todos os destinos (o Discord falhou, ou faltava permissão): tento de novo por até uma hora. */
+	faltando: Record<string, CompraFaltando>;
 }
 
-export const padraoLeitura = (): LeituraDasCompras => ({ ate: null, vistas: {} });
+export interface CompraFaltando {
+	pagoEm: number;
+	/** Para onde ela ainda precisa ir: "<quem>:<servidor>". */
+	destinos: string[];
+	vezes: number;
+	/** Só tento de novo depois disso (ms). */
+	ate: number;
+}
+
+export const padraoLeitura = (): LeituraDasCompras => ({ ate: null, vistas: {}, faltando: {} });

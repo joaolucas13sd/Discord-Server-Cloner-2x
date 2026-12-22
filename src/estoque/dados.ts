@@ -121,14 +121,18 @@ export function novoIdDePedido(guildId: string): string {
 	return id;
 }
 
-/** Conta mais um no painel (se ele ainda existir). */
-function contar(guildId: string, painelId: string, campo: 'total' | 'avisados') {
+/** Lê, muda e salva um painel de uma vez (depois de um `await`, a cópia lida antes pode estar velha). undefined se ele foi apagado. */
+export function mudarPainel(guildId: string, painelId: string, mudar: (p: PainelDePedidos) => void): PainelDePedidos | undefined {
 	const c = lerConfig(guildId);
 	const painel = acharPainel(c, painelId);
-	if (!painel) return;
-	painel[campo]++;
+	if (!painel) return undefined;
+	mudar(painel);
 	salvarConfig(guildId, c);
+	return painel;
 }
+
+/** Conta mais um no painel (se ele ainda existir). */
+const contar = (guildId: string, painelId: string, campo: 'total' | 'avisados') => void mudarPainel(guildId, painelId, (p) => p[campo]++);
 
 /** Guarda o pedido (depois que ele chegou no canal de logs) e conta mais um no painel. */
 export function guardarPedido(guildId: string, p: PedidoEstoque) {

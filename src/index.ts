@@ -13,38 +13,22 @@ import {
 	Routes,
 	type APIApplication,
 } from 'discord.js';
-import { iniciarAgendador, pararAgendador } from './agendamentos/agendador';
 import { FUSO, nomeDoFuso } from './agendamentos/tempo';
 import { salvarPendencias } from './armazenamento';
 import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
 import { aoMensagemFeedback } from './automacoes/feedbacks';
-import { iniciarLock, pararLock } from './automacoes/lock';
-import { conferirSegundoBotDoEnv } from './automacoes/segundo-bot';
-import { aoEntrarNoServidor, iniciarBackups, pararBackups } from './backup/painel';
-import { retomarExclusoes } from './boas-vindas/evento';
+import { aoEntrarNoServidor } from './backup/painel';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
-import { aoMudarVoz, entrarNasCalls, pararCall } from './customizar/call';
-import { iniciarStatus, pararStatus } from './customizar/comando';
+import { aoMudarVoz, entrarNasCalls } from './customizar/call';
 import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
 import { estado } from './estado';
-import { iniciarBase, pararBase } from './ia/conhecimento';
-import { iniciarGroq, pararGroq } from './ia/groq';
-import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
-import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
-import { iniciarAvaliacoes, pararAvaliacoes } from './avaliacoes/canal';
-import { iniciarCompras, pararCompras } from './compras/canal';
-import { iniciarLeiloes, pararLeiloes } from './leilao/leiloeiro';
-import { iniciarProdutos, pararProdutos } from './loja/produtos';
-import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
 import { aoMensagemModeracao } from './protecao/moderacao';
-import { iniciarSorteioDiario, pararSorteioDiario } from './sorteios/diario';
-import { iniciarSorteador, pararSorteador } from './sorteios/sorteador';
-import { iniciarRelogioDosTickets, pararRelogioDosTickets } from './tickets/atendimento';
-import { iniciarVendas, pararVendas } from './vendas/vendas';
-import { aoApagarCanalDosTickets, aoMensagemTickets, iaEmUso } from './tickets/eventos';
+import { religar } from './religar';
+import { desligarServicos, ligarServicos } from './servicos';
+import { aoApagarCanalDosTickets, aoMensagemTickets } from './tickets/eventos';
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -96,28 +80,6 @@ function avisarIntents(p: Privilegiadas) {
 /** Cliente ligado agora (para desligar direito quando a hospedagem reiniciar o bot). */
 let clienteAtual: Client | undefined;
 
-/** Para os relógios do bot (mensagens automáticas, sorteios, sorteio diário, leilões, Lock-Unlock, status e call). */
-function pararRelogios() {
-	pararAgendador();
-	pararSorteador();
-	pararSorteioDiario();
-	pararLeiloes();
-	pararLock();
-	pararStatus();
-	pararCall();
-	pararProdutos();
-	pararDivulgacao();
-	pararCompras();
-	pararAvaliacoes();
-	pararVendas();
-	pararAtualizacoes();
-	pararBackups();
-	pararRelogioDosTickets();
-	pararBase();
-	pararGroq();
-	pararPontos();
-}
-
 async function iniciar(p: Privilegiadas): Promise<void> {
 	estado.intentMembros = p.membros;
 	estado.intentConteudo = p.conteudo;
@@ -163,7 +125,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		reiniciando = true;
 		console.warn('⚠️  O Discord recusou as intents privilegiadas. Ligando sem elas por enquanto...');
 		avisarIntents({ membros: false, conteudo: false });
-		pararRelogios();
+		desligarServicos();
 		await client.destroy();
 		await iniciar({ membros: false, conteudo: false });
 	};
@@ -173,29 +135,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 
 	client.once(Events.ClientReady, async (c) => {
 		console.log(`✅ Bot online como ${c.user.tag} em ${c.guilds.cache.size} servidor(es).`);
-		retomarExclusoes(c);
-		void entrarNasCalls(c);
-		iniciarAgendador(c);
-		iniciarSorteador(c);
-		iniciarSorteioDiario(c);
-		iniciarLeiloes(c);
-		iniciarLock(c);
-		iniciarStatus(c);
-		iniciarProdutos(c);
-		iniciarDivulgacao(c);
-		iniciarCompras(c);
-		iniciarAvaliacoes(c);
-		iniciarVendas(c);
-		iniciarAtualizacoes(c);
-		iniciarBackups(c);
-		iniciarRelogioDosTickets(c);
-		iniciarBase(c, () => iaEmUso(c));
-		// A IA grátis (Groq): confere os modelos da chave ao ligar e a cada 12 horas
-		iniciarGroq();
-		// Kiro Points: lê os pedidos aprovados na Ereemby, retoma resgates e atualiza as lojas
-		iniciarPontos(c);
-		// Enviar DM: com o token do segundo bot no .env, confiro ele em segundo plano
-		void conferirSegundoBotDoEnv();
+		ligarServicos(c);
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões, tickets e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
 		// Tema da loja: quando os ícones mudam de cor, as mensagens que o bot mantém ganham a cor nova
 		aoTrocarACorDosIcones(async () => {
@@ -272,7 +212,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 for (const sinal of ['SIGINT', 'SIGTERM'] as const) {
 	process.once(sinal, async () => {
 		console.log('Desligando o bot...');
-		pararRelogios();
+		desligarServicos();
 		salvarPendencias();
 		await clienteAtual?.destroy().catch(() => {});
 		process.exit(0);
@@ -280,13 +220,14 @@ for (const sinal of ['SIGINT', 'SIGTERM'] as const) {
 }
 process.on('unhandledRejection', (e) => console.error('Erro não tratado:', e));
 process.on('uncaughtException', (e) => {
-	// Sai com erro para a hospedagem religar o bot do zero (salvando o que estava pendente)
+	// Recomeça do zero, salvando o que estava pendente (se não der, sai com erro para a hospedagem religar)
 	console.error('Erro inesperado, o bot vai reiniciar:', e);
 	try {
 		salvarPendencias();
 	} catch {
 		/* nada a fazer */
 	}
+	religar();
 	process.exit(1);
 });
 
@@ -299,6 +240,9 @@ intentsAtivadas()
 		console.error('Não consegui ligar o bot:', mensagemDe(e));
 		if (e instanceof Error && /token/i.test(e.message)) {
 			console.error('Confira o DISCORD_TOKEN no arquivo .env (Developer Portal → Bot → Reset Token).');
+		} else {
+			// Discord ou internet fora do ar: tento de novo daqui a pouco, em vez de ficar desligado
+			religar();
 		}
 		process.exit(1);
 	});

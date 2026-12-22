@@ -3,7 +3,6 @@ import {
 	ChannelSelectMenuBuilder,
 	InteractionContextType,
 	ModalBuilder,
-	PermissionFlagsBits,
 	SlashCommandBuilder,
 	type ButtonInteraction,
 	type ChatInputCommandInteraction,
@@ -15,6 +14,7 @@ import { estado } from '../estado';
 import { botaoPainel } from '../painel/ids';
 import type { Funcao } from '../permissoes';
 import type { ConfigBoasVindas } from '../tipos';
+import { problemaDoCanal } from '../util/canais';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
@@ -96,16 +96,8 @@ const duracaoCurta = (s: number) => (s % 3600 === 0 ? `${s / 3600}h` : s % 60 ==
 function pendencias(config: ConfigBoasVindas, guild: Guild): string[] {
 	const falta: string[] = [];
 	if (!config.mensagem.trim()) falta.push('escrever a mensagem');
-	const canal = canalDeTexto(guild, config.canalId);
-	if (!config.canalId) falta.push('escolher o canal');
-	else if (!canal) falta.push('escolher outro canal (o escolhido não existe mais)');
-	else {
-		const permissoes = canal.permissionsFor(guild.members.me!);
-		const semPermissao: string[] = [];
-		if (!permissoes.has(PermissionFlagsBits.ViewChannel)) semPermissao.push('Ver canal');
-		if (!permissoes.has(PermissionFlagsBits.SendMessages)) semPermissao.push('Enviar mensagens');
-		if (semPermissao.length) falta.push(`me dar permissão em ${canal}: ${semPermissao.join(', ')}`);
-	}
+	const canal = problemaDoCanal(guild, config.canalId);
+	if (canal) falta.push(canal);
 	return falta;
 }
 
@@ -243,9 +235,9 @@ export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 /** Trata botões e formulários do /boas_vindas. Devolve false se a interação não for daqui. */
 export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('bv:')) return false;
-	const config = configAtual(i.guildId);
 
 	if (i.isButton()) {
+		const config = configAtual(i.guildId);
 		const atualizar = (aviso?: string) =>
 			i.update({ ...painelBoasVindas(config, i.guild, aviso), flags: FLAGS_PAINEL });
 		switch (i.customId) {
@@ -281,6 +273,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 
 	if (i.isModalSubmit() && i.isFromMessage()) {
 		await i.deferUpdate();
+		const config = configAtual(i.guildId);
 		let aviso: string | undefined;
 		switch (i.customId) {
 			case MODAL.mensagem:

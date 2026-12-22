@@ -1,4 +1,5 @@
 import {
+	ButtonStyle,
 	ChannelType,
 	InteractionContextType,
 	SlashCommandBuilder,
@@ -32,7 +33,7 @@ import {
 import { icone, recarregarEmojisDoApp } from '../emojis';
 import type { Funcao } from '../permissoes';
 import type { Agendamento, AnuncioComEnvio, Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
-import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, trecho, type Interacao, type Painel } from '../util/ui';
+import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, painelConfirmar, trecho, type Interacao, type Painel } from '../util/ui';
 import {
 	ErroDeUsuario,
 	LIMITE_IMAGEM_MB,
@@ -94,6 +95,21 @@ function pegarTentativa(i: Qualquer, formulario: string) {
 	return t;
 }
 
+/** Já tem um anúncio começado: pergunto antes de trocar ele por outro. */
+function vaiPerderORascunho(i: Qualquer): boolean {
+	const r = obterRascunho(i.guildId, i.user.id);
+	return !!r && temConteudo(r);
+}
+const confirmarTroca = (titulo: string, simId: string, rotulo: string) =>
+	painelConfirmar({
+		emoji: icone('aviso'),
+		titulo,
+		linhas: ['O anúncio que você estava montando é apagado.', '-# Para guardar ele, volte, toque em **Continuar** e depois em **Salvar modelo**.'],
+		sim: { id: simId, rotulo, emoji: icone('lixeira') },
+		nao: { id: ID.voltar },
+		emojiVoltar: icone('voltar'),
+	});
+
 /** Evita enviar o mesmo anúncio duas vezes com um clique duplo. */
 const enviando = new Set<string>();
 
@@ -135,20 +151,30 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 		if (!r.botoes[indice]) return atualizar(i, painelEditor(r, ctx(i)));
 		return i.showModal(modalBotao(r, indice, pegarTentativa(i, `botao:${indice}`)));
 	}
+	if (i.customId.startsWith(`${ID.usarModeloSim}:`)) return usarModelo(i, i.customId.slice(ID.usarModeloSim.length + 1));
 
 	switch (i.customId) {
 		case ID.voltar:
 			return atualizar(i, inicio(i));
 		case ID.novo:
+			if (vaiPerderORascunho(i)) return atualizar(i, confirmarTroca('Começar outro anúncio?', ID.novoSim, 'Começar outro'));
+			return atualizar(i, painelEditor(rascunhoVazio(), ctx(i)));
+		case ID.novoSim:
 			apagarRascunho(i.guildId, i.user.id);
 			return atualizar(i, painelEditor(rascunhoVazio(), ctx(i)));
 		case ID.continuar:
 			return atualizar(i, painelEditor(r, ctx(i)));
 		case ID.descartar:
+			return atualizar(i, confirmarTroca('Descartar o rascunho?', ID.descartarSim, 'Descartar'));
+		case ID.descartarSim:
 			apagarRascunho(i.guildId, i.user.id);
 			return atualizar(i, painelEditor(rascunhoVazio(), ctx(i, `${icone('lixeira')} Rascunho descartado. Começando do zero.`)));
-		case ID.reaproveitar: {
+		case ID.reaproveitar:
+		case ID.reaproveitarSim: {
 			const enviado = obterEnviado(i.guildId, i.user.id);
+			if (enviado && i.customId === ID.reaproveitar && vaiPerderORascunho(i)) {
+				return atualizar(i, confirmarTroca('Trocar pelo último enviado?', ID.reaproveitarSim, 'Trocar'));
+			}
 			if (!enviado) return atualizar(i, inicio(i, `${icone('aviso')} Não encontrei o último anúncio enviado.`));
 			const copia = semEdicao(structuredClone(enviado));
 			salvarRascunho(i.guildId, i.user.id, copia);
@@ -182,6 +208,23 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 		case ID.previa:
 			return mostrarPrevia(i, r);
 		case ID.enviar:
+			// Avisa todo mundo de uma vez, e não dá para desfazer
+			if ((r.mencao === 'everyone' || r.mencao === 'here') && !pendencias(r, i.guild, i.member).length) {
+				return atualizar(
+					i,
+					painelConfirmar({
+						emoji: icone('sino'),
+						titulo: `Enviar marcando @${r.mencao}?`,
+						linhas: [`O anúncio sai agora em <#${r.canalId}> e avisa ${r.mencao === 'everyone' ? 'todo mundo do servidor' : 'todo mundo que está online'}.`],
+						sim: { id: ID.enviarSim, rotulo: 'Enviar agora', emoji: icone('enviar'), estilo: ButtonStyle.Success },
+						nao: { id: ID.continuar },
+						emojiVoltar: icone('voltar'),
+						cor: COR_ATENCAO,
+					}),
+				);
+			}
+			return enviar(i, r);
+		case ID.enviarSim:
 			return enviar(i, r);
 		case ID.icones:
 			return i.reply({ ...painelIcones(), flags: FLAGS_PAINEL_NOVO });
@@ -211,12 +254,17 @@ async function tratarLista(i: StringSelectMenuInteraction<'cached'>) {
 		return atualizar(i, painelEditor(r, ctx(i)));
 	}
 	if (i.customId === ID.usarModelo) {
-		const modelo = listarModelos(i.guildId).find((m) => m.nome === valor);
-		if (!modelo) return atualizar(i, inicio(i, `${icone('aviso')} Esse modelo não existe mais.`));
-		const r: Rascunho = { ...rascunhoVazio(), ...extrairAnuncio(modelo.anuncio), modelo: modelo.nome };
-		salvarRascunho(i.guildId, i.user.id, r);
-		return atualizar(i, painelEditor(r, ctx(i, `${icone('modelo')} Modelo “${trecho(modelo.nome)}” carregado.`)));
+		if (vaiPerderORascunho(i)) return atualizar(i, confirmarTroca(`Trocar pelo modelo “${trecho(valor)}”?`, `${ID.usarModeloSim}:${valor}`, 'Trocar'));
+		return usarModelo(i, valor);
 	}
+}
+
+function usarModelo(i: Componente, nome: string) {
+	const modelo = listarModelos(i.guildId).find((m) => m.nome === nome);
+	if (!modelo) return atualizar(i, inicio(i, `${icone('aviso')} Esse modelo não existe mais.`));
+	const r: Rascunho = { ...rascunhoVazio(), ...extrairAnuncio(modelo.anuncio), modelo: modelo.nome };
+	salvarRascunho(i.guildId, i.user.id, r);
+	return atualizar(i, painelEditor(r, ctx(i, `${icone('modelo')} Modelo “${trecho(modelo.nome)}” carregado.`)));
 }
 
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
@@ -491,10 +539,11 @@ async function enviar(i: ButtonInteraction<'cached'>, r: Rascunho) {
 	if (pendencias(r, i.guild, i.member).length) return atualizar(i, painelEditor(r, ctx(i)));
 
 	enviando.add(chave);
+	let enviado: Parameters<typeof painelEnviado>[0];
 	try {
 		await i.deferUpdate();
 		const canal = canalDeTexto(i.guild, r.canalId)!;
-		const msg = await enviarNoCanal(canal, montarMensagem(r, { guild: i.guild }));
+		const msg = await enviarNoCanal(canal, montarMensagem(r, { guild: i.guild }), i.id);
 
 		let publicado: boolean | null = null;
 		if (r.publicar && canal.type === ChannelType.GuildAnnouncement) {
@@ -504,13 +553,16 @@ async function enviar(i: ButtonInteraction<'cached'>, r: Rascunho) {
 			);
 		}
 		marcarComoEnviado(i.guildId, i.user.id, semEdicao(r));
-		await editar(i, painelEnviado({ url: msg.url, canalId: canal.id, publicado }));
+		enviado = { url: msg.url, canalId: canal.id, publicado };
 	} catch (e) {
 		console.error('Erro ao enviar anúncio:', e);
 		await editar(i, painelEditor(r, ctx(i, `${icone('aviso')} Não consegui enviar: ${explicarErro(e)}.`)));
+		return;
 	} finally {
 		enviando.delete(chave);
 	}
+	// O anúncio já saiu: se só o painel não atualizar, não digo que o envio falhou
+	await editar(i, painelEnviado(enviado)).catch((e) => console.warn('O anúncio saiu, mas não consegui atualizar o painel:', explicarErro(e)));
 }
 
 function novoIdDeAgendamento(): string {
@@ -548,6 +600,7 @@ async function agendar(i: ModalSubmitInteraction<'cached'>, r: Rascunho) {
 			a.mensagem = mensagem;
 			a.apagarAnterior = lido.apagarAnterior;
 			a.proximoEnvio = lido.proximo;
+			a.novaTentativa = null;
 			a.ativo = true;
 			a.atualizadoEm = agora;
 		});

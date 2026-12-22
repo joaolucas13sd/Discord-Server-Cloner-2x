@@ -3,11 +3,9 @@ import {
 	ButtonBuilder,
 	ButtonStyle,
 	ChannelType,
-	DiscordAPIError,
 	MediaGalleryBuilder,
 	MessageFlags,
 	PermissionFlagsBits,
-	RESTJSONErrorCodes,
 	type Client,
 	type Guild,
 	type Message,
@@ -15,7 +13,7 @@ import {
 import { corDoTema, icone } from '../emojis';
 import { comTrava } from '../loja/produtos';
 import { textoSeguro } from '../loja/regras-do-discord';
-import { apagarMensagem } from '../util/discord';
+import { apagarMensagem, sumiu } from '../util/discord';
 import { botao, canalDeTexto, container, linha, lista, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { curto, dadosDaLoja, linkValido, type DadosDaLoja } from '../vendas/catalogo';
@@ -162,7 +160,6 @@ export const assinaturaDe = (m: { components: { toJSON(): unknown }[] }) =>
 		.update(JSON.stringify(m.components.map((c) => c.toJSON())))
 		.digest('hex');
 
-const sumiu = (e: unknown) => e instanceof DiscordAPIError && (e.code === RESTJSONErrorCodes.UnknownMessage || e.code === RESTJSONErrorCodes.UnknownChannel);
 const travar = <T>(guildId: string, fazer: () => Promise<T>) => comTrava(`kp:${guildId}`, fazer);
 
 /** O que falta para publicar a loja (vazio = dá). */

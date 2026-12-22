@@ -34,6 +34,7 @@ import {
 	mostrar,
 	opcao,
 	painel,
+	painelConfirmar,
 	rotulo,
 	texto,
 	trecho,
@@ -41,6 +42,7 @@ import {
 	type Interacao,
 	type Painel,
 } from '../util/ui';
+import { mandarNaDm } from '../util/membros';
 import { ErroDeUsuario, LIMITE_IMAGEM_MB, baixarImagem, ehAnexoDoDiscord, ehLinkDeImagem, explicarErro, lerCorHex, lerEmoji, lerLink } from '../util/validacao';
 import {
 	ESPERA_AVISAR,
@@ -50,6 +52,7 @@ import {
 	alternarCall,
 	assumirTicket,
 	atualizarAbertura,
+	cargosQueAtendem,
 	chamarEquipe,
 	ehDaEquipe,
 	estaFechando,
@@ -96,9 +99,8 @@ import { ACAO, ID_IAC, ID_TKC, ID_TKT, ID_TKTDM, MODAL_TKT } from './ids';
 import { avaliacaoNoCanal, avaliacaoRecebida, avisoNoTicket, dmDoProduto, mensagemDoPainel, painelDaEquipe } from './mensagens';
 import { apagarMensagemDoPainel, atualizarPainelEmBreve, atualizarPaineisEmBreve, enviarPainel, iaNoPainel } from './paineis';
 import {
-	SUMIU,
-	SUMIU_OPCAO,
 	aviso,
+	CAMPOS_DO_FORMULARIO,
 	licoesOrdenadas,
 	modalAparencia,
 	modalBloqueados,
@@ -115,14 +117,14 @@ import {
 	modalLicao,
 	modalLimites,
 	modalLimitesDaIa,
-	CAMPOS_DO_FORMULARIO,
 	modalMemoria,
-	telaMemoria,
-	telaRestaurarMemoria,
 	modalModelo,
 	modalPergunta,
 	modalTextosDaOpcao,
 	painelTickets,
+	SUMIU,
+	SUMIU_OPCAO,
+	telaApagarLicao,
 	telaApagarPainel,
 	telaConfig,
 	telaDaOpcao,
@@ -132,6 +134,9 @@ import {
 	telaLicao,
 	telaLicoes,
 	telaLimpar,
+	telaMemoria,
+	telaRemoverOpcao,
+	telaRestaurarMemoria,
 	telaZerar,
 } from './painel';
 import { lerConversa, montarTranscript } from './transcript';
@@ -414,7 +419,6 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 
 		case ACAO.notificar: {
 			if (Date.now() - t.notificouEm < ESPERA_AVISAR) return voltar(aviso(`o cliente já foi avisado há pouco: dá para avisar de novo <t:${segundos(t.notificouEm + ESPERA_AVISAR)}:R>`));
-			const dono = await i.client.users.fetch(t.donoId).catch(() => null);
 			const dm = {
 				...soParaVoce(
 					`### ${icone('notificar')} Você tem uma resposta no seu ticket\n**${trecho(guild.name, 80)}** · Ticket #${numeroDoTicket(t.numero)}${o ? ` · ${trecho(o.nome, 60)}` : ''}\n-# A equipe está esperando você responder lá.`,
@@ -422,11 +426,15 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 				),
 				flags: MessageFlags.IsComponentsV2 as const,
 			};
-			const foi = dono ? await dono.send(dm).then(() => true, () => false) : false;
-			if (!foi) return voltar(aviso('não consegui mandar DM para o cliente (as DMs dele estão fechadas)'));
-			mudarTicket(guild.id, t.canalId, (x) => {
-				x.notificouEm = Date.now();
-			});
+			// Marcado antes de mandar: dois toques seguidos não mandam duas DMs
+			const ultimo = t.notificouEm;
+			const marcar = (em: number) => mudarTicket(guild.id, t.canalId, (x) => void (x.notificouEm = em));
+			marcar(Date.now());
+			await i.deferUpdate();
+			const foi = await mandarNaDm(i.client, t.donoId, dm);
+			if (foi !== 'ok') marcar(ultimo);
+			if (foi === 'fechada') return voltar(aviso('não consegui mandar DM para o cliente (as DMs dele estão fechadas)'));
+			if (foi === 'falhou') return voltar(aviso('o Discord não respondeu agora: tente avisar de novo em instantes'));
 			return voltar(sucesso('Avisei o cliente na DM.'));
 		}
 
@@ -488,7 +496,8 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 				return null;
 			});
 			if (!nova) return voltar(aviso('não consegui mudar o assunto (confira as permissões do bot no canal)'));
-			const roles = nova.marcarEquipe ? (nova.cargos.length ? nova.cargos : []) : [];
+			// Os mesmos cargos que o ticket marca quando abre (sem cargos próprios, os Cargos de Suporte)
+			const roles = nova.marcarEquipe ? cargosQueAtendem(guild, nova) : [];
 			await noTicket(`${icone('tag')} Assunto mudou para **${trecho(nova.nome, 80)}** (por <@${i.user.id}>).${roles.length ? ` ${roles.map((id) => `<@&${id}>`).join(' ')}` : ''}`, { roles });
 			return voltar(sucesso(`Assunto mudou para **${trecho(nova.nome, 80)}**.`));
 		}
@@ -644,10 +653,10 @@ async function tratarModalDoTicket(i: ModalSubmitInteraction<'cached'>) {
 			if (!produto || !conteudo) return voltar(aviso('preencha o produto e o conteúdo'));
 			if (i.isFromMessage() && i.message.flags.has('Ephemeral')) await i.deferUpdate();
 			else await i.deferReply({ flags: MessageFlags.Ephemeral });
-			const dono = await i.client.users.fetch(t.donoId).catch(() => null);
 			// O conteúdo vai só na DM: nunca é guardado nem registrado (nem no erro)
-			const foi = dono ? await dono.send(dmDoProduto(i.guild.name, t.numero, produto, conteudo, observacao, i.member.displayName)).then(() => true, () => false) : false;
-			if (!foi) return voltar(aviso('não consegui mandar na DM do cliente (as DMs dele estão fechadas). Nada foi enviado: peça para ele abrir as DMs e tente de novo'));
+			const foi = await mandarNaDm(i.client, t.donoId, dmDoProduto(i.guild.name, t.numero, produto, conteudo, observacao, i.member.displayName));
+			if (foi === 'falhou') return voltar(aviso('o Discord não respondeu na hora do envio: confira com o cliente se chegou antes de mandar de novo'));
+			if (foi === 'fechada') return voltar(aviso('não consegui mandar na DM do cliente (as DMs dele estão fechadas). Nada foi enviado: peça para ele abrir as DMs e tente de novo'));
 			await canal
 				?.send(avisoNoTicket(`${icone('pacote')} <@${t.donoId}>, <@${i.user.id}> entregou **${trecho(produto, 100)}** na sua DM. Confira lá!`, { users: [t.donoId] }))
 				.catch(() => {});
@@ -831,6 +840,8 @@ async function tratarOpcao(i: Componente, acao: string, painelId: string, opcaoI
 		return mostrar(i, telaDaOpcao(guild, painelId, opcaoId, avisoNoTopo));
 	};
 	switch (acao) {
+		case 'ver':
+			return mostrar(i, telaDaOpcao(guild, painelId, opcaoId));
 		case 'textos':
 			if (!i.isButton()) return;
 			return i.showModal(modalTextosDaOpcao(painelId, tentativaDaOpcao(i, `textos:${painelId}:${opcaoId}`, o)));
@@ -867,6 +878,10 @@ async function tratarOpcao(i: Componente, acao: string, painelId: string, opcaoI
 				[y.opcoes[k], y.opcoes[destino]] = [y.opcoes[destino], y.opcoes[k]];
 			});
 		case 'remover': {
+			if (p.opcoes.length <= 1) return mostrar(i, telaDaOpcao(guild, painelId, opcaoId, aviso('o painel precisa de pelo menos uma opção')));
+			return mostrar(i, telaRemoverOpcao(guild, painelId, opcaoId) ?? telaDoPainel(guild, painelId, SUMIU_OPCAO()));
+		}
+		case 'removersim': {
 			if (p.opcoes.length <= 1) return mostrar(i, telaDaOpcao(guild, painelId, opcaoId, aviso('o painel precisa de pelo menos uma opção')));
 			mudarPainel(guild.id, painelId, (y) => {
 				y.opcoes = y.opcoes.filter((x) => x.id !== opcaoId);
@@ -1202,6 +1217,16 @@ async function tratarIa(i: Componente) {
 			if (!i.isButton()) return;
 			if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, telaIa(guild, SO_O_DONO()));
 			return i.showModal(modalChaveDaIa());
+		case ID_IAC.chaveTirar: {
+			if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, telaIa(guild, SO_O_DONO()));
+			const p: ProvedorDaIa = a === 'groq' ? 'groq' : 'claude';
+			if (origemDaChave(p) !== 'painel') return mostrar(i, telaIa(guild));
+			desconectar(p);
+			atualizarTodosOsPaineis(i.client);
+			const agora = provedorDaIa();
+			if (agora !== p && temChave(agora)) return mostrar(i, telaIa(guild, `${icone('cor_vermelho')} Chave do ${PROVEDORES[p].nome} apagada: agora quem atende é o ${PROVEDORES[agora].nome}.`));
+			return mostrar(i, telaIa(guild, `${icone('cor_vermelho')} IA desconectada: só a equipe atende até a IA ser conectada de novo.`));
+		}
 		case ID_IAC.modelo:
 			if (!i.isButton()) return;
 			if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, telaIa(guild, SO_O_DONO()));
@@ -1220,7 +1245,9 @@ async function tratarIa(i: Componente) {
 			if (!l) return mostrar(i, telaLicoes(guild, Number(b) || 0, aviso('essa lição não existe mais')));
 			return i.showModal(modalLicao(l, Number(b) || 0));
 		}
-		case ID_IAC.apagar: {
+		case ID_IAC.apagar:
+			return mostrar(i, telaApagarLicao(guild, a, Number(b) || 0));
+		case ID_IAC.apagarSim: {
 			mudarMemoria(guild.id, i.user.id, 'apagou uma regra da equipe', (c) => {
 				c.licoes = c.licoes.filter((x) => x.id !== a);
 			});
@@ -1335,11 +1362,17 @@ async function tratarModalDaIa(i: ModalSubmitInteraction<'cached'>) {
 				const origem = origemDaChave(p);
 				if (origem === 'env') return mostrar(i, telaIa(guild, CHAVE_NO_ENV(p)));
 				if (origem !== 'painel') return mostrar(i, telaIa(guild, aviso(`cole a chave da API do ${PROVEDORES[p].nome} para conectar a IA`)));
-				desconectar(p);
-				atualizarTodosOsPaineis(i.client);
-				const agora = provedorDaIa();
-				if (agora !== p && temChave(agora)) return mostrar(i, telaIa(guild, `${icone('cor_vermelho')} Chave do ${PROVEDORES[p].nome} apagada: agora quem atende é o ${PROVEDORES[agora].nome}.`));
-				return mostrar(i, telaIa(guild, `${icone('cor_vermelho')} IA desconectada: só a equipe atende até a IA ser conectada de novo.`));
+				return mostrar(
+					i,
+					painelConfirmar({
+						emoji: icone('chave'),
+						titulo: `Apagar a chave do ${PROVEDORES[p].nome}?`,
+						linhas: ['A IA para de atender com essa chave: sem outra IA conectada, só a equipe responde os tickets e as dúvidas.', '-# A memória, as regras e as configurações da IA continuam salvas.'],
+						sim: { id: `${ID_IAC.chaveTirar}:${p}`, rotulo: 'Apagar chave' },
+						nao: { id: ID_IAC.inicio },
+						emojiVoltar: icone('voltar'),
+					}),
+				);
 			}
 			if (/\s/.test(chave)) return mostrar(i, telaIa(guild, aviso('a chave não tem espaços: copie de novo, só a chave')));
 			// A cara da chave diz de qual IA ela é (sk-ant-… ou gsk_…); senão, vale a escolhida

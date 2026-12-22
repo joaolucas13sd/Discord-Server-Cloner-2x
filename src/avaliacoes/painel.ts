@@ -16,6 +16,7 @@ import { painelProdutos } from '../loja/painel';
 import { motivoDasRegras } from '../loja/regras-do-discord';
 import { ehDonoDoBot } from '../permissoes';
 import {
+	painelConfirmar,
 	TIPOS_DE_CANAL,
 	botao,
 	campo,
@@ -328,16 +329,12 @@ export function modalChavePublica(temChave: boolean) {
 		);
 }
 
-/** A chave colada no formulário: confere na Ereemby antes de guardar. Vazio tira a chave. */
+/** A chave colada no formulário: confere na Ereemby antes de guardar. */
 async function usarChavePublica(i: ModalSubmitInteraction<'cached'>): Promise<string> {
 	if (!(await ehDonoDoBot(i.client, i.user.id))) return SO_O_DONO();
 	if (origemDaChavePublica() === 'env') return CHAVE_NO_ENV();
 	const chave = i.fields.getTextInputValue('chave').trim();
-	if (!chave) {
-		if (origemDaChavePublica() !== 'painel') return `${icone('aviso')} Cole a chave pública da loja (começa com pk_).`;
-		desconectarChavePublica();
-		return `${icone('cor_vermelho')} Chave pública tirada. Os feedbacks do site param até alguém colocar outra.`;
-	}
+	if (!chave) return `${icone('aviso')} Cole a chave pública da loja (começa com pk_).`;
 	if (/\s/.test(chave)) return `${icone('aviso')} A chave não tem espaços nem quebras de linha: copie de novo, só a chave.`;
 	// A secreta nunca sai do bot por aqui (nem para conferir): a Ereemby trata isso como vazamento
 	if (pareceChaveSecreta(chave)) return `${icone('aviso')} Essa é a chave secreta da API (sk_): ela nunca vai aqui, e eu não guardei. Cole a chave pública, que começa com pk_.`;
@@ -521,6 +518,18 @@ async function tratarPainel(i: Componente) {
 			}
 		}
 		case ID_AVS.restaurar:
+			return mostrar(
+				i,
+				painelConfirmar({
+					emoji: icone('repetir'),
+					titulo: 'Voltar ao visual de fábrica?',
+					linhas: ['O formato, a cor, os textos e o botão que você escolheu para os feedbacks são apagados.', '-# Os feedbacks que já estão no canal só mudam se você tocar em **Atualizar** depois.'],
+					sim: { id: ID_AVS.restaurarSim, rotulo: 'Restaurar' },
+					nao: { id: ID_AVS.personalizar },
+					emojiVoltar: icone('voltar'),
+				}),
+			);
+		case ID_AVS.restaurarSim:
 			mudarVisual(i.guildId, (x) => Object.assign(x, padraoVisual()));
 			return mostrar(i, painelPersonalizar(i.guild, `${icone('sucesso')} O visual voltou ao de fábrica.`));
 
@@ -528,6 +537,11 @@ async function tratarPainel(i: Componente) {
 			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO());
 			if (origemDaChavePublica() === 'env') return voltar(CHAVE_NO_ENV());
 			return i.showModal(modalChavePublica(origemDaChavePublica() === 'painel'));
+		}
+		case ID_AVS.chaveTirar: {
+			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO());
+			if (origemDaChavePublica() === 'painel') desconectarChavePublica();
+			return voltar(`${icone('cor_vermelho')} Chave pública tirada. Os feedbacks do site param até alguém colocar outra.`);
 		}
 
 		case ID_AVS.ultimas: {
@@ -586,5 +600,21 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		return mostrar(i, painelPersonalizar(i.guild, escrito ? `${icone('sucesso')} Botão salvo: **${trecho(escrito, 60)}**.` : `${icone('sucesso')} As próximas mensagens saem sem o botão.`));
 	}
 	if (i.customId === MODAL_AVS.textos) return mostrar(i, painelPersonalizar(i.guild, salvarTextos(i)));
-	if (i.customId === MODAL_AVS.chave) return mostrar(i, painelAvaliacoes(i.guild, await usarChavePublica(i)));
+	if (i.customId === MODAL_AVS.chave) {
+		// Vazio, com uma chave guardada pelo painel: quer tirar ela (pergunto antes)
+		if (origemDaChavePublica() === 'painel' && !i.fields.getTextInputValue('chave').trim() && (await ehDonoDoBot(i.client, i.user.id))) {
+			return mostrar(
+				i,
+				painelConfirmar({
+					emoji: icone('chave'),
+					titulo: 'Tirar a chave pública?',
+					linhas: ['Os feedbacks do site param de chegar ao canal até alguém colocar outra chave.', '-# As configurações e os feedbacks que já estão no canal continuam.'],
+					sim: { id: ID_AVS.chaveTirar, rotulo: 'Tirar chave' },
+					nao: { id: ID_AVS.abrir },
+					emojiVoltar: icone('voltar'),
+				}),
+			);
+		}
+		return mostrar(i, painelAvaliacoes(i.guild, await usarChavePublica(i)));
+	}
 }

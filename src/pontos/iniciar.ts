@@ -4,15 +4,15 @@ import { container, linha, texto, trecho } from '../util/ui';
 import { dadosDaLoja, linkValido, type DadosDaLoja } from '../vendas/catalogo';
 import { configDosPontos, formatarPontos } from './banco';
 import { atualizarTodasAsLojas, linkDaLoja } from './loja';
-import { recuperarResgates, tirarCargosVencidos } from './resgates';
+import { recuperarResgates, retomarResgates, tirarCargosVencidos } from './resgates';
 import { lerAgora, type Aviso } from './sincronizar';
 import { lerVinculosDoSite } from './vinculos';
 
 /**
  * Kiro Points: o relógio. De tempos em tempos (o intervalo da configuração, 2 minutos por padrão)
  * lê os pedidos e os clientes na Ereemby e os vínculos do site, e manda a DM de quem ganhou ou
- * perdeu pontos. De minuto em minuto tira os cargos temporários vencidos. Ao ligar, termina os
- * resgates que pararam no meio.
+ * perdeu pontos. De minuto em minuto tira os cargos temporários vencidos e continua os resgates que
+ * esperam o Discord voltar. Ao ligar, termina os resgates que pararam no meio.
  */
 
 /** Entre uma DM e outra (para não parecer spam). */
@@ -95,9 +95,13 @@ export function iniciarPontos(client: Client<true>): void {
 	pararPontos();
 	cliente = client;
 	void recuperarResgates(client, corDoTema).catch((e) => console.warn('⚠️ Kiro Points: não consegui recuperar os resgates:', e instanceof Error ? e.message : e));
-	relogioDosCargos = setInterval(() => void tirarCargosVencidos(client).catch(() => {}), 60_000);
+	const aviso = (e: unknown) => console.warn('⚠️ Kiro Points: a rodada dos resgates falhou:', e instanceof Error ? e.message : e);
+	relogioDosCargos = setInterval(() => {
+		void retomarResgates(client, corDoTema).catch(aviso);
+		void tirarCargosVencidos(client).catch(aviso);
+	}, 60_000);
 	relogioDosCargos.unref?.();
-	void tirarCargosVencidos(client).catch(() => {});
+	void tirarCargosVencidos(client).catch(aviso);
 	atualizarTodasAsLojas(client);
 	agendar(10_000);
 }

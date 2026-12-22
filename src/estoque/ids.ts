@@ -28,6 +28,8 @@ export const ID_EST = {
 	/** Abre o formulário do cliente só para ver (nada é enviado). */
 	testar: 'est:testar',
 	padrao: 'est:padrao',
+	/** Depois do "tem certeza?". */
+	padraoSim: 'est:padraosim',
 	apagar: 'est:apagar',
 	confirmarApagar: 'est:apagar_sim',
 } as const;

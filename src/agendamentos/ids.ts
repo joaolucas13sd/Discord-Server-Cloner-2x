@@ -7,6 +7,8 @@ export const ID_AG = {
 	ver: 'ag:ver',
 	/** + ":<id>" */
 	editar: 'ag:editar',
+	/** + ":<id>": edita mesmo com outro rascunho aberto (depois do "tem certeza?") */
+	editarSim: 'ag:editar-sim',
 	/** + ":<id>" */
 	horario: 'ag:horario',
 	/** + ":<id>" */

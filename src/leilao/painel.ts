@@ -22,6 +22,7 @@ import {
 	lista,
 	opcao,
 	painel,
+	painelConfirmar,
 	rotulo,
 	secao,
 	separador,
@@ -45,6 +46,7 @@ import {
 	CHAMADAS,
 	type ConfigLeiloes,
 	type Leilao,
+	type PassoDoFim,
 	type StatusDoLeilao,
 } from './dados';
 import { ID_LEI, ID_LEILAO, MODAL_LEI, MODAL_LEILAO } from './ids';
@@ -56,6 +58,8 @@ import { corDoLeilao } from './mensagem';
 const segundos = (ms: number) => Math.floor(ms / 1000);
 const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 const terminou = (l: Leilao) => l.status === 'encerrado' || l.status === 'cancelado';
+
+const ONDE_FALTA: Record<PassoDoFim, string> = { canal: 'no canal', topico: 'na discussão', vencedor: 'na DM de quem ganhou', vendedor: 'na DM de quem vendeu' };
 
 const STATUS: Record<StatusDoLeilao, { nome: string; emoji: () => string }> = {
 	rascunho: { nome: 'Configurando', emoji: () => icone('editar') },
@@ -352,6 +356,12 @@ export function painelDetalhe(l: Leilao, guild: Guild, aviso?: string): Painel {
 	const linhas: string[] = [];
 	if (l.canalId) linhas.push(`${icone('canal')} **Canal:** <#${l.canalId}>`);
 	if (l.status === 'ativo' && l.terminaEm) linhas.push(`${icone('ampulheta')} **Termina:** <t:${segundos(l.terminaEm)}:F> · <t:${segundos(l.terminaEm)}:R>`);
+	if (l.status === 'ativo' && l.adiado) {
+		linhas.push(`${icone('aviso')} O Discord não respondeu na hora de escolher o vencedor (${trecho(l.adiado.motivo, 120)}). Os lances já fecharam: tento de novo <t:${segundos(l.adiado.ate)}:R>.`);
+	}
+	if (l.status === 'encerrado' && l.aConcluir) {
+		linhas.push(`${icone('ampulheta')} Ainda falta contar o resultado (${l.aConcluir.falta.map((p) => ONDE_FALTA[p]).join(', ')}): tento de novo <t:${segundos(l.aConcluir.ate)}:R>.`);
+	}
 	if (l.status === 'rascunho') linhas.push(`${icone('ampulheta')} **Duração:** ${descreverDuracao(l.duracao)} (conta a partir do envio)`);
 	if (terminou(l) && l.encerradoEm) linhas.push(`${icone('relogio')} **${l.status === 'cancelado' ? 'Cancelado' : 'Terminou'}:** <t:${segundos(l.encerradoEm)}:F>`);
 	const frente = lider(l);
@@ -408,22 +418,48 @@ export function painelDetalhe(l: Leilao, guild: Guild, aviso?: string): Painel {
 	return painel(container(itens, corDoLeilao(l)), linha(botao(ID_LEI.gerenciar, 'Voltar', { emoji: icone('voltar') })));
 }
 
-export function painelConfirmarCancelar(l: Leilao): Painel {
-	return painel(
-		container(
-			[
-				texto(
-					`## ${icone('aviso')} Cancelar o leilão?\n“${escapeMarkdown(l.titulo)}” termina sem vencedor e ninguém mais consegue dar lance.\n-# A mensagem no canal continua lá, marcada como cancelada.`,
-				),
-				linha(
-					botao(`${ID_LEI.cancelarSim}:${l.id}`, 'Sim, cancelar', { estilo: ButtonStyle.Danger, emoji: icone('proibido') }),
-					botao(`${ID_LEI.ver}:${l.id}`, 'Não, voltar', { emoji: icone('voltar') }),
-				),
-			],
-			0xed4245,
-		),
-	);
+const voltarAoLeilao = (l: Leilao) => ({ nao: { id: `${ID_LEI.ver}:${l.id}` }, emojiVoltar: icone('voltar') });
+
+export const painelConfirmarCancelar = (l: Leilao): Painel =>
+	painelConfirmar({
+		emoji: icone('aviso'),
+		titulo: 'Cancelar o leilão?',
+		linhas: [
+			`“${escapeMarkdown(l.titulo)}” termina sem vencedor e ninguém mais consegue dar lance.`,
+			'-# A mensagem no canal continua lá, marcada como cancelada.',
+		],
+		sim: { id: `${ID_LEI.cancelarSim}:${l.id}`, rotulo: 'Sim, cancelar', emoji: icone('proibido') },
+		...voltarAoLeilao(l),
+	});
+
+export function painelConfirmarEncerrar(l: Leilao): Painel {
+	const frente = lider(l);
+	return painelConfirmar({
+		emoji: icone('martelo'),
+		titulo: 'Encerrar o leilão agora?',
+		linhas: [
+			frente
+				? `“${escapeMarkdown(l.titulo)}” é vendido para <@${frente.userId}> por **${brl(frente.valor)}**, e eu aviso no canal e na DM dos dois lados.`
+				: `“${escapeMarkdown(l.titulo)}” ainda não tem lances: ele termina **sem vencedor**.`,
+			`-# ${l.terminaEm && l.terminaEm > Date.now() ? `Pelo horário, ele terminaria <t:${segundos(l.terminaEm)}:R>. ` : ''}Depois de encerrar não dá para reabrir.`,
+		],
+		sim: { id: `${ID_LEI.encerrarSim}:${l.id}`, rotulo: 'Sim, encerrar', emoji: icone('trofeu'), estilo: ButtonStyle.Success },
+		cor: corDoLeilao(l),
+		...voltarAoLeilao(l),
+	});
 }
+
+export const painelConfirmarApagar = (l: Leilao): Painel =>
+	painelConfirmar({
+		emoji: icone('lixeira'),
+		titulo: l.status === 'rascunho' ? 'Apagar o rascunho?' : 'Apagar o leilão?',
+		linhas:
+			l.status === 'rascunho'
+				? [`O rascunho “${escapeMarkdown(l.titulo)}” some com tudo o que já foi configurado.`]
+				: [`“${escapeMarkdown(l.titulo)}” some da lista, com o histórico de lances e o vencedor.`, '-# A mensagem no canal continua lá.'],
+		sim: { id: `${ID_LEI.apagarSim}:${l.id}`, rotulo: 'Sim, apagar' },
+		...voltarAoLeilao(l),
+	});
 
 export function painelConfirmarRemover(l: Leilao): Painel {
 	const frente = lider(l);

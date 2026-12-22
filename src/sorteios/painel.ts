@@ -4,7 +4,6 @@ import {
 	ChannelSelectMenuBuilder,
 	CheckboxBuilder,
 	ModalBuilder,
-	PermissionFlagsBits,
 	RoleSelectMenuBuilder,
 	escapeMarkdown,
 	type Guild,
@@ -13,6 +12,7 @@ import { LIMITE_SORTEIOS, estatisticasSorteios, listarSorteios } from '../armaze
 import { icone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
 import type { Sorteio, UnidadeDeTempo } from '../tipos';
+import { problemaDoCanal } from '../util/canais';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -23,6 +23,7 @@ import {
 	lista,
 	opcao,
 	painel,
+	painelConfirmar,
 	rotulo,
 	separador,
 	texto,
@@ -152,14 +153,8 @@ export function modalPremio(s: Sorteio) {
 /** O que falta para enviar o sorteio (vazio = pronto). */
 export function pendenciasDoSorteio(s: Sorteio, guild: Guild): string[] {
 	const falta: string[] = [];
-	const canal = canalDeTexto(guild, s.canalId);
-	if (!s.canalId) falta.push('escolher o canal');
-	else if (!canal) falta.push('escolher outro canal (o escolhido não existe mais)');
-	else {
-		const p = canal.permissionsFor(guild.members.me!);
-		const sem = [!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal', !p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens'].filter(Boolean);
-		if (sem.length) falta.push(`me dar permissão em ${canal}: ${sem.join(', ')}`);
-	}
+	const canal = problemaDoCanal(guild, s.canalId);
+	if (canal) falta.push(canal);
 	if (s.premio?.porLinha) {
 		const linhas = s.premio.texto.split('\n').filter((l) => l.trim()).length;
 		if (linhas < s.vencedores) falta.push(`o prêmio tem ${plural(linhas, 'linha', 'linhas')} para ${plural(s.vencedores, 'vencedor', 'vencedores')}`);
@@ -299,6 +294,12 @@ export function painelDetalhe(s: Sorteio, guild: Guild, aviso?: string): Painel 
 	if (s.canalId) linhas.push(`${icone('canal')} **Canal:** <#${s.canalId}>`);
 	if (s.status === 'ativo' && s.terminaEm) linhas.push(`${icone('ampulheta')} **Termina:** <t:${segundos(s.terminaEm)}:F> · <t:${segundos(s.terminaEm)}:R>`);
 	if (s.status === 'rascunho') linhas.push(`${icone('ampulheta')} **Duração:** ${descreverDuracao(s.duracao)} (conta a partir do envio)`);
+	if (s.status === 'ativo' && s.adiado) {
+		linhas.push(`${icone('aviso')} O Discord não respondeu na hora de escolher os ganhadores (${trecho(s.adiado.motivo, 120)}). Ninguém foi eliminado: tento de novo <t:${segundos(s.adiado.ate)}:R>.`);
+	}
+	if (s.status === 'encerrado' && s.aConcluir) {
+		linhas.push(`${icone('ampulheta')} Ainda falta ${s.aConcluir.anunciar ? 'contar o resultado no canal' : 'entregar prêmios na DM'}: tento de novo <t:${segundos(s.aConcluir.ate)}:R>.`);
+	}
 	if (terminou(s) && s.encerradoEm) linhas.push(`${icone('relogio')} **${s.status === 'cancelado' ? 'Cancelado' : 'Terminou'}:** <t:${segundos(s.encerradoEm)}:F>`);
 	const entradas = totalDeEntradas(s);
 	const participantes = totalDeParticipantes(s);
@@ -352,19 +353,52 @@ export function painelDetalhe(s: Sorteio, guild: Guild, aviso?: string): Painel 
 	return painel(container(itens, COR_SORTEIO), linha(botao(ID_SRT.gerenciar, 'Voltar', { emoji: icone('voltar') })));
 }
 
-export function painelConfirmarCancelar(s: Sorteio): Painel {
-	return painel(
-		container(
-			[
-				texto(
-					`## ${icone('aviso')} Cancelar o sorteio?\n“${escapeMarkdown(s.titulo)}” termina sem ganhador e ninguém mais consegue participar.\n-# A mensagem no canal continua lá, marcada como cancelada.`,
-				),
-				linha(
-					botao(`${ID_SRT.confirmarCancelar}:${s.id}`, 'Sim, cancelar', { estilo: ButtonStyle.Danger, emoji: icone('proibido') }),
-					botao(`${ID_SRT.ver}:${s.id}`, 'Não, voltar', { emoji: icone('voltar') }),
-				),
-			],
-			0xed4245,
-		),
-	);
+export const painelConfirmarCancelar = (s: Sorteio): Painel =>
+	painelConfirmar({
+		emoji: icone('aviso'),
+		titulo: 'Cancelar o sorteio?',
+		linhas: [
+			`“${escapeMarkdown(s.titulo)}” termina sem ganhador e ninguém mais consegue participar.`,
+			'-# A mensagem no canal continua lá, marcada como cancelada.',
+		],
+		sim: { id: `${ID_SRT.confirmarCancelar}:${s.id}`, rotulo: 'Sim, cancelar', emoji: icone('proibido') },
+		nao: { id: `${ID_SRT.ver}:${s.id}` },
+		emojiVoltar: icone('voltar'),
+	});
+
+export function painelConfirmarEncerrar(s: Sorteio): Painel {
+	const linhas = [
+		`Eu escolho agora ${plural(s.vencedores, 'ganhador', 'ganhadores')} entre ${plural(totalDeParticipantes(s), 'participante', 'participantes')} de “${escapeMarkdown(s.titulo)}”${s.premio ? ', aviso no canal e mando o prêmio na DM' : ' e aviso no canal'}.`,
+	];
+	if (s.terminaEm && s.terminaEm > Date.now()) linhas.push(`-# Pelo horário, ele terminaria <t:${segundos(s.terminaEm)}:R>. Depois de encerrar não dá para reabrir.`);
+	else linhas.push('-# Depois de encerrar não dá para reabrir.');
+	return painelConfirmar({
+		emoji: icone('trofeu'),
+		titulo: 'Encerrar o sorteio agora?',
+		linhas,
+		sim: { id: `${ID_SRT.confirmarEncerrar}:${s.id}`, rotulo: 'Sim, encerrar', estilo: ButtonStyle.Success },
+		nao: { id: `${ID_SRT.ver}:${s.id}` },
+		emojiVoltar: icone('voltar'),
+		cor: COR_SORTEIO,
+	});
+}
+
+export function painelConfirmarApagar(s: Sorteio): Painel {
+	const rascunho = s.status === 'rascunho';
+	const falhas = s.ganhadores.filter((g) => s.premio && !s.entregas[g]?.ok).length;
+	const linhas = [
+		rascunho
+			? `O rascunho “${escapeMarkdown(s.titulo)}” some com tudo o que já foi configurado.`
+			: `“${escapeMarkdown(s.titulo)}” some do histórico: não dá mais para sortear outro ganhador nem reenviar o prêmio.`,
+	];
+	if (falhas) linhas.push(`${icone('aviso')} ${plural(falhas, 'prêmio ainda não chegou', 'prêmios ainda não chegaram')} na DM de quem ganhou.`);
+	if (!rascunho) linhas.push('-# A mensagem no canal continua lá.');
+	return painelConfirmar({
+		emoji: icone('lixeira'),
+		titulo: rascunho ? 'Apagar o rascunho?' : 'Apagar o sorteio?',
+		linhas,
+		sim: { id: `${ID_SRT.confirmarApagar}:${s.id}`, rotulo: 'Sim, apagar' },
+		nao: { id: `${ID_SRT.ver}:${s.id}` },
+		emojiVoltar: icone('voltar'),
+	});
 }

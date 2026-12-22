@@ -18,6 +18,7 @@ const concluida = (a: Agendamento) => encerrada(a) && a.ultimoEnvio !== null;
 const falhou = (a: Agendamento) => a.ultimoErro !== null && (!a.ultimoEnvio || a.ultimoErro.em > a.ultimoEnvio.em);
 
 function status(a: Agendamento): { emoji: string; nome: string } {
+	if (a.novaTentativa) return { emoji: icone('aviso'), nome: 'O Discord falhou: vou tentar de novo' };
 	if (concluida(a)) return { emoji: icone('sucesso'), nome: 'Concluída' };
 	if (encerrada(a)) return { emoji: icone('aviso'), nome: 'Não foi enviada' };
 	if (!a.ativo) return { emoji: icone('cor_cinza'), nome: 'Pausada' };
@@ -26,6 +27,7 @@ function status(a: Agendamento): { emoji: string; nome: string } {
 }
 
 function situacao(a: Agendamento): string {
+	if (a.novaTentativa) return `o Discord falhou: tento de novo <t:${segundos(a.novaTentativa.em)}:R>`;
 	if (concluida(a)) return `enviada <t:${segundos(a.ultimoEnvio!.em)}:R>`;
 	if (encerrada(a)) return 'o horário passou sem envio';
 	if (!a.ativo) return 'pausada';
@@ -115,9 +117,10 @@ export function painelDetalhe(a: Agendamento, guild: Guild, member: GuildMember,
 	if (aviso) cabecalho.push(aviso);
 
 	const linhas: string[] = [];
+	if (a.novaTentativa) linhas.push(`**Nova tentativa**\n-# O Discord falhou na hora do envio: tento de novo <t:${segundos(a.novaTentativa.em)}:R>.`);
 	if (concluida(a)) linhas.push('**Próximo envio**\n-# Nenhum: ela já foi enviada. Toque em **Horário** para escolher uma nova data.');
-	else if (encerrada(a)) linhas.push('**Próximo envio**\n-# Nenhum: o horário passou. Toque em **Horário** para escolher uma nova data.');
-	else if (!a.ativo) linhas.push('**Próximo envio**\n-# Pausada. Toque em **Retomar** para voltar a enviar.');
+	else if (encerrada(a) && !a.novaTentativa) linhas.push('**Próximo envio**\n-# Nenhum: o horário passou. Toque em **Horário** para escolher uma nova data.');
+	else if (!a.ativo && !a.novaTentativa) linhas.push('**Próximo envio**\n-# Pausada. Toque em **Retomar** para voltar a enviar.');
 	else if (a.proximoEnvio) linhas.push(`**Próximo envio**\n-# <t:${segundos(a.proximoEnvio)}:F> · <t:${segundos(a.proximoEnvio)}:R>`);
 
 	const mencoes = { ninguem: 'ninguém', everyone: '@everyone', here: '@here', cargo: a.mensagem.cargoId ? `<@&${a.mensagem.cargoId}>` : 'um cargo' };
@@ -152,7 +155,7 @@ export function painelDetalhe(a: Agendamento, guild: Guild, member: GuildMember,
 			botao(`${ID_AG.previa}:${a.id}`, 'Prévia', { emoji: icone('olho') }),
 		),
 		linha(
-			a.ativo
+			a.ativo || a.novaTentativa
 				? botao(`${ID_AG.pausar}:${a.id}`, 'Pausar', { emoji: icone('pausar') })
 				: botao(`${ID_AG.retomar}:${a.id}`, 'Retomar', { estilo: ButtonStyle.Success, emoji: icone('play'), desativado: !retomavel }),
 			botao(`${ID_AG.enviar}:${a.id}`, 'Enviar agora', { emoji: icone('enviar') }),

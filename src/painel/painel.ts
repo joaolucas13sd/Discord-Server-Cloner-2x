@@ -6,7 +6,6 @@ import {
 	CheckboxBuilder,
 	MediaGalleryBuilder,
 	ModalBuilder,
-	PermissionFlagsBits,
 	RoleSelectMenuBuilder,
 	escapeMarkdown,
 	type AttachmentPayload,
@@ -15,7 +14,7 @@ import {
 	type PermissionsBitField,
 } from 'discord.js';
 import { FUSO, nomeDoFuso } from '../agendamentos/tempo';
-import { listarAgendamentos, listarSorteios, obterBoasVindas, obterConfig } from '../armazenamento';
+import { listarAgendamentos, listarSorteios, obterBoasVindas, obterConfig, problemaAoSalvar } from '../armazenamento';
 import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
 import { resumoLeiloes } from '../leilao/comando';
@@ -25,6 +24,7 @@ import { resumoPontos } from '../pontos/painel';
 import { estado, portalDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { cargosDeAdmin, cargosDeMembro, cargosDeSuporte, cargosDoTipo, podeMudarCargos, podeUsar, type Funcao, type TipoCargo } from '../permissoes';
+import { avisoDoCanal } from '../util/canais';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -130,6 +130,21 @@ function avisoDeIntents(appId: string): string | null {
 	return `${icone('aviso')} Falta ativar ${nomes} no [Developer Portal](${portalDoBot(appId)}) → Bot → Save Changes, e me reiniciar. Sem ${faltam.length > 1 ? 'elas' : 'ela'}, ${parados} ficam parados.`;
 }
 
+/** Problemas do bot inteiro que quem cuida dele precisa saber na hora. */
+function avisosDoBot(appId: string): string[] {
+	const avisos = [avisoDeIntents(appId)];
+	const disco = problemaAoSalvar();
+	if (disco) {
+		avisos.push(
+			`${icone('aviso')} **Não estou conseguindo gravar os dados** desde <t:${segundos(disco.desde)}:t>. O que mudar agora se perde se eu reiniciar: veja se o disco da hospedagem está cheio.`,
+		);
+	}
+	if (estado.servicosParados.length) {
+		avisos.push(`${icone('aviso')} Não ligou: **${estado.servicosParados.map((s) => s.nome).join('**, **')}**. Me reinicie; se continuar, o motivo está no log da hospedagem.`);
+	}
+	return avisos.filter((a) => a !== null);
+}
+
 /** O painel de controle: banner, saudação, um resumo e um botão para cada função. */
 export function painelPrincipal(member: GuildMember, permissoes: Permissoes, aviso?: string): PainelComArquivos {
 	const guild = member.guild;
@@ -139,8 +154,8 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 	const topo = [`## ${saudacao()}, ${escapeMarkdown(member.displayName)}!`, '-# Aqui você gerencia o bot de um jeito simples e rápido.'];
 	if (aviso) topo.push(aviso);
 	itens.push(texto(topo.join('\n')), separador(), texto(resumo(guild).join('\n')));
-	const intents = avisoDeIntents(member.client.user.id);
-	if (intents) itens.push(texto(`-# ${intents}`));
+	const avisos = avisosDoBot(member.client.user.id);
+	if (avisos.length) itens.push(texto(avisos.map((a) => `-# ${a}`).join('\n')));
 
 	const bloqueado = (d: Destino) => !podeAbrir(member, d, permissoes);
 	const nomeDoBot = escapeMarkdown(guild.members.me?.displayName ?? member.client.user.username);
@@ -290,19 +305,6 @@ export function modalCargo(tipo: TipoCargo, guild: Guild) {
 export type TipoCanal = 'boas_vindas' | 'entradas' | 'saidas';
 export const TIPOS_CANAL: readonly TipoCanal[] = ['boas_vindas', 'entradas', 'saidas'];
 
-/** Aviso quando eu não consigo enviar no canal escolhido. */
-function faltaNoCanal(guild: Guild, id?: string | null): string | null {
-	const canal = canalDeTexto(guild, id ?? null);
-	const eu = guild.members.me;
-	if (!canal || !eu) return null;
-	const p = canal.permissionsFor(eu);
-	const falta = [
-		!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
-		!p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens',
-	].filter(Boolean);
-	return falta.length ? `${icone('aviso')} Não consigo enviar em ${canal}: falta a permissão ${falta.join(' e ')}.` : null;
-}
-
 export function painelCanais(guild: Guild, aviso?: string): Painel {
 	const c = obterConfig(guild.id);
 	const bv = obterBoasVindas(guild.id);
@@ -319,7 +321,7 @@ export function painelCanais(guild: Guild, aviso?: string): Painel {
 		`${icone('seta')} **Saídas:** ${valor(c.canalSaidas)}`,
 		'-# Aviso quem saiu, com quando entrou, quanto tempo ficou e os cargos que tinha.',
 	];
-	const alertas = [bv?.ativo ? faltaNoCanal(guild, bv.canalId) : null, faltaNoCanal(guild, c.canalEntradas), faltaNoCanal(guild, c.canalSaidas)].filter(
+	const alertas = [bv?.ativo ? avisoDoCanal(guild, bv.canalId) : null, avisoDoCanal(guild, c.canalEntradas), avisoDoCanal(guild, c.canalSaidas)].filter(
 		(a): a is string => !!a,
 	);
 	if (!estado.intentMembros && (bv?.ativo || c.canalEntradas || c.canalSaidas)) alertas.push(avisoIntent());

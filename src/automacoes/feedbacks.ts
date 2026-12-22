@@ -5,7 +5,6 @@ import {
 	ChannelType,
 	MessageFlags,
 	ModalBuilder,
-	PermissionFlagsBits,
 	Routes,
 	SectionBuilder,
 	ThumbnailBuilder,
@@ -23,7 +22,9 @@ import { emojiDoBotao, icone, recarregarEmojisDoApp } from '../emojis';
 import { estado, portalDoBot } from '../estado';
 import { cargosDeAdmin, ehAdminDoBot } from '../permissoes';
 import type { AlertaFeedback, ConfigFeedbacks } from '../tipos';
-import { apagarMensagem } from '../util/discord';
+import { NOME_DA_PERMISSAO, nomesFaltando, permissoesFaltando } from '../util/canais';
+import { apagarMensagem, insistir } from '../util/discord';
+import { buscarMembro, buscarUsuario } from '../util/membros';
 import {
 	botao,
 	campo,
@@ -231,8 +232,7 @@ async function alertarAdministradores(m: Message<true>, c: Readonly<ConfigFeedba
 	const a = novoAlerta(m.author, m.channelId, m.id, m.content, m.createdTimestamp, analise);
 	const cartao = cartaoDoAlerta(a, m.guildId, m.guild.name);
 	for (const id of await quemRecebe(m.guild, c)) {
-		const usuario = await m.client.users.fetch(id).catch(() => null);
-		const enviada = await usuario?.send(cartao).catch(() => null);
+		const enviada = await insistir(async () => (await buscarUsuario(m.client, id))?.send(cartao)).catch(() => null);
 		if (enviada) a.copias.push([enviada.channelId, enviada.id]);
 	}
 	if (!a.copias.length) {
@@ -269,8 +269,12 @@ export async function tratarBotaoDm(i: ButtonInteraction): Promise<boolean> {
 		return true;
 	}
 	const c = verModulo<ConfigFeedbacks>(guildId, MODULO);
-	const membro = await guild.members.fetch(i.user.id).catch(() => null);
+	const membro = await buscarMembro(guild, i.user.id).catch(() => undefined);
 	if (!(membro && ehAdminDoBot(membro)) && !c?.destinatarios?.includes(i.user.id)) {
+		if (membro === undefined) {
+			await i.reply({ content: `${icone('aviso')} O Discord não respondeu agora. Tente de novo.`, flags: MessageFlags.Ephemeral });
+			return true;
+		}
 		await i.reply({ content: `${icone('cadeado')} Só administradores de **${escapeMarkdown(guild.name)}** podem decidir.`, flags: MessageFlags.Ephemeral });
 		return true;
 	}
@@ -330,8 +334,6 @@ async function enviarTeste(i: Componente, c: ConfigFeedbacks): Promise<boolean> 
 // ---------- Painel ----------
 
 function faltaNosCanais(guild: Guild, c: ConfigFeedbacks): string[] {
-	const eu = guild.members.me;
-	if (!eu) return [];
 	const falta: string[] = [];
 	for (const id of c.canais) {
 		const canal = guild.channels.cache.get(id);
@@ -339,13 +341,8 @@ function faltaNosCanais(guild: Guild, c: ConfigFeedbacks): string[] {
 			falta.push('um dos canais foi apagado');
 			continue;
 		}
-		const p = canal.permissionsFor(eu);
-		const sem = [
-			!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
-			!p.has(PermissionFlagsBits.AddReactions) && 'Adicionar reações',
-			!p.has(PermissionFlagsBits.ReadMessageHistory) && 'Ler histórico',
-			c.alertarNegativos && !p.has(PermissionFlagsBits.ManageMessages) && 'Gerenciar mensagens (para apagar)',
-		].filter(Boolean);
+		const sem = nomesFaltando(guild, canal, ['ViewChannel', 'AddReactions', 'ReadMessageHistory']);
+		if (c.alertarNegativos && permissoesFaltando(guild, canal, ['ManageMessages']).length) sem.push(`${NOME_DA_PERMISSAO.ManageMessages} (para apagar)`);
 		if (sem.length) falta.push(`em ${canal}: ${sem.join(', ')}`);
 	}
 	return falta;
@@ -521,8 +518,10 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			if ('erro' in lido) erros.push(`${trecho(parte, 20)} (${lido.erro})`);
 			else if (!emojis.includes(lido.emoji)) emojis.push(lido.emoji);
 		}
-		c.emojis = emojis;
-		salvar(i.guildId, c);
+		// Relido agora: procurar os emojis no Discord demora, e outra configuração pode ter mudado
+		const atual = ler(i.guildId);
+		atual.emojis = emojis;
+		salvar(i.guildId, atual);
 		const aviso = [
 			partes.length > MAX_EMOJIS ? `${icone('info')} Usei só os ${MAX_EMOJIS} primeiros.` : '',
 			erros.length ? `${icone('aviso')} Ignorei: ${erros.join('; ')}.` : '',

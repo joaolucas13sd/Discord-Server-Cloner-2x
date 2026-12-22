@@ -29,6 +29,8 @@ export const ID_LEI = {
 	/** + ":<id>" */
 	encerrar: 'lei:encerrar',
 	/** + ":<id>" */
+	encerrarSim: 'lei:encerrar-sim',
+	/** + ":<id>" */
 	prorrogar: 'lei:prorrogar',
 	/** + ":<id>" */
 	parar: 'lei:parar',
@@ -44,6 +46,8 @@ export const ID_LEI = {
 	reenviar: 'lei:reenviar',
 	/** + ":<id>" */
 	apagar: 'lei:apagar',
+	/** + ":<id>" */
+	apagarSim: 'lei:apagar-sim',
 } as const;
 
 export const MODAL_LEI = {

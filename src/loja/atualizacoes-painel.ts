@@ -14,6 +14,7 @@ import { icone } from '../emojis';
 import { ehDonoDoBot } from '../permissoes';
 import type { ConfigAtualizacoes, TextosDaAtualizacao } from '../tipos';
 import {
+	painelConfirmar,
 	TIPOS_DE_CANAL,
 	botao,
 	campo,
@@ -63,7 +64,7 @@ import { ErroDaLoja, lojaConfigurada } from './ereemby';
 import { ID_ATU, MODAL_ATU } from './ids';
 import { dataPorExtenso } from './novidades';
 import { avisoDoCargo, painelProdutos } from './painel';
-import { problemaDoCanal } from './produtos';
+import { problemaDoCanalDosPosts } from './produtos';
 import { comoConectarOTema, conectarTema, desconectarTema, lerTokenDoTema, origemDoTokenDoTema, temaConectado } from './tema';
 
 /** Painel das Atualizações do site (/painel → Produtos → Atualizações do site). */
@@ -165,7 +166,7 @@ export function painelAtualizacoes(guild: Guild, aviso?: string): Painel {
 					),
 				)
 					.setPlaceholder('Escolha uma atualização para postar…')
-					.setDisabled(!!problemaDoCanal(guild, cfg)),
+					.setDisabled(!!problemaDoCanalDosPosts(guild, cfg)),
 			),
 		);
 	}
@@ -330,7 +331,7 @@ async function tratarPainel(i: Componente) {
 			c.canalId = i.values[0] ?? null;
 			c.ultimoErro = null;
 			salvarAtualizacoes(i.guildId, c);
-			const problema = problemaDoCanal(i.guild, c);
+			const problema = problemaDoCanalDosPosts(i.guild, c);
 			return voltar(problema ? `${icone('aviso')} Canal salvo, mas falta ${problema}.` : `${icone('sucesso')} As atualizações do site vão sair em <#${c.canalId}>.`);
 		}
 		case ID_ATU.cargo: {
@@ -355,8 +356,19 @@ async function tratarPainel(i: Componente) {
 			tentativasTextos.delete(chave);
 			return i.showModal(modalTextos(t));
 		}
-		case ID_ATU.padrao: {
-			if (!i.isButton()) return;
+		case ID_ATU.padrao:
+			return mostrar(
+				i,
+				painelConfirmar({
+					emoji: icone('repetir'),
+					titulo: 'Voltar aos textos padrão?',
+					linhas: ['Os textos que você escreveu para a Nota de Atualização são apagados.', '-# Os posts que já saíram não mudam.'],
+					sim: { id: ID_ATU.padraoSim, rotulo: 'Voltar ao padrão' },
+					nao: { id: ID_ATU.abrir },
+					emojiVoltar: icone('voltar'),
+				}),
+			);
+		case ID_ATU.padraoSim: {
 			const c = lerAtualizacoes(i.guildId);
 			c.textos = { ...PADRAO_TEXTOS_ATUALIZACAO };
 			salvarAtualizacoes(i.guildId, c);
@@ -403,6 +415,14 @@ async function tratarPainel(i: Componente) {
 			if (origemDoTokenDoTema() === 'env') return voltar(TOKEN_NO_ENV());
 			return i.showModal(modalTema(origemDoTokenDoTema() === 'painel'));
 		}
+		case ID_ATU.temaTirar: {
+			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO());
+			if (origemDoTokenDoTema() === 'painel') {
+				desconectarTema();
+				esquecerNovidades();
+			}
+			return voltar(`${icone('cor_vermelho')} Tema desconectado. As atualizações do site param até o tema ser conectado de novo.`);
+		}
 	}
 }
 
@@ -438,7 +458,7 @@ function salvarTextos(i: ModalSubmitInteraction<'cached'>) {
 	return mostrar(i, painelAtualizacoes(i.guild, linhas.join('\n')));
 }
 
-/** O token colado no formulário: confere na Ereemby antes de guardar. Vazio desconecta. */
+/** O token colado no formulário: confere na Ereemby antes de guardar. Vazio desconecta (perguntando antes). */
 async function salvarToken(i: ModalSubmitInteraction<'cached'>) {
 	const voltar = (aviso: string) => mostrar(i, painelAtualizacoes(i.guild, aviso));
 	if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO());
@@ -446,9 +466,17 @@ async function salvarToken(i: ModalSubmitInteraction<'cached'>) {
 	const valor = i.fields.getTextInputValue('token').trim();
 	if (!valor) {
 		if (origemDoTokenDoTema() !== 'painel') return voltar(`${icone('aviso')} Cole o token do tema para conectar.`);
-		desconectarTema();
-		esquecerNovidades();
-		return voltar(`${icone('cor_vermelho')} Tema desconectado. As atualizações do site param até o tema ser conectado de novo.`);
+		return mostrar(
+			i,
+			painelConfirmar({
+				emoji: icone('novidades'),
+				titulo: 'Desconectar o tema?',
+				linhas: ['As atualizações do site param de sair no canal até o tema ser conectado de novo.', '-# As configurações continuam salvas. Para conectar de novo, será preciso gerar e colar um token do tema.'],
+				sim: { id: ID_ATU.temaTirar, rotulo: 'Desconectar tema' },
+				nao: { id: ID_ATU.abrir },
+				emojiVoltar: icone('voltar'),
+			}),
+		);
 	}
 	const token = lerTokenDoTema(valor);
 	if (!token) return voltar(`${icone('aviso')} Isso não parece um token do tema: copie de novo o código que vem depois de \`ereemby login\`.`);

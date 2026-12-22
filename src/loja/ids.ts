@@ -13,6 +13,8 @@ export const ID_PROD = {
 	textos: 'prod:textos',
 	/** Volta os textos, o botão e a cor dos posts de jogo (ou de produto) ao padrão. */
 	padrao: 'prod:padrao',
+	/** Depois do "tem certeza?". */
+	padraoSim: 'prod:padraosim',
 	/** + ":<tipo>:<página>": a lista de produtos da loja. */
 	produtos: 'prod:produtos',
 	/** + ":<tipo>:<página>": o menu da página. */
@@ -23,6 +25,10 @@ export const ID_PROD = {
 	postar: 'prod:postar',
 	/** Posts de Produtos: o menu das categorias que ficam de fora. */
 	fora: 'prod:fora',
+	/** Desconecta a loja (depois do "tem certeza?"). */
+	desconectar: 'prod:desconectar',
+	/** + ":contas": tira a chave do Brawl Stars (depois do "tem certeza?"). */
+	brawlTirar: 'prod:brawltirar',
 	/** Conectar a loja (ou trocar a chave): só o dono do bot. */
 	conectar: 'prod:conectar',
 	/** + ":contas": a chave da API do Brawl Stars (os botões Brawlers e Classes das contas): só o dono do bot. */
@@ -69,11 +75,15 @@ export const ID_ATU = {
 	textos: 'atu:textos',
 	/** Os textos voltam ao padrão. */
 	padrao: 'atu:padrao',
+	/** Depois do "tem certeza?". */
+	padraoSim: 'atu:padraosim',
 	previa: 'atu:previa',
 	/** Menu "Postar agora". */
 	postar: 'atu:postar',
 	/** Conectar o tema (ou trocar o token): só o dono do bot. */
 	tema: 'atu:tema',
+	/** Desconecta o tema (depois do "tem certeza?"). */
+	temaTirar: 'atu:tematirar',
 } as const;
 
 export const MODAL_ATU = {

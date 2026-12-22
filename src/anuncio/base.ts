@@ -7,11 +7,17 @@ export const MAX_BOTOES = 5;
 export const ID = {
 	voltar: 'anu:voltar',
 	novo: 'anu:novo',
+	/** Os "...-sim" fazem depois do "tem certeza?" (quando existe um rascunho para perder). */
+	novoSim: 'anu:novo-sim',
 	continuar: 'anu:continuar',
 	descartar: 'anu:descartar',
+	descartarSim: 'anu:descartar-sim',
 	usarModelo: 'anu:usar-modelo',
+	/** + ":<nome do modelo>" */
+	usarModeloSim: 'anu:usar-modelo-sim',
 	apagarModelo: 'anu:apagar-modelo',
 	reaproveitar: 'anu:reaproveitar',
+	reaproveitarSim: 'anu:reaproveitar-sim',
 	formato: 'anu:formato',
 	texto: 'anu:texto',
 	imagem: 'anu:imagem',
@@ -24,6 +30,8 @@ export const ID = {
 	previa: 'anu:previa',
 	salvarModelo: 'anu:salvar-modelo',
 	enviar: 'anu:enviar',
+	/** Depois de confirmar o @everyone ou o @here. */
+	enviarSim: 'anu:enviar-sim',
 	agendar: 'anu:agendar',
 	cancelarEdicao: 'anu:cancelar-edicao',
 	icones: 'anu:icones',

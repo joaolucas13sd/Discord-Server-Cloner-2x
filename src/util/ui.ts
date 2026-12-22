@@ -115,6 +115,40 @@ export async function mostrar(i: Interacao, p: Painel) {
 	return i.update({ ...p, flags: FLAGS_PAINEL });
 }
 
+/** Vermelho dos avisos e das ações sem volta. */
+export const COR_PERIGO = 0xed4245;
+/** Amarelo do que pede atenção, mas não apaga nada. */
+export const COR_ATENCAO = 0xfee75c;
+
+/**
+ * "Tem certeza?" antes de uma ação sem volta. `linhas` conta o que acontece; o primeiro botão faz e
+ * o segundo volta para onde a pessoa estava.
+ */
+export function painelConfirmar(o: {
+	titulo: string;
+	linhas: string[];
+	sim: { id: string; rotulo: string; emoji?: string; estilo?: ButtonStyle };
+	nao: { id: string; rotulo?: string };
+	/** O ícone do título. */
+	emoji: string;
+	/** O ícone do botão de voltar. */
+	emojiVoltar?: string;
+	cor?: number;
+}): Painel {
+	return painel(
+		container(
+			[
+				texto([`## ${o.emoji} ${o.titulo}`, ...o.linhas].join('\n')),
+				linha(
+					botao(o.sim.id, o.sim.rotulo, { estilo: o.sim.estilo ?? ButtonStyle.Danger, emoji: o.sim.emoji ?? o.emoji }),
+					botao(o.nao.id, o.nao.rotulo ?? 'Não, voltar', { emoji: o.emojiVoltar }),
+				),
+			],
+			o.cor ?? COR_PERIGO,
+		),
+	);
+}
+
 /** Lê um número inteiro digitado (aceita "1.000"); null se não for um número entre min e max. */
 export function lerInteiro(valor: string, min: number, max: number): number | null {
 	const limpo = valor.trim().replace(/[.\s]/g, '');

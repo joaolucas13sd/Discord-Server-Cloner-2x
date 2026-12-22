@@ -8,6 +8,7 @@ import {
 	PermissionFlagsBits,
 	type Client,
 	type Guild,
+	type GuildMember,
 	type ModalSubmitInteraction,
 	type NewsChannel,
 	type TextChannel,
@@ -16,6 +17,7 @@ import { FUSO, formatarHorario, hojeNoFuso, instanteLocal, lerHorario, nomeDoFus
 import { lerModulo, salvarModulo, servidoresComModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import type { EstadoDoCanal, EstadoPermissao, RegraLock } from '../tipos';
+import { NOME_DA_PERMISSAO, nomesFaltando } from '../util/canais';
 import { apagarMensagem } from '../util/discord';
 import {
 	TIPOS_DE_CANAL,
@@ -115,20 +117,28 @@ export function proximaMudanca(r: Pick<RegraLock, 'fecha' | 'abre'>, agora: numb
 
 type Canal = TextChannel | NewsChannel;
 
-/** O que me falta no canal para fechar e abrir (vazio = consigo). */
+/**
+ * Posso mexer nessa permissão do canal? O Discord só deixa o bot dar ou tirar o que ele mesmo tem
+ * no servidor ou na categoria (ou se "Gerenciar permissões" foi dada a ele direto no canal). O que
+ * vale no canal não serve de base: quando EU fecho, perco "Enviar mensagens" ali, e ainda assim
+ * preciso conseguir abrir de novo.
+ */
+function possoMexerNa(canal: Canal, eu: GuildMember, permissao: bigint): boolean {
+	if (eu.permissions.has(permissao) || canal.parent?.permissionsFor(eu).has(permissao) || canal.permissionsFor(eu).has(permissao)) return true;
+	return [eu.id, ...eu.roles.cache.keys()].some((id) => canal.permissionOverwrites.cache.get(id)?.allow.has(PermissionFlagsBits.ManageRoles));
+}
+
+/** O que me falta para fechar e abrir o canal (vazio = consigo). */
 function faltaNoCanal(guild: Guild, canal: Canal | undefined): string[] {
 	if (!canal) return ['o canal não existe mais'];
 	const eu = guild.members.me;
 	if (!eu) return [];
-	const p = canal.permissionsFor(eu);
-	if (p.has(PermissionFlagsBits.Administrator)) return [];
-	const falta = [
-		!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal',
-		!p.has(PermissionFlagsBits.ManageRoles) && 'Gerenciar permissões',
-		!p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens',
-		!p.has(PermissionFlagsBits.SendMessagesInThreads) && 'Enviar mensagens em tópicos',
-	].filter((x): x is string => !!x);
-	return falta.length ? [`me dar a permissão ${falta.join(', ')} em ${canal}`] : [];
+	const falta: string[] = [];
+	const noCanal = nomesFaltando(guild, canal, ['ViewChannel', 'ManageRoles']);
+	if (noCanal.length) falta.push(`me dar a permissão ${noCanal.join(', ')} em ${canal}`);
+	const noServidor = (['SendMessages', 'SendMessagesInThreads'] as const).filter((p) => !possoMexerNa(canal, eu, PermissionFlagsBits[p]));
+	if (noServidor.length) falta.push(`me dar a permissão ${noServidor.map((p) => NOME_DA_PERMISSAO[p]).join(', ')} no servidor`);
+	return falta;
 }
 
 async function avisar(canal: Canal, r: RegraLock, estado: EstadoDoCanal): Promise<string | null> {
@@ -466,19 +476,23 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (atual) {
 		// Trocou de canal com o antigo fechado: abre o antigo antes
 		if (atual.canalId !== canal!.id && atual.estado === 'fechado') await aplicar(i.guild, atual, 'aberto', 'o horário mudou de canal');
-		regra = mudarRegra(i.guildId, atual.id, (x) => {
+		const mudou = mudarRegra(i.guildId, atual.id, (x) => {
 			if (x.canalId !== canal!.id) {
 				x.estado = 'aberto';
 				x.anterior = null;
 				x.ultimoAvisoId = null;
 			}
 			Object.assign(x, { canalId: canal!.id, fecha: fecha!, abre: abre!, avisar: avisarNoCanal, manual: null, ultimoErro: null });
-		})!;
+		});
+		if (!mudou) return mostrar(i, painelLock(i.guild, `${icone('aviso')} Esse horário não existe mais.`));
+		regra = mudou;
 	} else {
-		if (d.regras.length >= LIMITE_LOCKS) return mostrar(i, painelLock(i.guild));
+		// Lido de novo: outra pessoa pode ter criado um horário agora há pouco
+		const agora = ler(i.guildId);
+		if (agora.regras.length >= LIMITE_LOCKS) return mostrar(i, painelLock(i.guild));
 		let novoId: string;
 		do novoId = randomBytes(4).toString('hex');
-		while (d.regras.some((x) => x.id === novoId));
+		while (agora.regras.some((x) => x.id === novoId));
 		regra = {
 			id: novoId,
 			canalId: canal!.id,
@@ -492,8 +506,8 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			ultimoAvisoId: null,
 			ultimoErro: null,
 		};
-		d.regras.push(regra);
-		salvar(i.guildId, d);
+		agora.regras.push(regra);
+		salvar(i.guildId, agora);
 	}
 	// Já deixa o canal como o horário manda (ex.: criou às 23:00 um horário que fecha às 22:00)
 	await conferir(i.guild, regra);

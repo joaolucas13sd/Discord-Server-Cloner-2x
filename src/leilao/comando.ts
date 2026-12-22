@@ -49,7 +49,9 @@ import {
 	painelAvisoDoLance,
 	painelConfigLeiloes,
 	painelConfigurar,
+	painelConfirmarApagar,
 	painelConfirmarCancelar,
+	painelConfirmarEncerrar,
 	painelConfirmarLance,
 	painelConfirmarRemover,
 	painelDetalhe,
@@ -255,7 +257,9 @@ async function tratarPainel(i: Componente) {
 			if ('erro' in r) return mostrar(i, painelConfigurar(leilaoDe(i.guildId, l.id) ?? l, i.guild, aviso(`não enviei: ${r.erro}`)));
 			return mostrar(i, painelDetalhe(r.l, i.guild, `${icone('sucesso')} Leilão enviado em <#${r.l.canalId}>! Termina <t:${Math.floor(r.l.terminaEm! / 1000)}:R>.`));
 		}
-		case ID_LEI.encerrar: {
+		case ID_LEI.encerrar:
+			return mostrar(i, l.status === 'ativo' ? painelConfirmarEncerrar(l) : painelDetalhe(l, i.guild));
+		case ID_LEI.encerrarSim: {
 			if (l.status !== 'ativo') return mostrar(i, painelDetalhe(l, i.guild));
 			await i.deferUpdate();
 			const r = await encerrarLeilao(i.guildId, l.id, i.guild);
@@ -296,7 +300,10 @@ async function tratarPainel(i: Componente) {
 			if ('erro' in r) return mostrar(i, painelDetalhe(leilaoDe(i.guildId, l.id) ?? l, i.guild, aviso(`não reenviei: ${r.erro}`)));
 			return mostrar(i, painelDetalhe(r.l, i.guild, `${icone('enviar')} Mensagem do leilão enviada de novo em <#${r.l.canalId}>.`));
 		}
-		case ID_LEI.apagar: {
+		case ID_LEI.apagar:
+			if (l.status === 'ativo') return mostrar(i, painelDetalhe(l, i.guild, aviso('cancele ou encerre o leilão antes de apagar')));
+			return mostrar(i, painelConfirmarApagar(l));
+		case ID_LEI.apagarSim: {
 			const r = apagarLeilao(i.guildId, l.id);
 			if ('erro' in r) return mostrar(i, painelDetalhe(l, i.guild, aviso(`não apaguei: ${r.erro}`)));
 			return mostrar(i, painelGerenciar(i.guild, `${icone('lixeira')} “${trecho(l.titulo, 60)}” foi apagado.`));

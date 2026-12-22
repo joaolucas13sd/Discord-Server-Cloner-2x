@@ -1,12 +1,14 @@
-import { DiscordAPIError, MessageFlags, RESTJSONErrorCodes, type Client, type Guild, type Message, type Role } from 'discord.js';
+import { MessageFlags, type Client, type Guild, type GuildMember, type Message, type Role } from 'discord.js';
 import { FUSO, hojeNoFuso, instanteLocal } from '../agendamentos/tempo';
-import { servidoresComModulo, verModulo } from '../armazenamento';
+import { GLOBAL, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
 import { corDoTema, icone } from '../emojis';
 import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, lojaConfigurada, type Compra } from '../loja/ereemby';
 import { temEstoque } from '../loja/itens';
-import { comTrava, problemaDoCanal } from '../loja/produtos';
+import { comTrava, problemaDoCanalDosPosts } from '../loja/produtos';
 import { problemaDoCargoDeMembro, type ProblemaDoCargo } from '../membros/cargo';
+import { falhaPassageira, sumiu } from '../util/discord';
+import { buscarMembro, buscarUsuario, naoRecebeDm } from '../util/membros';
 import { canalDeTexto, container, separador, texto, trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { dadosDaLoja, nomeDaOpcao, opcaoPadrao, opcoesDeAgora, produtoAVenda, vitrineDasVendas } from './catalogo';
@@ -45,7 +47,6 @@ const DIA = 24 * 60 * 60_000;
 
 const travar = <T>(guildId: string, fazer: () => Promise<T>) => comTrava(`vnd:${guildId}`, fazer);
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const sumiu = (e: unknown) => e instanceof DiscordAPIError && (e.code === RESTJSONErrorCodes.UnknownMessage || e.code === RESTJSONErrorCodes.UnknownChannel);
 const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 const linkDa = (guildId: string, m: Pick<MensagemDasVendas, 'canalId' | 'mensagemId'>) => `https://discord.com/channels/${guildId}/${m.canalId}/${m.mensagemId}`;
 
@@ -57,7 +58,7 @@ export function pendenciasDaVitrine(guild: Guild, cfg: Pick<ConfigVendas, 'canal
 	if (!lojaConfigurada()) falta.push('conectar a loja');
 	if (!cfg.canalId) falta.push('escolher o canal da vitrine');
 	else {
-		const canal = problemaDoCanal(guild, cfg);
+		const canal = problemaDoCanalDosPosts(guild, cfg);
 		if (canal) falta.push(canal);
 	}
 	return falta;
@@ -148,7 +149,7 @@ export function postarProduto(guild: Guild, produtoId: string, canalId: string):
 		const cfg = lerVendas(guild.id);
 		if (!lojaConfigurada()) return { erro: 'falta conectar a loja' };
 		if (cfg.posts.length >= MAX_POSTS) return { erro: `já tem ${MAX_POSTS} posts de produto: apague algum antes` };
-		const problema = problemaDoCanal(guild, { canalId });
+		const problema = problemaDoCanalDosPosts(guild, { canalId });
 		if (problema) return { erro: `falta ${problema}` };
 		let post: ReturnType<typeof mensagemDoPost>;
 		let nome: string;
@@ -318,15 +319,18 @@ export async function verificarAvisos(client: Client): Promise<number> {
 				if (mandados >= MAX_DMS_POR_RODADA) return mandados;
 				d ??= await dadosDaLoja();
 				const nome = a.v ? `${p.nome} — ${nomeDaOpcao(item, 60)}` : p.nome;
-				const usuario = await client.users.fetch(a.u).catch(() => null);
 				let foi = false;
-				if (usuario) {
-					try {
+				try {
+					const usuario = await buscarUsuario(client, a.u);
+					if (usuario) {
 						await usuario.send(dmDeReestoque(guild, item, nome, a.em, d, corDasVendas(cfg, corDoTema()), cfg.textos.botao || PADRAO_TEXTOS_VENDAS.botao));
 						foi = true;
-					} catch {
-						// DM fechada: o aviso sai do mesmo jeito (não tem como entregar)
 					}
+				} catch (e) {
+					// O Discord falhou agora: o aviso continua na lista e a próxima rodada tenta de novo
+					if (falhaPassageira(e)) return mandados;
+					// DM fechada: o aviso sai do mesmo jeito (não tem como entregar)
+					if (!naoRecebeDm(e)) console.warn(`Aviso de estoque em "${guild.name}": ${explicarErro(e)}`);
 				}
 				tirarAvisos(guildId, mesmo);
 				if (foi) mudarVendas(guildId, (c) => c.contagem.avisosEnviados++, { logo: false });
@@ -348,55 +352,76 @@ export function problemaDoCargoDeCliente(guild: Guild, cargo: Role | undefined):
 	return problemaDoCargoDeMembro(guild, cargo);
 }
 
-/** As compras que já ganharam a DM (uma por compra, mesmo com o bot em vários servidores). */
-const comDm = new Set<string>();
+/** As compras que já ganharam a DM (id → quando): uma por compra, mesmo com o bot em vários servidores. Fica salvo: um reinício não manda de novo. */
+const MODULO_DMS_DAS_COMPRAS = 'vendas_dms';
+const jaTeveDm = (compraId: string) => !!verModulo<Record<string, number>>(GLOBAL, MODULO_DMS_DAS_COMPRAS)?.[compraId];
+function marcarDm(compraId: string) {
+	const agora = Date.now();
+	mudarModulo<Record<string, number>>(
+		GLOBAL,
+		MODULO_DMS_DAS_COMPRAS,
+		() => ({}),
+		(m) => {
+			m[compraId] = agora;
+			for (const [id, em] of Object.entries(m)) if (agora - em > DIA) delete m[id];
+		},
+	);
+}
 
-/** A DM e o cargo de quem comprou, se a conta do Discord da compra está neste servidor. */
-export async function depoisDaCompra(guild: Guild, c: Compra): Promise<void> {
-	const cfg = lerVendas(guild.id);
-	if (!posCompraLigado(cfg) || !c.cliente.discordId) return;
-	const membro = await guild.members.fetch(c.cliente.discordId).catch(() => null);
-	if (!membro || membro.user.bot) return;
-	let cargoDado: string | null = null;
-	if (cfg.cargoId) {
-		const cargo = guild.roles.cache.get(cfg.cargoId);
-		const problema = problemaDoCargoDeCliente(guild, cargo);
-		if (problema || !cargo) {
-			mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: 'não consegui dar o cargo de cliente (veja Depois da compra)' }));
-		} else if (!membro.roles.cache.has(cargo.id)) {
-			try {
-				await membro.roles.add(cargo, 'Comprou na loja');
-				cargoDado = `@${cargo.name}`;
-				mudarVendas(guild.id, (x) => x.contagem.cargos++, { logo: false });
-			} catch (e) {
-				mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: `não consegui dar o cargo de cliente: ${explicarErro(e)}` }));
-			}
-		}
+/** O cargo de cliente. Devolve o nome dele (se dei agora) ou o que faltou; lança quando o Discord não respondeu. */
+async function darCargoDeCliente(guild: Guild, membro: GuildMember, cargoId: string): Promise<{ dado: string | null; erro: string | null }> {
+	const cargo = guild.roles.cache.get(cargoId);
+	if (problemaDoCargoDeCliente(guild, cargo) || !cargo) return { dado: null, erro: 'não consegui dar o cargo de cliente (veja Depois da compra)' };
+	if (membro.roles.cache.has(cargo.id)) return { dado: null, erro: null };
+	try {
+		await membro.roles.add(cargo, 'Comprou na loja');
+	} catch (e) {
+		if (falhaPassageira(e)) throw e;
+		return { dado: null, erro: `não consegui dar o cargo de cliente: ${explicarErro(e)}` };
 	}
-	if (cfg.dm && !comDm.has(c.id)) {
-		comDm.add(c.id);
-		if (comDm.size > 1000) comDm.delete(comDm.values().next().value!);
-		try {
-			await membro.user.send(dmDaCompra(c, guild, await dadosDaLoja(), corDasVendas(cfg, corDoTema()), cargoDado));
-			mudarVendas(guild.id, (x) => x.contagem.dms++, { logo: false });
-		} catch {
-			// DM fechada: nada a fazer
+	mudarVendas(guild.id, (x) => x.contagem.cargos++, { logo: false });
+	return { dado: `@${cargo.name}`, erro: null };
+}
+
+/**
+ * A DM e o cargo de quem comprou, se a conta do Discord da compra está neste servidor. Devolve
+ * false quando algo não deu e vale tentar de novo (o Discord não respondeu, ou o cargo está sem
+ * permissão): a leitura das compras chama outra vez, e a DM não se repete.
+ */
+export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> {
+	const cfg = lerVendas(guild.id);
+	if (!posCompraLigado(cfg) || !c.cliente.discordId) return true;
+	try {
+		const membro = await buscarMembro(guild, c.cliente.discordId);
+		if (!membro || membro.user.bot) return true;
+		const cargo = cfg.cargoId ? await darCargoDeCliente(guild, membro, cfg.cargoId) : null;
+		if (cargo?.erro) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: cargo.erro! }));
+		if (cfg.dm && !jaTeveDm(c.id)) {
+			try {
+				await membro.user.send(dmDaCompra(c, guild, await dadosDaLoja(), corDasVendas(cfg, corDoTema()), cargo?.dado ?? null));
+				mudarVendas(guild.id, (x) => x.contagem.dms++, { logo: false });
+			} catch (e) {
+				if (falhaPassageira(e)) throw e;
+				// DM fechada: não tem como entregar
+				if (!naoRecebeDm(e)) console.warn(`DM da compra em "${guild.name}": ${explicarErro(e)}`);
+			}
+			marcarDm(c.id);
 		}
+		return !cargo?.erro;
+	} catch (e) {
+		console.warn(`Depois da compra em "${guild.name}": ${explicarErro(e)}`);
+		return false;
 	}
 }
 
 export const ouvinteDasVendas: OuvinteDasCompras = {
-	servidores(client) {
-		const lista: { guild: Guild; desde: number }[] = [];
-		for (const id of servidoresComModulo(MODULO_VENDAS)) {
+	nome: 'vendas',
+	servidores: () =>
+		servidoresComModulo(MODULO_VENDAS).flatMap((id) => {
 			const c = verModulo<ConfigVendas>(id, MODULO_VENDAS);
-			if (!c || !posCompraLigado(c) || !c.posCompraDesde) continue;
-			const guild = client.guilds.cache.get(id);
-			if (guild?.available) lista.push({ guild, desde: c.posCompraDesde });
-		}
-		return lista;
-	},
-	aoComprar: (_client, guild, compra) => depoisDaCompra(guild, compra),
+			return c && posCompraLigado(c) && c.posCompraDesde ? [{ id, desde: c.posCompraDesde }] : [];
+		}),
+	aoComprar: depoisDaCompra,
 };
 
 /** Liga ou desliga a DM ou o cargo: ao ligar o primeiro, só as compras aprovadas daqui em diante contam. */

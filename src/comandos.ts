@@ -190,7 +190,11 @@ export async function tratarInteracao(i: Interaction) {
 				await i.reply({ ...painelSemPermissao(falta === 'painel' ? undefined : falta), flags: FLAGS_PAINEL_NOVO });
 				return;
 			}
-			for (const m of modulos) if (await m.tratarComponente(i)) break;
+			for (const m of modulos) if (await m.tratarComponente(i)) return;
+			// Ninguém conhece mais esse botão (painel aberto antes de uma atualização): sem resposta, o Discord só diria "falhou"
+			if (!i.replied && !i.deferred) {
+				await i.reply({ content: `${icone('aviso')} Esse botão é de um painel antigo. Abra o painel de novo.`, flags: MessageFlags.Ephemeral });
+			}
 		}
 	} catch (e) {
 		console.error('Erro ao processar interação:', e);

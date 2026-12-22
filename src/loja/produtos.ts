@@ -1,9 +1,6 @@
 import {
 	ButtonStyle,
 	ComponentType,
-	DiscordAPIError,
-	PermissionFlagsBits,
-	RESTJSONErrorCodes,
 	parseEmoji,
 	type APIButtonComponentWithCustomId,
 	type Client,
@@ -14,6 +11,8 @@ import {
 import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import type { ConfigJogos, ConfigOutros, ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
+import { problemaDoCanal } from '../util/canais';
+import { recusado, sumiu } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import {
@@ -215,21 +214,13 @@ function tirarRefazer(v: VistosDaLoja, tipo: TipoDePost) {
 // ---------- Canal e posts ----------
 
 /** O que impede os posts de saírem no canal (null = nada). */
-export function problemaDoCanal(guild: Guild, cfg: Pick<ConfigPostagem, 'canalId'>): string | null {
-	if (!cfg.canalId) return 'escolher o canal dos posts';
-	const canal = canalDeTexto(guild, cfg.canalId);
-	if (!canal) return 'escolher outro canal (o escolhido não existe mais)';
-	const eu = guild.members.me;
-	if (!eu) return 'me achar no servidor (tente de novo em instantes)';
-	const p = canal.permissionsFor(eu);
-	const sem = [!p.has(PermissionFlagsBits.ViewChannel) && 'Ver canal', !p.has(PermissionFlagsBits.SendMessages) && 'Enviar mensagens'].filter(Boolean);
-	return sem.length ? `me dar permissão em ${canal}: ${sem.join(', ')}` : null;
-}
+export const problemaDoCanalDosPosts = (guild: Guild, cfg: Pick<ConfigPostagem, 'canalId'>): string | null =>
+	problemaDoCanal(guild, cfg.canalId, { escolher: 'escolher o canal dos posts' });
 
 /** O que falta para os posts saírem (vazio = tudo certo). Os de Produtos olham a loja inteira: não têm produtos para escolher. */
 export function pendenciasDosPosts(guild: Guild, cfg: ConfigPostagem, tipo: TipoDePost): string[] {
 	const falta: string[] = [];
-	const canal = problemaDoCanal(guild, cfg);
+	const canal = problemaDoCanalDosPosts(guild, cfg);
 	if (canal) falta.push(canal);
 	if (tipo !== 'outros' && !cfg.produtos.length) falta.push('escolher os produtos acompanhados');
 	return falta;
@@ -255,9 +246,6 @@ export const corDoPost = async (capa: string | null, d: Pick<DadosDoPost, 'cor'>
 export const contaDoItem = (item: ItemDaLoja, cat: Catalogo) => analisarConta(item, cat.categorias.get(item.produto.category_id ?? '') ?? null);
 
 type Postado = ConfigPostagem['historico'][number];
-
-/** O Discord recusou o conteúdo do post (ex.: uma imagem com endereço que ele não aceita). */
-export const recusado = (e: unknown) => e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.InvalidFormBodyOrContentType;
 
 async function postarJogo(canal: TextChannel | NewsChannel, item: ItemDaLoja, dados: ReturnType<typeof dadosDoJogo>): Promise<Postado> {
 	const capa = await imagemDoJogo(item);
@@ -306,8 +294,6 @@ async function postarConta(canal: TextChannel | NewsChannel, item: ItemDaLoja, c
 }
 
 type Post = NonNullable<ContaVista['post']>;
-const sumiu = (e: unknown) =>
-	e instanceof DiscordAPIError && (e.code === RESTJSONErrorCodes.UnknownMessage || e.code === RESTJSONErrorCodes.UnknownChannel);
 
 /** Edita (ou apaga, com null) o post de uma conta: "sumiu" quando ele não existe mais, "recusado" quando o Discord não aceita a edição. */
 async function mudarPost(guild: Guild, post: Post, conteudo: ReturnType<typeof mensagemDaConta> | null): Promise<'ok' | 'sumiu' | 'recusado' | 'erro'> {
@@ -401,7 +387,7 @@ async function olharOutros(guild: Guild, c: ConfigProdutos, v: VistosDaLoja, cat
 		if (item && temEstoque(item)) novos.push(item);
 		else if (p.has_variants && esperandoEstoque.size < MAX_ESPERANDO) esperandoEstoque.add(p.id);
 	}
-	return postarNovos(guild, c.outros, vistos, novos, loja);
+	return postarNovos(guild, c.outros, v, vistos, novos, loja);
 }
 
 async function olharJogos(guild: Guild, cfg: ConfigJogos, v: VistosDaLoja, itens: ItemDaLoja[], loja: string): Promise<Resultado> {
@@ -410,20 +396,24 @@ async function olharJogos(guild: Guild, cfg: ConfigJogos, v: VistosDaLoja, itens
 	return postarNovos(
 		guild,
 		cfg,
+		v,
 		vistos,
 		itens.filter((i) => !conhecidos.has(i.id) && temEstoque(i)),
 		loja,
 	);
 }
 
-/** Posta os itens novos (os mais antigos primeiro, até MAX_POR_VEZ) e marca cada um como visto. */
-async function postarNovos(guild: Guild, cfg: ConfigJogos, vistos: string[], itens: ItemDaLoja[], loja: string): Promise<Resultado> {
+/**
+ * Posta os itens novos (os mais antigos primeiro, até MAX_POR_VEZ) e marca cada um como visto (na
+ * lista `vistos`, que é de `v`). Salvo a cada post: um reinício no meio não posta de novo o que já saiu.
+ */
+async function postarNovos(guild: Guild, cfg: ConfigJogos, v: VistosDaLoja, vistos: string[], itens: ItemDaLoja[], loja: string): Promise<Resultado> {
 	const novos = [...itens].sort((a, b) => a.criadoEm - b.criadoEm);
 	if (!novos.length) {
 		if (vistos.length > MAX_VISTOS) vistos.splice(0, vistos.length - MAX_VISTOS);
 		return { postados: [], erro: null };
 	}
-	const falta = problemaDoCanal(guild, cfg);
+	const falta = problemaDoCanalDosPosts(guild, cfg);
 	if (falta) return { postados: [], erro: `falta ${falta}` };
 	const canal = canalDeTexto(guild, cfg.canalId)!;
 	const d = dadosDoJogo(guild, cfg, loja);
@@ -432,6 +422,7 @@ async function postarNovos(guild: Guild, cfg: ConfigJogos, vistos: string[], ite
 		try {
 			postados.push(await postarJogo(canal, item, d));
 			vistos.push(item.id);
+			salvarVistos(guild.id, v);
 		} catch (e) {
 			// O Discord recusa esse post sempre: pula ele, senão a fila trava nele
 			if (recusado(e)) vistos.push(item.id);
@@ -458,7 +449,7 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 		if (item.qtd > vista.qtd) {
 			// Conta nova no estoque (o que não couber agora sai na próxima olhada)
 			if (erro || postados.length >= MAX_POR_VEZ) continue;
-			const falta = problemaDoCanal(guild, cfg);
+			const falta = problemaDoCanalDosPosts(guild, cfg);
 			if (falta) {
 				erro = `falta ${falta}`;
 				continue;
@@ -466,10 +457,12 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 			try {
 				const r = await postarConta(canalDeTexto(guild, cfg.canalId)!, item, cat, d);
 				// Um post por conta: o antigo sai e o novo (com o estoque de agora) fica no fim do canal
-				if (vista.post) await mudarPost(guild, vista.post, null);
+				const antigo = vista.post;
 				vista.post = { canalId: cfg.canalId!, mensagemId: r.mensagemId, qtd: item.qtd, ...(r.banner && { banner: r.banner }) };
 				vista.qtd = item.qtd;
+				salvarVistos(guild.id, v);
 				postados.push(r.postado);
+				if (antigo) await mudarPost(guild, antigo, null);
 			} catch (e) {
 				// O Discord recusa esse post sempre: pula essa entrada, senão ela trava as próximas
 				if (recusado(e)) vista.qtd = item.qtd;
@@ -663,7 +656,7 @@ export function mudarProdutosAcompanhados(guild: Guild, tipo: Exclude<TipoDePost
 export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Promise<{ ok: true; nome: string; url: string } | { erro: string }> {
 	return comTrava(guild.id, async () => {
 		const cfg = lerProdutos(guild.id)[tipo];
-		const falta = problemaDoCanal(guild, cfg);
+		const falta = problemaDoCanalDosPosts(guild, cfg);
 		if (falta) return { erro: `falta ${falta}` };
 		let cat: Catalogo;
 		try {

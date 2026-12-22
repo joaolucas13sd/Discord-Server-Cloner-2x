@@ -226,6 +226,3 @@ async function salvarCanal(i: ModalSubmitInteraction<'cached'>, tipo: TipoCanal)
 	}
 	return mostrar(i, painelCanais(i.guild, aviso));
 }
-
-/** Para quem quiser saber o Cargo de Administrador atual (usado nos testes). */
-export const cargoAdminAtual = (guildId: string) => cargosDoTipo(guildId, 'admin')[0] ?? null;

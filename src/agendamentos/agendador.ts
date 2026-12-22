@@ -3,7 +3,7 @@ import { enviarNoCanal, publicarMensagem } from '../anuncio/envio';
 import { montarMensagem } from '../anuncio/mensagem';
 import { atualizarAgendamento, imagemExiste, listarAgendamentos, obterAgendamento, videoExiste } from '../armazenamento';
 import type { Agendamento } from '../tipos';
-import { apagarMensagem } from '../util/discord';
+import { apagarMensagem, falhaPassageira } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { proximoEnvio } from './tempo';
@@ -15,6 +15,10 @@ import { proximoEnvio } from './tempo';
 
 /** Se o bot voltar até 10 minutos depois do horário, ainda envia; depois disso, pula para o próximo. */
 export const TOLERANCIA_ATRASO = 10 * 60_000;
+/** O Discord falhou na hora marcada: tento de novo depois de 1, 3 e 5 minutos. */
+const NOVAS_TENTATIVAS = [60_000, 3 * 60_000, 5 * 60_000];
+/** Mais velha que isso (o bot ficou desligado no meio), a tentativa não vale mais. */
+const VALIDADE_DA_TENTATIVA = 20 * 60_000;
 /** Olha os horários pelo menos uma vez por minuto (e exatamente na hora do próximo envio). */
 const INTERVALO_MAXIMO = 60_000;
 
@@ -41,7 +45,9 @@ export function reprogramar() {
 	const agora = Date.now();
 	let proximo = agora + INTERVALO_MAXIMO;
 	for (const a of listarAgendamentos()) {
-		if (a.ativo && a.proximoEnvio !== null && !enviando.has(a.id)) proximo = Math.min(proximo, a.proximoEnvio);
+		if (enviando.has(a.id)) continue;
+		if (a.ativo && a.proximoEnvio !== null) proximo = Math.min(proximo, a.proximoEnvio);
+		if (a.novaTentativa) proximo = Math.min(proximo, a.novaTentativa.em);
 	}
 	relogio = setTimeout(verificar, Math.max(proximo - agora + 20, 250));
 }
@@ -49,7 +55,13 @@ export function reprogramar() {
 function verificar() {
 	const agora = Date.now();
 	for (const a of listarAgendamentos()) {
-		if (!a.ativo || a.proximoEnvio === null || a.proximoEnvio > agora || enviando.has(a.id)) continue;
+		if (enviando.has(a.id)) continue;
+		if (!a.ativo || a.proximoEnvio === null || a.proximoEnvio > agora) {
+			if (!a.novaTentativa || a.novaTentativa.em > agora) continue;
+			if (agora - a.novaTentativa.de > VALIDADE_DA_TENTATIVA) atualizarAgendamento(a.id, (x) => (x.novaTentativa = null));
+			else void enviarAgendamento(a.id, 'tentativa');
+			continue;
+		}
 		if (agora - a.proximoEnvio > TOLERANCIA_ATRASO) {
 			// O bot estava desligado (ou parado) na hora marcada: avisa no painel e segue para o próximo horário
 			const perdido = Math.floor(a.proximoEnvio / 1000);
@@ -69,10 +81,10 @@ const linkDaMensagem = (guildId: string, canalId: string, mensagemId: string) =>
 
 /**
  * Envia a mensagem automática agora. Com motivo "horario" (o envio programado), o próximo horário é
- * calculado antes de enviar: assim a mesma mensagem nunca sai duas vezes. "manual" (Enviar agora)
- * não mexe no horário.
+ * calculado antes de enviar: assim a mesma mensagem nunca sai duas vezes. Se o Discord falhar nessa hora,
+ * tento de novo ("tentativa") alguns minutos depois. "manual" (Enviar agora) não mexe no horário.
  */
-export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'): Promise<{ url: string } | { erro: string }> {
+export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual' | 'tentativa'): Promise<{ url: string } | { erro: string }> {
 	const client = cliente;
 	if (!client) return { erro: 'ainda estou ligando, tente de novo em alguns segundos' };
 	const ag = obterAgendamento(id);
@@ -80,11 +92,15 @@ export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'
 	if (enviando.has(id)) return { erro: 'essa mensagem já está sendo enviada' };
 
 	enviando.add(id);
+	/** De que horário é esse envio, e quantas vezes o Discord já falhou com ele. */
+	const de = motivo === 'manual' ? null : (motivo === 'tentativa' ? ag.novaTentativa?.de : ag.proximoEnvio) ?? Date.now();
+	const vezes = motivo === 'tentativa' ? (ag.novaTentativa?.vezes ?? 0) : 0;
 	if (motivo === 'horario') atualizarAgendamento(id, (a) => avancar(a, Math.max(Date.now(), a.proximoEnvio ?? 0)));
 	const anterior = ag.ultimoEnvio;
+	const guild = client.guilds.cache.get(ag.guildId);
 	try {
-		const guild = client.guilds.cache.get(ag.guildId);
 		if (!guild) throw new ErroDeUsuario('não estou mais nesse servidor');
+		if (guild.available === false) throw new ErroDeUsuario('o Discord está com problemas nesse servidor');
 		const canal = canalDeTexto(guild, ag.mensagem.canalId);
 		if (!canal) throw new ErroDeUsuario('o canal escolhido não existe mais');
 		if (ag.mensagem.imagem?.arquivo && !imagemExiste(ag.mensagem.imagem.arquivo)) {
@@ -94,13 +110,14 @@ export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'
 			throw new ErroDeUsuario('o vídeo sumiu; edite a mensagem e escolha o vídeo de novo');
 		}
 
-		const msg = await enviarNoCanal(canal, montarMensagem(ag.mensagem, { guild }));
+		const msg = await enviarNoCanal(canal, montarMensagem(ag.mensagem, { guild }), de === null ? undefined : `${id}${Math.floor(de / 1000).toString(36)}`);
 		if (ag.mensagem.publicar && canal.type === ChannelType.GuildAnnouncement) await publicarMensagem(canal, msg.id).catch(() => {});
 		atualizarAgendamento(id, (a) => {
 			a.ultimoEnvio = { em: Date.now(), canalId: msg.channelId, mensagemId: msg.id };
 			a.ultimoErro = null;
+			if (de !== null) a.novaTentativa = null;
 		});
-		if (motivo === 'horario') console.log(`⏰ Mensagem automática ${id} enviada em #${canal.name} (${guild.name}).`);
+		if (de !== null) console.log(`⏰ Mensagem automática ${id} enviada em #${canal.name} (${guild.name}).`);
 
 		// A anterior só é apagada depois que a nova saiu
 		if (ag.apagarAnterior && anterior) {
@@ -112,8 +129,10 @@ export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'
 	} catch (e) {
 		if (!(e instanceof ErroDeUsuario)) console.error(`Erro ao enviar a mensagem automática ${id}:`, e);
 		const motivoDoErro = explicarErro(e);
+		const insisto = de !== null && vezes < NOVAS_TENTATIVAS.length && (guild?.available === false || falhaPassageira(e));
 		atualizarAgendamento(id, (a) => {
 			a.ultimoErro = { em: Date.now(), motivo: motivoDoErro };
+			if (de !== null) a.novaTentativa = insisto ? { em: Date.now() + NOVAS_TENTATIVAS[vezes], vezes: vezes + 1, de } : null;
 		});
 		return { erro: motivoDoErro };
 	} finally {
