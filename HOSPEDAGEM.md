@@ -74,6 +74,8 @@ Na primeira vez que liga, o bot envia os ícones ao Discord como emojis do aplic
 
 A configuração já vai no zip (`discloud.config`): bot, arquivo principal `lib/index.js`, 100 MB de RAM. O token vai no `.env`, que a Discloud lê da raiz do projeto. Guia oficial: [docs.discloud.com](https://docs.discloud.com/en/how-to-host/bots).
 
+No plano grátis, a Discloud não religa um bot que caiu (a opção `AUTORESTART` é dos planos pagos). Por isso o bot se religa sozinho; se ele cair muitas vezes seguidas, veja o motivo no log.
+
 ## Square Cloud (paga)
 
 1. Crie a conta em [squarecloud.app](https://squarecloud.app) e assine um plano (o Hobby já serve).

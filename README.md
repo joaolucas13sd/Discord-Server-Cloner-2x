@@ -133,7 +133,7 @@ Anúncios que o bot envia sozinho no dia e horário que você escolher.
 - Até 25 mensagens automáticas por servidor.
 - Os horários seguem o horário de Brasília. Para outro fuso, defina `FUSO_HORARIO` no `.env` ou na hospedagem (ex.: `America/Manaus`, `Europe/Lisbon`).
 - O bot precisa estar ligado na hora. Se estava desligado e voltou mais de 10 minutos depois do horário, ele pula esse envio (o painel avisa) e segue com os próximos.
-- Se um envio falhar (canal apagado, bot sem permissão…), o motivo aparece no painel da mensagem.
+- Se um envio falhar (canal apagado, bot sem permissão…), o motivo aparece no painel da mensagem. Se foi o Discord que não respondeu, o bot tenta de novo depois de 1, 3 e 5 minutos, sem repetir a mensagem.
 
 ## `/boas_vindas`
 
@@ -567,7 +567,7 @@ Como as DMs saem:
 
 - Normalmente, a mensagem chega na hora; com várias pessoas entrando juntas, sai uma por segundo.
 - Se entrarem **30 pessoas em 3 minutos**, as DMs passam a sair **uma a cada 15 segundos**, até a fila acabar e o movimento diminuir. O painel mostra quantas pessoas estão na fila.
-- A fila guarda até 500 pessoas; quem entrar com ela cheia fica sem DM e aparece no painel como "sem DM (fila cheia)".
+- A fila guarda até 500 pessoas; quem entrar com ela cheia fica sem DM e aparece no painel como "sem DM (fila cheia)". Ela fica salva: se o bot reiniciar, quem esperava recebe quando ele voltar (até 1 hora depois de entrar).
 - Bots que entram não recebem, e quem sai antes da vez também não. Ao desligar, a fila do servidor é apagada.
 - Se o Discord pedir para ir mais devagar, a pessoa volta para a frente da fila e as DMs passam a sair a cada 15 segundos.
 
@@ -618,7 +618,9 @@ Guarda o servidor para recriar tudo se ele cair (um ataque, uma conta de staff h
 - **Fazer Backup do Servidor**: guarda os cargos (com as permissões, as cores e os ícones), as categorias e os canais (com as permissões de cada um, os tópicos, os fóruns e as etiquetas), as configurações do bot neste servidor e os feedbacks dos clientes (o nome, a foto, o texto e as imagens; até 1.000).
 - **Backup automático**: o primeiro backup já liga; depois, um backup novo por dia. Se o servidor parece atacado (sumiu metade ou mais dos canais ou dos cargos), o automático não troca o backup bom e avisa o dono na DM.
 - **Restaurar sozinho** (ligado): se o servidor cair e o dono, quem fez o backup ou um administrador adicionar o bot num servidor novo com a permissão **Administrador**, o bot recria os cargos, as categorias e os canais na mesma ordem, troca os canais e cargos nas configurações dele, reenvia os feedbacks por webhook (com o nome e a foto de cada cliente) e os painéis de ticket, e manda o relatório na DM. Os canais que o Discord cria sozinho num servidor novo ("geral" e as categorias padrão) saem.
-- **Restaurar**: escolha o backup e veja antes tudo o que vai ser criado. No mesmo servidor, o bot só recria o que falta.
+- **Restaurar**: escolha o backup e veja antes tudo o que vai ser criado. No mesmo servidor, o bot só recria o que falta. O backup de antes do último também fica guardado e aparece na lista como "backup anterior".
+- Se o servidor encolheu muito desde o último backup, **Fazer Backup** pergunta antes de trocar o completo por um menor.
+- A **Loja de Pontos** acompanha: no mesmo servidor, ela passa a usar os canais e cargos recriados; num servidor novo, ela muda para lá com as recompensas e os resgates (os saldos valem em qualquer servidor).
 
 Para restaurar, o bot precisa da permissão **Administrador** (para criar os cargos e dar as permissões de cada canal).
 
@@ -748,6 +750,17 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM e a API de vínculos dos Kiro Points, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
 O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras), usar a loja de Kiro Points (`/loja`, `/extrato`, `/ranking` e os botões da mensagem da loja) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
+
+## Quando algo falha
+
+O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que ele reinicie no meio.
+
+- **O Discord não respondeu**: isso não é tratado como "a pessoa saiu" nem como "a mensagem foi apagada". Ninguém perde um sorteio, um leilão, um resgate ou um cargo por causa de uma instabilidade: o bot espera e tenta de novo.
+- **Serviço pela metade**: o fim de um sorteio ou leilão, os prêmios e avisos na DM, os comprovantes e cargos das compras, os resgates de pontos, a fila do Enviar DM e os canais de tickets fechados ficam salvos. Ao voltar, o bot faz só o que faltou, sem repetir o que já saiu.
+- **Uma parte com problema não derruba as outras**: cada serviço liga separado, e o `/painel` avisa se algum não ligou.
+- **O bot caiu**: ele se religa sozinho, esperando um pouco mais a cada queda seguida.
+- **O arquivo de dados estragou**: o bot volta com a cópia anterior (`dados.json.anterior`), sem começar do zero. Se o disco encher, ele continua funcionando com o que está na memória, tenta gravar de novo a cada 30 segundos e avisa no `/painel`.
+- **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
 Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.

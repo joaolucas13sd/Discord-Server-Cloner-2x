@@ -17,7 +17,7 @@ import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, buscarLoja, chaveDaLoja, formatarPreco, lojaConfigurada, type Catalogo, type Compra, type Loja, type TipoDeErro } from '../loja/ereemby';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
 import { ENVIAR, problemaDoCanal } from '../util/canais';
-import { esperaDaTentativa, recusado } from '../util/discord';
+import { codigoDe, esperaDaTentativa, mandar, recusado } from '../util/discord';
 import { lerPngReduzido } from '../util/png';
 import { Tela, type Pixels } from '../util/tela';
 import { canalDeTexto, container, linha, texto, trecho } from '../util/ui';
@@ -284,7 +284,7 @@ async function postarCompra(guild: Guild, c: Compra, ctx: ContextoDasCompras): P
 		try {
 			const m = await montarCompra(guild.client, c, ctx, cfg, new Set(lerDivulgacao(guild.id).liberados));
 			const canal = canalDeTexto(guild, cfg.canalId)!;
-			const enviada = await canal.send(mensagemDaCompra(c, m, ctx));
+			const enviada = await mandar(canal, mensagemDaCompra(c, m, ctx), { codigo: codigoDe('compra', canal.id, c.id), vezes: 1 });
 			mudarCompras(guild.id, (x) => {
 				x.postadas++;
 				x.ultima = { canalId: canal.id, mensagemId: enviada.id, em: Date.now() };

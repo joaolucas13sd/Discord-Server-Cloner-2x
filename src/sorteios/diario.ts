@@ -7,7 +7,7 @@ import { buscarCatalogo, disponivel, formatarPreco, lojaConfigurada, type Catalo
 import { podeUsar } from '../permissoes';
 import type { CampoSorteavel, ConfigSorteioDiario, ProdutoSorteavel, Sorteio } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
-import { insistir } from '../util/discord';
+import { insistir, mandar } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { botao, canalDeTexto, container, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -470,7 +470,7 @@ export async function sortearDoDia(guild: Guild, { agora = Date.now(), sorteador
 		const canal = canalDeTexto(guild, c.canalId)!;
 		let mensagemId: string;
 		try {
-			mensagemId = (await canal.send(mensagemDoSorteio(s, guild))).id;
+			mensagemId = (await mandar(canal, mensagemDoSorteio(s, guild))).id;
 		} catch (e) {
 			apagarSorteio(s.id);
 			return falhou(guild.id, `não consegui enviar em #${canal.name}: ${explicarErro(e)}`, agora);

@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import type { Client, Guild } from 'discord.js';
 import { atualizarSorteio, contarSorteioRealizado, listarSorteios, obterSorteio } from '../armazenamento';
 import type { Sorteio } from '../tipos';
-import { esperaDaTentativa, falhaPassageira } from '../util/discord';
+import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, umaVezSo } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -138,7 +138,7 @@ export async function entregarPremios(id: string, guild: Guild, para: string[]):
 		else {
 			try {
 				const usuario = await guild.client.users.fetch(userId);
-				await usuario.send(mensagemDoPremio(s, guild, premio));
+				await usuario.send({ ...mensagemDoPremio(s, guild, premio), ...umaVezSo(codigoDe('premio', id, userId)) });
 				entregues++;
 			} catch (e) {
 				motivo = explicarErro(e);
@@ -156,10 +156,11 @@ export async function entregarPremios(id: string, guild: Guild, para: string[]):
 async function anunciar(s: Sorteio, guild: Guild, novos: string[], outro: boolean) {
 	const canal = canalDeTexto(guild, s.canalId);
 	if (!canal) return;
-	await canal.send({
+	const mensagem = {
 		...mensagemDoResultado(s, novos, outro),
 		...(s.mensagemId ? { reply: { messageReference: s.mensagemId, failIfNotExists: false } } : {}),
-	});
+	};
+	await mandar(canal, mensagem, { codigo: codigoDe('sorteio', s.id, outro, ...novos), vezes: 1 });
 }
 
 /** O Discord não respondeu: o sorteio continua aberto (sem aceitar mais gente) e tento de novo. */

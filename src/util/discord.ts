@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
 	DiscordAPIError,
 	HTTPError,
@@ -93,14 +94,32 @@ export async function insistir<T>(fazer: () => Promise<T>, vezes = ESPERAS_CURTA
 	}
 }
 
+/** O Discord aceita códigos de mensagem de até 25 caracteres. */
+const MAX_CODIGO = 25;
+
+/**
+ * O código de umaVezSo que sai sempre igual para a mesma coisa. Para o que é refeito a partir do que
+ * ficou salvo (o resultado de um sorteio, uma compra...): nem um reinício no meio repete a mensagem.
+ */
+export const codigoDe = (...partes: (string | number | boolean | null | undefined)[]): string =>
+	createHash('sha256').update(partes.map(String).join('\n')).digest('base64url').slice(0, MAX_CODIGO);
+
 /**
  * Identifica uma mensagem para o Discord: mandada de novo com o mesmo código nos minutos seguintes (porque
- * a resposta da primeira se perdeu), ele devolve a que já saiu em vez de postar duas vezes.
+ * a resposta da primeira se perdeu), ele devolve a que já saiu em vez de postar duas vezes. Um código
+ * comprido demais é resumido, nunca cortado (cortados, dois diferentes poderiam ficar iguais).
  */
-export const umaVezSo = (codigo: string = SnowflakeUtil.generate().toString()) => ({ nonce: codigo.slice(0, 25), enforceNonce: true });
+export const umaVezSo = (codigo: string = SnowflakeUtil.generate().toString()) => ({
+	nonce: codigo.length > MAX_CODIGO ? codigoDe(codigo) : codigo,
+	enforceNonce: true,
+});
 
 /** Manda no canal, insistindo se o Discord falhar por um instante (sem repetir a mensagem). */
-export function mandar(canal: { send(m: MessageCreateOptions): Promise<Message> }, mensagem: MessageCreateOptions): Promise<Message> {
-	const pronta = { ...mensagem, ...umaVezSo() };
-	return insistir(() => canal.send(pronta));
+export function mandar(
+	canal: { send(m: MessageCreateOptions): Promise<Message> },
+	mensagem: MessageCreateOptions,
+	{ codigo, vezes }: { codigo?: string; vezes?: number } = {},
+): Promise<Message> {
+	const pronta = { ...mensagem, ...umaVezSo(codigo) };
+	return insistir(() => canal.send(pronta), vezes);
 }

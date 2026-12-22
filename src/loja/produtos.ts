@@ -12,7 +12,7 @@ import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../arma
 import { icone } from '../emojis';
 import type { ConfigJogos, ConfigOutros, ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
-import { recusado, sumiu } from '../util/discord';
+import { codigoDe, mandar, recusado, sumiu } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import {
@@ -247,16 +247,17 @@ export const contaDoItem = (item: ItemDaLoja, cat: Catalogo) => analisarConta(it
 
 type Postado = ConfigPostagem['historico'][number];
 
-async function postarJogo(canal: TextChannel | NewsChannel, item: ItemDaLoja, dados: ReturnType<typeof dadosDoJogo>): Promise<Postado> {
+/** `codigo`: o mesmo código nos minutos seguintes não posta de novo (veja umaVezSo). */
+async function postarJogo(canal: TextChannel | NewsChannel, item: ItemDaLoja, dados: ReturnType<typeof dadosDoJogo>, codigo?: string): Promise<Postado> {
 	const capa = await imagemDoJogo(item);
 	const d = { ...dados, cor: await corDoPost(capa, dados) };
 	let msg;
 	try {
-		msg = await canal.send(mensagemDoJogo(item, capa, d, canal.guild));
+		msg = await mandar(canal, mensagemDoJogo(item, capa, d, canal.guild), { codigo, vezes: 1 });
 	} catch (e) {
 		// Sem a capa, se foi ela que o Discord recusou
 		if (!capa || !recusado(e)) throw e;
-		msg = await canal.send(mensagemDoJogo(item, null, d, canal.guild));
+		msg = await mandar(canal, mensagemDoJogo(item, null, d, canal.guild), { codigo, vezes: 1 });
 	}
 	return { em: Date.now(), nome: item.nome, url: msg.url };
 }
@@ -279,16 +280,17 @@ const bannerComCor = async (conta: Conta) => (conta.banner && (await corDaCapa(c
 /** O post tem alguma imagem que o Discord pode recusar (o banner, as fotos ou o cartão da skin). */
 const comImagens = (conta: Conta, post: ReturnType<typeof mensagemDaConta>) => temImagens(conta) || post.files.length > 0;
 
-async function postarConta(canal: TextChannel | NewsChannel, item: ItemDaLoja, cat: Catalogo, d: DadosDoPost) {
+async function postarConta(canal: TextChannel | NewsChannel, item: ItemDaLoja, cat: Catalogo, d: DadosDoPost, codigoDaMensagem?: string) {
 	const conta = contaDoItem(item, cat);
 	const codigo = codigoDoItem(siglaDaLoja(d.loja), item.id);
 	const post = await postDaConta(item, conta, codigo, 'venda', d);
+	const envio = { codigo: codigoDaMensagem, vezes: 1 };
 	let msg;
 	try {
-		msg = await canal.send(post);
+		msg = await mandar(canal, post, envio);
 	} catch (e) {
 		if (!comImagens(conta, post) || !recusado(e)) throw e;
-		msg = await canal.send(mensagemDaConta(item, semImagens(conta), codigo, 'venda', await comCorDoBanner(conta, d)));
+		msg = await mandar(canal, mensagemDaConta(item, semImagens(conta), codigo, 'venda', await comCorDoBanner(conta, d)), envio);
 	}
 	return { postado: { em: Date.now(), nome: conta.nome, url: msg.url }, mensagemId: msg.id, banner: await bannerComCor(conta) };
 }
@@ -420,7 +422,7 @@ async function postarNovos(guild: Guild, cfg: ConfigJogos, v: VistosDaLoja, vist
 	const postados: Postado[] = [];
 	for (const item of novos.slice(0, MAX_POR_VEZ)) {
 		try {
-			postados.push(await postarJogo(canal, item, d));
+			postados.push(await postarJogo(canal, item, d, codigoDe('produto', canal.id, item.id)));
 			vistos.push(item.id);
 			salvarVistos(guild.id, v);
 		} catch (e) {
@@ -455,7 +457,7 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 				continue;
 			}
 			try {
-				const r = await postarConta(canalDeTexto(guild, cfg.canalId)!, item, cat, d);
+				const r = await postarConta(canalDeTexto(guild, cfg.canalId)!, item, cat, d, codigoDe('conta', cfg.canalId, item.id, vista.qtd, item.qtd));
 				// Um post por conta: o antigo sai e o novo (com o estoque de agora) fica no fim do canal
 				const antigo = vista.post;
 				vista.post = { canalId: cfg.canalId!, mensagemId: r.mensagemId, qtd: item.qtd, ...(r.banner && { banner: r.banner }) };

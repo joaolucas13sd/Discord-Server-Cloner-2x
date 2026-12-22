@@ -3,7 +3,7 @@ import { enviarNoCanal, publicarMensagem } from '../anuncio/envio';
 import { montarMensagem } from '../anuncio/mensagem';
 import { atualizarAgendamento, imagemExiste, listarAgendamentos, obterAgendamento, videoExiste } from '../armazenamento';
 import type { Agendamento } from '../tipos';
-import { apagarMensagem, falhaPassageira } from '../util/discord';
+import { apagarMensagem, codigoDe, falhaPassageira } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { proximoEnvio } from './tempo';
@@ -110,7 +110,7 @@ export async function enviarAgendamento(id: string, motivo: 'horario' | 'manual'
 			throw new ErroDeUsuario('o vídeo sumiu; edite a mensagem e escolha o vídeo de novo');
 		}
 
-		const msg = await enviarNoCanal(canal, montarMensagem(ag.mensagem, { guild }), de === null ? undefined : `${id}${Math.floor(de / 1000).toString(36)}`);
+		const msg = await enviarNoCanal(canal, montarMensagem(ag.mensagem, { guild }), de === null ? undefined : codigoDe('mensagem-automatica', id, de));
 		if (ag.mensagem.publicar && canal.type === ChannelType.GuildAnnouncement) await publicarMensagem(canal, msg.id).catch(() => {});
 		atualizarAgendamento(id, (a) => {
 			a.ultimoEnvio = { em: Date.now(), canalId: msg.channelId, mensagemId: msg.id };

@@ -20,7 +20,7 @@ import { icone } from '../emojis';
 import { estado as estadoDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { cargosDeAdmin, cargosDeSuporte, ehAdminDoBot, ehSuporte, podeUsar } from '../permissoes';
-import { buscarCanal, esperaDaTentativa, falhaPassageira } from '../util/discord';
+import { buscarCanal, codigoDe, esperaDaTentativa, falhaPassageira, insistir, mandar, umaVezSo } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { botao, campo, canalDeTexto, container, linha, rotulo, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import {
@@ -537,7 +537,7 @@ export async function abrirAtendimento(guild: Guild, id: string, cor: number): P
 			});
 		}
 		try {
-			const msg = await canal.send(mensagemDaEquipe(guild, x, cargos, cor));
+			const msg = await mandar(canal, mensagemDaEquipe(guild, x, cargos, cor), { codigo: codigoDe('resgate', id, canal.id), vezes: 1 });
 			transacao((t) => {
 				const y = t.e.resgates[id];
 				if (!y) return t.descartar();
@@ -668,10 +668,11 @@ export function dmDoResgate(guild: Guild, x: Resgate, saldo: number, cor: number
 /** Avisa o cliente por DM (se a DM estiver fechada, segue sem avisar). */
 export async function avisarDoResgate(client: Client, guild: Guild, x: Resgate, cor: number): Promise<boolean> {
 	const saldo = pontos().carteiras[x.userId]?.saldo ?? 0;
-	return client.users
-		.send(x.userId, dmDoResgate(guild, x, saldo, cor))
-		.then(() => true)
-		.catch(() => false);
+	const dm = { ...dmDoResgate(guild, x, saldo, cor), ...umaVezSo() };
+	return insistir(() => client.users.send(x.userId, dm), 1).then(
+		() => true,
+		() => false,
+	);
 }
 
 // ---------- Botões da equipe (kpr:) ----------

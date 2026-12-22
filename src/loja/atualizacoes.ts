@@ -2,7 +2,7 @@ import type { Client, Guild, NewsChannel, TextChannel } from 'discord.js';
 import { caminhoImagem, imagemExiste, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import type { ConfigAtualizacoes } from '../tipos';
-import { recusado } from '../util/discord';
+import { codigoDe, mandar, recusado } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { corDaCapa, corDoArquivo } from './cor-da-capa';
@@ -184,15 +184,16 @@ export async function montarPost(guild: Guild, cfg: ConfigAtualizacoes, n: Novid
 
 type Postado = ConfigAtualizacoes['historico'][number];
 
-async function postar(canal: TextChannel | NewsChannel, guild: Guild, cfg: ConfigAtualizacoes, n: Novidade, ctx: Contexto): Promise<Postado> {
+/** `codigo`: o mesmo código nos minutos seguintes não posta de novo (veja umaVezSo). */
+async function postar(canal: TextChannel | NewsChannel, guild: Guild, cfg: ConfigAtualizacoes, n: Novidade, ctx: Contexto, codigo?: string): Promise<Postado> {
 	const { post, banner } = await montarPost(guild, cfg, n, ctx);
 	let msg;
 	try {
-		msg = await canal.send(post);
+		msg = await mandar(canal, post, { codigo, vezes: 1 });
 	} catch (e) {
 		// Sem o banner, se foi ele que o Discord recusou
 		if (!banner || !recusado(e)) throw e;
-		msg = await canal.send((await montarPost(guild, cfg, n, ctx, false)).post);
+		msg = await mandar(canal, (await montarPost(guild, cfg, n, ctx, false)).post, { codigo, vezes: 1 });
 	}
 	return { em: Date.now(), nome: n.titulo, url: msg.url };
 }
@@ -249,7 +250,7 @@ async function olharServidor(guild: Guild, novidades: Novidade[], contexto: () =
 	const r: Required<Omit<Resultado, 'pulou'>> = { vistas: [], postados: [], erro: null };
 	for (const n of novas.slice(0, MAX_POR_VEZ)) {
 		try {
-			r.postados.push(await postar(canal, guild, cfg, n, ctx));
+			r.postados.push(await postar(canal, guild, cfg, n, ctx, codigoDe('novidade', canal.id, n.id)));
 			r.vistas.push(n.id);
 		} catch (e) {
 			// O Discord recusa esse post sempre: pula ele, senão a fila trava nele

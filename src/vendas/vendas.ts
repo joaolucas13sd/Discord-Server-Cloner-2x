@@ -7,7 +7,7 @@ import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, lojaConfigurada, type C
 import { temEstoque } from '../loja/itens';
 import { comTrava, problemaDoCanalDosPosts } from '../loja/produtos';
 import { problemaDoCargoDeMembro, type ProblemaDoCargo } from '../membros/cargo';
-import { falhaPassageira, sumiu } from '../util/discord';
+import { codigoDe, falhaPassageira, mandar, sumiu, umaVezSo } from '../util/discord';
 import { buscarMembro, buscarUsuario, naoRecebeDm } from '../util/membros';
 import { canalDeTexto, container, separador, texto, trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -106,7 +106,7 @@ export function postarVitrine(guild: Guild, { novaMensagem = false } = {}): Prom
 				}
 			}
 			if (!msg) {
-				msg = await canal.send(montada.mensagem);
+				msg = await mandar(canal, montada.mensagem, { vezes: 1 });
 				if (anterior) await apagarMensagem(guild, anterior);
 			}
 		} catch (e) {
@@ -164,7 +164,7 @@ export function postarProduto(guild: Guild, produtoId: string, canalId: string):
 		}
 		let msg: Message;
 		try {
-			msg = await canalDeTexto(guild, canalId)!.send(post);
+			msg = await mandar(canalDeTexto(guild, canalId)!, post, { vezes: 1 });
 		} catch (e) {
 			return { erro: explicarErro(e) };
 		}
@@ -323,7 +323,8 @@ export async function verificarAvisos(client: Client): Promise<number> {
 				try {
 					const usuario = await buscarUsuario(client, a.u);
 					if (usuario) {
-						await usuario.send(dmDeReestoque(guild, item, nome, a.em, d, corDasVendas(cfg, corDoTema()), cfg.textos.botao || PADRAO_TEXTOS_VENDAS.botao));
+						const aviso = dmDeReestoque(guild, item, nome, a.em, d, corDasVendas(cfg, corDoTema()), cfg.textos.botao || PADRAO_TEXTOS_VENDAS.botao);
+						await usuario.send({ ...aviso, ...umaVezSo(codigoDe('reestoque', guildId, a.u, a.p, a.v, a.em)) });
 						foi = true;
 					}
 				} catch (e) {
@@ -398,7 +399,8 @@ export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> 
 		if (cargo?.erro) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: cargo.erro! }));
 		if (cfg.dm && !jaTeveDm(c.id)) {
 			try {
-				await membro.user.send(dmDaCompra(c, guild, await dadosDaLoja(), corDasVendas(cfg, corDoTema()), cargo?.dado ?? null));
+				const dm = dmDaCompra(c, guild, await dadosDaLoja(), corDasVendas(cfg, corDoTema()), cargo?.dado ?? null);
+				await membro.user.send({ ...dm, ...umaVezSo(codigoDe('dm-da-compra', guild.id, c.id)) });
 				mudarVendas(guild.id, (x) => x.contagem.dms++, { logo: false });
 			} catch (e) {
 				if (falhaPassageira(e)) throw e;

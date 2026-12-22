@@ -9,7 +9,7 @@ import {
 import { imagemExiste } from '../armazenamento';
 import { icone } from '../emojis';
 import { ENVIAR, permissoesFaltando, problemaDoCanal } from '../util/canais';
-import { esperaDaTentativa, falhaPassageira, recusado } from '../util/discord';
+import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, recusado, umaVezSo } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -244,7 +244,7 @@ export async function enviarLeilao(guild: Guild, id: string): Promise<Resultado<
 		const pronto: Leilao = { ...l, status: 'ativo', iniciadoEm: agora, terminaEm: agora + l.duracao };
 		let msg: Message;
 		try {
-			msg = await canal.send({ ...mensagemDoLeilao(pronto, guild, d.config), files: anexosDoLeilao(pronto) });
+			msg = await mandar(canal, { ...mensagemDoLeilao(pronto, guild, d.config), files: anexosDoLeilao(pronto) }, { vezes: 1 });
 		} catch (e) {
 			return { erro: explicarErro(e) };
 		}
@@ -277,7 +277,7 @@ export async function reenviarLeilao(guild: Guild, id: string): Promise<Resultad
 	if (!canal) return { erro: 'o canal do leilão não existe mais' };
 	let msg: Message;
 	try {
-		msg = await canal.send({ ...mensagemDoLeilao(l, guild, d.config), files: anexosDoLeilao(l) });
+		msg = await mandar(canal, { ...mensagemDoLeilao(l, guild, d.config), files: anexosDoLeilao(l) }, { vezes: 1 });
 	} catch (e) {
 		return { erro: explicarErro(e) };
 	}
@@ -338,10 +338,10 @@ export function atualizarMensagemEmBreve(guild: Guild, id: string) {
 }
 
 /** Escreve na "Discussão" do leilão. Lança se o Discord falhar (o tópico apagado não é erro). */
-async function escreverNoTopico(guild: Guild, l: Leilao, conteudo: string) {
+async function escreverNoTopico(guild: Guild, l: Leilao, conteudo: string, codigo?: string) {
 	if (!l.topicoId) return;
 	const topico = await guild.channels.fetch(l.topicoId);
-	if (topico?.isThread()) await topico.send(avisoNoTopico(conteudo));
+	if (topico?.isThread()) await topico.send({ ...avisoNoTopico(conteudo), ...umaVezSo(codigo) });
 }
 
 /** O mesmo, para os avisos do meio do leilão: se não der, segue sem ele. */
@@ -603,12 +603,14 @@ async function concluir(guild: Guild, id: string): Promise<void> {
 	const l = lerLeiloes(guild.id).leiloes[id];
 	if (!l?.aConcluir) return;
 	const { vencedor } = l;
+	const codigo = (passo: PassoDoFim) => codigoDe('leilao', id, passo);
 	const fazer: Record<PassoDoFim, () => Promise<unknown>> = {
 		canal: async () => {
 			await atualizarMensagem(guild, id);
 			await canalDeTexto(guild, l.canalId)?.send({
 				...mensagemDoResultado(l, guild.id),
 				...(l.mensagemId ? { reply: { messageReference: l.mensagemId, failIfNotExists: false } } : {}),
+				...umaVezSo(codigo('canal')),
 			});
 		},
 		topico: () =>
@@ -618,15 +620,16 @@ async function concluir(guild: Guild, id: string): Promise<void> {
 				vencedor
 					? `### ${icone('trofeu')} Vendido!\n<@${vencedor.userId}> arrematou por **${brl(vencedor.valor)}**.`
 					: `### ${icone('info')} Leilão encerrado sem vencedor`,
+				codigo('topico'),
 			),
 		vencedor: async () => {
 			if (!vencedor) return;
 			const usuario = await buscarUsuario(guild.client, vencedor.userId);
-			await usuario?.send(mensagemParaOVencedor(l, guild, lerLeiloes(guild.id).config, await nomeDe(guild, l.vendedorId)));
+			await usuario?.send({ ...mensagemParaOVencedor(l, guild, lerLeiloes(guild.id).config, await nomeDe(guild, l.vendedorId)), ...umaVezSo(codigo('vencedor')) });
 		},
 		vendedor: async () => {
 			const usuario = await buscarUsuario(guild.client, l.vendedorId);
-			if (usuario && !usuario.bot) await usuario.send(mensagemParaOVendedor(l, guild, vencedor ? await nomeDe(guild, vencedor.userId) : null));
+			if (usuario && !usuario.bot) await usuario.send({ ...mensagemParaOVendedor(l, guild, vencedor ? await nomeDe(guild, vencedor.userId) : null), ...umaVezSo(codigo('vendedor')) });
 		},
 	};
 	for (const passo of l.aConcluir.falta) {

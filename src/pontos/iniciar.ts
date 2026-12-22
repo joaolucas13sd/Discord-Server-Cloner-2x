@@ -1,5 +1,6 @@
 import { ButtonBuilder, ButtonStyle, MessageFlags, type Client } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
+import { insistir, umaVezSo } from '../util/discord';
 import { container, linha, texto, trecho } from '../util/ui';
 import { dadosDaLoja, linkValido, type DadosDaLoja } from '../vendas/catalogo';
 import { configDosPontos, formatarPontos } from './banco';
@@ -60,10 +61,11 @@ export async function mandarAvisos(client: Client, avisos: readonly Aviso[]): Pr
 	let enviadas = 0;
 	for (const [n, a] of avisos.entries()) {
 		if (n) await esperar(ESPACO_ENTRE_DMS);
-		const ok = await client.users
-			.send(a.userId, dmDosPontos(a, d, cor, link))
-			.then(() => true)
-			.catch(() => false);
+		const dm = { ...dmDosPontos(a, d, cor, link), ...umaVezSo() };
+		const ok = await insistir(() => client.users.send(a.userId, dm), 1).then(
+			() => true,
+			() => false,
+		);
 		if (ok) enviadas++;
 	}
 	return enviadas;

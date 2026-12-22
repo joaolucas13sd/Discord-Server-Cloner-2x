@@ -6,7 +6,7 @@ import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type TipoDeErr
 import { buscarAvaliacoes, buscarLojaPublica, linkHttp, lojaPublicaAgora, marcaDaChavePublica, temChavePublica, type Avaliacao } from '../loja/loja-publica';
 import { comTrava } from '../loja/produtos';
 import { ENVIAR, problemaDoCanal } from '../util/canais';
-import { sumiu } from '../util/discord';
+import { codigoDe, mandar, sumiu } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { lerVendas } from '../vendas/dados';
@@ -164,7 +164,7 @@ async function postarNoServidor(guild: Guild, a: Avaliacao, ctx: ContextoDaAvali
 	if (!erro) {
 		try {
 			const canal = canalDeTexto(guild, cfg.canalId)!;
-			const enviada = await canal.send(await mensagemComCor(a, ctx, cfg));
+			const enviada = await mandar(canal, await mensagemComCor(a, ctx, cfg), { codigo: codigoDe('feedback', canal.id, a.id), vezes: 1 });
 			const atual = lerAvaliacoesDoServidor(guild.id);
 			// A primeira daqui já sai no visual de agora: não há nada antigo para atualizar
 			if (!atual.ids.length) atual.postadasNaVersao = VERSAO_DO_VISUAL;
@@ -329,7 +329,9 @@ export async function verificarAvaliacoes(client = cliente): Promise<number> {
 				if (deramErro.size && vezes < MAX_TENTATIVAS) comErro.set(a.id, { vezes, servidores: deramErro });
 				else {
 					comErro.delete(a.id);
+					// Guardado a cada uma: se eu reiniciar no meio, as que já saíram não saem de novo
 					leitura.vistas[a.id] = a.criadaEm;
+					salvarLeitura(leitura);
 				}
 			}
 		}
@@ -413,7 +415,9 @@ async function verificarPeloWebhook(client: Client, ligados: Guild[], marca: str
 			}
 			comErro.delete(a.id);
 		}
+		// Guardado a cada uma: se eu reiniciar no meio, as que já saíram não saem de novo
 		leitura.seqWebhook = item.seq;
+		if (vale) salvarLeitura(leitura);
 	}
 	leitura.ate = agora;
 	salvarLeitura(leitura);

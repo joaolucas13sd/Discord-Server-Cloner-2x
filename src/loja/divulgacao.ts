@@ -2,7 +2,7 @@ import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, type Cli
 import { lerModulo, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone, type NomeIcone } from '../emojis';
 import type { ConfigDivulgacao, TextosDaDivulgacao } from '../tipos';
-import { sumiu } from '../util/discord';
+import { mandar, sumiu } from '../util/discord';
 import { canalDeTexto, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, formatarPreco, lojaConfigurada, type Catalogo } from './ereemby';
@@ -345,7 +345,7 @@ export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promi
 				}
 			}
 			if (!msg) {
-				msg = await canal.send(montada.mensagem);
+				msg = await mandar(canal, montada.mensagem, { vezes: 1 });
 				if (anterior) await apagarMensagem(guild, anterior);
 			}
 		} catch (e) {

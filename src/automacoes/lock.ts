@@ -141,6 +141,9 @@ function faltaNoCanal(guild: Guild, canal: Canal | undefined): string[] {
 	return falta;
 }
 
+/** Para os testes. */
+export const _faltaNoCanal = faltaNoCanal;
+
 async function avisar(canal: Canal, r: RegraLock, estado: EstadoDoCanal): Promise<string | null> {
 	if (r.ultimoAvisoId) await apagarMensagem(canal.client, canal.id, r.ultimoAvisoId).catch(() => {});
 	const linhas =
