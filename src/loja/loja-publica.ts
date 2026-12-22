@@ -152,6 +152,10 @@ export interface Avaliacao {
 	resposta: string | null;
 	/** Quando foi enviada (ms). */
 	criadaEm: number;
+	/** Pelo webhook: o nome e a imagem do produto e da opção na compra (para quando não estão mais no catálogo). */
+	produtoNome?: string | null;
+	varianteNome?: string | null;
+	imagemDoProduto?: string | null;
 }
 
 const textoOuNulo = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);

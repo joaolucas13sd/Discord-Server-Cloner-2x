@@ -6,8 +6,9 @@ import { decodificarEntidades, resumirDescricao, textoDaDescricao, type ResumoDa
  *
  * Só leitura, com a chave da API (v2, permissão products:read; para o canal de compras, também
  * orders:read e, se quiser mostrar quem comprou, customers:read): a do .env (EREEMBY_API_KEY) ou a
- * que o dono do bot colou no painel. Nunca lê o estoque: as linhas de estoque são as contas e
- * códigos entregues aos clientes. A quantidade disponível vem do próprio produto.
+ * que o dono do bot colou no painel. As linhas de estoque são as contas e códigos entregues aos
+ * clientes: só o /entregar mexe nelas (precisa de stock:write), e elas nunca ficam guardadas nem vão
+ * para o console. A quantidade disponível vem do próprio produto.
  *
  * As variações (com descrições enormes) não são baixadas inteiras a cada consulta: guardo uma
  * cópia e peço só as que mudaram desde a última vez. A cada hora, e para os produtos que
@@ -147,13 +148,30 @@ export interface Catalogo {
 	buscadoEm: number;
 }
 
-async function pedir<T>(rota: string, params: Record<string, string | number> = {}, chave = chaveDaLoja(), permissao = 'products:read'): Promise<T> {
+/** Só o /entregar escreve na loja (o estoque); o resto do bot só lê. */
+interface Escrita {
+	metodo: 'POST' | 'DELETE';
+	corpo?: unknown;
+	/** Repetir o mesmo POST com a mesma chave não duplica. */
+	idempotencia?: string;
+}
+
+async function pedir<T>(rota: string, params: Record<string, string | number> = {}, chave = chaveDaLoja(), permissao = 'products:read', escrita?: Escrita): Promise<T> {
 	if (!chave) throw new ErroDaLoja('a loja não está conectada (falta a chave da API da Ereemby)', 'sem_chave');
 	const url = new URL(BASE + rota);
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
 	let r: Response;
 	try {
-		r = await fetch(url, { headers: { Authorization: `Bearer ${chave}`, Accept: 'application/json' }, signal: AbortSignal.timeout(TEMPO_LIMITE) });
+		r = await fetch(url, {
+			...(escrita && { method: escrita.metodo, ...(escrita.corpo !== undefined && { body: JSON.stringify(escrita.corpo) }) }),
+			headers: {
+				Authorization: `Bearer ${chave}`,
+				Accept: 'application/json',
+				...(escrita?.corpo !== undefined && { 'Content-Type': 'application/json' }),
+				...(escrita?.idempotencia && { 'Idempotency-Key': escrita.idempotencia }),
+			},
+			signal: AbortSignal.timeout(TEMPO_LIMITE),
+		});
 	} catch (e) {
 		const motivo = e instanceof Error && e.name === 'TimeoutError' ? 'demorou demais' : e instanceof Error ? e.message : String(e);
 		throw new ErroDaLoja(`não consegui falar com a Ereemby (${motivo})`, 'fora');
@@ -493,6 +511,63 @@ export function variacoesDoProduto(produtoId: string, { atualizar = false } = {}
 /** As variações guardadas de um produto (mesmo vencidas), sem pedir de novo. */
 variacoesDoProduto.agora = (produtoId: string): Variante[] | undefined => variacoesGuardadas.get(produtoId)?.lista;
 
+// ---------- Estoque (só para o /entregar) ----------
+
+/** Um item à venda: a variação ou, sem variações, o produto. */
+export interface ItemDoEstoque {
+	produtoId: string;
+	varianteId: string | null;
+}
+/** Uma unidade do estoque: o conteúdo é o que o comprador recebe (nunca guardar nem mostrar no console). */
+export interface LinhaDoEstoque {
+	id: string;
+	conteudo: string;
+}
+
+const ID_DA_LOJA = /^[A-Za-z0-9._+-]{1,120}$/;
+const rotaDoEstoque = (x: ItemDoEstoque) => {
+	const id = x.varianteId ?? x.produtoId;
+	if (!ID_DA_LOJA.test(id)) throw new ErroDaLoja('o ID do produto não é válido', 'fora');
+	return `/${x.varianteId ? 'variants' : 'products'}/${id}/stock`;
+};
+
+/** As próximas unidades da fila de entrega (até 100), na ordem em que a loja entregaria. */
+export async function linhasDoEstoque(x: ItemDoEstoque, limite: number): Promise<LinhaDoEstoque[]> {
+	const r = await pedir<{ items?: { id?: unknown; content?: unknown }[] }>(rotaDoEstoque(x), { page_size: Math.min(100, limite) }, chaveDaLoja(), 'stock:read');
+	return (r.items ?? []).flatMap((l) => (typeof l.id === 'string' && ID_DA_LOJA.test(l.id) && typeof l.content === 'string' && l.content.trim() ? [{ id: l.id, conteudo: l.content }] : []));
+}
+
+/**
+ * Tira uma unidade do estoque (não dá para desfazer). "tirada" = agora ela é minha; "sumiu" = outro
+ * comprador levou antes; "incerta" = a loja não respondeu e não dá para saber quem ficou com ela.
+ */
+export async function tirarDoEstoque(id: string): Promise<'tirada' | 'sumiu' | 'incerta'> {
+	const semResposta = (e: unknown) => e instanceof ErroDaLoja && e.tipo === 'fora' && (e.extras.status === undefined || e.extras.status >= 500);
+	const naoExiste = (e: unknown) => e instanceof ErroDaLoja && e.extras.status === 404;
+	const tirar = () => pedir(`/stock/${id}`, {}, chaveDaLoja(), 'stock:write', { metodo: 'DELETE' });
+	try {
+		await tirar();
+		return 'tirada';
+	} catch (e) {
+		if (naoExiste(e)) return 'sumiu';
+		if (!semResposta(e)) throw e;
+	}
+	// Sem resposta: se a linha ainda está lá, tento de novo; se não está, não sei se fui eu ou uma venda
+	try {
+		await pedir(`/stock/${id}`, {}, chaveDaLoja(), 'stock:read');
+		await tirar();
+		return 'tirada';
+	} catch {
+		return 'incerta';
+	}
+}
+
+/** Devolve unidades ao estoque (vão para o fim da fila). */
+export async function devolverAoEstoque(x: ItemDoEstoque, conteudos: string[], idempotencia: string): Promise<void> {
+	const devolver = () => pedir(rotaDoEstoque(x), {}, chaveDaLoja(), 'stock:write', { metodo: 'POST', corpo: { lines: conteudos }, idempotencia });
+	await devolver().catch(devolver);
+}
+
 /** Um cupom da loja, só com o que a conferência no Discord precisa. Valores em centavos. */
 export interface Cupom {
 	codigo: string;
@@ -705,8 +780,9 @@ export async function clientesAlterados(depois: string | null, cursor: string | 
 }
 
 /** Um pedido pelo id (ord_...); null se a loja não tem esse pedido. Só leitura (orders:read). */
-export async function buscarPedidoParaPontos(id: string): Promise<PedidoParaPontos | null> {
-	if (!/^ord_[A-Za-z0-9]{1,64}$/.test(id)) return null;
+export async function buscarPedidoParaPontos(id: string, aceitarOutrosIds = false): Promise<PedidoParaPontos | null> {
+	// O webhook da Ereemby pode mandar o ID do pedido em outro formato: aí só letras, números, _ e -
+	if (!(aceitarOutrosIds ? /^[A-Za-z0-9_-]{1,80}$/ : /^ord_[A-Za-z0-9]{1,64}$/).test(id)) return null;
 	try {
 		return lerPedidoParaPontos(await pedir<unknown>(`/orders/${id}`, {}, chaveDaLoja(), 'orders:read'));
 	} catch (e) {

@@ -36,11 +36,21 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { explicarErro } from '../util/validacao';
-import { contextoDasAvaliacoes, erroDaLeituraAtual, liberadosDo, ligarAvaliacoes, pendenciasDosFeedbacks, postarUltimas } from './canal';
-import { lerAvaliacoesDoServidor, salvarAvaliacoesDoServidor, type ConfigAvaliacoes } from './dados';
+import { corHex, explicarErro, lerCorHex } from '../util/validacao';
+import { avaliacoesRecentes, completarAutor, contextoDasAvaliacoes, erroDaLeituraAtual, fonteDosFeedbacks, liberadosDo, ligarAvaliacoes, pendenciasDosFeedbacks, postarUltimas } from './canal';
+import {
+	PADRAO_TEXTOS_FEEDBACKS,
+	lerAvaliacoesDoServidor,
+	padraoVisual,
+	salvarAvaliacoesDoServidor,
+	visualDe,
+	type ConfigAvaliacoes,
+	type TextosDosFeedbacks,
+	type VisualDosFeedbacks,
+} from './dados';
+import { enderecoDoWebhook } from './webhook';
 import { ID_AVS, MODAL_AVS } from './ids';
-import { mensagemDaAvaliacao, motivoParaFicarDeFora, passaNosFiltros, type ContextoDaAvaliacao } from './mensagem';
+import { VARIAVEIS_DOS_FEEDBACKS, mensagemComCor, motivoParaFicarDeFora, passaNosFiltros, type ContextoDaAvaliacao } from './mensagem';
 
 /** Painel dos Feedbacks do site (/painel → Produtos → Feedbacks do site). */
 
@@ -92,6 +102,16 @@ function secaoDaChave(): ItemDoContainer {
 			estilo: origem ? ButtonStyle.Secondary : ButtonStyle.Success,
 			desativado: origem === 'env',
 		}),
+	);
+}
+
+/** De onde vêm as avaliações, pelo webhook: o endereço para colar na Ereemby. */
+function secaoDoWebhook(): ItemDoContainer {
+	const url = enderecoDoWebhook();
+	return texto(
+		url
+			? `${icone('link')} **Webhook da Ereemby** · em uso\n-# Na Ereemby: **Integrações → Webhook → Criar webhook**, com este endereço:\n\`${url}\`\n-# Depois grave o Secret que ela mostrar no Worker (\`EREEMBY_SEGREDO_WEBHOOK\`). Só chegam as avaliações que a loja publica sozinha (**Auto Publicar**), e o nome e a foto vêm do Discord ligado na conta da loja.`
+			: `${icone('link')} **Webhook da Ereemby** · falta a API do Kiro\n-# É o jeito que não precisa de chave pública. Instale a API na Cloudflare (o passo a passo está em \`tools/kiro-points-api/README.md\`) e coloque o endereço e o segredo do bot em **Loja de Pontos → API de vínculos**: aí o endereço do webhook aparece aqui.`,
 	);
 }
 
@@ -157,7 +177,9 @@ export function painelAvaliacoes(guild: Guild, aviso?: string): Painel {
 			botao(ID_AVS.cliente, cfg.mostrarCliente ? 'Esconder' : 'Mostrar', { emoji: icone(cfg.mostrarCliente ? 'cadeado' : 'olho') }),
 		),
 		separador(),
-		secaoDaChave(),
+		secaoDoWebhook(),
+		// Com o webhook, a chave pública não é usada
+		...(fonteDosFeedbacks() === 'webhook' ? [] : [secaoDaChave()]),
 	];
 	const avisos = avisosDaLojaPublica();
 	if (avisos.length) itens.push(texto(avisos.map((a) => `-# ${a}`).join('\n')));
@@ -169,8 +191,107 @@ export function painelAvaliacoes(guild: Guild, aviso?: string): Painel {
 
 	return painel(
 		container(itens),
-		linha(botao(ID_AVS.voltar, 'Voltar', { emoji: icone('voltar') }), botao(ID_AVS.previa, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho') })),
+		linha(botao(ID_AVS.voltar, 'Voltar', { emoji: icone('voltar') }), botao(ID_AVS.personalizar, 'Personalizar', { emoji: icone('aparencia') }), botao(ID_AVS.previa, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho') })),
 	);
+}
+
+// ---------- Personalizar ----------
+
+/** O painel "Personalizar": formato, partes, cor e textos da mensagem. */
+export function painelPersonalizar(guild: Guild, aviso?: string): Painel {
+	const v = visualDe(lerAvaliacoesDoServidor(guild.id));
+	const topo = [`## ${icone('aparencia')} Personalizar feedbacks`, '-# Vale para as próximas mensagens. Toque em **Prévia** para ver como fica.'];
+	if (aviso) topo.push(aviso);
+	const editados = (Object.keys(PADRAO_TEXTOS_FEEDBACKS) as (keyof TextosDosFeedbacks)[]).filter((k) => v.textos[k] !== PADRAO_TEXTOS_FEEDBACKS[k]).length;
+	const caixa = v.formato === 'caixa';
+	const mostrarOuNao = (m: boolean) => (m ? 'Esconder' : 'Mostrar');
+	return painel(
+		container([
+			texto(topo.join('\n')),
+			separador(),
+			secao(
+				caixa ? `${icone('container')} **Formato:** na embed\n-# A mensagem fica dentro da caixa, com a barra de cor do lado.` : `${icone('container')} **Formato:** sem embed\n-# O banner e os textos ficam soltos no canal, sem a caixa e sem a barra.`,
+				botao(ID_AVS.formato, caixa ? 'Tirar da embed' : 'Colocar na embed', { emoji: icone('embed') }),
+			),
+			secao(
+				!caixa
+					? `${icone('aparencia')} **Cor da barra:** só na embed`
+					: v.cor === null
+						? `${icone('aparencia')} **Cor da barra:** a principal do banner do produto\n-# Muda sozinha em cada feedback. Se o banner não der para ler, vale a cor do tema.`
+						: `${icone('aparencia')} **Cor da barra:** fixa em ${corHex(v.cor)}`,
+				botao(ID_AVS.cor, 'Mudar cor', { emoji: icone('editar'), desativado: !caixa }),
+			),
+			secao(`${icone('imagem')} **Banner do produto:** ${v.mostrarBanner ? 'aparece' : 'escondido'}`, botao(ID_AVS.banner, mostrarOuNao(v.mostrarBanner), { emoji: icone(v.mostrarBanner ? 'cadeado' : 'olho') })),
+			secao(`${icone('loja')} **Resposta da loja:** ${v.mostrarResposta ? 'aparece' : 'escondida'}`, botao(ID_AVS.resposta, mostrarOuNao(v.mostrarResposta), { emoji: icone(v.mostrarResposta ? 'cadeado' : 'olho') })),
+			secao(`${icone('texto')} **Linhas entre as partes:** ${v.divisores ? 'aparecem' : 'escondidas'}`, botao(ID_AVS.divisores, mostrarOuNao(v.divisores), { emoji: icone(v.divisores ? 'cadeado' : 'olho') })),
+			separador(),
+			secao(
+				`${icone('editar')} **Textos da mensagem** · ${editados ? plural(editados, 'editado', 'editados') : 'os de fábrica'}\n-# O cabeçalho, o comentário, a resposta, o rodapé e um texto a mais no fim.`,
+				botao(ID_AVS.textos, 'Editar textos', { emoji: icone('editar') }),
+			),
+		]),
+		linha(
+			botao(ID_AVS.abrir, 'Voltar', { emoji: icone('voltar') }),
+			botao(ID_AVS.restaurar, 'Restaurar padrão', { emoji: icone('restaurar') }),
+			botao(ID_AVS.previa, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho') }),
+		),
+	);
+}
+
+function modalCor(v: VisualDosFeedbacks) {
+	return new ModalBuilder()
+		.setCustomId(MODAL_AVS.cor)
+		.setTitle('Cor da barra')
+		.addLabelComponents(
+			rotulo('Cor fixa (código hex)', 'Deixe vazio para usar a cor principal do banner de cada produto.').setTextInputComponent(campo('hex', { dica: '#A855F7', max: 7, valor: v.cor === null ? undefined : corHex(v.cor) })),
+		);
+}
+
+/** Tamanho de cada texto no formulário. */
+const MAX_TEXTO_EDITADO = 400;
+
+function modalTextos(v: VisualDosFeedbacks) {
+	const c = (nome: keyof TextosDosFeedbacks, dica: string) => campo(nome, { longo: true, max: MAX_TEXTO_EDITADO, valor: v.textos[nome] || undefined, dica });
+	return new ModalBuilder()
+		.setCustomId(MODAL_AVS.textos)
+		.setTitle('Textos dos feedbacks')
+		.addLabelComponents(
+			// Os nomes das variáveis cabem na descrição de cada campo (até 100 caracteres)
+			rotulo('Cabeçalho', '{coracoes} {estrelas} {nota} {cliente} {loja} {produto} {data}').setTextInputComponent(c('cabecalho', 'Vazio = sem cabeçalho')),
+			rotulo('Comentário', '{comentario} é o que o cliente escreveu, em citação').setTextInputComponent(c('comentario', 'Vazio = sem o comentário')),
+			rotulo('Título da resposta da loja', '{icone_loja} {loja}').setTextInputComponent(c('resposta', 'Vazio = só a resposta')),
+			rotulo('Rodapé', '{icone_data} {data} {icone_produto} {produto} {loja} {nota}').setTextInputComponent(c('rodape', 'Vazio = sem rodapé')),
+			rotulo('Texto a mais no fim', 'Aceita as mesmas variáveis. Por exemplo: Obrigado pela preferência!').setTextInputComponent(c('extra', 'Vazio = sem texto a mais')),
+		);
+}
+
+/** Muda o visual do servidor. */
+function mudarVisual(guildId: string, mudar: (v: VisualDosFeedbacks) => void): VisualDosFeedbacks {
+	const c = lerAvaliacoesDoServidor(guildId);
+	const v = visualDe(c);
+	mudar(v);
+	c.visual = v;
+	salvarAvaliacoesDoServidor(guildId, c);
+	return v;
+}
+
+function salvarCor(i: ModalSubmitInteraction<'cached'>): string {
+	const escrito = i.fields.getTextInputValue('hex').trim();
+	const cor = escrito ? lerCorHex(escrito) : null;
+	if (escrito && cor === null) return `${icone('aviso')} Não entendi essa cor. Use um código como **#A855F7**.`;
+	mudarVisual(i.guildId, (v) => (v.cor = cor));
+	return cor === null ? `${icone('sucesso')} A barra usa a cor principal do banner de cada produto.` : `${icone('sucesso')} A barra fica sempre em ${corHex(cor)}.`;
+}
+
+function salvarTextos(i: ModalSubmitInteraction<'cached'>): string {
+	const nomes = Object.keys(PADRAO_TEXTOS_FEEDBACKS) as (keyof TextosDosFeedbacks)[];
+	const novos = Object.fromEntries(nomes.map((n) => [n, i.fields.getTextInputValue(n).replace(/\r\n?/g, '\n').trim()])) as unknown as TextosDosFeedbacks;
+	const conhecidas: readonly string[] = VARIAVEIS_DOS_FEEDBACKS;
+	const estranhas = [...new Set(nomes.flatMap((n) => [...novos[n].matchAll(/\{([^{}\s]{1,30})\}/g)].map((m) => m[1])))].filter((x) => !conhecidas.includes(x));
+	mudarVisual(i.guildId, (v) => (v.textos = novos));
+	return estranhas.length
+		? `${icone('aviso')} Textos salvos, mas não conheço ${estranhas.slice(0, 5).map((x) => `\`{${x}}\``).join(', ')}: vai aparecer escrito assim mesmo.`
+		: `${icone('sucesso')} Textos salvos.`;
 }
 
 /** O formulário da chave pública da loja (nunca vem preenchido). */
@@ -217,17 +338,18 @@ async function usarChavePublica(i: ModalSubmitInteraction<'cached'>): Promise<st
 /** A avaliação da prévia: a mais nova do site que passaria nos filtros e nas regras, ou uma de exemplo. */
 async function avaliacaoDaPrevia(i: Componente, cfg: ConfigAvaliacoes, ctx: ContextoDaAvaliacao): Promise<{ a: Avaliacao; nota: string }> {
 	let motivo: string;
-	if (temChavePublica()) {
+	const fonte = fonteDosFeedbacks();
+	if (fonte) {
 		try {
-			const recentes = await buscarAvaliacoes({ maxPaginas: 1, porPagina: 50 });
+			const recentes = fonte === 'webhook' ? await avaliacoesRecentes() : await buscarAvaliacoes({ maxPaginas: 1, porPagina: 50 });
 			const liberados = liberadosDo(i.guildId);
 			const real = recentes.find((a) => passaNosFiltros(a, cfg) && !motivoParaFicarDeFora(a, ctx.catalogo, liberados));
-			if (real) return { a: real, nota: 'Prévia com a avaliação mais nova do site que passa nos filtros (só você está vendo).' };
-			motivo = recentes.length ? 'nenhuma das mais novas do site passa nos filtros' : 'o site ainda não tem avaliações aprovadas';
+			if (real) return { a: await completarAutor(real, i.client), nota: 'Prévia com a avaliação mais nova do site que passa nos filtros (só você está vendo).' };
+			motivo = recentes.length ? 'nenhuma das mais novas do site passa nos filtros' : fonte === 'webhook' ? 'ainda não chegou nenhuma avaliação pelo webhook' : 'o site ainda não tem avaliações aprovadas';
 		} catch (e) {
 			motivo = `não consegui ler as avaliações: ${mensagemDoErro(e)}`;
 		}
-	} else motivo = 'falta a chave pública da loja';
+	} else motivo = 'falta ligar o webhook da Ereemby ou colocar a chave pública';
 	// Um produto da loja que pode ir para o Discord, e quem tocou em Prévia como cliente
 	const cat = ctx.catalogo;
 	const produto = cat?.produtos.find((p) => p.active && !motivoDasRegras(p.name, p.category_id ? (cat.categorias.get(p.category_id) ?? null) : null));
@@ -348,6 +470,29 @@ async function tratarPainel(i: Componente) {
 			return voltar(c.mostrarCliente ? `${icone('olho')} A mensagem mostra quem avaliou (menos nas anônimas).` : `${icone('cadeado')} A mensagem esconde quem avaliou ("Cliente da loja").`);
 		}
 
+		case ID_AVS.personalizar:
+			return mostrar(i, painelPersonalizar(i.guild));
+		case ID_AVS.formato: {
+			const v = mudarVisual(i.guildId, (x) => (x.formato = x.formato === 'caixa' ? 'simples' : 'caixa'));
+			return mostrar(i, painelPersonalizar(i.guild, `${icone('sucesso')} ${v.formato === 'caixa' ? 'Os feedbacks saem dentro da embed.' : 'Os feedbacks saem sem a embed.'}`));
+		}
+		case ID_AVS.banner:
+			mudarVisual(i.guildId, (x) => (x.mostrarBanner = !x.mostrarBanner));
+			return mostrar(i, painelPersonalizar(i.guild));
+		case ID_AVS.resposta:
+			mudarVisual(i.guildId, (x) => (x.mostrarResposta = !x.mostrarResposta));
+			return mostrar(i, painelPersonalizar(i.guild));
+		case ID_AVS.divisores:
+			mudarVisual(i.guildId, (x) => (x.divisores = !x.divisores));
+			return mostrar(i, painelPersonalizar(i.guild));
+		case ID_AVS.cor:
+			return i.showModal(modalCor(visualDe(lerAvaliacoesDoServidor(i.guildId))));
+		case ID_AVS.textos:
+			return i.showModal(modalTextos(visualDe(lerAvaliacoesDoServidor(i.guildId))));
+		case ID_AVS.restaurar:
+			mudarVisual(i.guildId, (x) => Object.assign(x, padraoVisual()));
+			return mostrar(i, painelPersonalizar(i.guild, `${icone('sucesso')} O visual voltou ao de fábrica.`));
+
 		case ID_AVS.chave: {
 			if (!(await ehDonoDoBot(i.client, i.user.id))) return voltar(SO_O_DONO());
 			if (origemDaChavePublica() === 'env') return voltar(CHAVE_NO_ENV());
@@ -386,7 +531,7 @@ async function tratarPainel(i: Componente) {
 				const cfg = lerAvaliacoesDoServidor(i.guildId);
 				const ctx = await contextoDasAvaliacoes();
 				const { a, nota } = await avaliacaoDaPrevia(i, cfg, ctx);
-				const msg = mensagemDaAvaliacao(a, ctx, cfg);
+				const msg = await mensagemComCor(a, ctx, cfg);
 				// A mesma mensagem do canal, só que privada (com a nota da prévia em cima)
 				await i.followUp({
 					components: [texto(`-# ${icone('olho')} ${nota}`), ...msg.components],
@@ -403,5 +548,7 @@ async function tratarPainel(i: Componente) {
 
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
+	if (i.customId === MODAL_AVS.cor) return mostrar(i, painelPersonalizar(i.guild, salvarCor(i)));
+	if (i.customId === MODAL_AVS.textos) return mostrar(i, painelPersonalizar(i.guild, salvarTextos(i)));
 	if (i.customId === MODAL_AVS.chave) return mostrar(i, painelAvaliacoes(i.guild, await usarChavePublica(i)));
 }

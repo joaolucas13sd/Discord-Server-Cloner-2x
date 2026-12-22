@@ -134,7 +134,7 @@ export function painelAtualizacoes(guild: Guild, aviso?: string): Painel {
 			`${icone('imagem')} **Banner:** ${descricaoDoBanner(cfg)}\n-# ${cfg.animacao ? 'A imagem grande do post quando a atualização não tem demonstração.' : 'A imagem grande de cada post.'}`,
 			botao(ID_ATU.banner, 'Mudar banner', { emoji: icone('editar') }),
 		),
-		secao(`${icone('aparencia')} **Cor da barra:** \`${corHex(cfg.cor)}\`\n-# A faixa colorida do lado esquerdo do post.`, botao(ID_ATU.cor, 'Mudar cor', { emoji: icone('editar') })),
+		secao(`${icone('aparencia')} **Cor da barra:** \`${corHex(cfg.cor)}\`\n-# Cada post sai com a cor que mais aparece no banner (ou na foto do produto). Esta só vale quando não dá para ler a imagem.`, botao(ID_ATU.cor, 'Mudar cor', { emoji: icone('editar') })),
 		secao(
 			[
 				`${icone('texto')} **Textos da Nota de Atualização**`,
@@ -269,7 +269,7 @@ function modalCor(cor: number) {
 	return new ModalBuilder()
 		.setCustomId(MODAL_ATU.cor)
 		.setTitle('Cor das atualizações')
-		.addTextDisplayComponents(texto('A cor da faixa do lado esquerdo dos posts. Vale para os próximos posts.'))
+		.addTextDisplayComponents(texto('A cor da faixa do lado esquerdo dos posts quando não dá para ler a cor do banner (normalmente ela segue o banner). Vale para os próximos posts.'))
 		.addLabelComponents(rotulo('Cor', `Em hexadecimal, como ${padrao}. Deixe vazio para a cor padrão.`).setTextInputComponent(campo('cor', { dica: padrao, max: 7, valor: corHex(cor) })));
 }
 

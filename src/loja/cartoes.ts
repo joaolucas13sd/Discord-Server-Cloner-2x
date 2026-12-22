@@ -157,15 +157,6 @@ export function mensagemDoJogo(item: ItemDaLoja, capa: string | null, d: DadosDo
 	return comCargo([container(itens, d.cor)], d.cargoId);
 }
 
-/** A página inicial da loja, pelo endereço de um produto dela. */
-const paginaDaLoja = (url: string) => {
-	try {
-		return new URL(url).origin;
-	} catch {
-		return url;
-	}
-};
-
 /** Respostas só para quem tocou (Components V2). */
 export const PRIVADA = (MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral) as MessageFlags.IsComponentsV2;
 
@@ -173,8 +164,8 @@ export const PRIVADA = (MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral) as
 const valorEmCodigo = (valor: string, max: number) => `\`${valor.replace(/`/g, '').trim().slice(0, max) || '—'}\``;
 
 /**
- * O post de uma conta: dados, banner, código e os botões (Comprar, preço, abas do vestiário e
- * link da loja). As de Minecraft têm a ficha com as informações da loja, o cartão da skin em 3D
+ * O post de uma conta: dados, banner, código e os botões (as abas do vestiário numa linha; Comprar
+ * e o preço na outra). As de Minecraft têm a ficha com as informações da loja, o cartão da skin em 3D
  * (quando ele fica pronto) e o botão Ver Capa.
  */
 export function mensagemDaConta(item: ItemDaLoja, conta: Conta, codigo: string, estado: EstadoDaConta, d: DadosDoPost, cartao: CartaoGerado | null = null) {
@@ -208,22 +199,19 @@ export function mensagemDaConta(item: ItemDaLoja, conta: Conta, codigo: string, 
 	const preco = botao(`${ID_LOJA.preco}:${item.id}`, formatarPreco(item.preco, item.moeda), { estilo: ButtonStyle.Primary, emoji: icone('moedas'), desativado: true });
 	// Ver Capa: o jogador de costas, quando a conta tem capa (no perfil ou no que a loja escreveu)
 	const capa = minecraft?.nick && (cartao?.temCapa || minecraft.capa) ? [botao(`${ID_LOJA.capa}:${item.id}`, 'Ver Capa', { emoji: icone('capa') })] : [];
-	// Nas contas de Brawl Stars com a tag do jogador, os botões Brawlers e Classes (o perfil no jogo) vêm primeiro
-	const abas = abasDaConta(conta)
-		.slice(0, 5)
-		.map((a, n) =>
-		botao(`${ID_LOJA.aba}:${item.id}:${a.chave.slice(0, 30)}`, trecho(a.nome, 40) || 'Itens', {
-			estilo: n === 0 ? ButtonStyle.Primary : ButtonStyle.Secondary,
-			emoji: icone(iconeDoDado(`${a.chave} ${a.nome}`)),
-		}),
+	// Nas contas de Brawl Stars com a tag do jogador, os botões Brawlers e Classes (o perfil no jogo) vêm primeiro.
+	// As abas ficam todas numa linha só (até 5, com o Ver Capa), todas iguais
+	const abas = abasDaConta(conta).map((a) =>
+		botao(`${ID_LOJA.aba}:${item.id}:${a.chave.slice(0, 30)}`, trecho(a.nome, 40) || 'Itens', { emoji: icone(iconeDoDado(`${a.chave} ${a.nome}`)) }),
 	);
-	const extras = [...capa, ...abas];
-	const links = [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(paginaDaLoja(item.url)).setLabel('Ver na loja').setEmoji(icone('loja'))];
-	if (conta.rastreador) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(conta.rastreador.url).setLabel(conta.rastreador.rotulo).setEmoji(icone('grafico')));
-	// Os botões ficam dentro do quadro do post, depois de uma linha
-	itens.push(separador(), linha(principal, preco, ...extras.slice(0, 1)));
-	if (extras.length > 1) itens.push(linha(...extras.slice(1, 6)));
-	itens.push(linha(...links));
+	const extras = [...capa, ...abas].slice(0, 5);
+	// Comprar e o preço juntos, na última linha (e o link do rastreador da conta, quando tem)
+	const compra = [principal, preco];
+	if (conta.rastreador) compra.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(conta.rastreador.url).setLabel(conta.rastreador.rotulo).setEmoji(icone('grafico')));
+	// Os botões ficam dentro do quadro do post, depois de uma linha: primeiro as abas, depois a compra
+	itens.push(separador());
+	if (extras.length) itens.push(linha(...extras));
+	itens.push(linha(...compra));
 	// O cartão vai junto, como anexo (numa edição, files substitui os anexos antigos: sem cartão, o antigo sai)
 	return { ...comCargo([container(itens, d.cor)], d.cargoId), files: cartao ? [{ attachment: cartao.caminho, name: cartao.nome }] : [] };
 }

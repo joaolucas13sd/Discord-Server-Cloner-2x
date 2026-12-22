@@ -275,7 +275,14 @@ async function postarJogo(canal: TextChannel | NewsChannel, item: ItemDaLoja, da
 
 /** O post de uma conta, com o cartão da skin nas de Minecraft (gera ou usa o guardado; sem ele, o post de sempre). */
 export async function postDaConta(item: ItemDaLoja, conta: Conta, codigo: string, estado: EstadoDaConta, d: DadosDoPost) {
-	return mensagemDaConta(item, conta, codigo, estado, d, await cartaoDaConta(conta, codigo, d.cor));
+	const dc = await comCorDoBanner(conta, d);
+	return mensagemDaConta(item, conta, codigo, estado, dc, await cartaoDaConta(conta, codigo, dc.cor));
+}
+
+/** A barra do post de uma conta com a cor que mais aparece no banner dela (sem banner legível, a cor do painel). */
+export async function comCorDoBanner<T extends Pick<DadosDoPost, 'cor'>>(conta: Conta, d: T): Promise<T> {
+	const cor = conta.banner ? await corDaCapa(conta.banner) : null;
+	return cor === null ? d : { ...d, cor };
 }
 
 /** O post tem alguma imagem que o Discord pode recusar (o banner, as fotos ou o cartão da skin). */
@@ -290,7 +297,7 @@ async function postarConta(canal: TextChannel | NewsChannel, item: ItemDaLoja, c
 		msg = await canal.send(post);
 	} catch (e) {
 		if (!comImagens(conta, post) || !recusado(e)) throw e;
-		msg = await canal.send(mensagemDaConta(item, semImagens(conta), codigo, 'venda', d));
+		msg = await canal.send(mensagemDaConta(item, semImagens(conta), codigo, 'venda', await comCorDoBanner(conta, d)));
 	}
 	return { postado: { em: Date.now(), nome: conta.nome, url: msg.url }, mensagemId: msg.id };
 }
@@ -472,7 +479,7 @@ async function olharContas(guild: Guild, cfg: ConfigPostagem, v: VistosDaLoja, i
 			const post = await postDaConta(item, conta, codigo(item), estado, d);
 			let r = await mudarPost(guild, vista.post, post);
 			// Sem as imagens, se foram elas que o Discord recusou. Recusado de novo, desiste: senão tentaria a cada olhada
-			if (r === 'recusado' && comImagens(conta, post)) r = await mudarPost(guild, vista.post, mensagemDaConta(item, semImagens(conta), codigo(item), estado, d));
+			if (r === 'recusado' && comImagens(conta, post)) r = await mudarPost(guild, vista.post, mensagemDaConta(item, semImagens(conta), codigo(item), estado, await comCorDoBanner(conta, d)));
 			if (r === 'sumiu' || (r !== 'erro' && item.qtd === 0)) delete vista.post;
 			else if (r !== 'erro') vista.post.qtd = item.qtd;
 		}

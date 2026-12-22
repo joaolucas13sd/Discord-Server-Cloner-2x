@@ -134,15 +134,17 @@ export interface Agendamento extends Horario {
 
 /** Configurações do servidor feitas no /painel → Configurações. */
 export interface ConfigServidor {
-	/** Quem tem este cargo usa todas as funções do bot. */
+	/** Quem tem um destes cargos usa todas as funções do bot. */
+	cargosAdmin?: string[];
+	/** Quem atende os clientes (tickets): a IA aprende com as respostas de quem tem um destes cargos. */
+	cargosSuporte?: string[];
+	/** Cargos que eu dou automaticamente a quem entra. */
+	cargosMembro?: string[];
+	/** Como ficava antes de dar para escolher vários (só leio; ao salvar, tudo vai para as listas). */
 	cargoAdmin?: string | null;
-	/** O "+1 cargo" de administrador: as mesmas funções do Cargo de Administrador. */
 	cargoAdminExtra?: string | null;
-	/** Quem atende os clientes (tickets): a IA aprende com as respostas de quem tem este cargo. */
 	cargoSuporte?: string | null;
-	/** O "+1 cargo" de suporte. */
 	cargoSuporteExtra?: string | null;
-	/** Cargo que eu dou automaticamente a quem entra. */
 	cargoMembro?: string | null;
 	/** Canal onde aviso quem entrou. */
 	canalEntradas?: string | null;

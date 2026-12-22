@@ -18,11 +18,16 @@ import {
 	type ConfigAvaliacoes,
 	type LeituraDasAvaliacoes,
 } from './dados';
-import { mensagemDaAvaliacao, motivoParaFicarDeFora, passaNosFiltros, type ContextoDaAvaliacao } from './mensagem';
+import { mensagemComCor, motivoParaFicarDeFora, passaNosFiltros, type ContextoDaAvaliacao } from './mensagem';
+import { autorDaAvaliacao, buscarDoWebhook, webhookConfigurado, type AvaliacaoDoWebhook } from './webhook';
+import { apiDoSite } from '../pontos/vinculos';
 
 /**
- * Feedbacks do site: a cada minuto leio na Ereemby as avaliações aprovadas da loja e posto cada uma
- * nova, numa embed, no canal escolhido de cada servidor.
+ * Feedbacks do site: a cada minuto leio as avaliações novas da loja e posto cada uma no canal
+ * escolhido de cada servidor. Duas fontes:
+ * - o webhook da Ereemby (feedback_create), que chega na API do Kiro na Cloudflare e o bot lê de lá
+ *   (preferido quando a API está configurada: não precisa da chave pública);
+ * - a parte pública da loja, com a chave pública (pk_).
  *
  * Só leitura, com a chave pública da loja. As avaliações que já existiam ao ligar não são postadas
  * (para trazer as antigas há o "Postar as últimas" do painel). Uma avaliação aprovada mais tarde
@@ -63,9 +68,18 @@ const MAX_TENTATIVAS = 3;
 /** O último erro ao ler as avaliações, com a marca da chave que deu o erro. */
 export let erroDaLeitura: { tipo: TipoDeErro; motivo: string; em: number; marca: string | null } | null = null;
 
-/** O erro da leitura que o painel mostra: só o da chave de agora (sem chave, ou com outra, ele não vale mais). */
+export type FonteDosFeedbacks = 'webhook' | 'publica';
+/** De onde vêm as avaliações: o webhook (pela API do Kiro), a chave pública, ou nenhuma. */
+export const fonteDosFeedbacks = (): FonteDosFeedbacks | null => (webhookConfigurado() ? 'webhook' : temChavePublica() ? 'publica' : null);
+/** A marca da fonte de agora: com outra fonte (outra chave ou outra API), o erro e a espera não valem. */
+function marcaDaFonte(): string | null {
+	const fonte = fonteDosFeedbacks();
+	return fonte === 'webhook' ? `webhook:${apiDoSite()!.url}` : fonte === 'publica' ? marcaDaChavePublica() : null;
+}
+
+/** O erro da leitura que o painel mostra: só o da fonte de agora (sem fonte, ou com outra, ele não vale mais). */
 export function erroDaLeituraAtual() {
-	const marca = marcaDaChavePublica();
+	const marca = marcaDaFonte();
 	return erroDaLeitura && marca && erroDaLeitura.marca === marca ? erroDaLeitura : null;
 }
 
@@ -116,7 +130,7 @@ export function problemaDoCanalDosFeedbacks(guild: Guild, cfg: Pick<ConfigAvalia
 export function pendenciasDosFeedbacks(guild: Guild, cfg: ConfigAvaliacoes): string[] {
 	const falta: string[] = [];
 	if (!lojaConfigurada()) falta.push('conectar a loja');
-	if (!temChavePublica()) falta.push('colocar a chave pública da loja');
+	if (!fonteDosFeedbacks()) falta.push('ligar o webhook da Ereemby (pela API do Kiro) ou colocar a chave pública da loja');
 	const canal = problemaDoCanalDosFeedbacks(guild, cfg);
 	if (canal) falta.push(canal);
 	return falta;
@@ -159,7 +173,7 @@ async function postarNoServidor(guild: Guild, a: Avaliacao, ctx: ContextoDaAvali
 	if (!erro) {
 		try {
 			const canal = canalDeTexto(guild, cfg.canalId)!;
-			const enviada = await canal.send(mensagemDaAvaliacao(a, ctx, cfg));
+			const enviada = await canal.send(await mensagemComCor(a, ctx, cfg));
 			const atual = lerAvaliacoesDoServidor(guild.id);
 			atual.postadas++;
 			atual.ids = [...atual.ids.filter((id) => id !== a.id), a.id].slice(-MAX_IDS_GUARDADOS);
@@ -190,13 +204,15 @@ function servidoresLigados(client: Client): Guild[] {
 /** Lê as avaliações novas e posta cada uma nos servidores ligados. Devolve quantas foram tratadas. */
 export async function verificarAvaliacoes(client = cliente): Promise<number> {
 	// Sem a loja conectada não há catálogo: as regras do Discord não podem ser conferidas
-	if (olhando || !client || !temChavePublica() || !lojaConfigurada()) return 0;
-	const marca = marcaDaChavePublica();
+	const fonte = fonteDosFeedbacks();
+	if (olhando || !client || !fonte || !lojaConfigurada()) return 0;
+	const marca = marcaDaFonte();
 	// Com outra chave (trocada no painel ou no .env), tento de novo na hora
 	if (pausa && Date.now() < pausa.ate && pausa.marca === marca) return 0;
 	const ligados = servidoresLigados(client);
 	if (!ligados.length) return 0;
 	olhando = true;
+	if (fonte === 'webhook') return verificarPeloWebhook(client, ligados, marca).finally(() => (olhando = false));
 	try {
 		const agora = Date.now();
 		let lista: Avaliacao[];
@@ -231,14 +247,7 @@ export async function verificarAvaliacoes(client = cliente): Promise<number> {
 			}
 			for (const a of agoraVai) {
 				const antes = comErro.get(a.id);
-				const deramErro = new Set<string>();
-				for (const guild of antes ? ligados.filter((g) => antes.servidores.has(g.id)) : ligados) {
-					const r = await comTrava(trava(guild.id), () => postarNoServidor(guild, a, ctx)).catch((e: unknown): ResultadoDoPost => {
-						console.warn(`Feedbacks do site em "${guild.name}": ${explicarErro(e)}`);
-						return 'erro';
-					});
-					if (r === 'erro') deramErro.add(guild.id);
-				}
+				const deramErro = await postarNosLigados(ligados, a, ctx, antes?.servidores);
 				const vezes = (antes?.vezes ?? 0) + 1;
 				if (deramErro.size && vezes < MAX_TENTATIVAS) comErro.set(a.id, { vezes, servidores: deramErro });
 				else {
@@ -256,12 +265,90 @@ export async function verificarAvaliacoes(client = cliente): Promise<number> {
 	}
 }
 
-function avisarErroDaLeitura(e: unknown) {
+/** Posta a avaliação nos servidores ligados; devolve os servidores que deram erro. */
+async function postarNosLigados(ligados: Guild[], a: Avaliacao, ctx: ContextoDaAvaliacao, so?: Set<string>): Promise<Set<string>> {
+	const deramErro = new Set<string>();
+	for (const guild of so ? ligados.filter((g) => so.has(g.id)) : ligados) {
+		const r = await comTrava(trava(guild.id), () => postarNoServidor(guild, a, ctx)).catch((e: unknown): ResultadoDoPost => {
+			console.warn(`Feedbacks do site em "${guild.name}": ${explicarErro(e)}`);
+			return 'erro';
+		});
+		if (r === 'erro') deramErro.add(guild.id);
+	}
+	return deramErro;
+}
+
+/** Com o nome e a foto de quem avaliou (pelo Discord ligado na conta da loja), quando der. */
+async function comAutor(a: AvaliacaoDoWebhook, client: Client | undefined): Promise<AvaliacaoDoWebhook> {
+	return { ...a, autor: await autorDaAvaliacao(a, client) };
+}
+
+/**
+ * Pelo webhook: leio a fila da API do Kiro depois do último seq tratado. Na primeira leitura (ou com
+ * outra API) começo do fim da fila: as que já estavam lá não são postadas. Só as aprovadas vão para o
+ * Discord (as que a Ereemby não publica sozinha esperam aprovação, e a aprovação não gera evento).
+ */
+async function verificarPeloWebhook(client: Client, ligados: Guild[], marca: string | null): Promise<number> {
+	const api = apiDoSite()!;
+	const agora = Date.now();
+	const leitura = lerLeitura();
+	const primeiraVez = leitura.seqWebhook == null || leitura.apiWebhook !== api.url;
+	let r: Awaited<ReturnType<typeof buscarDoWebhook>>;
+	try {
+		r = await buscarDoWebhook({ depois: primeiraVez ? 0 : leitura.seqWebhook!, limite: primeiraVez ? 1 : 25 });
+	} catch (e) {
+		avisarErroDaLeitura(e, marca);
+		return 0;
+	}
+	erroDaLeitura = null;
+	pausa = null;
+	ultimoAviso = '';
+	if (primeiraVez || r.ultimo < leitura.seqWebhook!) {
+		// Primeira vez, ou a fila da API recomeçou (banco novo): começo do fim
+		leitura.seqWebhook = r.ultimo;
+		leitura.apiWebhook = api.url;
+		leitura.ate = agora;
+		salvarLeitura(leitura);
+		return 0;
+	}
+	let tratadas = 0;
+	let ctx: ContextoDaAvaliacao | null = null;
+	for (const item of r.itens) {
+		if (item.seq <= leitura.seqWebhook!) continue;
+		const vale = item.aprovada && item.criadaEm >= agora - MAX_IDADE;
+		if (vale) {
+			if (tratadas >= MAX_POR_VEZ) break;
+			ctx ??= await contextoDasAvaliacoes();
+			// Sem o catálogo, as novas esperam a próxima rodada
+			if (!ctx.catalogo) {
+				erroDaLeitura = { tipo: 'fora', motivo: SEM_CATALOGO, em: agora, marca };
+				break;
+			}
+			const a = await comAutor(item, client);
+			const antes = comErro.get(a.id);
+			const deramErro = await postarNosLigados(ligados, a, ctx, antes?.servidores);
+			tratadas++;
+			const vezes = (antes?.vezes ?? 0) + 1;
+			if (deramErro.size && vezes < MAX_TENTATIVAS) {
+				// Tento de novo na próxima rodada, só nos servidores que deram erro (a fila para aqui)
+				comErro.set(a.id, { vezes, servidores: deramErro });
+				break;
+			}
+			comErro.delete(a.id);
+		}
+		leitura.seqWebhook = item.seq;
+	}
+	leitura.ate = agora;
+	salvarLeitura(leitura);
+	return tratadas;
+}
+
+function avisarErroDaLeitura(e: unknown, marca = marcaDaChavePublica()) {
 	const tipo: TipoDeErro = e instanceof ErroDaLoja ? e.tipo : 'fora';
 	const motivo = e instanceof ErroDaLoja ? e.message : explicarErro(e);
-	erroDaLeitura = { tipo, motivo, em: Date.now(), marca: marcaDaChavePublica() };
+	erroDaLeitura = { tipo, motivo, em: Date.now(), marca };
 	// Chave recusada: espero mais (só muda quando alguém trocar a chave)
-	pausa = { ate: Date.now() + (tipo === 'chave' ? 5 * 60_000 : 60_000), marca: marcaDaChavePublica() };
+	pausa = { ate: Date.now() + (tipo === 'chave' ? 5 * 60_000 : 60_000), marca };
 	if (motivo !== ultimoAviso) console.warn(`Feedbacks do site: não consegui ler as avaliações: ${motivo}`);
 	ultimoAviso = motivo;
 }
@@ -271,7 +358,20 @@ function avisarErroDaLeitura(e: unknown) {
  * ninguém estava lendo, marco as de agora como vistas: só as novas aparecem.
  */
 export async function ligarAvaliacoes(guildId: string, ligar: boolean): Promise<ConfigAvaliacoes> {
-	if (ligar) {
+	if (ligar && fonteDosFeedbacks() === 'webhook') {
+		// Confiro a API lendo a fila; se ninguém estava lendo (ou é outra API), começo do fim dela
+		const api = apiDoSite()!;
+		const { ultimo } = await buscarDoWebhook({ depois: 0, limite: 1 });
+		const leitura = lerLeitura();
+		if (leitura.seqWebhook == null || leitura.apiWebhook !== api.url || Date.now() - (leitura.ate ?? 0) > LEITURA_VELHA) {
+			leitura.seqWebhook = ultimo;
+			leitura.apiWebhook = api.url;
+			leitura.ate = Date.now();
+			salvarLeitura(leitura);
+		}
+		pausa = null;
+		erroDaLeitura = null;
+	} else if (ligar) {
 		const agora = Date.now();
 		const lista = await buscarAvaliacoes({ desde: agora - MAX_IDADE, maxPaginas: PAGINAS_POR_VEZ });
 		const leitura = lerLeitura();
@@ -301,7 +401,7 @@ export async function postarUltimas(guild: Guild, quantas: number): Promise<{ po
 		const cfg = lerAvaliacoesDoServidor(guild.id);
 		const problema = problemaDoCanalDosFeedbacks(guild, cfg);
 		if (problema) return { postadas: 0, deFora: 0, erro: `falta ${problema}` };
-		const lista = await buscarAvaliacoes({ maxPaginas: 2 });
+		const lista = await avaliacoesRecentes();
 		const ctx = await contextoDasAvaliacoes();
 		if (!ctx.catalogo) return { postadas: 0, deFora: 0, erro: SEM_CATALOGO };
 		const liberados = liberadosDo(guild.id);
@@ -313,13 +413,28 @@ export async function postarUltimas(guild: Guild, quantas: number): Promise<{ po
 			.reverse();
 		let postadas = 0;
 		for (const a of escolhidas) {
-			const r = await postarNoServidor(guild, a, ctx);
+			const r = await postarNoServidor(guild, await completarAutor(a, guild.client), ctx);
 			if (r === 'postada') postadas++;
 			if (r === 'erro') return { postadas, deFora, erro: lerAvaliacoesDoServidor(guild.id).ultimoErro?.motivo ?? 'não consegui postar' };
 		}
 		return { postadas, deFora, erro: null };
 	});
 }
+
+/**
+ * As avaliações mais recentes da fonte de agora, da mais nova para a mais velha. Pelo webhook, só as
+ * aprovadas (sem o autor: ele é procurado só para as que vão ser postadas).
+ */
+export async function avaliacoesRecentes(): Promise<Avaliacao[]> {
+	if (fonteDosFeedbacks() === 'webhook') {
+		const { itens } = await buscarDoWebhook({ ultimas: MAX_ULTIMAS });
+		return itens.filter((a) => a.aprovada).reverse();
+	}
+	return buscarAvaliacoes({ maxPaginas: 2 });
+}
+
+/** A avaliação com o autor, quando ela veio do webhook (as da parte pública já vêm com ele). */
+export const completarAutor = async (a: Avaliacao, client: Client | undefined): Promise<Avaliacao> => ('seq' in a ? comAutor(a as AvaliacaoDoWebhook, client) : a);
 
 /** "ligado em #canal" para o painel de Produtos. */
 export function situacaoDosFeedbacks(guild: Guild): string {

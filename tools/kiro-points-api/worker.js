@@ -12,6 +12,11 @@
  * Rotas do bot (Authorization: Bearer KIRO_SEGREDO_BOT):
  *   GET  /v1/bot/mudancas?depois=<seq>&limite=<1-100>
  *   POST /v1/bot/confirmar        { "ate_seq": n }: apaga os e-mails das mudanças já lidas
+ *   GET  /v1/bot/avaliacoes?depois=<seq>&limite=<1-100>  (ou ?ultimas=<1-25>): as avaliações do webhook
+ * Webhook da Ereemby (assinado com x-webhook-signature e EREEMBY_SEGREDO_WEBHOOK):
+ *   POST /v1/ereemby/webhook      o evento feedback_create (avaliação nova) vira uma avaliação na fila
+ *                                 do bot, só com o que vai para o Discord: nada do e-mail, do valor ou
+ *                                 do pagamento. Os outros eventos são aceitos e ignorados.
  * Pública:
  *   GET  /v1/saude
  *
@@ -33,6 +38,10 @@ const RETENCAO_DAS_CONFIRMADAS = 30 * DIA;
 const RETENCAO_DO_EMAIL = 90 * DIA;
 const TEMPO_DO_DISCORD = 8000;
 const LIMPEZA_A_CADA = 10 * 60_000;
+/** O evento da Ereemby traz o produto inteiro (com a descrição em HTML): pode ser grande. */
+const MAX_CORPO_WEBHOOK = 512 * 1024;
+/** Avaliações do webhook ficam na fila por esse tempo (o bot lê a cada minuto). */
+const RETENCAO_DAS_AVALIACOES = 30 * DIA;
 
 const RE_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
 const RE_DISCORD = /^\d{15,21}$/;
@@ -64,6 +73,13 @@ export const ESQUEMA = [
 	)`,
 	'CREATE INDEX IF NOT EXISTS mudancas_limpeza ON mudancas (confirmada, em)',
 	'CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, em INTEGER NOT NULL)',
+	`CREATE TABLE IF NOT EXISTS avaliacoes (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		feedback_id TEXT NOT NULL UNIQUE,
+		dados TEXT NOT NULL,
+		em INTEGER NOT NULL
+	)`,
+	'CREATE INDEX IF NOT EXISTS avaliacoes_em ON avaliacoes (em)',
 ];
 
 export default {
@@ -114,6 +130,8 @@ const ROTAS = {
 	'/v1/vinculos/remover': { POST: 'remover' },
 	'/v1/bot/mudancas': { GET: 'mudancas' },
 	'/v1/bot/confirmar': { POST: 'confirmar' },
+	'/v1/bot/avaliacoes': { GET: 'avaliacoes' },
+	'/v1/ereemby/webhook': { POST: 'webhook' },
 };
 
 async function atender(request, env, ctx) {
@@ -133,6 +151,11 @@ async function atender(request, env, ctx) {
 	}
 	await prepararEsquema(env);
 
+	if (acao === 'webhook') return receberWebhook(request, env);
+	if (acao === 'avaliacoes') {
+		if (!(await botAutorizado(request, env))) return erro(401, 'nao_autorizado', 'Segredo do bot ausente ou errado.');
+		return listarAvaliacoes(env, url);
+	}
 	if (acao === 'mudancas' || acao === 'confirmar') {
 		if (!(await botAutorizado(request, env))) return erro(401, 'nao_autorizado', 'Segredo do bot ausente ou errado.');
 		if (acao === 'mudancas') return listarMudancas(env, url);
@@ -177,11 +200,11 @@ function prepararEsquema(env) {
 
 const codificador = new TextEncoder();
 
-async function lerCorpo(request) {
+async function lerCorpo(request, max = MAX_CORPO) {
 	const tamanho = Number(request.headers.get('content-length') ?? '0');
-	if (tamanho > MAX_CORPO) return null;
+	if (tamanho > max) return null;
 	const texto = await request.text();
-	return codificador.encode(texto).length > MAX_CORPO ? null : texto;
+	return codificador.encode(texto).length > max ? null : texto;
 }
 
 function objetoJson(texto) {
@@ -459,5 +482,103 @@ export async function limpar(env, agora = Date.now()) {
 		env.DB.prepare('DELETE FROM nonces WHERE em < ?').bind(agora - VALIDADE_DO_NONCE * 1000),
 		env.DB.prepare('DELETE FROM mudancas WHERE confirmada = 1 AND em < ? AND seq < (SELECT MAX(seq) FROM mudancas)').bind(agora - RETENCAO_DAS_CONFIRMADAS),
 		env.DB.prepare('UPDATE mudancas SET email = NULL WHERE email IS NOT NULL AND em < ?').bind(agora - RETENCAO_DO_EMAIL),
+		env.DB.prepare('DELETE FROM avaliacoes WHERE em < ? AND seq < (SELECT MAX(seq) FROM avaliacoes)').bind(agora - RETENCAO_DAS_AVALIACOES),
 	]);
+}
+
+// ---------- Webhook da Ereemby (avaliações) ----------
+
+const textoLimpo = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+const idLimpo = (v) => {
+	const t = typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : textoLimpo(v, 80);
+	return t && /^[A-Za-z0-9_-]{1,80}$/.test(t) ? t : null;
+};
+const linkLimpo = (v) => {
+	const t = textoLimpo(v, 1000);
+	try {
+		return t && new URL(t).protocol === 'https:' ? t : null;
+	} catch {
+		return null;
+	}
+};
+
+/**
+ * Só o que vai para o Discord, do evento feedback_create: a nota, o comentário, as opções, as fotos,
+ * se é anônima ou aprovada, o produto (ID, nome e imagem), a opção e o ID do pedido (para o bot achar,
+ * pela API da loja, o Discord que o cliente ligou). Nunca o e-mail, o valor, o pagamento ou o produto inteiro.
+ */
+export function avaliacaoDoEvento(evento) {
+	const p = evento && typeof evento === 'object' ? (evento.payload && typeof evento.payload === 'object' ? evento.payload : evento) : null;
+	const f = p && typeof p.feedback === 'object' && p.feedback ? p.feedback : null;
+	if (!f) return null;
+	const id = idLimpo(f.id);
+	const nota = typeof f.star === 'number' ? Math.round(f.star) : NaN;
+	if (!id || !(nota >= 1 && nota <= 5)) return null;
+	const carrinho = p.carrinho && typeof p.carrinho === 'object' ? p.carrinho : {};
+	const produto = p.produto && typeof p.produto === 'object' ? p.produto : {};
+	const variante = p.variante && typeof p.variante === 'object' ? p.variante : {};
+	const pedido = p.pedido && typeof p.pedido === 'object' ? p.pedido : {};
+	const criada = Date.parse(typeof f.createdAt === 'string' ? f.createdAt : '');
+	return {
+		id,
+		nota,
+		comentario: textoLimpo(f.comment, 2000),
+		opcoes: Array.isArray(f.tags) ? f.tags.map((t) => textoLimpo(t, 60)).filter(Boolean).slice(0, 10) : [],
+		imagens: Array.isArray(f.images) ? [...new Set(f.images.map(linkLimpo).filter(Boolean))].slice(0, 10) : [],
+		anonima: f.is_anonymous === true,
+		aprovada: f.is_approved === true,
+		produto_id: idLimpo(f.product) ?? idLimpo(carrinho.produto) ?? idLimpo(produto.id),
+		variante_id: idLimpo(f.variant) ?? idLimpo(carrinho.variante) ?? idLimpo(variante.id),
+		produto_nome: textoLimpo(carrinho.nome, 200) ?? textoLimpo(produto.nome, 200),
+		variante_nome: textoLimpo(variante.nome, 200) ?? textoLimpo(variante.name, 200),
+		imagem: linkLimpo(carrinho.imagem),
+		pedido_id: idLimpo(pedido.id) ?? idLimpo(carrinho.pedido),
+		criada_em: Number.isFinite(criada) ? new Date(criada).toISOString() : null,
+	};
+}
+
+async function receberWebhook(request, env) {
+	const segredo = env.EREEMBY_SEGREDO_WEBHOOK;
+	if (typeof segredo !== 'string' || segredo.length < 16) {
+		console.error('kiro-points-api: falta o segredo EREEMBY_SEGREDO_WEBHOOK');
+		return erro(503, 'webhook_sem_segredo', 'O segredo do webhook da Ereemby ainda não foi gravado no Worker.');
+	}
+	const corpo = await lerCorpo(request, MAX_CORPO_WEBHOOK);
+	if (corpo === null) return erro(413, 'corpo_grande', `O corpo passa de ${MAX_CORPO_WEBHOOK} bytes.`);
+	// HMAC-SHA256 do corpo bruto com o segredo do webhook, em hex (como a Ereemby assina)
+	const m = /^(?:sha256=)?([0-9a-fA-F]{64})$/.exec((request.headers.get('x-webhook-signature') ?? '').trim());
+	if (!m) return erro(401, 'assinatura_invalida', 'x-webhook-signature ausente ou fora do formato.');
+	const valida = await crypto.subtle.verify('HMAC', await chaveHmac(segredo), deHex(m[1]), codificador.encode(corpo));
+	if (!valida) return erro(401, 'assinatura_invalida', 'A assinatura não confere.');
+	const evento = objetoJson(corpo);
+	if (!evento) return erro(400, 'corpo_invalido', 'O corpo precisa ser um objeto JSON.');
+	const nome = evento.payload?.event_name ?? evento.event_name ?? evento.event ?? null;
+	// Outros eventos (vendas, chat): aceitos e ignorados, para a Ereemby não reenviar
+	if (nome !== 'feedback_create') return resposta(200, { ok: true, ignorado: true });
+	const a = avaliacaoDoEvento(evento);
+	if (!a) return erro(400, 'evento_invalido', 'O evento não tem o ID e a nota da avaliação.');
+	// A Ereemby pode mandar o mesmo evento de novo: a avaliação entra uma vez só
+	const r = await env.DB.prepare('INSERT OR IGNORE INTO avaliacoes (feedback_id, dados, em) VALUES (?, ?, ?)').bind(a.id, JSON.stringify(a), Date.now()).run();
+	return resposta(200, { ok: true, nova: (r.meta?.changes ?? 0) > 0 });
+}
+
+async function listarAvaliacoes(env, url) {
+	const ultimo = await env.DB.prepare('SELECT MAX(seq) AS ultimo FROM avaliacoes').first();
+	const ultimas = url.searchParams.has('ultimas') ? inteiro(url.searchParams.get('ultimas'), 1, 25) : undefined;
+	let results;
+	if (ultimas !== undefined) {
+		if (ultimas === null) return erro(400, 'parametro_invalido', '"ultimas" precisa ser de 1 a 25.');
+		({ results } = await env.DB.prepare('SELECT seq, dados, em FROM avaliacoes ORDER BY seq DESC LIMIT ?').bind(ultimas).all());
+		results = (results ?? []).reverse();
+	} else {
+		const depois = inteiro(url.searchParams.get('depois') ?? '0', 0, Number.MAX_SAFE_INTEGER);
+		const limite = inteiro(url.searchParams.get('limite') ?? '100', 1, 100);
+		if (depois === null || limite === null) return erro(400, 'parametro_invalido', '"depois" precisa ser um número de 0 para cima e "limite" de 1 a 100.');
+		({ results } = await env.DB.prepare('SELECT seq, dados, em FROM avaliacoes WHERE seq > ? ORDER BY seq LIMIT ?').bind(depois, limite).all());
+	}
+	return resposta(200, {
+		ok: true,
+		itens: (results ?? []).map((x) => ({ seq: x.seq, recebida_em: iso(x.em), ...objetoJson(x.dados) })),
+		ultimo_seq: ultimo?.ultimo ?? 0,
+	});
 }

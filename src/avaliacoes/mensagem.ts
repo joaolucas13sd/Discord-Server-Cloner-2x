@@ -1,10 +1,11 @@
 import { MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
 import type { Catalogo, Produto, Variante } from '../loja/ereemby';
+import { corDaCapa } from '../loja/cor-da-capa';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
 import { container, separador, texto, type ItemDoContainer } from '../util/ui';
-import type { ConfigAvaliacoes } from './dados';
+import { PADRAO_TEXTOS_FEEDBACKS, visualDe, type ConfigAvaliacoes, type TextosDosFeedbacks, type VisualDosFeedbacks } from './dados';
 
 /**
  * O post de uma avaliação do site (Components V2): o banner do produto, a nota em corações, quem
@@ -119,7 +120,8 @@ export function produtoDaAvaliacao(a: Avaliacao, cat: Catalogo | undefined): { p
  */
 export function motivoParaFicarDeFora(a: Avaliacao, cat: Catalogo | undefined, liberados: ReadonlySet<string>): string | null {
 	const { produto, variante, categoria } = produtoDaAvaliacao(a, cat);
-	if (!produto) return null;
+	// Fora do catálogo (pelo webhook): confiro o nome que veio na compra
+	if (!produto) return a.produtoNome ? (motivoDasRegras(a.produtoNome, null) ?? (a.varianteNome ? motivoDasRegras(a.varianteNome) : null)) : null;
 	const regra = motivoDasRegras(produto.name, categoria);
 	// Produto liberado: todas as opções dele valem (como na Divulgação e nas Vendas)
 	if (regra) return liberados.has(produto.id) ? null : regra;
@@ -142,58 +144,132 @@ function linksDasFotos(fotos: string[], primeiraFoto: number): string {
 }
 
 export interface MensagemDaAvaliacao {
-	components: ReturnType<typeof container>[];
+	components: (ItemDoContainer | ReturnType<typeof container>)[];
 	flags: MessageFlags.IsComponentsV2;
 	allowedMentions: { parse: never[] };
 }
 
+/** As variáveis dos textos, para o painel explicar. */
+export const VARIAVEIS_DOS_FEEDBACKS = ['coracoes', 'estrelas', 'nota', 'cliente', 'loja', 'produto', 'data', 'comentario', 'icone_data', 'icone_produto', 'icone_loja'] as const;
+type Valores = Record<(typeof VARIAVEIS_DOS_FEEDBACKS)[number], string>;
+
+/** Numa passada só: um valor que tenha "{loja}" escrito dentro não é trocado de novo. */
+const preencher = (modelo: string, v: Valores) => modelo.replace(/\{([a-z_]+)\}/g, (tudo, nome: string) => (Object.hasOwn(v, nome) ? v[nome as keyof Valores] : tudo)).trim();
+
+/** O banner do produto avaliado: o da opção comprada, o primeiro do produto ou o que veio na compra. */
+export function bannerDaAvaliacao(a: Avaliacao, cat: Catalogo | undefined): string | null {
+	const { produto, variante } = produtoDaAvaliacao(a, cat);
+	return linkHttp(variante?.image) ?? linkHttp([...(produto?.images ?? [])].sort((x, y) => x.position - y.position)[0]?.url) ?? linkHttp(a.imagemDoProduto);
+}
+
+type CfgDaMensagem = Pick<ConfigAvaliacoes, 'mostrarFotos' | 'mostrarCliente' | 'visual'>;
+
+/** A cor da barra: a fixa, se escolhida, ou a que mais aparece no banner (sem banner legível, a do tema). */
+export async function corDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem): Promise<number | null> {
+	const v = visualDe(cfg);
+	if (v.formato === 'simples') return null;
+	if (v.cor !== null) return v.cor;
+	const banner = bannerDaAvaliacao(a, ctx.catalogo);
+	return (banner ? await corDaCapa(banner) : null) ?? corDoTema();
+}
+
+/** A mensagem pronta para o canal, já com a cor do banner. */
+export async function mensagemComCor(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem): Promise<MensagemDaAvaliacao> {
+	return mensagemDaAvaliacao(a, ctx, cfg, await corDaAvaliacao(a, ctx, cfg));
+}
+
+/** Todos os textos de uma mensagem (V2) juntos: o Discord aceita até 4000. */
+const MAX_TEXTO_DA_MENSAGEM = 4000;
+/** Um texto editado que fica maior que isso depois de preenchido volta ao padrão. */
+const MAX_TEXTO_PREENCHIDO = 900;
+
 /** A mensagem da avaliação, pronta para o canal. */
-export function mensagemDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: Pick<ConfigAvaliacoes, 'mostrarFotos' | 'mostrarCliente'>): MensagemDaAvaliacao {
+export function mensagemDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, cor: number | null = corDoTema()): MensagemDaAvaliacao {
+	const visual = visualDe(cfg);
+	const itens = (() => {
+		// Textos editados compridos com um comentário comprido: o comentário encurta; em último caso, os textos do padrão
+		for (const limite of [LIMITE_COMENTARIO, 900, 300]) {
+			const r = montar(a, ctx, cfg, visual, limite);
+			if (r.tamanho <= MAX_TEXTO_DA_MENSAGEM) return r.itens;
+		}
+		return montar(a, ctx, cfg, { ...visual, textos: { ...PADRAO_TEXTOS_FEEDBACKS } }, LIMITE_COMENTARIO).itens;
+	})();
+	return { components: visual.formato === 'simples' ? itens : [container(itens, cor)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+}
+
+function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visual: VisualDosFeedbacks, limiteDoComentario: number): { itens: ItemDoContainer[]; tamanho: number } {
 	const { produto, variante } = produtoDaAvaliacao(a, ctx.catalogo);
-	const doProduto = produto ? textoSeguro(produto.name.trim()).texto || 'Produto' : 'Produto da loja';
-	const daVariacao = produto && variante ? textoSeguro(variante.name.trim()).texto : '';
+	// Fora do catálogo (pelo webhook), o nome e a imagem que vieram na compra
+	const doProduto = produto ? textoSeguro(produto.name.trim()).texto || 'Produto' : (a.produtoNome && textoSeguro(a.produtoNome.trim()).texto) || 'Produto da loja';
+	const daVariacao = produto && variante ? textoSeguro(variante.name.trim()).texto : !produto && a.varianteNome ? textoSeguro(a.varianteNome.trim()).texto : '';
 	// O nome exato do que foi comprado: o produto e a opção escolhida
 	const nomeDoProduto = corte(daVariacao && daVariacao !== doProduto ? `${doProduto} | ${daVariacao}` : doProduto, 200);
-	const paginaDoProduto = linkHttp(produto?.url);
 	const nomeDaLoja = ctx.loja?.nome ? corte(textoSeguro(ctx.loja.nome).texto, 80) : '';
-	const itens: ItemDoContainer[] = [];
-
-	// 1. O banner do produto
-	const banner = linkHttp(variante?.image) ?? linkHttp([...(produto?.images ?? [])].sort((x, y) => x.position - y.position)[0]?.url);
-	if (banner) itens.push(new MediaGalleryBuilder().addItems((m) => m.setURL(banner).setDescription(corte(nomeDoProduto, 100))), separador());
-
-	// 2. A nota, quem avaliou (com a foto ao lado) e a loja avaliada
 	const mostraQuem = cfg.mostrarCliente && a.autor;
 	const quem = mostraQuem ? `**${escapar(corte(textoSeguro(a.autor!.nome).texto || 'Cliente', 80))}**` : a.anonima && cfg.mostrarCliente ? '**Cliente anônimo**' : '**Cliente da loja**';
-	const avaliou = `${quem} avaliou **${escapar(nomeDaLoja || 'a loja')}**`;
-	const cabeca = `## ${coracoes(a.nota)}\n${avaliou}`;
+	const destino = linkHttp(produto?.url) ?? linkHttp(ctx.loja?.url);
+	const comentario = a.comentario ? textoSeguro(textoDoCliente(a.comentario)).texto : '';
+	const valores: Valores = {
+		coracoes: coracoes(a.nota),
+		estrelas: estrelas(a.nota),
+		nota: String(a.nota),
+		cliente: quem,
+		loja: escapar(nomeDaLoja || 'a loja'),
+		produto: destino ? `[${escapar(nomeDoProduto)}](${paraLink(destino)})` : escapar(nomeDoProduto),
+		data: dataDaAvaliacao(a.criadaEm),
+		comentario: comentario ? citar(comentario, MAX_COMENTARIO, limiteDoComentario) : '',
+		icone_data: icone('calendario'),
+		icone_produto: icone('pacote'),
+		icone_loja: icone('loja'),
+	};
+	const parte = (nome: keyof TextosDosFeedbacks, extra = 0) => {
+		const pronto = preencher(visual.textos[nome], valores);
+		return pronto.length > MAX_TEXTO_PREENCHIDO + extra ? preencher(PADRAO_TEXTOS_FEEDBACKS[nome], valores) : pronto;
+	};
+	const itens: ItemDoContainer[] = [];
+	let tamanho = 0;
+	const escrever = (t: string) => {
+		tamanho += t.length;
+		return texto(t);
+	};
+	/** Uma parte nova da mensagem: com a linha antes, se não for a primeira. */
+	const nova = (...partes: ItemDoContainer[]) => {
+		if (itens.length && visual.divisores) itens.push(separador());
+		itens.push(...partes);
+	};
+
+	// 1. O banner do produto
+	const banner = visual.mostrarBanner ? bannerDaAvaliacao(a, ctx.catalogo) : null;
+	if (banner) nova(new MediaGalleryBuilder().addItems((m) => m.setURL(banner).setDescription(corte(nomeDoProduto, 100))));
+
+	// 2. A nota, quem avaliou (com a foto ao lado) e a loja avaliada
+	const cabeca = parte('cabecalho');
 	const foto = mostraQuem ? a.autor!.avatar : null;
-	if (foto) itens.push(new SectionBuilder().addTextDisplayComponents(texto(cabeca)).setThumbnailAccessory(new ThumbnailBuilder().setURL(foto)));
-	else itens.push(texto(cabeca));
+	if (cabeca) nova(foto ? new SectionBuilder().addTextDisplayComponents(escrever(cabeca)).setThumbnailAccessory(new ThumbnailBuilder().setURL(foto)) : escrever(cabeca));
 
 	// 3. O comentário (e o que mais o cliente marcou), as fotos e a resposta da loja
 	const corpo: string[] = [];
-	const comentario = a.comentario ? textoSeguro(textoDoCliente(a.comentario)).texto : '';
-	if (comentario) corpo.push(citar(comentario, MAX_COMENTARIO, LIMITE_COMENTARIO));
+	const doCliente = comentario ? parte('comentario', limiteDoComentario) : '';
+	if (doCliente) corpo.push(doCliente);
 	if (a.opinioes.length) {
 		const opinioes = a.opinioes.map((t) => escapar(corte(textoSeguro(textoDoCliente(nomeDaOpiniao(t))).texto, 60))).filter(Boolean);
 		if (opinioes.length) corpo.push(`-# ${corte(opinioes.join(' · '), LIMITE_OPINIOES).replace(/\\+…$/, '…')}`);
 	}
 	if (!cfg.mostrarFotos && a.imagens.length) corpo.push(`-# ${icone('imagem')} Com ${plural(a.imagens.length, 'foto', 'fotos')} no site.`);
-	if (corpo.length) itens.push(separador(), texto(corpo.join('\n')));
+	if (corpo.length) nova(escrever(corpo.join('\n')));
 	const fotos = cfg.mostrarFotos ? a.imagens : [];
 	const naGrade = fotos.slice(0, FOTOS_NA_GRADE);
-	if (naGrade.length) itens.push(new MediaGalleryBuilder().addItems(...naGrade.map((f, k) => (m: any) => m.setURL(f).setDescription(`Foto ${k + 1} do cliente`))));
+	if (naGrade.length) itens.push(new MediaGalleryBuilder().addItems(naGrade.map((f, k) => ({ media: { url: f }, description: `Foto ${k + 1} do cliente` }))));
 	const sobraram = fotos.slice(naGrade.length);
-	if (sobraram.length) itens.push(texto(`-# ${icone('imagem')} Mais fotos: ${linksDasFotos(sobraram, naGrade.length + 1)}`));
+	if (sobraram.length) itens.push(escrever(`-# ${icone('imagem')} Mais fotos: ${linksDasFotos(sobraram, naGrade.length + 1)}`));
 	// A resposta é da loja: os links dela continuam abrindo
-	const resposta = a.resposta ? textoSeguro(semMencoes(a.resposta)).texto : '';
-	if (resposta) itens.push(texto(`**${icone('loja')} Resposta da loja**\n${citar(resposta, MAX_RESPOSTA, LIMITE_RESPOSTA)}`));
+	const resposta = visual.mostrarResposta && a.resposta ? textoSeguro(semMencoes(a.resposta)).texto : '';
+	if (resposta) itens.push(escrever([parte('resposta'), citar(resposta, MAX_RESPOSTA, LIMITE_RESPOSTA)].filter(Boolean).join('\n')));
 
-	// 4. A data e o nome exato do produto (com o link da página dele, ou o da loja)
-	const destino = paginaDoProduto ?? linkHttp(ctx.loja?.url);
-	const produtoNoRodape = destino ? `[${escapar(nomeDoProduto)}](${paraLink(destino)})` : escapar(nomeDoProduto);
-	itens.push(separador(), texto(`${icone('calendario')} ${dataDaAvaliacao(a.criadaEm)} | ${icone('pacote')} Produto: ${produtoNoRodape}`));
-
-	return { components: [container(itens, corDoTema())], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+	// 4. A data e o nome exato do produto (com o link da página dele, ou o da loja), e o texto a mais
+	const fim = [parte('rodape'), parte('extra')].filter(Boolean).join('\n');
+	if (fim) nova(escrever(fim));
+	// Tudo apagado nos textos e sem comentário: a mensagem não pode sair vazia
+	if (!itens.length) itens.push(escrever(`${valores.coracoes}`));
+	return { itens, tamanho };
 }

@@ -351,7 +351,7 @@ export function painelTipo(guild: Guild, tipo: TipoDePost, aviso?: string): Pain
 					`${icone('aparencia')} **Aparência do post**\n-# ${resumoDaAparencia(tipo, c[tipo])}`,
 					botao(`${ID_PROD.aparencia}:${tipo}`, 'Personalizar', { emoji: icone('customizar') }),
 				)
-			: secao(`${icone('aparencia')} **Cor da barra:** \`${corHex(cfg.cor)}\`\n-# A faixa colorida do lado esquerdo do post.`, botao(`${ID_PROD.cor}:${tipo}`, 'Mudar cor', { emoji: icone('editar') })),
+			: secao(`${icone('aparencia')} **Cor da barra:** \`${corHex(cfg.cor)}\`\n-# Cada post sai com a cor que mais aparece no banner da conta. Esta só vale quando o banner não dá para ler.`, botao(`${ID_PROD.cor}:${tipo}`, 'Mudar cor', { emoji: icone('editar') })),
 		...(tipo === 'contas' ? [secaoDoBrawl()] : []),
 		texto(`${icone('sino')} **Cargo para marcar**\n-# Marco esse cargo em cada post. Deixe vazio para não marcar ninguém.`),
 		linha(cargo),

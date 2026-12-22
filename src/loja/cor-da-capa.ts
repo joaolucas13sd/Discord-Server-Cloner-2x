@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { decode as lerJpeg } from 'jpeg-js';
 import { PNG } from 'pngjs';
 
@@ -191,4 +192,17 @@ export async function corDaCapa(url: string): Promise<number | null> {
 	if (guardadas.size > 1000) guardadas.clear();
 	guardadas.set(url, { cor, em: Date.now() });
 	return cor;
+}
+
+/** A cor de uma imagem já em mãos (o caminho do arquivo ou os bytes); null se não for JPG/PNG ou não abrir. */
+export async function corDoArquivo(conteudo: string | Buffer): Promise<number | null> {
+	try {
+		if (typeof conteudo === 'string' && (await fs.promises.stat(conteudo)).size > MAX_BYTES) return null;
+		const bytes = typeof conteudo === 'string' ? await fs.promises.readFile(conteudo) : conteudo;
+		if (bytes.length > MAX_BYTES) return null;
+		const img = lerPixels(bytes);
+		return img ? corPredominante(img) : null;
+	} catch {
+		return null;
+	}
 }

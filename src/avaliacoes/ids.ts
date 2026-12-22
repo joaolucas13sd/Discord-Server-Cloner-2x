@@ -16,8 +16,17 @@ export const ID_AVS = {
 	/** A chave pública da loja (só o dono do bot). */
 	chave: 'avs:chave',
 	previa: 'avs:previa',
+	/** O painel "Personalizar": formato, cor e textos da mensagem. */
+	personalizar: 'avs:pers',
+	formato: 'avs:pers:formato',
+	banner: 'avs:pers:banner',
+	resposta: 'avs:pers:resposta',
+	divisores: 'avs:pers:divisores',
+	cor: 'avs:pers:cor',
+	textos: 'avs:pers:textos',
+	restaurar: 'avs:pers:restaurar',
 	/** Menu "Postar as últimas" (o valor é quantas). */
 	ultimas: 'avs:ultimas',
 } as const;
 
-export const MODAL_AVS = { chave: 'avs:m:chave' } as const;
+export const MODAL_AVS = { chave: 'avs:m:chave', cor: 'avs:m:cor', textos: 'avs:m:textos' } as const;

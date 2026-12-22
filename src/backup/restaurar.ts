@@ -303,6 +303,8 @@ class Restauracao {
 		const atual = dadosDoServidor(this.b.guildId);
 		const fonte: DadosDoServidor = atual.servidor || Object.keys(atual.modulos).length ? atual : structuredClone(this.b.config);
 		for (const nome of SO_DE_LA) delete fonte.modulos[nome];
+		// Quem pode usar o /entregar foi liberado pelo dono do bot só para aquele servidor
+		if (!this.mesmo) delete fonte.modulos.entregas;
 		// As contas à venda são postadas de novo onde os posts não existem mais (no mesmo servidor, só nos canais recriados)
 		const vistos = fonte.modulos.produtos_vistos as { contas?: Record<string, ContaVista> | null } | undefined;
 		for (const vista of Object.values(vistos?.contas ?? {})) {

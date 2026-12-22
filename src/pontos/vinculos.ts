@@ -59,7 +59,7 @@ export const leituraDoSite = () => ultima ?? configDosPontos().site.ultimaLeitur
 
 class ErroDoSite extends Error {}
 
-async function pedir<T>(api: { url: string; segredo: string }, rota: string, init: RequestInit = {}): Promise<T> {
+export async function pedirApiDoSite<T>(api: { url: string; segredo: string }, rota: string, init: RequestInit = {}): Promise<T> {
 	let r: Response;
 	try {
 		r = await fetch(api.url + rota, {
@@ -140,7 +140,7 @@ export async function lerVinculosDoSite(): Promise<{ ok: boolean; motivo: string
 	let recomecou = false;
 	try {
 		for (let n = 0; n < MAX_PAGINAS; n++) {
-			const r = await pedir<{ itens?: unknown[]; ultimo_seq?: unknown }>(api, `/v1/bot/mudancas?depois=${seq}&limite=${POR_PAGINA}`);
+			const r = await pedirApiDoSite<{ itens?: unknown[]; ultimo_seq?: unknown }>(api, `/v1/bot/mudancas?depois=${seq}&limite=${POR_PAGINA}`);
 			// O banco do Worker foi recriado (o último seq dele é menor que o meu): leio do começo
 			const ultimoSeq = typeof r.ultimo_seq === 'number' && Number.isSafeInteger(r.ultimo_seq) && r.ultimo_seq >= 0 ? r.ultimo_seq : null;
 			if (ultimoSeq !== null && seq > ultimoSeq && !recomecou) {
@@ -175,7 +175,7 @@ export async function lerVinculosDoSite(): Promise<{ ok: boolean; motivo: string
 	// Confirma o que já leu: o Worker apaga os e-mails dessas mudanças
 	if (seq > confirmadoAte) {
 		const ate = seq;
-		await pedir(api, '/v1/bot/confirmar', { method: 'POST', body: JSON.stringify({ ate_seq: ate }) })
+		await pedirApiDoSite(api, '/v1/bot/confirmar', { method: 'POST', body: JSON.stringify({ ate_seq: ate }) })
 			.then(() => {
 				confirmadoAte = ate;
 			})
@@ -188,9 +188,9 @@ export async function lerVinculosDoSite(): Promise<{ ok: boolean; motivo: string
 export async function testarApiDoSite(api = apiDoSite()): Promise<{ ok: boolean; motivo: string | null }> {
 	if (!api) return { ok: false, motivo: 'a API de vínculos não está configurada' };
 	try {
-		const saude = await pedir<{ ok?: boolean }>(api, '/v1/saude');
+		const saude = await pedirApiDoSite<{ ok?: boolean }>(api, '/v1/saude');
 		if (!saude.ok) return { ok: false, motivo: 'a API respondeu, mas não parece ser a API de vínculos do Kiro' };
-		await pedir(api, `/v1/bot/mudancas?depois=${pontos().config.site.seq}&limite=1`);
+		await pedirApiDoSite(api, `/v1/bot/mudancas?depois=${pontos().config.site.seq}&limite=1`);
 		return { ok: true, motivo: null };
 	} catch (e) {
 		return { ok: false, motivo: e instanceof Error ? e.message : String(e) };

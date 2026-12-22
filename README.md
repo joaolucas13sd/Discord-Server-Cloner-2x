@@ -9,6 +9,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensage
 | `/mensagens_automáticas` | Lista e gerencia os anúncios agendados |
 | `/boas_vindas` | Mensagem automática para quem entra |
 | `/dm user:@pessoa` | Envia uma mensagem no privado de alguém do servidor |
+| `/entregar` | Entrega um produto da loja na DM de alguém, tirando do estoque |
 | `/loja` | A loja de Kiro Points só para você, com o seu saldo |
 | `/extrato` | O extrato dos seus Kiro Points |
 | `/ranking` | Quem tem mais Kiro Points no servidor |
@@ -39,9 +40,9 @@ Os botões das funções que a pessoa não pode usar aparecem desativados. O rod
 ## Configurações
 
 ### Cargos
+Dá para escolher **até 10 cargos de cada tipo**, todos no mesmo formulário (por exemplo, um cargo de staff e outro de moderação como Administrador).
 - **Cargo de Administrador**: quem tem esse cargo usa todas as funções do bot, mesmo sem as permissões do Discord (a Proteção é a exceção, veja abaixo). Só o dono do servidor e quem tem a permissão **Administrador** escolhem esse cargo.
 - **Cargo de Suporte**: quem atende os [Tickets](#tickets). Ele vê e atende os tickets das opções que não têm cargos próprios, e a IA aprende com o que ele escreve.
-- **+1 cargo**: mais um Cargo de Administrador e mais um Cargo de Suporte, com as mesmas funções (por exemplo, um cargo de staff e outro de moderação).
 - **Cargo de Membro**: o bot dá esse cargo automaticamente a todo mundo que entra (menos bots). Se o servidor pede para aceitar as regras, o cargo vem depois que a pessoa aceita. O cargo precisa ficar abaixo do cargo do bot, e o bot recusa cargos com permissões de moderação.
 
 Trocar os cargos pede a permissão **Gerenciar cargos** do Discord. O Cargo de Administrador sozinho não basta, senão quem tem esse cargo poderia dá-lo para todo mundo.
@@ -150,6 +151,23 @@ Se o bot reiniciar antes da hora de apagar uma mensagem, ele apaga quando voltar
 `/dm user:@pessoa` abre um formulário com título (opcional), mensagem (até 3.000 caracteres, com `---` e ícones) e a opção de mostrar quem enviou. A mensagem chega no privado da pessoa numa caixa com o nome e o ícone do servidor. Pelo painel, o botão **Enviar DM** abre o mesmo formulário com um campo para escolher a pessoa.
 
 Se a pessoa não aceita mensagens na DM, o bot avisa e guarda o que foi escrito para tentar de novo.
+
+## `/entregar`
+
+`/entregar produto: categoria: para: quantidade:` manda um produto da loja na DM de alguém:
+
+1. **produto**: comece a escrever o nome e escolha na lista (os produtos da Ereemby).
+2. **categoria**: a opção desse produto (como "1 mês" ou "3 meses"), com o estoque de cada uma. Se o produto não tem opções, escolha **Produto único**.
+3. **para**: quem vai receber. **quantidade**: de 1 a 25.
+
+O bot mostra um resumo só para você, com **Entregar** e **Cancelar**. Ao confirmar, ele abre a DM, tira as unidades do estoque da loja (as primeiras da fila, como numa venda) e manda o conteúdo numa caixa com o banner e a cor do produto. Entregas grandes vão num arquivo.
+
+- **Quem pode**: de fábrica, só o **dono do bot**, porque a chave da loja vale para o bot inteiro. No resumo, ele escolhe **Quem pode entregar neste servidor**: só ele, os administradores, ou os administradores e o suporte.
+- **Permissão da chave**: a chave da loja precisa de **`stock:write`** (além das que você já usa). Crie uma chave nova na Ereemby e troque em **/painel → Produtos → Chave da loja**.
+- **DM fechada**: nada sai do estoque. Se o envio falhar no fim, as unidades voltam para o fim da fila do estoque; se nem isso der, quem entregou recebe o conteúdo num arquivo, só para si.
+- Se a loja não responder ao tirar uma unidade, o bot não manda essa unidade e diz o ID dela, para conferir na Ereemby.
+- Produtos de **entrega manual** não têm conteúdo no estoque e não podem ser entregues assim. Produtos de conteúdo único (o mesmo texto para todos) vão uma vez e não saem do estoque.
+- O conteúdo entregue não fica guardado nem aparece no console. Fica só o registro de quem entregou, para quem, o quê e quando. A entrega não cria pedido na Ereemby.
 
 ## Tickets
 
@@ -318,7 +336,7 @@ Posts automáticos da sua loja na Ereemby. Na primeira vez, o dono do bot toca e
 - **Divulgação**, **Canal de compras**, **Feedbacks do site** e **Vendas no Discord**: explicados [abaixo](#divulgação).
 - **Produtos novos** (dentro de **Vendas no Discord**): cada produto novo na loja, com estoque, vira um post com a imagem, o preço e o botão **Comprar Agora**. Os jogos da Steam, as contas e as categorias que você marcar ficam de fora.
 - **Jogos**: cada jogo novo que entra na loja, com estoque, vira um post no canal escolhido, com a capa do jogo (da Steam, quando é um jogo da Steam), as unidades, o tipo de entrega e o botão **Comprar Agora**, que leva direto para a página do jogo no site. A barra do post sai com a cor que mais aparece na capa de cada jogo (azul no Resident Evil 4, vermelho no Red Dead…), então os posts não ficam todos da mesma cor.
-- **Contas**: cada conta nova no estoque vira um post com as informações da conta, o banner dela (a mesma imagem do site; se a conta não tiver imagem no site, aparecem os itens do vestiário), um código de identificação, o botão **Comprar**, o preço, as abas do vestiário (trajes, picaretas, gestos…) e **Ver na loja**, que abre a página inicial da loja. Quando chega mais uma unidade da mesma conta, o post antigo sai e um novo aparece no fim do canal. Quando vende, o post é atualizado; quando acaba, o botão muda para **Vendido**. Se a conta sair da loja, o botão muda para **Indisponível**.
+- **Contas**: cada conta nova no estoque vira um post com as informações da conta, o banner dela (a mesma imagem do site; se a conta não tiver imagem no site, aparecem os itens do vestiário), um código de identificação, o botão **Comprar**, o preço e as abas do vestiário (trajes, picaretas, gestos…). As abas ficam numa linha e o **Comprar** com o preço na linha de baixo. A barra do post sai com a cor principal do banner. Quando chega mais uma unidade da mesma conta, o post antigo sai e um novo aparece no fim do canal. Quando vende, o post é atualizado; quando acaba, o botão muda para **Vendido**. Se a conta sair da loja, o botão muda para **Indisponível**.
   - Cada aba do vestiário abre (só para quem tocou) uma imagem montada pelo bot com os itens dela, no estilo do jogo: no Fortnite, o armário com até 24 itens por imagem e as setas ◀ ▶ para as outras páginas.
   - **Brawl Stars**: o fundo amarelo do jogo e a coleção inteira numa imagem só (até 120 brawlers, 12 por linha), cada um com o retrato e um selo hexagonal na cor da raridade. Quando a loja escreve o nível ou o prestígio no nome do brawler ("Shelly (11)", "Colt [P2]"), o número aparece no selo. No topo vão os números curtos da descrição da conta (troféus, vitórias, nível…); e-mails e links ficam de fora.
   - **League of Legends**: as skins como splash arts, 6 por linha (24 por imagem), em cartões com a moldura vermelha dupla, o nome da skin embaixo e a raridade num selo, no fundo vermelho-escuro. As imagens do Data Dragon saem centralizadas no rosto do campeão; as de outros sites são cortadas na parte com mais detalhe.
@@ -339,7 +357,7 @@ Nos Jogos, **Personalizar** abre a **aparência dos posts**:
 - O bot olha a loja a cada 2 minutos. O que já estava à venda quando você ligou não vira post, só o que entrar depois.
 - No máximo 5 posts de cada tipo por vez; o resto sai nas próximas olhadas, para não lotar o canal.
 - Nas Contas, só os itens com controle de estoque contam (é assim que o bot vê uma conta nova entrando).
-- O bot só lê a loja: nunca abre o estoque (as contas e códigos que os clientes recebem) e não vende nada sozinho. **Comprar Agora** (Jogos) e **Comprar** (Contas) abrem direto a página do produto no site. Por serem botões de link, o Discord mostra eles em cinza, com uma setinha (não dá para deixar botões de link verdes).
+- O bot só lê a loja: não vende nada sozinho e só abre o estoque (as contas e códigos que os clientes recebem) quando alguém autorizado usa o [`/entregar`](#entregar). **Comprar Agora** (Jogos) e **Comprar** (Contas) abrem direto a página do produto no site. Por serem botões de link, o Discord mostra eles em cinza, com uma setinha (não dá para deixar botões de link verdes).
 - Se algo impedir os posts (canal apagado, bot sem permissão, loja fora do ar), o motivo aparece no painel.
 
 ### Divulgação
@@ -368,11 +386,14 @@ Cada avaliação nova aprovada na sua loja vira uma mensagem no canal escolhido,
 
 - No painel (**/painel → Produtos → Feedbacks do site**): **Ligar**, o **canal dos feedbacks**, a **nota mínima** (de "todas as notas" a "só 5 estrelas"), **Só com comentário** (as avaliações só de estrelas ficam de fora), **Fotos do cliente** (aparecem ou ficam escondidas, e a mensagem só diz quantas são) e **Quem avaliou** (o nome e a foto públicos do cliente no site, ou "Cliente da loja"; as avaliações anônimas nunca mostram quem foi). **Prévia** mostra, só para você, a avaliação mais nova do site que passa nos filtros (ou uma de exemplo, com você como cliente).
 - **Postar as últimas**: ao ligar, as avaliações que já estavam no site não aparecem. Para trazer as mais novas, escolha 5, 10 ou 25: saem as que passam nos filtros, da mais velha para a mais nova, menos as que já foram postadas no servidor.
-- **Chave pública da loja**: as avaliações vêm da parte pública da loja, que usa a **chave pública** (começa com `pk_`), e não a chave secreta da API. O dono do bot coloca em **Colocar chave**, no mesmo painel, ou em `EREEMBY_PUBLIC_KEY` no `.env` (veja [Como configurar](#3-configurar-e-ligar)). A loja também precisa estar conectada (a chave da API, com `products:read`): é com ela que o bot confere os produtos avaliados. Se a chave pública for de outra loja, ou se as avaliações estiverem desligadas no site, o painel avisa.
+- **Webhook da Ereemby** (recomendado, não precisa da `pk_`): a Ereemby avisa cada avaliação nova à [API do Kiro](tools/kiro-points-api/README.md#6-feedbacks-pelo-webhook-da-ereemby) (o Worker da Cloudflare), e o bot busca de lá a cada minuto. Com a API ligada em **Loja de Pontos → Vínculos do site**, o painel dos feedbacks mostra o endereço para colar na Ereemby. O nome e a foto são os da conta do Discord que o cliente ligou à loja (precisa de `orders:read` e `customers:read`); sem ela, aparece "Cliente da loja". Ligue o **Auto Publicar** das avaliações na Ereemby: as aprovadas depois, à mão, não geram um novo aviso.
+- **Chave pública da loja** (o outro jeito, sem o webhook): as avaliações vêm da parte pública da loja, que usa a **chave pública** (começa com `pk_`), e não a chave secreta da API. O dono do bot coloca em **Colocar chave**, no mesmo painel, ou em `EREEMBY_PUBLIC_KEY` no `.env` (veja [Como configurar](#3-configurar-e-ligar)). A loja também precisa estar conectada (a chave da API, com `products:read`): é com ela que o bot confere os produtos avaliados. Se a chave pública for de outra loja, ou se as avaliações estiverem desligadas no site, o painel avisa.
 - O bot olha a loja a cada minuto. Só aparecem as avaliações aprovadas depois de ligar, e uma avaliação criada há mais de 30 dias não aparece (mesmo que tenha sido aprovada agora). No máximo 5 por vez, da mais antiga para a mais nova; o resto sai na olhada seguinte.
 - Avaliações de produtos que as regras do Discord proíbem ficam de fora (o painel conta quantas), menos as dos produtos que você colocou de volta na [Divulgação](#divulgação) ou nas Vendas no Discord. As de uma opção com nome barrado (como "Steam Key +18") também ficam de fora.
 - O texto do cliente aparece só como texto: menções, formatação (negrito, títulos, links com nome) e links não funcionam. Os endereços aparecem sem o `https://` e não viram link. Na resposta da loja, os links funcionam.
 - O bot nunca mostra o e-mail nem o pedido de quem avaliou (a parte pública da loja nem envia esses dados) e só lê a loja.
+- A **barra** da caixa sai com a cor principal do banner de cada produto. Banners em WebP não dão para ler: esses posts usam a cor do [Tema da loja](#tema-da-loja).
+- **Personalizar** (no mesmo painel): **com ou sem embed** (sem a caixa, tudo sai solto na mensagem), **banner**, **resposta da loja** e **linhas divisórias** (aparecem ou não), **cor fixa** (no lugar da cor do banner) e **Editar textos**: o cabeçalho, o comentário, a resposta, o rodapé e um texto extra, com variáveis como `{cliente}`, `{loja}`, `{coracoes}`, `{nota}`, `{produto}`, `{data}` e `{comentario}`. Deixe um campo vazio para tirar essa parte. **Restaurar** volta tudo ao padrão.
 - O bot precisa de **Ver canal**, **Enviar mensagens** e **Inserir links** no canal. Se o Discord falhar, ele tenta de novo até 3 vezes, só no servidor que deu erro. Se algo impedir a mensagem, o motivo aparece no painel.
 
 ### Vendas no Discord
@@ -704,6 +725,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
 | Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |
+| `/entregar` | O **dono do bot** e quem ele liberar em cada servidor (administradores, ou administradores e suporte) |
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
 | Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM e a API de vínculos dos Kiro Points, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |

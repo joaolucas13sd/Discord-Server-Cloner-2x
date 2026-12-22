@@ -13,6 +13,7 @@ import * as compras from './compras/painel';
 import * as customizar from './customizar/comando';
 import * as dm from './dm/comando';
 import { icone } from './emojis';
+import * as entregas from './entregas/comando';
 import * as estoque from './estoque/comando';
 import * as leiloes from './leilao/comando';
 import * as atualizacoes from './loja/atualizacoes-painel';
@@ -34,7 +35,7 @@ import * as vendas from './vendas/painel';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, anuncio, boasVindas, agendamentos, dm, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -68,6 +69,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	tickets,
 	pontosPainel,
 	pontosCliente,
+	entregas,
 ];
 
 /**
@@ -158,6 +160,11 @@ export async function tratarInteracao(i: Interaction) {
 		}
 		if (!i.inCachedGuild()) return;
 
+		// A lista que aparece enquanto a pessoa escreve (só o /entregar tem)
+		if (i.isAutocomplete()) {
+			if (i.commandName === entregas.data.name) await entregas.autocompletar(i);
+			return;
+		}
 		if (i.isChatInputCommand()) {
 			const comando = comandos.find((c) => c.data.name === i.commandName);
 			if (!comando) return;

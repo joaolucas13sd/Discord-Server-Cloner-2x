@@ -4,6 +4,7 @@ import { icone } from '../emojis';
 import type { ConfigAtualizacoes } from '../tipos';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
+import { corDaCapa, corDoArquivo } from './cor-da-capa';
 import { COR_ATUALIZACOES, PADRAO_TEXTOS_ATUALIZACAO, mensagemDaNovidade, type BannerDoPost } from './cartoes';
 import { gifDaNovidade } from './demo-da-novidade';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo } from './ereemby';
@@ -159,11 +160,24 @@ async function bannerDoPost(n: Novidade, cfg: ConfigAtualizacoes, ctx: Contexto)
 	return foto ? { url: foto } : null;
 }
 
+/**
+ * A cor da barra: a que mais aparece no banner do post. Se ele não dá para ler (GIF da animação,
+ * WebP), a da foto do produto da atualização; sem nenhuma, a cor do painel.
+ */
+export async function corDaAtualizacao(n: Novidade, banner: BannerDoPost | null, cfg: Pick<ConfigAtualizacoes, 'cor'>, ctx: Pick<Contexto, 'cat'>): Promise<number> {
+	const doBanner = banner ? await (banner.arquivo ? corDoArquivo(banner.arquivo.conteudo) : corDaCapa(banner.url)) : null;
+	if (doBanner !== null) return doBanner;
+	const foto = imagemDaNovidade(n, ctx.cat);
+	const daFoto = foto && foto !== banner?.url ? await corDaCapa(foto) : null;
+	return daFoto ?? cfg.cor;
+}
+
 /** O post de uma atualização (o mesmo do canal e da prévia). */
 export async function montarPost(guild: Guild, cfg: ConfigAtualizacoes, n: Novidade, ctx: Contexto, comBanner = true) {
 	const cargoId = cfg.cargoId && guild.roles.cache.has(cfg.cargoId) ? cfg.cargoId : null;
 	const banner = comBanner ? await bannerDoPost(n, cfg, ctx) : null;
-	const post = mensagemDaNovidade(n, enderecoDaNovidade(n, ctx.site, ctx.cat), banner, { cor: cfg.cor, cargoId, textos: cfg.textos, loja: ctx.loja, guild });
+	const cor = await corDaAtualizacao(n, banner, cfg, ctx);
+	const post = mensagemDaNovidade(n, enderecoDaNovidade(n, ctx.site, ctx.cat), banner, { cor, cargoId, textos: cfg.textos, loja: ctx.loja, guild });
 	return { post, banner };
 }
 

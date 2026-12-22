@@ -67,6 +67,18 @@ Escolha um jeito:
 
 Mande por um canal seguro (não em chat público nem por e-mail sem criptografia) o endereço do Worker e o `KIRO_SEGREDO_SITE`, junto com o [`docs/kiro-points-site.md`](../../docs/kiro-points-site.md). O site **não** recebe o segredo do bot nem a chave dos hashes.
 
+### 6. Feedbacks pelo webhook da Ereemby
+
+Opcional: as avaliações da loja chegam ao canal de feedbacks sem a chave pública.
+
+1. Se o Worker já estava publicado, atualize com `npx wrangler deploy`.
+2. Na Ereemby, em **Integrações → Webhook → Criar webhook**, cole `https://kiro-points-api.sua-conta.workers.dev/v1/ereemby/webhook` e marque o evento de avaliação nova (`feedback_create`).
+3. Grave o **Secret** que ela mostrar (trate como senha): `npx wrangler secret put EREEMBY_SEGREDO_WEBHOOK`.
+4. Ligue o **Auto Publicar** das avaliações na Ereemby. As aprovadas depois, à mão, não geram um novo aviso.
+5. No Discord, `/painel` → **Produtos** → **Feedbacks do site**: escolha o canal e toque em **Ligar**.
+
+O Worker confere a assinatura de cada aviso e guarda só o que o post usa: nada de e-mail.
+
 ## Configuração
 
 | Nome | Tipo | Para quê |
@@ -75,6 +87,7 @@ Mande por um canal seguro (não em chat público nem por e-mail sem criptografia
 | `KIRO_SEGREDO_SITE` | segredo | HMAC das chamadas do site. |
 | `KIRO_SEGREDO_BOT` | segredo | `Authorization: Bearer` do bot. |
 | `KIRO_CHAVE_DOS_HASHES` | segredo | Chave dos hashes dos e-mails. Trocar invalida os vínculos já guardados. |
+| `EREEMBY_SEGREDO_WEBHOOK` | segredo (opcional) | O Secret do webhook da Ereemby, para receber as avaliações. |
 | `KIRO_EXIGIR_TOKEN_DISCORD` | variável | `"1"` (padrão): o site precisa mandar o access token do login com o Discord. `"0"`: aceita só o `discord_id`, sem prova da conta. Use só se o site já confere o login de outro jeito. |
 
 Sem algum segredo (ou sem o banco), a API responde `500 configuracao_incompleta` e registra só os **nomes** do que falta, nunca os valores.
@@ -96,6 +109,8 @@ Sem algum segredo (ou sem o banco), a API responde `500 configuracao_incompleta`
 | `POST /v1/vinculos/remover` | site | HMAC |
 | `GET /v1/bot/mudancas?depois=<seq>&limite=<1-100>` | bot | `Authorization: Bearer <KIRO_SEGREDO_BOT>` |
 | `POST /v1/bot/confirmar` `{"ate_seq": n}` | bot | `Authorization: Bearer <KIRO_SEGREDO_BOT>` |
+| `POST /v1/ereemby/webhook` | Ereemby | HMAC com o `EREEMBY_SEGREDO_WEBHOOK` |
+| `GET /v1/bot/avaliacoes?depois=<seq>&limite=<1-100>` ou `?ultimas=<n>` | bot | `Authorization: Bearer <KIRO_SEGREDO_BOT>` |
 | `GET /v1/saude` | qualquer um | nenhuma |
 
 Detalhes, exemplos e erros: [`docs/kiro-points-site.md`](../../docs/kiro-points-site.md).

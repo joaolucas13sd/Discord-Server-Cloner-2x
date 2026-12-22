@@ -1,5 +1,5 @@
 import { PermissionFlagsBits, Team, type Client, type GuildMember, type PermissionsBitField, type Role } from 'discord.js';
-import { obterConfig } from './armazenamento';
+import { mudarConfig, obterConfig } from './armazenamento';
 import { icone } from './emojis';
 import { container, painel, texto, type Painel } from './util/ui';
 
@@ -47,17 +47,44 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 
 type Permissoes = Readonly<PermissionsBitField>;
 
-/** Os cargos de administrador do bot (o principal e o "+1"). */
-export function cargosDeAdmin(guildId: string): string[] {
+export type TipoCargo = 'admin' | 'suporte' | 'membro';
+
+/** Os cargos escolhidos de cada tipo. Quem ainda não salvou de novo tem os campos antigos (um cargo e o "+1"). */
+export function cargosDoTipo(guildId: string, tipo: TipoCargo): string[] {
 	const c = obterConfig(guildId);
-	return [...new Set([c.cargoAdmin, c.cargoAdminExtra].filter((id): id is string => !!id))];
+	const [lista, antigos] =
+		tipo === 'admin'
+			? [c.cargosAdmin, [c.cargoAdmin, c.cargoAdminExtra]]
+			: tipo === 'suporte'
+				? [c.cargosSuporte, [c.cargoSuporte, c.cargoSuporteExtra]]
+				: [c.cargosMembro, [c.cargoMembro]];
+	return [...new Set((lista ?? antigos).filter((id): id is string => !!id))];
 }
 
-/** Os cargos de suporte (o principal e o "+1"). */
-export function cargosDeSuporte(guildId: string): string[] {
-	const c = obterConfig(guildId);
-	return [...new Set([c.cargoSuporte, c.cargoSuporteExtra].filter((id): id is string => !!id))];
+/** Troca os cargos de um tipo (e tira os campos antigos dele). */
+export function salvarCargosDoTipo(guildId: string, tipo: TipoCargo, ids: string[]) {
+	mudarConfig(guildId, (c) => {
+		if (tipo === 'admin') {
+			c.cargosAdmin = ids;
+			delete c.cargoAdmin;
+			delete c.cargoAdminExtra;
+		} else if (tipo === 'suporte') {
+			c.cargosSuporte = ids;
+			delete c.cargoSuporte;
+			delete c.cargoSuporteExtra;
+		} else {
+			c.cargosMembro = ids;
+			delete c.cargoMembro;
+		}
+	});
 }
+
+/** Os Cargos de Administrador do bot. */
+export const cargosDeAdmin = (guildId: string) => cargosDoTipo(guildId, 'admin');
+/** Os Cargos de Suporte. */
+export const cargosDeSuporte = (guildId: string) => cargosDoTipo(guildId, 'suporte');
+/** Os Cargos de Membro (dados a quem entra). */
+export const cargosDeMembro = (guildId: string) => cargosDoTipo(guildId, 'membro');
 
 /** Dono do servidor, Administrador no Discord ou quem tem um Cargo de Administrador do bot. */
 export function ehAdminDoBot(member: GuildMember, permissoes: Permissoes = member.permissions): boolean {

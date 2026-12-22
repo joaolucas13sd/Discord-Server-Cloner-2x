@@ -1,6 +1,5 @@
 import { PermissionFlagsBits, type Guild, type GuildMember, type Role } from 'discord.js';
-import { obterConfig } from '../armazenamento';
-import { permissoesPerigosas } from '../permissoes';
+import { cargosDeMembro, permissoesPerigosas } from '../permissoes';
 
 export type ProblemaDoCargo =
 	| { tipo: 'apagado' }
@@ -40,25 +39,29 @@ export function explicarProblemaDoCargo(p: ProblemaDoCargo, nome: string): strin
 /** Problemas já avisados no console, para não repetir a cada pessoa que entra. */
 const avisados = new Set<string>();
 
-/** Dá o Cargo de Membro a quem entrou, se ele estiver configurado e for possível. */
+/** Dá os Cargos de Membro a quem entrou, os que estiverem configurados e forem possíveis. */
 export async function darCargoDeMembro(member: GuildMember): Promise<void> {
-	// Com a verificação de regras ligada, o cargo só vem depois que a pessoa aceita as regras
+	// Com a verificação de regras ligada, os cargos só vêm depois que a pessoa aceita as regras
 	if (member.user.bot || member.pending) return;
-	const id = obterConfig(member.guild.id).cargoMembro;
-	if (!id || member.roles.cache.has(id)) return;
-	const cargo = member.guild.roles.cache.get(id);
-	const problema = problemaDoCargoDeMembro(member.guild, cargo);
-	if (problema || !cargo) {
-		const chave = `${member.guild.id}:${problema?.tipo}`;
+	const dar: Role[] = [];
+	for (const id of cargosDeMembro(member.guild.id)) {
+		if (member.roles.cache.has(id)) continue;
+		const cargo = member.guild.roles.cache.get(id);
+		const problema = problemaDoCargoDeMembro(member.guild, cargo);
+		if (!problema && cargo) {
+			dar.push(cargo);
+			continue;
+		}
+		const chave = `${member.guild.id}:${id}:${problema?.tipo}`;
 		if (problema && !avisados.has(chave)) {
 			avisados.add(chave);
 			const nome = cargo ? `@${cargo.name}` : 'o cargo';
 			console.warn(`Não dei o Cargo de Membro em "${member.guild.name}": ${explicarProblemaDoCargo(problema, nome).replaceAll('**', '')}.`);
 		}
-		return;
 	}
+	if (!dar.length) return;
 	try {
-		await member.roles.add(cargo, 'Cargo de Membro automático');
+		await member.roles.add(dar, 'Cargo de Membro automático');
 	} catch (e) {
 		console.warn(`Não consegui dar o Cargo de Membro a ${member.user.tag} em "${member.guild.name}":`, e instanceof Error ? e.message : e);
 	}

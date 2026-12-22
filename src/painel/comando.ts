@@ -10,7 +10,7 @@ import {
 } from 'discord.js';
 import { painelIcones } from '../anuncio/painel';
 import { telaInicial } from '../anuncio/comando';
-import { mudarConfig, obterConfig, salvarBoasVindas } from '../armazenamento';
+import { mudarConfig, salvarBoasVindas } from '../armazenamento';
 import { painelAutomacoes } from '../automacoes/hub';
 import { configAtual, painelBoasVindas } from '../boas-vindas/comando';
 import { painelCustomizar } from '../customizar/comando';
@@ -18,9 +18,8 @@ import { abrirFormulario } from '../dm/comando';
 import { painelEstoque } from '../estoque/comando';
 import { painelProdutos } from '../loja/painel';
 import { icone } from '../emojis';
-import { problemaDoCargoDeMembro, explicarProblemaDoCargo } from '../membros/cargo';
 import { carregarMembros } from '../membros/eventos';
-import { estaAcimaDe, funcoesLiberadas, painelSemPermissao, permissoesPerigosas, podeMudarCargos } from '../permissoes';
+import { cargosDoTipo, estaAcimaDe, funcoesLiberadas, painelSemPermissao, permissoesPerigosas, podeMudarCargos, salvarCargosDoTipo, type TipoCargo } from '../permissoes';
 import { painelProtecao } from '../protecao/hub';
 import { painelLeiloes } from '../leilao/comando';
 import { painelSorteios } from '../sorteios/comando';
@@ -43,7 +42,6 @@ import {
 	podeAbrir,
 	type Destino,
 	type TipoCanal,
-	type TipoCargo,
 } from './painel';
 
 export const data = new SlashCommandBuilder()
@@ -138,9 +136,6 @@ async function tratarConfiguracoes(i: Componente) {
 			if (!i.isStringSelectMenu()) return;
 			const tipo = i.values[0] as TipoCargo;
 			if (!TIPOS_CARGO.includes(tipo)) return;
-			if (tipo === 'extra' && !podeMudarCargoAdmin(i.member, i.memberPermissions) && !podeMudarCargos(i.member, i.memberPermissions)) {
-				return mostrar(i, painelCargos(i.member, i.memberPermissions, `${icone('cadeado')} Você não tem permissão para trocar os cargos.`));
-			}
 			if (tipo === 'admin' && !podeMudarCargoAdmin(i.member, i.memberPermissions)) {
 				return mostrar(i, painelCargos(i.member, i.memberPermissions, `${icone('cadeado')} Só o dono do servidor e quem tem a permissão **Administrador** escolhem o Cargo de Administrador.`));
 			}
@@ -171,88 +166,32 @@ function cargoInvalido(i: ModalSubmitInteraction<'cached'>, role: Role, nome: st
 	return null;
 }
 
-/** O "+1 cargo": mais um de Administrador e mais um de Suporte. Vazio tira. */
-async function salvarCargosExtras(i: ModalSubmitInteraction<'cached'>) {
-	const voltar = (aviso: string) => mostrar(i, painelCargos(i.member, i.memberPermissions, aviso));
-	const escolhido = (id: string) => {
-		try {
-			return i.fields.getSelectedRoles(id)?.first()?.id ?? null;
-		} catch {
-			return null;
-		}
-	};
-	const c = obterConfig(i.guildId);
-	const admin = escolhido('admin');
-	const suporte = escolhido('suporte');
-	const mudaAdmin = admin !== (c.cargoAdminExtra ?? null);
-	const mudaSuporte = suporte !== (c.cargoSuporteExtra ?? null);
-	if (!mudaAdmin && !mudaSuporte) return voltar(`${icone('info')} Nada mudou.`);
-	if (mudaAdmin && !podeMudarCargoAdmin(i.member, i.memberPermissions)) {
-		return voltar(`${icone('cadeado')} Só o dono do servidor e quem tem a permissão **Administrador** escolhem o +1 Cargo de Administrador.`);
-	}
-	if (mudaSuporte && !podeMudarCargos(i.member, i.memberPermissions)) return voltar(`${icone('cadeado')} Você não tem permissão para trocar o +1 Cargo de Suporte.`);
-	for (const [id, nome] of [
-		[mudaAdmin ? admin : null, '+1 Cargo de Administrador'],
-		[mudaSuporte ? suporte : null, '+1 Cargo de Suporte'],
-	] as const) {
-		if (!id) continue;
-		const role = i.guild.roles.cache.get(id);
-		if (!role) return voltar(`${icone('aviso')} Não achei esse cargo. Tente de novo.`);
-		const problema = cargoInvalido(i, role, nome);
-		if (problema) return voltar(problema);
-	}
-	mudarConfig(i.guildId, (x) => {
-		if (mudaAdmin) x.cargoAdminExtra = admin;
-		if (mudaSuporte) x.cargoSuporteExtra = suporte;
-	});
-	const partes = [
-		mudaAdmin && (admin ? `+1 Cargo de Administrador: <@&${admin}>` : '+1 Cargo de Administrador tirado'),
-		mudaSuporte && (suporte ? `+1 Cargo de Suporte: <@&${suporte}>` : '+1 Cargo de Suporte tirado'),
-	].filter(Boolean);
-	if (mudaAdmin) console.log(`+1 Cargo de Administrador de "${i.guild.name}" agora é ${admin ? `@${i.guild.roles.cache.get(admin)?.name}` : 'nenhum'} (por ${i.user.tag}).`);
-	return voltar(`${icone('sucesso')} ${partes.join(' · ')}.`);
-}
-
+/** Salva os cargos de um tipo, todos de uma vez (vazio tira todos). */
 async function salvarCargo(i: ModalSubmitInteraction<'cached'>, tipo: TipoCargo) {
-	if (tipo === 'extra') return salvarCargosExtras(i);
 	const voltar = (aviso: string) => mostrar(i, painelCargos(i.member, i.memberPermissions, aviso));
 	const nome = NOMES_DOS_CARGOS[tipo];
 	if (tipo === 'admin' ? !podeMudarCargoAdmin(i.member, i.memberPermissions) : !podeMudarCargos(i.member, i.memberPermissions)) {
-		return voltar(`${icone('cadeado')} Você não tem permissão para trocar o ${nome}.`);
+		return voltar(`${icone('cadeado')} Você não tem permissão para trocar os ${nome}.`);
 	}
-	const salvarComo = (id: string | null) =>
-		mudarConfig(i.guildId, (c) => {
-			if (tipo === 'admin') c.cargoAdmin = id;
-			else if (tipo === 'suporte') c.cargoSuporte = id;
-			else c.cargoMembro = id;
-		});
-
-	if (marcado(i, 'tirar')) {
-		salvarComo(null);
-		return voltar(`${icone('lixeira')} ${nome} tirado das configurações.`);
-	}
-	const cargo = i.fields.getSelectedRoles('cargo')?.first();
-	if (!cargo) return voltar(`${icone('info')} Nada mudou.`);
-	const role = i.guild.roles.cache.get(cargo.id);
-	if (!role) return voltar(`${icone('aviso')} Não achei esse cargo. Tente de novo.`);
-	const problema = cargoInvalido(i, role, nome);
-	if (problema) return voltar(problema);
-
-	if (tipo === 'membro') {
-		const perigosas = permissoesPerigosas(role);
+	const antes = cargosDoTipo(i.guildId, tipo);
+	const ids = [...(i.fields.getSelectedRoles('cargos')?.keys() ?? [])];
+	if (ids.length === antes.length && ids.every((id) => antes.includes(id))) return voltar(`${icone('info')} Nada mudou.`);
+	// Só os novos são conferidos: os que já estavam foram escolhidos por quem podia
+	for (const id of ids.filter((x) => !antes.includes(x))) {
+		const role = i.guild.roles.cache.get(id);
+		if (!role) return voltar(`${icone('aviso')} Não achei um dos cargos. Tente de novo.`);
+		const problema = cargoInvalido(i, role, nome);
+		if (problema) return voltar(problema);
+		const perigosas = tipo === 'membro' ? permissoesPerigosas(role) : [];
 		if (perigosas.length) return voltar(`${icone('aviso')} ${role} tem permissões de moderação (${perigosas.join(', ')}). Escolha um cargo comum para dar a quem entra.`);
-		salvarComo(role.id);
-		const problema = problemaDoCargoDeMembro(i.guild, role);
-		return voltar(
-			problema
-				? `${icone('aviso')} Salvei ${role}, mas ainda não consigo dar esse cargo: ${explicarProblemaDoCargo(problema, role.toString())}.`
-				: `${icone('sucesso')} Cargo de Membro: ${role}. Quem entrar a partir de agora recebe esse cargo.`,
-		);
 	}
-	salvarComo(role.id);
-	if (tipo === 'suporte') return voltar(`${icone('sucesso')} Cargo de Suporte: ${role}. Quem tem esse cargo atende os tickets, e a IA aprende com as respostas dele.`);
-	console.log(`Cargo de Administrador de "${i.guild.name}" agora é @${role.name} (por ${i.user.tag}).`);
-	return voltar(`${icone('sucesso')} Cargo de Administrador: ${role}. Quem tem esse cargo usa todas as funções do bot (menos a Proteção).`);
+	salvarCargosDoTipo(i.guildId, tipo, ids);
+	if (tipo === 'admin') console.log(`Cargos de Administrador de "${i.guild.name}" agora: ${ids.map((id) => `@${i.guild.roles.cache.get(id)?.name}`).join(', ') || 'nenhum'} (por ${i.user.tag}).`);
+	if (!ids.length) return voltar(`${icone('lixeira')} ${nome}: nenhum.`);
+	const mencoes = ids.map((id) => `<@&${id}>`).join(' ');
+	const efeito =
+		tipo === 'admin' ? 'Quem tem um deles usa todas as funções do bot (menos a Proteção).' : tipo === 'suporte' ? 'Quem tem um deles atende os tickets, e a IA aprende com as respostas.' : 'Quem entrar a partir de agora recebe.';
+	return voltar(`${icone('sucesso')} ${nome}: ${mencoes}. ${efeito}`);
 }
 
 async function salvarCanal(i: ModalSubmitInteraction<'cached'>, tipo: TipoCanal) {
@@ -289,4 +228,4 @@ async function salvarCanal(i: ModalSubmitInteraction<'cached'>, tipo: TipoCanal)
 }
 
 /** Para quem quiser saber o Cargo de Administrador atual (usado nos testes). */
-export const cargoAdminAtual = (guildId: string) => obterConfig(guildId).cargoAdmin ?? null;
+export const cargoAdminAtual = (guildId: string) => cargosDoTipo(guildId, 'admin')[0] ?? null;
