@@ -1,5 +1,5 @@
-import { linhaDoLog, mandarAoLog, registraEvento } from '../logs/registrar';
 import { MessageFlags, PermissionFlagsBits, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type Guild, type GuildMember, type User } from 'discord.js';
+import { linhaDoLog, mandarAoLog, registraEvento } from '../logs/registrar';
 import { ehAdminDoBot } from '../permissoes';
 import type { Punicao, TipoPunicao } from '../tipos';
 import { insistir } from '../util/discord';

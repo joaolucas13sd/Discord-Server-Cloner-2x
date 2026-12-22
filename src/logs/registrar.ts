@@ -1,7 +1,7 @@
 import { MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type Guild, type MessageCreateOptions, type User } from 'discord.js';
 import { icone } from '../emojis';
 import { mandar } from '../util/discord';
-import { canalDeTexto, container, separador, texto, trecho } from '../util/ui';
+import { canalDeTexto, container, encurtar, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { acharEvento, eventoAtivo, situacaoDoEvento } from './dados';
 
@@ -19,7 +19,7 @@ export interface Registro {
 	por?: string | null;
 	/** De quem é o registro: aparece com a foto. */
 	pessoa?: User | null;
-	/** O resto: [rótulo, valor]. Linhas sem valor não aparecem. */
+	/** O resto: [rótulo, valor]. O valor aceita menções e markdown; o que alguém escreveu passa por `escrito`. Linhas sem valor não aparecem. */
 	linhas?: [rotulo: string, valor: string | number | null | undefined][];
 	cor?: number;
 }
@@ -42,12 +42,18 @@ export const linhaDoLog = (rotulo: string, valor: string) => `${icone('seta')} *
 /** "ver a mensagem", com o link dela. */
 export const verMensagem = (guildId: string, canalId: string, mensagemId: string) => `[ver a mensagem](https://discord.com/channels/${guildId}/${canalId}/${mensagemId})`;
 
+/** Corta sem mexer no markdown nem nas quebras de linha. */
+const cortar = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
+
+/** Algo que uma pessoa escreveu (nome, título, comentário), numa linha e sem virar link nem formatação. */
+export const escrito = (valor: string | null | undefined, max = 400): string => escapeMarkdown(encurtar(valor ?? '', max), { maskedLink: true });
+
 function montar(guild: Guild, nomeDoModulo: string, titulo: string, r: Registro) {
 	const linhas = [`### ${titulo}`, `-# Registros › ${nomeDoModulo}`];
 	if (r.pessoa) linhas.push(linhaDoLog('Pessoa', `${r.pessoa} (\`${r.pessoa.username}\`)`));
 	if (r.por !== undefined) linhas.push(linhaDoLog('Responsável', r.por ? quem(guild, r.por) : 'o próprio bot'));
-	for (const [rotulo, valor] of r.linhas ?? []) if (valor !== null && valor !== undefined && valor !== '') linhas.push(linhaDoLog(rotulo, trecho(String(valor), 700)));
-	const corpo = texto(trecho(linhas.join('\n'), 3600));
+	for (const [rotulo, valor] of r.linhas ?? []) if (valor !== null && valor !== undefined && valor !== '') linhas.push(linhaDoLog(rotulo, cortar(String(valor), 1000)));
+	const corpo = texto(cortar(linhas.join('\n'), 3600));
 	const topo = r.pessoa ? new SectionBuilder().addTextDisplayComponents(corpo).setThumbnailAccessory(new ThumbnailBuilder().setURL(r.pessoa.displayAvatarURL({ size: 256 }))) : corpo;
 	const nomeDoBot = escapeMarkdown(guild.members.me?.displayName ?? guild.client.user.username);
 	return {

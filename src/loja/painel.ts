@@ -12,7 +12,7 @@ import {
 	type ModalSubmitInteraction,
 } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
-import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot } from '../permissoes';
 import type { ConfigJogos, ConfigPostagem, ConfigProdutos, TextosDoJogo } from '../tipos';
@@ -963,7 +963,7 @@ export async function usarChaveDoFormulario(i: ModalSubmitInteraction<'cached'>,
 	await i.deferUpdate();
 	try {
 		const loja = await conectarLoja(chave);
-		void registrarEvento(i.guild, 'posts.loja', { titulo: 'Loja conectada', cor: COR_DO_LOG.bom, por: i.user.id, linhas: [['Loja', loja.name.trim()]] });
+		void registrarEvento(i.guild, 'posts.loja', { titulo: 'Loja conectada', cor: COR_DO_LOG.bom, por: i.user.id, linhas: [['Loja', escrito(loja.name)]] });
 		return `${icone('sucesso')} Loja **${escapeMarkdown(loja.name.trim() || 'da Ereemby')}** conectada!${depois}`;
 	} catch (e) {
 		return `${icone('aviso')} Não consegui conectar: ${mensagemDoErro(e)}.`;

@@ -31,7 +31,7 @@ import {
 	salvarRascunho,
 } from '../armazenamento';
 import { icone, recarregarEmojisDoApp } from '../emojis';
-import { registrarEvento, verMensagem } from '../logs/registrar';
+import { escrito, registrarEvento, verMensagem } from '../logs/registrar';
 import type { Funcao } from '../permissoes';
 import type { Agendamento, AnuncioComEnvio, Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
 import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, painelConfirmar, trecho, type Interacao, type Painel } from '../util/ui';
@@ -377,7 +377,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 					painelEditor(r, ctx(i, `${icone('aviso')} O servidor já tem 25 modelos. Apague um no início do /anúncio para salvar outro.`)),
 				);
 			}
-			void registrarEvento(i.guild, 'anuncios.modelo', { titulo: `Modelo ${resultado}`, por: i.user.id, linhas: [['Modelo', nome]] });
+			void registrarEvento(i.guild, 'anuncios.modelo', { titulo: `Modelo ${resultado}`, por: i.user.id, linhas: [['Modelo', escrito(nome)]] });
 			r.modelo = nome;
 			return salvarEMostrar(
 				resultado === 'criado'
@@ -389,7 +389,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		case MODAL.apagarModelo: {
 			const nome = i.fields.getStringSelectValues('modelo')[0];
 			const apagou = apagarModelo(i.guildId, nome);
-			if (apagou) void registrarEvento(i.guild, 'anuncios.modelo', { titulo: 'Modelo apagado', por: i.user.id, linhas: [['Modelo', nome]] });
+			if (apagou) void registrarEvento(i.guild, 'anuncios.modelo', { titulo: 'Modelo apagado', por: i.user.id, linhas: [['Modelo', escrito(nome)]] });
 			return editar(
 				i,
 				inicio(i, apagou ? `${icone('lixeira')} Modelo “${trecho(nome)}” apagado.` : `${icone('aviso')} Esse modelo já tinha sido apagado.`),

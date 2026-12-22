@@ -1,7 +1,7 @@
 import { type Client, type Guild } from 'discord.js';
 import { GLOBAL, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
-import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type TipoDeErro } from '../loja/ereemby';
 import { buscarAvaliacoes, buscarLojaPublica, linkHttp, lojaPublicaAgora, marcaDaChavePublica, temChavePublica, type Avaliacao } from '../loja/loja-publica';
@@ -356,7 +356,7 @@ async function postarNosLigados(ligados: Guild[], a: Avaliacao, ctx: ContextoDaA
 		if (r === 'erro') deramErro.add(guild.id);
 		if (r === 'filtrada' || r === 'de_fora') {
 			const motivo = r === 'filtrada' ? 'não passou nos filtros (nota mínima ou sem comentário)' : 'o produto não pode ser divulgado pelas regras do Discord';
-			void registrarEvento(guild, 'avaliacoes.fora', { cor: COR_DO_LOG.atencao, linhas: [['Nota', `${a.nota} de 5`], ['Comentário', a.comentario], ['Motivo', motivo]] });
+			void registrarEvento(guild, 'avaliacoes.fora', { cor: COR_DO_LOG.atencao, linhas: [['Nota', `${a.nota} de 5`], ['Comentário', escrito(a.comentario)], ['Motivo', motivo]] });
 		}
 	}
 	return deramErro;

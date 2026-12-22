@@ -52,4 +52,5 @@ declararModulo({
 		const usa = cargosDeMembro(guild.id).length || registraEvento(guild, 'membros.entrada') || registraEvento(guild, 'membros.saida');
 		return usa && !estado.intentMembros ? ['para eu perceber quem entra e sai, ative **Server Members Intent** no Developer Portal (seu aplicativo → Bot) e me reinicie'] : [];
 	},
+	alteracoes: [{ dados: '@servidor', campos: { cargosMembro: 'Cargos de Membro', canalEntradas: 'Canal de entradas', canalSaidas: 'Canal de saídas' } }],
 });

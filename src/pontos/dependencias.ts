@@ -1,6 +1,6 @@
 import { ID_PAINEL } from '../painel/ids';
 import { declararModulo, soIds } from '../registro/registro';
-import { trecho } from '../util/ui';
+import { encurtar } from '../util/ui';
 import { lojaDe } from './banco';
 import { definirCanalDaLoja, definirCanalDosResgates, definirCargoDaRecompensa, definirCargoExigido } from './painel';
 import { problemaDoTopico } from './resgates';
@@ -18,7 +18,7 @@ declararModulo({
 				? [
 						{
 							id: `entrega.${r.id}`,
-							nome: `Cargo da recompensa "${trecho(r.nome, 40)}"`,
+							nome: `Cargo da recompensa "${encurtar(r.nome, 40)}"`,
 							descricao: 'O cargo que a pessoa ganha ao resgatar.',
 							emoji: 'presente' as const,
 							dar: 'como recompensa',
@@ -31,7 +31,7 @@ declararModulo({
 				: []),
 			{
 				id: `exige.${r.id}`,
-				nome: `Quem resgata "${trecho(r.nome, 40)}"`,
+				nome: `Quem resgata "${encurtar(r.nome, 40)}"`,
 				descricao: 'Só quem tem este cargo resgata.',
 				emoji: 'cadeado' as const,
 				vazio: 'todo mundo resgata',

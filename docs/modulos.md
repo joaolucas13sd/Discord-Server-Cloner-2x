@@ -1,0 +1,69 @@
+# Como criar um módulo
+
+Cada função do bot é uma pasta em `src/`. Para os cargos, os canais e os registros de uma função nova aparecerem em **Configurações**, basta um arquivo `dependencias.ts` na pasta dela. O bot acha o arquivo sozinho ao ligar (`src/registro/registro.ts`): não é preciso mexer em nenhuma tela.
+
+## O arquivo
+
+```ts
+// src/cashback/dependencias.ts
+import { declararModulo, erroGuardado, soIds } from '../registro/registro';
+import { definirCanal, lerCashback } from './dados';
+
+declararModulo({
+	id: 'cashback', // único
+	nome: 'Cashback',
+	emoji: 'dinheiro', // um ícone de src/emojis.ts
+	ordem: 75, // posição nas telas
+	funcao: 'produtos', // quem usa essa função muda as escolhas (src/permissoes.ts)
+	abrir: 'cash:inicio', // o botão que abre o painel do módulo
+	canais: (guild) => {
+		const c = lerCashback(guild.id);
+		return [
+			{
+				id: 'canal',
+				nome: 'Canal do cashback',
+				descricao: 'Onde eu conto quem ganhou.',
+				emoji: 'canal',
+				obrigatorio: c.ativo, // vazio com o módulo ligado = problema no Diagnóstico
+				ids: soIds(c.canalId),
+				salvar: ([id]) => definirCanal(guild, id ?? null), // guarda e devolve o aviso
+			},
+		];
+	},
+	logs: [{ id: 'pago', nome: 'Cashback pago', descricao: 'Quem recebeu e quanto.', emoji: 'dinheiro' }],
+	alteracoes: [{ dados: 'cashback', campos: { ativo: 'Cashback', canalId: 'Canal do cashback' } }],
+	problemas: (guild) => erroGuardado(lerCashback(guild.id).ultimoErro),
+});
+```
+
+Com isso o módulo já aparece em **Cargos**, **Canais**, **Registros**, no **Diagnóstico** e no registro de alterações.
+
+## Regras
+
+- **Uma escolha, um lugar.** `ids` lê e `salvar` grava nos dados do próprio módulo. O painel do módulo usa a mesma função `definir…`: nunca guarde o mesmo canal duas vezes.
+- **Cargo que o bot dá** leva `dar: 'a quem compra'`. As telas então exigem Gerenciar cargos, recusam cargos de integração e acima da pessoa, e o Diagnóstico confere se o bot consegue dar.
+- **Coisas criadas pela equipe** (painéis, opções, horários) viram uma dependência cada, com o id delas: `canal.<id>`. O id inteiro vai no customId do menu, que tem até 100 caracteres.
+- **Só certas pessoas mudam**: `trancado` devolve o motivo, e o menu aparece desativado para as outras.
+- **`alteracoes` é uma lista do que pode aparecer.** Nunca ponha chaves, tokens, senhas nem dados de clientes. Contadores e IDs de mensagens também ficam fora.
+
+## Registrar um evento
+
+```ts
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
+
+void registrarEvento(guild, 'cashback.pago', {
+	cor: COR_DO_LOG.bom,
+	por: i.user.id, // quem fez; null = o próprio bot; sem isto, não aparece
+	pessoa: cliente, // quem foi afetado, com a foto
+	linhas: [['Valor', '`R$ 5,00`'], ['Motivo', escrito(motivo)]],
+});
+```
+
+- `registrarEvento` não lança erro nem segura quem chamou: não precisa de `await` nem de `try`.
+- O que uma pessoa escreveu passa por `escrito`, para não virar link nem formatação.
+- Um evento que não foi declarado não sai, e o console avisa.
+- Eventos que acontecem demais levam `desligado: true`.
+
+## Serviços
+
+O que roda sozinho (timers, filas) entra na lista de `src/servicos.ts`, com uma função para ligar e outra para desligar. Um serviço que falha ao ligar não derruba os outros e aparece no `/painel`.

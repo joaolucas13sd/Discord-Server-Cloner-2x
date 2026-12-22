@@ -10,7 +10,7 @@ import {
 	type GuildMember,
 } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
-import { registrarEvento } from '../logs/registrar';
+import { escrito, registrarEvento } from '../logs/registrar';
 import { ErroDaLoja, lojaConfigurada } from '../loja/ereemby';
 import { textoSeguro } from '../loja/regras-do-discord';
 import { FLAGS_PAINEL_NOVO, botao, container, linha, lista, maiuscula, mostrar, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
@@ -322,7 +322,7 @@ async function confirmar(i: Componente, recompensaId: string, nonce: string) {
 		await i.editReply({ ...painel(container([texto(`${icone('aviso')} ${maiuscula(msg)}.`), linha(voltarALoja())], cor)), flags: MessageFlags.IsComponentsV2 });
 		return;
 	}
-	void registrarEvento(guild, 'pontos.pedido', { pessoa: i.user, linhas: [['Recompensa', principal.nome], ['Resgate', `\`${principal.id}\``], ['Custou', formatarPontos(principal.custo)]] });
+	void registrarEvento(guild, 'pontos.pedido', { pessoa: i.user, linhas: [['Recompensa', escrito(principal.nome)], ['Resgate', `\`${principal.id}\``], ['Custou', formatarPontos(principal.custo)]] });
 	await seguirResgates(guild, seguir, cor);
 	agendarAtualizacaoDaLoja(guild);
 	const x = pontos().resgates[principal.id] ?? principal;

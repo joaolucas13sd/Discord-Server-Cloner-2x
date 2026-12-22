@@ -75,9 +75,6 @@ declararModulo({
 			campos: {
 				cargosAdmin: 'Cargos de Administrador',
 				cargosSuporte: 'Cargos de Suporte',
-				cargosMembro: 'Cargos de Membro',
-				canalEntradas: 'Canal de entradas',
-				canalSaidas: 'Canal de saídas',
 				...Object.fromEntries((Object.keys(FUNCOES) as Funcao[]).map((f) => [`cargosPorFuncao.${f}`, `Quem usa ${FUNCOES[f].nome}`])),
 			},
 		},

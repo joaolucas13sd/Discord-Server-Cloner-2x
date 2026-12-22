@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { ButtonStyle, MessageFlags, escapeMarkdown, type ButtonInteraction, type ModalSubmitInteraction } from 'discord.js';
 import { LIMITE_SORTEIOS, apagarSorteio, atualizarSorteio, criarSorteio, obterSorteio } from '../armazenamento';
 import { icone } from '../emojis';
-import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { Sorteio, UnidadeDeTempo } from '../tipos';
 import { botao, canalDeTexto, container, lerInteiro, linha, marcado, mostrar, painel, texto, type Componente, type Interacao } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -153,7 +153,7 @@ async function tratarPainel(i: Componente) {
 				x.encerradoEm = Date.now();
 			})!;
 			reprogramarSorteios();
-			void registrarEvento(i.guild, 'sorteios.cancelado', { cor: COR_DO_LOG.ruim, por: i.user.id, linhas: [['Prêmio', s.titulo], ['Participantes', totalDeParticipantes(cancelado)], ['Canal', s.canalId && `<#${s.canalId}>`]] });
+			void registrarEvento(i.guild, 'sorteios.cancelado', { cor: COR_DO_LOG.ruim, por: i.user.id, linhas: [['Prêmio', escrito(s.titulo)], ['Participantes', totalDeParticipantes(cancelado)], ['Canal', s.canalId && `<#${s.canalId}>`]] });
 			const editou = await atualizarMensagem(cancelado, i.guild).then(
 				() => true,
 				() => false,

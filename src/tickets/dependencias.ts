@@ -4,7 +4,7 @@ import { iaConfigurada } from '../ia/provedor';
 import { estado } from '../estado';
 import { ID_PAINEL } from '../painel/ids';
 import { declararModulo, soIds, type CanalDeclarado } from '../registro/registro';
-import { trecho } from '../util/ui';
+import { encurtar, trecho } from '../util/ui';
 import { definirCanalDoPainel, definirCanalDosTickets, definirDaOpcao, definirDasDuvidas } from './comando';
 import { MODULO_TICKETS, lerTickets, verTickets } from './dados';
 import { ID_IAC } from './ids';
@@ -21,7 +21,7 @@ declararModulo({
 		lerTickets(guild.id).paineis.flatMap((p) =>
 			p.opcoes.map((o) => ({
 				id: `atende.${p.id}.${o.id}`,
-				nome: `Quem atende "${trecho(o.nome, 40)}"`,
+				nome: `Quem atende "${encurtar(o.nome, 40)}"`,
 				descricao: `Opção do painel ${trecho(p.nome, 40)}.`,
 				emoji: 'suporte' as const,
 				max: 10,
@@ -44,7 +44,7 @@ declararModulo({
 			...d.paineis.flatMap((p): CanalDeclarado[] => [
 				{
 					id: `painel.${p.id}`,
-					nome: `Canal do painel "${trecho(p.nome, 40)}"`,
+					nome: `Canal do painel "${encurtar(p.nome, 40)}"`,
 					descricao: 'Onde os clientes abrem o ticket. Trocar aqui leva o painel para o canal novo.',
 					emoji: 'painel',
 					sempre: true,
@@ -56,7 +56,7 @@ declararModulo({
 				...p.opcoes.map(
 					(o): CanalDeclarado => ({
 						id: `categoria.${p.id}.${o.id}`,
-						nome: `Categoria dos tickets "${trecho(o.nome, 40)}"`,
+						nome: `Categoria dos tickets "${encurtar(o.nome, 40)}"`,
 						descricao: `Onde os canais dos tickets são criados (painel ${trecho(p.nome, 40)}).`,
 						emoji: 'arquivo',
 						tipos: [ChannelType.GuildCategory],

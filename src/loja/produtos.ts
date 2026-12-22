@@ -11,7 +11,7 @@ import {
 import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { quemFez } from '../logs/autor';
-import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { ConfigJogos, ConfigOutros, ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar, recusado, sumiu } from '../util/discord';
@@ -361,7 +361,7 @@ function anotar(guild: Guild, tipo: TipoDePost, r: Resultado) {
 	const c = lerProdutos(guild.id);
 	const cfg = c[tipo];
 	let mudou = false;
-	for (const x of r.postados) void registrarEvento(guild, 'posts.post', { por: quemFez(), linhas: [['Tipo', NOME_DO_TIPO[tipo]], ['Post', `${x.nome} · [ver a mensagem](${x.url})`]] });
+	for (const x of r.postados) void registrarEvento(guild, 'posts.post', { por: quemFez(), linhas: [['Tipo', NOME_DO_TIPO[tipo]], ['Post', `${escrito(x.nome)} · [ver a mensagem](${x.url})`]] });
 	if (r.postados.length) {
 		cfg.historico = [...[...r.postados].reverse(), ...cfg.historico].slice(0, MAX_HISTORICO);
 		mudou = true;

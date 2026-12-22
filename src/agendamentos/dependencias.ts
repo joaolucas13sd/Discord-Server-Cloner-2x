@@ -1,8 +1,8 @@
-import { nomeDoAgendamento } from '../anuncio/painel';
+import { nomeDoAgendamentoNoMenu } from '../anuncio/painel';
 import { atualizarAgendamento, listarAgendamentos } from '../armazenamento';
 import { icone } from '../emojis';
 import { declararModulo, erroGuardado, soIds } from '../registro/registro';
-import { trecho } from '../util/ui';
+import { encurtar } from '../util/ui';
 import { ID_AG } from './ids';
 
 declararModulo({
@@ -17,7 +17,7 @@ declararModulo({
 			.filter((a) => a.mensagem.mencao === 'cargo')
 			.map((a) => ({
 				id: `msg.${a.id}`,
-				nome: `Cargo marcado em "${trecho(nomeDoAgendamento(a), 40)}"`,
+				nome: `Cargo marcado em "${encurtar(nomeDoAgendamentoNoMenu(a), 40)}"`,
 				descricao: 'Marcado cada vez que a mensagem sai.',
 				emoji: 'sino' as const,
 				sempre: true as const,
@@ -32,7 +32,7 @@ declararModulo({
 	canais: (guild) =>
 		listarAgendamentos(guild.id).map((a) => ({
 			id: `msg.${a.id}`,
-			nome: `Canal de "${trecho(nomeDoAgendamento(a), 40)}"`,
+			nome: `Canal de "${encurtar(nomeDoAgendamentoNoMenu(a), 40)}"`,
 			descricao: a.ativo ? 'Mensagem automática ligada.' : 'Mensagem automática pausada.',
 			emoji: 'agendar',
 			sempre: true,
@@ -48,5 +48,5 @@ declararModulo({
 		{ id: 'falhou', nome: 'Mensagem automática que não saiu', descricao: 'Qual mensagem, o motivo e se eu tento de novo.', emoji: 'aviso' },
 		{ id: 'enviada', nome: 'Mensagem automática enviada', descricao: 'Cada envio, com o link.', emoji: 'enviar', desligado: true },
 	],
-	problemas: (guild) => listarAgendamentos(guild.id).flatMap((a) => (a.ativo ? erroGuardado(a.ultimoErro, `"${trecho(nomeDoAgendamento(a), 40)}"`) : [])),
+	problemas: (guild) => listarAgendamentos(guild.id).flatMap((a) => (a.ativo ? erroGuardado(a.ultimoErro, `"${encurtar(nomeDoAgendamentoNoMenu(a), 40)}"`) : [])),
 });

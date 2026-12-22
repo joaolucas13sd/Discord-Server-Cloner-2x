@@ -157,11 +157,14 @@ export function lerInteiro(valor: string, min: number, max: number): number | nu
 	return n >= min && n <= max ? n : null;
 }
 
-/** Resumo de uma linha para mostrar no painel: sem quebras de linha e sem markdown. */
-export function trecho(valor: string, max = 60): string {
+/** Uma linha só, com no máximo `max` caracteres (sem escapar o markdown: para menus e nomes que ainda passam por `trecho`). */
+export function encurtar(valor: string, max = 60): string {
 	const limpo = valor.replace(/\s+/g, ' ').trim();
-	return escapeMarkdown(limpo.length > max ? `${limpo.slice(0, max - 1)}…` : limpo);
+	return limpo.length > max ? `${limpo.slice(0, max - 1)}…` : limpo;
 }
+
+/** Resumo de uma linha para mostrar no painel: sem quebras de linha e sem markdown. */
+export const trecho = (valor: string, max = 60): string => escapeMarkdown(encurtar(valor, max));
 
 /** "falta o canal" → "Falta o canal". */
 export const maiuscula = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);

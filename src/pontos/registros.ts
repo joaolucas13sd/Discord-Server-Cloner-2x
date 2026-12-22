@@ -1,5 +1,5 @@
 import type { Client } from 'discord.js';
-import { COR_DO_LOG, registrarEvento, type Registro } from '../logs/registrar';
+import { COR_DO_LOG, type Registro, escrito, registrarEvento } from '../logs/registrar';
 import { observarAcoes, pontos, type AcaoDeAuditoria } from './banco';
 
 /** O que a equipe faz nos Kiro Points já fica na lista de auditoria; aqui, cada ação nova também vai para os registros. */
@@ -49,7 +49,7 @@ function registrarAcao(client: Client<true>, a: AcaoDeAuditoria) {
 	if (!guild) return;
 	const evento = eventoDa(a.acao);
 	const resgate = evento === 'resgate' ? pontos().resgates[a.detalhes.split(' ')[0]] : undefined;
-	const linhas: Registro['linhas'] = [['O que fez', NOMES_DAS_ACOES[a.acao] ?? a.acao], ['Cliente', resgate && `<@${resgate.userId}>`], ['Detalhes', a.detalhes]];
+	const linhas: Registro['linhas'] = [['O que fez', NOMES_DAS_ACOES[a.acao] ?? a.acao], ['Cliente', resgate && `<@${resgate.userId}>`], ['Detalhes', escrito(a.detalhes)]];
 	void registrarEvento(guild, `pontos.${evento}`, { cor: a.acao === 'resgate_recusado' || a.acao === 'recompensa_excluida' ? COR_DO_LOG.ruim : COR_DO_LOG.neutro, por: a.por, linhas });
 }
 

@@ -20,7 +20,7 @@ import {
 import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
 import { emojiDoBotao, icone, recarregarEmojisDoApp } from '../emojis';
 import { estado, portalDoBot } from '../estado';
-import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
+import { COR_DO_LOG, escrito, registrarEvento, verMensagem } from '../logs/registrar';
 import { cargosDeAdmin, ehAdminDoBot } from '../permissoes';
 import type { AlertaFeedback, ConfigFeedbacks } from '../tipos';
 import { NOME_DA_PERMISSAO, nomesFaltando, permissoesFaltando } from '../util/canais';
@@ -114,7 +114,7 @@ export async function aoMensagemFeedback(m: Message) {
 	if (!estado.intentConteudo || !m.content.trim()) return;
 	const analise = analisarFeedback(m.content);
 	if (!analise.negativo) return;
-	void registrarEvento(m.guild, 'feedbacks.negativo', { cor: COR_DO_LOG.ruim, pessoa: m.author, linhas: [['Onde', `<#${m.channelId}> · ${verMensagem(m.guildId, m.channelId, m.id)}`], ['Texto', m.content]] });
+	void registrarEvento(m.guild, 'feedbacks.negativo', { cor: COR_DO_LOG.ruim, pessoa: m.author, linhas: [['Onde', `<#${m.channelId}> · ${verMensagem(m.guildId, m.channelId, m.id)}`], ['Texto', escrito(m.content)]] });
 	if (!c.alertarNegativos) return;
 	console.log(`Feedback negativo de ${m.author.tag} em "${m.guild.name}" (${analise.motivos.join(', ')}). Avisando na DM.`);
 	await alertarAdministradores(m, c, analise);

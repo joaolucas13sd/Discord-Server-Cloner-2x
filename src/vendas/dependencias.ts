@@ -50,7 +50,7 @@ declararModulo({
 	},
 	logs: [
 		{ id: 'venda', nome: 'Venda aprovada', descricao: 'Cada compra paga na loja: itens, total, forma de pagamento e quem comprou (nunca o e-mail).', emoji: 'dinheiro', aoLigar: comecarRegistros },
-		{ id: 'reembolso', nome: 'Pagamento devolvido', descricao: 'Um pedido pago que foi reembolsado ou cancelado depois.', emoji: 'repetir' },
+		{ id: 'reembolso', nome: 'Pagamento devolvido', descricao: 'Um pedido pago que a loja reembolsou: valor, cliente e quando foi pago.', emoji: 'repetir', aoLigar: comecarRegistros },
 		{ id: 'cargo', nome: 'Cargo de cliente dado', descricao: 'Quem ganhou o cargo de cliente ou o de VIP, ou por que não ganhou.', emoji: 'cargo' },
 		{ id: 'aviso_estoque', nome: 'Aviso de estoque mandado', descricao: 'Quem foi avisado na DM de que um produto voltou.', emoji: 'notificar', desligado: true },
 	],

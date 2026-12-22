@@ -160,7 +160,7 @@ function registrarNegado(i: { user: User; guild: Guild; channelId: string | null
 
 function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 	const dosClientes = pontosCliente.comandosDosPontos.some((c) => c.data.name === i.commandName);
-	void registrarEvento(i.guild, dosClientes ? 'comandos.clientes' : 'comandos.equipe', { pessoa: i.user, linhas: [['Comando', `\`/${i.commandName}\``], ['Canal', `<#${i.channelId}>`]] });
+	void registrarEvento(i.guild, dosClientes ? 'comandos.clientes' : 'comandos.equipe', { pessoa: i.user, linhas: [['Comando', `\`/${i.commandName}\``], ['Canal', i.channelId && `<#${i.channelId}>`]] });
 }
 
 /** Tudo o que a interação salvar aparece nos registros como feito por essa pessoa. */

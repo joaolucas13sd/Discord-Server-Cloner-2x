@@ -19,7 +19,7 @@ import {
 } from 'discord.js';
 import { LIMITE_TEXTO_V2, blocosDeTexto } from '../anuncio/mensagem';
 import { icone, trocarAtalhos } from '../emojis';
-import { registrarEvento } from '../logs/registrar';
+import { escrito, registrarEvento } from '../logs/registrar';
 import { botaoPainel } from '../painel/ids';
 import type { Funcao } from '../permissoes';
 import { buscarMembro } from '../util/membros';
@@ -187,7 +187,7 @@ async function enviarDm(i: ModalSubmitInteraction<'cached'>) {
 		if (motivo) throw new ErroDeUsuario(motivo);
 		if (!(await buscarMembro(i.guild, usuario.id))) throw new ErroDeUsuario('essa pessoa não está no servidor');
 		await usuario.send(montarDm(dados, i.guild, i.member));
-		void registrarEvento(i.guild, 'dm.enviada', { por: i.user.id, pessoa: usuario, linhas: [['Título', dados.titulo], ['Mensagem', dados.mensagem], ['Assinada', dados.assinar ? 'sim' : 'não']] });
+		void registrarEvento(i.guild, 'dm.enviada', { por: i.user.id, pessoa: usuario, linhas: [['Título', escrito(dados.titulo)], ['Mensagem', escrito(dados.mensagem)], ['Assinada', dados.assinar ? 'sim' : 'não']] });
 		console.log(`DM enviada para ${usuario.tag} por ${i.user.tag} em "${i.guild.name}".`);
 		await responder(painelEnviada(usuario));
 	} catch (e) {

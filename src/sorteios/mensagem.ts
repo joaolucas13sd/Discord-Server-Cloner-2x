@@ -11,7 +11,7 @@ import {
 } from 'discord.js';
 import { blocosDeTexto } from '../anuncio/mensagem';
 import { icone, trocarAtalhos } from '../emojis';
-import { verMensagem, type Registro } from '../logs/registrar';
+import { escrito, verMensagem, type Registro } from '../logs/registrar';
 import type { Sorteio } from '../tipos';
 import { botao, container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { ID_PUBLICO } from './ids';
@@ -141,7 +141,7 @@ export function mensagemDoPremio(s: Sorteio, guild: Guild, premio: string) {
 
 /** As linhas do registro de um sorteio que acabou de sair. */
 export const linhasDoEnviado = (s: Sorteio): NonNullable<Registro['linhas']> => [
-	['Prêmio', s.titulo],
+	['Prêmio', escrito(s.titulo)],
 	['Ganhadores', s.vencedores],
 	['Termina', s.terminaEm && `<t:${Math.floor(s.terminaEm / 1000)}:f>`],
 	['Onde', s.canalId && s.mensagemId ? `<#${s.canalId}> · ${verMensagem(s.guildId, s.canalId, s.mensagemId)}` : null],

@@ -78,7 +78,7 @@ export function painelLogs(member: GuildMember, permissoes: Permissoes, aviso?: 
 			texto(`${icone('canal')} **Canal padrão**\n-# Recebe tudo o que não tem um canal próprio. Deixe visível só para a equipe.`),
 			linha(menuDeCanal(guild, ID_LOG.canal, padrao, 'Nenhum: só registro o que tem canal próprio')),
 			separador(),
-			texto(trecho(linhas.join('\n'), 3000)),
+			texto(linhas.join('\n')),
 			linha(
 				lista(
 					ID_LOG.modulo,

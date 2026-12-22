@@ -14,7 +14,7 @@ import {
 } from 'discord.js';
 import { GLOBAL, lerModulo, salvarModulo } from '../armazenamento';
 import { icone, type NomeIcone } from '../emojis';
-import { registrarEvento } from '../logs/registrar';
+import { escrito, registrarEvento } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import type { ConfigCustomizar, StatusDoBot, TipoStatus } from '../tipos';
 import {
@@ -267,7 +267,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			case MODAL.nick: {
 				const nick = i.fields.getTextInputValue('nick').trim();
 				await i.guild.members.editMe({ nick: nick || null, reason: `Customizar: por ${i.user.tag}` });
-				mudou = ['Apelido', nick || 'o nome padrão'];
+				mudou = ['Apelido', escrito(nick) || 'o nome padrão'];
 				aviso = nick ? `${icone('tag')} Nickname mudado para **${escapeMarkdown(nick)}**.` : `${icone('tag')} Voltei ao nome padrão.`;
 				break;
 			}
@@ -308,7 +308,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 					aviso = `${icone('status')} Status ${numero} salvo: ${descreverStatus(c.status[numero - 1])}.`;
 				}
 				salvar(c);
-				mudou = [`Status ${numero}`, c.status[numero - 1]?.texto ?? 'tirado'];
+				mudou = [`Status ${numero}`, escrito(c.status[numero - 1]?.texto) || 'tirado'];
 				vez = numero - 1;
 				aplicarStatus();
 				break;

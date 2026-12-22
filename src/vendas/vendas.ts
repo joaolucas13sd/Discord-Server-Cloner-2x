@@ -3,7 +3,7 @@ import { FUSO, hojeNoFuso, instanteLocal } from '../agendamentos/tempo';
 import { GLOBAL, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
 import { corDoTema, icone } from '../emojis';
-import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, lojaConfigurada, pedidosDoDiscord, type Compra } from '../loja/ereemby';
 import { temEstoque } from '../loja/itens';
 import { comTrava, problemaDoCanalDosPosts } from '../loja/produtos';
@@ -336,7 +336,7 @@ export async function verificarAvisos(client: Client): Promise<number> {
 				}
 				tirarAvisos(guildId, mesmo);
 				if (foi) mudarVendas(guildId, (c) => c.contagem.avisosEnviados++, { logo: false });
-				if (foi) void registrarEvento(guild, 'vendas.aviso_estoque', { linhas: [['Cliente', `<@${a.u}>`], ['Voltou', nome]] });
+				if (foi) void registrarEvento(guild, 'vendas.aviso_estoque', { linhas: [['Cliente', `<@${a.u}>`], ['Voltou', escrito(nome)]] });
 				mandados++;
 				await esperar(PAUSA_ENTRE_DMS);
 			}
@@ -419,7 +419,7 @@ export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> 
 		const cargos = [cfg.cargoId ? await darCargo(guild, membro, cfg.cargoId, 'cargo de cliente') : null, await darCargoVip(guild, membro, cfg.vip, c)];
 		const erro = cargos.find((x) => x?.erro)?.erro;
 		const dados = cargos.flatMap((x) => x?.dado ?? []);
-		if (dados.length) void registrarEvento(guild, 'vendas.cargo', { cor: COR_DO_LOG.bom, pessoa: membro.user, linhas: [['Ganhou', dados.join(' e ')], ['Pedido', `\`${c.id}\``]] });
+		if (dados.length) void registrarEvento(guild, 'vendas.cargo', { cor: COR_DO_LOG.bom, pessoa: membro.user, linhas: [['Ganhou', escrito(dados.join(' e '))], ['Pedido', `\`${c.id}\``]] });
 		// O mesmo problema se repete a cada tentativa: registro só quando ele muda
 		if (erro && erro !== cfg.ultimoErro?.motivo) void registrarEvento(guild, 'vendas.cargo', { titulo: 'Cargo de cliente não foi dado', cor: COR_DO_LOG.ruim, pessoa: membro.user, linhas: [['Motivo', erro], ['Pedido', `\`${c.id}\``]] });
 		if (erro) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: erro }));

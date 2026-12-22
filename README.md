@@ -31,7 +31,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Produtos** | A divulgação dos produtos, o canal de compras, os feedbacks do site, as Vendas no Discord (com os posts de produtos novos), posts automáticos de jogos e contas novos e as atualizações do site |
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
-| **Configurações** | Cargos (Administrador, Suporte e Membro), canais (Boas-vindas, Entradas e Saídas) e o Tema da loja |
+| **Configurações** | Todos os cargos e canais que o bot usa, os Registros (logs), o Diagnóstico e o Tema da loja |
 | **Proteção** | Moderação, Sistema Anti-Raid e Backup |
 | **Ícones** | A lista de ícones do bot para usar nos textos |
 
@@ -39,20 +39,58 @@ Os botões das funções que a pessoa não pode usar aparecem desativados. O rod
 
 ## Configurações
 
-### Cargos
-Dá para escolher **até 10 cargos de cada tipo**, todos no mesmo formulário (por exemplo, um cargo de staff e outro de moderação como Administrador).
-- **Cargo de Administrador**: quem tem esse cargo usa todas as funções do bot, mesmo sem as permissões do Discord (a Proteção é a exceção, veja abaixo). Só o dono do servidor e quem tem a permissão **Administrador** escolhem esse cargo.
-- **Cargo de Suporte**: quem atende os [Tickets](#tickets). Ele vê e atende os tickets das opções que não têm cargos próprios, e a IA aprende com o que ele escreve.
-- **Cargo de Membro**: o bot dá esse cargo automaticamente a todo mundo que entra (menos bots). Se o servidor pede para aceitar as regras, o cargo vem depois que a pessoa aceita. O cargo precisa ficar abaixo do cargo do bot, e o bot recusa cargos com permissões de moderação.
+Tudo o que o bot usa de cargos e canais fica aqui, separado por módulo. Cada módulo declara o que precisa, então a lista está sempre completa: um painel de tickets, um painel de estoque, um horário do Lock-Unlock ou uma recompensa nova aparece sozinho. Escolheu no menu, está salvo; para tirar, desmarque. As telas de cada função continuam mostrando a mesma escolha: é um lugar só, visto de dois jeitos.
 
-Trocar os cargos pede a permissão **Gerenciar cargos** do Discord. O Cargo de Administrador sozinho não basta, senão quem tem esse cargo poderia dá-lo para todo mundo.
+Só ficam fora os canais e cargos de uma vez só (o canal de um anúncio, de um sorteio ou de um leilão), que você escolhe ao criar, e quem pode usar o `/entregar`, que só o dono do bot escolhe no próprio comando.
+
+### Cargos
+- **Cargos de Administrador** (até 10): usam todas as funções do bot, mesmo sem as permissões do Discord (a Proteção é a exceção, veja abaixo). Só o dono do servidor e quem tem a permissão **Administrador** escolhem.
+- **Cargos de Suporte** (até 10): atendem os [Tickets](#tickets). Veem os tickets das opções que não têm cargos próprios, e a IA aprende com o que eles escrevem.
+- **Quem usa cada função**: um cargo pode usar só os anúncios, só os sorteios, só os tickets e assim por diante, sem ser administrador. Só quem tem **Administrador** libera, e a Proteção não pode ser liberada.
+- **Cargos de Membro** (até 10): o bot dá a todo mundo que entra (menos bots). Se o servidor pede para aceitar as regras, vem depois que a pessoa aceita.
+- **Cargo de cliente** e **Cargo de cliente VIP**: para quem compra na loja (veja [Vendas no Discord](#vendas-no-discord)).
+- Os cargos de cada opção de ticket, painel, recompensa, leilão e proteção aparecem no módulo deles.
+
+Escolher um cargo que o bot dá às pessoas pede a permissão **Gerenciar cargos** do Discord, e o cargo precisa estar abaixo do seu. O bot não dá cargos de integração nem com permissões de moderação.
 
 ### Canais
-- **Boas-vindas**: onde a mensagem de boas-vindas aparece. Escolher o canal já liga as boas-vindas; o texto fica no botão **Boas-vindas** do painel.
-- **Entradas**: um aviso verde a cada pessoa que entra, com quando a conta foi criada e quantos membros o servidor tem agora.
-- **Saídas**: um aviso vermelho a cada pessoa que sai, com quando ela entrou, quanto tempo ficou, os cargos que tinha e quantos membros sobraram.
+Os canais de cada módulo e os canais dos registros. Ao lado de cada um, o bot diz o que falta: canal apagado, sem permissão, do tipo errado.
 
-Para o aviso de saída mostrar a data de entrada e os cargos de quem entrou antes de o bot ligar, o bot guarda os membros na memória. Isso vale para servidores com até 5.000 membros; nos maiores, essas duas informações aparecem só para quem entrou depois que o bot ligou.
+### Registros (logs)
+Em **Configurações → Registros** você escolhe o que o bot registra e onde. **Nada é registrado até você escolher um canal** (os canais de entradas, saídas, tickets e proteção que você já usava continuam valendo).
+
+1. **Canal padrão**: recebe tudo o que não tem um canal próprio. Deixe visível só para a equipe.
+2. **Por módulo**: marque o que é registrado e, se quiser, um canal só para o módulo.
+3. **Por evento**: ligue ou desligue, escolha um canal só para ele e toque em **Enviar teste**.
+
+Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro mostra quem fez, quem foi afetado, os detalhes, a data e a hora, e não marca ninguém.
+
+| Módulo | O que dá para registrar (* vem desligado) |
+|---|---|
+| Alterações | O que a equipe mudou nas configurações: quem, o que, antes → depois (os toques seguidos viram um registro só; textos e chaves nunca aparecem) |
+| Comandos | Comando da equipe, comando dos clientes *, acesso negado |
+| Funcionamento do bot | Erro num botão ou comando, o bot ligou |
+| Tickets | Aberto, fechado, assumido, entrega, ticket mudado * |
+| Entrada e saída | Membro entrou, membro saiu |
+| Vendas | Venda aprovada, pagamento devolvido, cargo de cliente dado, aviso de estoque mandado * |
+| Produtos | Avaliação que não foi postada, post publicado *, post que não saiu, loja conectada ou desconectada, divulgação enviada *, divulgação que não saiu |
+| Entregas | Produto entregue (nunca o conteúdo) |
+| Sorteios | Enviado, encerrado, cancelado, outro ganhador, prêmio que não chegou, sorteio diário que não saiu |
+| Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
+| Pedir estoque | Cliente avisado do reestoque |
+| Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
+| Anúncios e mensagens automáticas | Anúncio enviado, modelo salvo ou apagado, mensagem automática mudada, que não saiu ou enviada * |
+| DM | DM enviada pela equipe, DM de entrada mandada * |
+| Automações | Canal fechado ou aberto (Lock-Unlock), feedback negativo |
+| Customizar | Aparência do bot mudou, entrou ou saiu da call * |
+| Proteção | Self-bot, convite apagado, armadilha, limite passado, bot sem permissão, cargo sensível dado, URL protegida, backup feito, backup que não foi feito, servidor restaurado |
+
+As vendas e as devoluções vêm da loja (permissão **`orders:read`** da chave) e contam a partir de quando você liga o registro. O nome do cliente aparece encurtado e o e-mail nunca aparece.
+
+Para o registro de saída mostrar a data de entrada e os cargos de quem entrou antes de o bot ligar, o bot guarda os membros na memória. Isso vale para servidores com até 5.000 membros; nos maiores, essas duas informações aparecem só para quem entrou depois que o bot ligou.
+
+### Diagnóstico
+Mostra o que impede cada módulo de funcionar: um canal ou cargo apagado, uma permissão que falta, um cargo acima do cargo do bot, o último erro. O `/painel` avisa quando há algum problema.
 
 ### Tema da loja
 A cor de todos os ícones do bot. Na primeira vez que o dono abre o `/painel`, a escolha do tema aparece antes do painel: um banner com os ícones na cor e, embaixo, as 12 cores (Branco, Cinza, Vermelho, Laranja, Amarelo, Verde, Turquesa, Ciano, Azul, Índigo, Roxo e Rosa). Depois de escolher a cor, o bot pede a chave da API da loja na Ereemby (veja [Como configurar](#3-configurar-e-ligar)); dá para pular e conectar depois em **Produtos → Conectar loja**.
@@ -430,7 +468,7 @@ No painel (**/painel → Produtos → Vendas no Discord**):
 - **Esgotados**: aparecem (com **Avisar quando chegar**) ou ficam de fora da vitrine.
 - **Avisos de estoque**: ligados ou desligados. Desligados, os pedidos que já existem ficam guardados.
 - **Postar produto**: o post de um produto só, no canal que você escolher, com as opções, o estoque, o botão **Detalhes e cupom** e o link do site. São até 25 posts; o menu **Apagar um post de produto** tira do canal.
-- **Depois da compra**: uma **DM de agradecimento** (os itens, o total e o botão da loja) e um **cargo de cliente** para quem compra com o Discord ligado na conta da loja e está no servidor. Só contam as compras aprovadas depois de ligar, e cada compra ganha uma DM só. O cargo precisa ficar abaixo do cargo do bot e não pode ter permissões de moderação.
+- **Depois da compra**: uma **DM de agradecimento** (os itens, o total e o botão da loja) um **cargo de cliente** e um **cargo de cliente VIP** (para quem já gastou o valor que você escolher; as compras devolvidas não contam) para quem compra com o Discord ligado na conta da loja e está no servidor. Só contam as compras aprovadas depois de ligar, e cada compra ganha uma DM só. Os cargos precisam ficar abaixo do cargo do bot e não podem ter permissões de moderação.
 - **Aparência**: o título e a frase de abertura da vitrine (com `{loja}` e `{qtd}`), o texto do botão do site e a cor (vazio = a cor do [Tema da loja](#tema-da-loja)).
 - **Prévia** (só você vê), **Estatísticas** (as compras aprovadas no site hoje, em 7 e em 30 dias, o ticket médio, os mais vendidos e quantas compras tinham o Discord ligado) e **Pausar** (a vitrine e os posts avisam e não abrem os produtos; **Minhas compras** e **Meus avisos** continuam, e o site vende normalmente).
 - **Produtos novos**: os posts automáticos de cada produto novo na loja (o antigo "Produtos").
@@ -748,6 +786,8 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
 | Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM e a API de vínculos dos Kiro Points, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+
+Em **Configurações → Cargos** dá para liberar uma função só para um cargo, sem as permissões da tabela.
 
 O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras), usar a loja de Kiro Points (`/loja`, `/extrato`, `/ranking` e os botões da mensagem da loja) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
