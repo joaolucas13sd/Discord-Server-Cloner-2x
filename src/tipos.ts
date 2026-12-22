@@ -624,6 +624,30 @@ export interface FormularioDoPedido {
 	link: CampoDoPedido & { modo: ModoDoCampo };
 }
 
+/** Uma imagem da mensagem de pedidos: um link ou um arquivo enviado (guardado em data/imagens). */
+export type ImagemDoPedido = { url: string } | { arquivo: string; nome: string } | null;
+export type IconeDoPedido = 'topo' | 'como' | 'incluir' | 'itens' | 'atencao' | 'pronto' | 'botao' | 'rodape';
+
+/** O visual da mensagem de pedidos. */
+export interface VisualDoPedido {
+	/** A mensagem inteira escrita livremente, no lugar das seções (vazio = as seções). */
+	livre: string;
+	/** Os ícones trocados (vazio = sem ícone; os que faltam são os de fábrica). */
+	icones: Partial<Record<IconeDoPedido, string>>;
+	imagem: ImagemDoPedido;
+	/** A imagem pequena no canto do primeiro texto. */
+	miniatura: ImagemDoPedido;
+	corDoBotao: 'azul' | 'cinza' | 'verde' | 'vermelho';
+	/** Botões de link embaixo do botão de pedir. */
+	links: { nome: string; url: string; emoji?: string }[];
+	caixa: boolean;
+	divisores: boolean;
+	/** A barra usa a cor da imagem (calculada ao salvar e guardada em `cor`). */
+	corDaImagem: boolean;
+	imagemEmbaixo: boolean;
+	botaoEmbaixo: boolean;
+}
+
 /** Um painel de pedir estoque: a mensagem num canal, com os textos e o formulário dele. */
 export interface PainelDePedidos {
 	id: string;
@@ -632,6 +656,7 @@ export interface PainelDePedidos {
 	/** A última mensagem enviada com o botão de pedir (é atualizada quando os textos mudam). */
 	mensagem: MensagemDePedidos | null;
 	textos: TextosDoPedido;
+	visual: VisualDoPedido;
 	formulario: FormularioDoPedido;
 	/** Minutos entre um pedido e outro da mesma pessoa nesse painel (0 = sem espera). */
 	cooldown: number;

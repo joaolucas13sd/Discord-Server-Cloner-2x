@@ -14,6 +14,16 @@ export const ID_EST = {
 	personalizar: 'est:personalizar',
 	/** + ":<painel>:<parte>": abre o formulário de uma parte dos textos. */
 	editar: 'est:editar',
+	/** O visual: mensagem livre, ícones, imagens, botões e estilo. */
+	visual: 'est:visual',
+	livre: 'est:livre',
+	/** + ":<painel>:<imagem|miniatura>" */
+	imagem: 'est:img',
+	links: 'est:links',
+	/** Menus: qual ícone trocar, a cor do botão e o que fica ligado. */
+	icone: 'est:icone',
+	corDoBotao: 'est:corbotao',
+	estilo: 'est:estilo',
 	previa: 'est:previa',
 	/** Abre o formulário do cliente só para ver (nada é enviado). */
 	testar: 'est:testar',
@@ -28,6 +38,11 @@ export const MODAL_EST = {
 	/** + ":<painel>:<parte>" */
 	parte: 'est:m:parte',
 	teste: 'est:m:teste',
+	livre: 'est:m:livre',
+	imagem: 'est:m:img',
+	links: 'est:m:links',
+	/** + ":<painel>:<ícone>" */
+	icone: 'est:m:icone',
 } as const;
 
 export const ID_PUBLICO_ESTOQUE = {

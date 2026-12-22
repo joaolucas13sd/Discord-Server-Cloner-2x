@@ -24,9 +24,13 @@ export const ID_AVS = {
 	divisores: 'avs:pers:divisores',
 	cor: 'avs:pers:cor',
 	textos: 'avs:pers:textos',
+	/** O texto do botão que leva para o produto. */
+	botao: 'avs:pers:botao',
+	/** Passa as já postadas para o visual de agora. */
+	atualizar: 'avs:pers:atualizar',
 	restaurar: 'avs:pers:restaurar',
 	/** Menu "Postar as últimas" (o valor é quantas). */
 	ultimas: 'avs:ultimas',
 } as const;
 
-export const MODAL_AVS = { chave: 'avs:m:chave', cor: 'avs:m:cor', textos: 'avs:m:textos' } as const;
+export const MODAL_AVS = { chave: 'avs:m:chave', cor: 'avs:m:cor', textos: 'avs:m:textos', botao: 'avs:m:botao' } as const;

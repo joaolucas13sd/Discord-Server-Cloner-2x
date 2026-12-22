@@ -1,7 +1,9 @@
 import {
 	ButtonStyle,
 	ChannelSelectMenuBuilder,
+	CheckboxBuilder,
 	DiscordAPIError,
+	FileUploadBuilder,
 	MessageFlags,
 	ModalBuilder,
 	PermissionFlagsBits,
@@ -11,9 +13,10 @@ import {
 	type Guild,
 	type ModalSubmitInteraction,
 } from 'discord.js';
-import { icone } from '../emojis';
+import { guardarImagem } from '../armazenamento';
+import { icone, recarregarEmojisDoApp } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
-import type { FormularioDoPedido, ModoDoCampo, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
+import type { FormularioDoPedido, IconeDoPedido, ImagemDoPedido, ModoDoCampo, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
@@ -24,6 +27,7 @@ import {
 	container,
 	lerInteiro,
 	linha,
+	marcado,
 	mostrar,
 	opcao,
 	painel,
@@ -37,7 +41,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { corHex, explicarErro, lerCorHex, lerLink } from '../util/validacao';
+import { ErroDeUsuario, LIMITE_IMAGEM_MB, baixarImagem, corHex, ehAnexoDoDiscord, ehLinkDeImagem, explicarErro, lerCorHex, lerEmoji, lerLink } from '../util/validacao';
 import {
 	MAX_COOLDOWN,
 	MAX_PAINEIS,
@@ -62,12 +66,31 @@ import { ID_EST, ID_LOG_ESTOQUE, ID_PUBLICO_ESTOQUE, MODAL_EST } from './ids';
 import {
 	avisoDeReestoque,
 	cartaoDoPedido,
-	containerDePedidos,
+	componentesDePedidos,
 	formatarCooldown,
 	mensagemDePedidos,
 	preencherTextoDoPedido,
+	problemaDaMensagem,
 	textoDoCliente,
 } from './mensagens';
+import {
+	CORES_DO_BOTAO,
+	ICONES_DO_PEDIDO,
+	MAX_LINKS,
+	MAX_LIVRE,
+	OPCOES_DO_ESTILO,
+	arquivosDoVisual,
+	comoTextoLivre,
+	corDoVisual,
+	ehCorDoBotao,
+	ehIconeDoPedido,
+	iconeDoPedido,
+	iconeGuardado,
+	lerLinks,
+	linksEscritos,
+	visualPadrao,
+	type OpcaoDoEstilo,
+} from './visual';
 
 /**
  * Pedir estoque: os clientes pedem produtos por um formulário, cada pedido chega no canal de logs
@@ -97,7 +120,15 @@ const comoAparece = (guild: Guild, p: PainelDePedidos, modelo: string, max: numb
 	trecho(preencherTextoDoPedido(modelo, guild, p, segundos(p.mensagem?.enviadaEm ?? Date.now()), true), max);
 
 /** O nome do painel nas listas: o título da mensagem (ou o do formulário). */
-const nomeDoPainel = (guild: Guild, p: PainelDePedidos) => comoAparece(guild, p, p.textos.titulo, 60) || trecho(p.formulario.titulo, 60) || 'Sem título';
+const nomeDoPainel = (guild: Guild, p: PainelDePedidos) => {
+	// Na mensagem livre, o nome é a primeira linha dela (sem as marcações e os ícones)
+	const primeira = p.visual.livre
+		.split('\n')
+		.map((l) => l.replace(/<a?:\w+:\d+>|:\w{2,32}:|\*\*|__|^\s*(?:#{1,3}|-#|>)\s+|^\s*\{(?:imagem|bot[aã]o)\}\s*$|^[\s—─_-]+$/giu, '').trim())
+		.find(Boolean);
+	return (primeira && comoAparece(guild, p, primeira, 60)) || nomePelasSecoes(guild, p);
+};
+const nomePelasSecoes = (guild: Guild, p: PainelDePedidos) => comoAparece(guild, p, p.textos.titulo, 60) || trecho(p.formulario.titulo, 60) || 'Sem título';
 
 const SUMIU = () => `${icone('aviso')} Esse painel não existe mais.`;
 const PAINEL_MUDOU = () => `${icone('info')} O Pedir estoque mudou: agora dá para ter mais de um painel. Abra o painel que você quer mexer.`;
@@ -240,6 +271,10 @@ function telaPersonalizar(guild: Guild, id: string, aviso?: string): Painel {
 	const itens: ItemDoContainer[] = [
 		texto(topo.join('\n')),
 		separador(),
+		secao(
+			`${icone('aparencia')} **Visual e mensagem livre**\n-# ${p.visual.livre.trim() ? 'Você escreveu a mensagem do seu jeito: os textos das partes abaixo não aparecem nela.' : 'Escreva a mensagem do seu jeito, troque os ícones, ponha imagens e mude os botões.'}`,
+			botao(`${ID_EST.visual}:${id}`, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('aparencia') }),
+		),
 		texto(`${icone('anuncio')} **Mensagem do canal**`),
 		secao(
 			[
@@ -278,7 +313,7 @@ function telaPersonalizar(guild: Guild, id: string, aviso?: string): Painel {
 			].join('\n'),
 		),
 	];
-	const ehPadrao = textosPadrao(t) && formularioPadrao(f) && p.cor === PADRAO_COR;
+	const ehPadrao = textosPadrao(t) && formularioPadrao(f) && p.cor === PADRAO_COR && JSON.stringify(p.visual) === JSON.stringify(visualPadrao());
 	return painel(
 		container(itens),
 		linha(
@@ -290,18 +325,226 @@ function telaPersonalizar(guild: Guild, id: string, aviso?: string): Painel {
 	);
 }
 
-function telaPrevia(guild: Guild, id: string): Painel {
+/** A prévia leva as imagens enviadas junto (attachments: [] tira as da prévia de antes). */
+function telaPrevia(guild: Guild, id: string): Painel & { files?: ReturnType<typeof arquivosDoVisual>; attachments?: [] } {
 	const p = acharPainel(lerConfig(guild.id), id);
 	if (!p) return painelEstoque(guild, SUMIU());
-	return painel(
+	const tela = painel(
 		texto(`${icone('olho')} **Prévia** · é assim que a mensagem aparece no canal (aqui o botão fica desativado).`),
-		containerDePedidos(guild, p, { previa: true }),
+		...(componentesDePedidos(guild, p, { previa: true }) as Painel['components']),
 		linha(
 			botao(`${ID_EST.abrir}:${id}`, 'Voltar', { emoji: icone('voltar') }),
-			botao(`${ID_EST.personalizar}:${id}`, 'Personalizar', { emoji: icone('customizar') }),
-			botao(`${ID_EST.enviar}:${id}`, 'Enviar mensagem', { estilo: ButtonStyle.Success, emoji: icone('enviar') }),
+			botao(`${ID_EST.personalizar}:${id}`, 'Textos', { emoji: icone('editar') }),
+			botao(`${ID_EST.visual}:${id}`, 'Visual', { emoji: icone('aparencia') }),
+			botao(`${ID_EST.enviar}:${id}`, 'Enviar', { estilo: ButtonStyle.Success, emoji: icone('enviar') }),
 		),
 	);
+	return { ...tela, files: arquivosDoVisual(p.visual), attachments: [] };
+}
+
+const NOMES_DAS_IMAGENS = { imagem: 'Imagem grande', miniatura: 'Imagem pequena' } as const;
+type QualImagem = keyof typeof NOMES_DAS_IMAGENS;
+const ehQualImagem = (x: string): x is QualImagem => Object.hasOwn(NOMES_DAS_IMAGENS, x);
+
+/** O visual da mensagem (Personalizar → Visual): a mensagem livre, os ícones, as imagens, os botões e o estilo. */
+function telaVisual(guild: Guild, id: string, aviso?: string): Painel {
+	const c = lerConfig(guild.id);
+	const p = acharPainel(c, id);
+	if (!p) return painelEstoque(guild, SUMIU());
+	const v = p.visual;
+	const livre = v.livre.trim();
+	const topo = [`## ${icone('aparencia')} Visual do painel ${numeroDoPainel(c, id)}`, '-# Deixe a mensagem do seu jeito. Se ela já está no canal, eu atualizo sozinho.'];
+	if (aviso) topo.push(aviso);
+	const daImagem = (qual: QualImagem) => {
+		const img = v[qual];
+		return img ? ('url' in img ? `um link de ${new URL(img.url).hostname}` : trecho(img.nome, 40)) : 'sem imagem';
+	};
+	const icones = (Object.keys(ICONES_DO_PEDIDO) as IconeDoPedido[]).map((k) => {
+		const pronto = iconeDoPedido(v, k, guild);
+		return opcao(k, `Ícone: ${ICONES_DO_PEDIDO[k].nome}`, { ...(pronto && { emoji: pronto }), descricao: iconeGuardado(v, k) ? (k in v.icones ? 'Trocado' : 'O de fábrica') : 'Sem ícone' });
+	});
+	const estilos = (Object.keys(OPCOES_DO_ESTILO) as OpcaoDoEstilo[]).map((k) => opcao(k, OPCOES_DO_ESTILO[k].nome, { descricao: OPCOES_DO_ESTILO[k].explicacao, padrao: v[k] }));
+	return painel(
+		container([
+			texto(topo.join('\n')),
+			separador(),
+			secao(
+				`${icone('texto')} **Mensagem livre** · ${livre ? 'ligada' : 'desligada'}\n-# ${livre ? 'A mensagem é o que você escreveu. Para voltar às partes prontas, apague tudo no formulário.' : 'Escreva a mensagem inteira: o que quiser, na ordem que quiser. Já vem com a de agora para você mudar.'}`,
+				botao(`${ID_EST.livre}:${id}`, 'Escrever', { estilo: ButtonStyle.Primary, emoji: icone('editar') }),
+			),
+			...(Object.keys(NOMES_DAS_IMAGENS) as QualImagem[]).map((qual) =>
+				secao(
+					`${icone('imagem')} **${NOMES_DAS_IMAGENS[qual]}** · ${daImagem(qual)}\n-# ${qual === 'imagem' ? 'Um banner na mensagem.' : 'No canto do primeiro texto, como um logotipo.'}`,
+					botao(`${ID_EST.imagem}:${id}:${qual}`, 'Mudar', { emoji: icone('imagem') }),
+				),
+			),
+			secao(
+				`${icone('link')} **Botões de link** · ${v.links.length ? v.links.map((l) => trecho(l.nome || 'só ícone', 20)).join(', ') : 'nenhum'}\n-# Até ${MAX_LINKS} botões a mais, como o site ou as regras.`,
+				botao(`${ID_EST.links}:${id}`, 'Mudar', { emoji: icone('link') }),
+			),
+			separador(),
+			linha(new StringSelectMenuBuilder().setCustomId(`${ID_EST.icone}:${id}`).setPlaceholder('Trocar um ícone').addOptions(icones)),
+			linha(
+				new StringSelectMenuBuilder()
+					.setCustomId(`${ID_EST.corDoBotao}:${id}`)
+					.setPlaceholder('Cor do botão')
+					.addOptions((Object.keys(CORES_DO_BOTAO) as (keyof typeof CORES_DO_BOTAO)[]).map((k) => opcao(k, `Botão ${CORES_DO_BOTAO[k].nome.toLowerCase()}`, { padrao: k === v.corDoBotao }))),
+			),
+			linha(new StringSelectMenuBuilder().setCustomId(`${ID_EST.estilo}:${id}`).setPlaceholder('Estilo: nada ligado').setMinValues(0).setMaxValues(estilos.length).addOptions(estilos)),
+			texto(`-# No último menu, deixe marcado o que você quer ligado. A cor da barra${v.corDaImagem ? ' vem da imagem' : p.cor === null ? ' está desligada' : ` é \`${corHex(p.cor)}\``} e o texto do botão ficam em **Textos** → Topo e botão.`),
+		]),
+		linha(
+			botao(`${ID_EST.personalizar}:${id}`, 'Textos', { emoji: icone('voltar') }),
+			botao(`${ID_EST.previa}:${id}`, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho') }),
+		),
+	);
+}
+
+const modalLivre = (p: PainelDePedidos, escrito?: string) =>
+	new ModalBuilder()
+		.setCustomId(`${MODAL_EST.livre}:${p.id}`)
+		.setTitle('Mensagem livre')
+		.addTextDisplayComponents(
+			texto(
+				[
+					'Numa linha só: `---` faz uma linha divisória, `{botao}` é o lugar do botão e `{imagem}` o da imagem grande.',
+					'`#` título grande, `###` título pequeno, `-#` letra pequena, `**negrito**`. Ícones: `:presente:`, um emoji do servidor ou um comum.',
+					'`{servidor}` `{bot}` `{espera}` `{data}` viram os valores. Apague tudo para voltar às partes prontas.',
+				].join('\n'),
+			),
+		)
+		.addLabelComponents(rotulo('Mensagem').setTextInputComponent(campo('livre', { longo: true, max: MAX_LIVRE, valor: escrito ?? (p.visual.livre.trim() ? p.visual.livre : comoTextoLivre(p)) })));
+
+function modalImagem(p: PainelDePedidos, qual: QualImagem) {
+	const img = p.visual[qual];
+	return new ModalBuilder()
+		.setCustomId(`${MODAL_EST.imagem}:${p.id}:${qual}`)
+		.setTitle(NOMES_DAS_IMAGENS[qual])
+		.addLabelComponents(
+			rotulo('Envie do seu aparelho', `PNG, JPG, GIF ou WebP, até ${LIMITE_IMAGEM_MB} MB.`).setFileUploadComponent(new FileUploadBuilder().setCustomId('arquivo').setRequired(false).setMaxValues(1)),
+			rotulo('Ou cole um link', 'Um link direto que termine em .png, .jpg, .gif ou .webp.').setTextInputComponent(
+				campo('link', { dica: 'https://...', max: 500, valor: img && 'url' in img ? img.url : undefined }),
+			),
+			rotulo('Tirar a imagem', 'Marque para a mensagem ficar sem ela.').setCheckboxComponent(new CheckboxBuilder().setCustomId('tirar').setDefault(false)),
+		);
+}
+
+const modalLinks = (p: PainelDePedidos, escrito?: string) =>
+	new ModalBuilder()
+		.setCustomId(`${MODAL_EST.links}:${p.id}`)
+		.setTitle('Botões de link')
+		.addLabelComponents(
+			rotulo('Um botão por linha', `Texto | link. Até ${MAX_LINKS}. Um emoji antes do texto vira o ícone. Vazio = nenhum.`).setTextInputComponent(
+				campo('links', { longo: true, max: 2400, dica: ':loja: Visitar a loja | https://site.com', valor: escrito ?? linksEscritos(p.visual.links) }),
+			),
+		);
+
+const modalIcone = (p: PainelDePedidos, qual: IconeDoPedido) =>
+	new ModalBuilder()
+		.setCustomId(`${MODAL_EST.icone}:${p.id}:${qual}`)
+		.setTitle(`Ícone: ${ICONES_DO_PEDIDO[qual].nome}`.slice(0, 45))
+		.addLabelComponents(
+			rotulo('Emoji', 'Um emoji comum, do servidor (:nome:) ou um ícone meu (:presente:). Vazio = sem ícone.').setTextInputComponent(
+				campo('emoji', { max: 80, dica: ICONES_DO_PEDIDO[qual].padrao, valor: iconeGuardado(p.visual, qual) }),
+			),
+			rotulo('Voltar ao de fábrica', 'Marque para usar o ícone de antes.').setCheckboxComponent(new CheckboxBuilder().setCustomId('padrao').setDefault(false)),
+		);
+
+/**
+ * Muda o visual (na configuração de agora), confere se a mensagem cabe no Discord, atualiza a que
+ * está no canal e volta para a tela.
+ */
+async function aplicarVisual(i: Interacao, id: string, feito: string, mudar: (p: PainelDePedidos) => void, recusado?: () => void) {
+	if (!i.deferred && !i.replied) await i.deferUpdate();
+	const c = lerConfig(i.guildId!);
+	const p = acharPainel(c, id);
+	if (!p) return mostrar(i, painelEstoque(i.guild!, SUMIU()));
+	mudar(p);
+	const problema = problemaDaMensagem(i.guild!, p);
+	if (problema) {
+		recusado?.();
+		return mostrar(i, telaVisual(i.guild!, id, `${icone('aviso')} Nada mudou: ${problema}.${recusado ? ' O que você escreveu foi guardado: abra de novo para corrigir.' : ''}`));
+	}
+	salvarConfig(i.guildId!, c);
+	let extra = '';
+	if (p.visual.corDaImagem) {
+		const cor = await corDoVisual(p.visual);
+		// Enquanto lia a imagem, outra pessoa pode ter mudado alguma coisa
+		const depois = lerConfig(i.guildId!);
+		const q = acharPainel(depois, id);
+		if (cor !== null && q?.visual.corDaImagem) {
+			q.cor = cor;
+			salvarConfig(i.guildId!, depois);
+		} else if (cor === null) extra = p.visual.imagem || p.visual.miniatura ? ' Não consegui ler a cor da imagem: a barra fica com a cor de antes.' : ' Ponha uma imagem para a barra pegar a cor dela.';
+	}
+	const atual = acharPainel(lerConfig(i.guildId!), id);
+	if (!atual) return mostrar(i, painelEstoque(i.guild!, SUMIU()));
+	console.log(`Visual do painel de estoque ${numeroDoPainel(c, id)} de "${i.guild!.name}" mudou (por ${i.user.tag}).`);
+	const r = await atualizarMensagemNoCanal(i.guild!, atual);
+	return mostrar(i, telaVisual(i.guild!, id, `${icone('sucesso')} ${feito}${extra}${textoDaAtualizacao(r)}`));
+}
+
+/** Os formulários do Visual. */
+async function tratarModalDoVisual(i: ModalSubmitInteraction<'cached'>, qual: string, p: PainelDePedidos, extra: string) {
+	const id = p.id;
+	const chave = `${i.guildId}:${i.user.id}:${id}:${qual}`;
+	// O que foi recusado antes não vale mais: chegou um envio novo
+	tentativas.delete(chave);
+	const guardar = (escrito: string) => () => {
+		if (tentativas.size > 1000) tentativas.clear();
+		tentativas.set(chave, { escrito });
+	};
+	if (qual === MODAL_EST.livre) {
+		const livre = variasLinhas(valorDoCampo(i, 'livre')).slice(0, MAX_LIVRE);
+		return aplicarVisual(i, id, livre ? 'Mensagem salva.' : 'A mensagem voltou às partes prontas.', (x) => (x.visual.livre = livre), guardar(livre));
+	}
+	if (qual === MODAL_EST.links) {
+		const escrito = valorDoCampo(i, 'links');
+		const lido = lerLinks(escrito, i.guild);
+		if ('erro' in lido) {
+			guardar(escrito)();
+			return mostrar(i, telaVisual(i.guild, id, `${icone('aviso')} Nada mudou: ${lido.erro}. O que você escreveu foi guardado: abra de novo para corrigir.`));
+		}
+		return aplicarVisual(i, id, lido.links.length ? 'Botões de link salvos.' : 'A mensagem fica sem botões de link.', (x) => (x.visual.links = lido.links));
+	}
+	if (qual === MODAL_EST.icone && ehIconeDoPedido(extra)) {
+		const nome = ICONES_DO_PEDIDO[extra].nome;
+		if (marcado(i, 'padrao')) return aplicarVisual(i, id, `Ícone de fábrica de volta em **${nome}**.`, (x) => delete x.visual.icones[extra]);
+		const escrito = valorDoCampo(i, 'emoji').trim();
+		if (!escrito) return aplicarVisual(i, id, `**${nome}** fica sem ícone.`, (x) => (x.visual.icones[extra] = ''));
+		let lido = lerEmoji(escrito, i.guild);
+		if ('naoAchou' in lido && lido.naoAchou) {
+			await i.deferUpdate();
+			await recarregarEmojisDoApp().catch(() => {});
+			lido = lerEmoji(escrito, i.guild);
+		}
+		if ('erro' in lido) return mostrar(i, telaVisual(i.guild, id, `${icone('aviso')} Nada mudou: ${lido.erro}.`));
+		const { emoji } = lido;
+		return aplicarVisual(i, id, `Ícone trocado em **${nome}**.`, (x) => (x.visual.icones[extra] = emoji));
+	}
+	if (qual === MODAL_EST.imagem && ehQualImagem(extra)) {
+		const por = (img: ImagemDoPedido, feito: string) => aplicarVisual(i, id, feito, (x) => (x.visual[extra] = img));
+		if (marcado(i, 'tirar')) return por(null, `${NOMES_DAS_IMAGENS[extra]} tirada.`);
+		const arquivo = i.fields.getUploadedFiles('arquivo')?.first();
+		const link = valorDoCampo(i, 'link').trim();
+		try {
+			if (arquivo && arquivo.size > LIMITE_IMAGEM_MB * 1024 * 1024) throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
+			const url = arquivo ? null : link ? lerLink(link) : null;
+			if (!arquivo && !link) return mostrar(i, telaVisual(i.guild, id, `${icone('info')} Nada mudou: envie uma imagem ou cole um link.`));
+			if (!arquivo && !url) throw new ErroDeUsuario('o link precisa ser um endereço completo, começando com https://');
+			// Links de anexos do Discord expiram: a imagem é guardada
+			if (arquivo || ehAnexoDoDiscord(url!)) {
+				await i.deferUpdate();
+				const { dados, extensao } = await baixarImagem(arquivo ? arquivo.url : url!.href);
+				return await por({ arquivo: guardarImagem(dados, extensao), nome: arquivo?.name ?? (url!.pathname.split('/').pop() || 'imagem') }, `${NOMES_DAS_IMAGENS[extra]} salva.`);
+			}
+			if (!ehLinkDeImagem(url!)) throw new ErroDeUsuario('use um link direto que termine em .png, .jpg, .gif ou .webp, ou envie o arquivo');
+			return await por({ url: url!.href }, `${NOMES_DAS_IMAGENS[extra]} salva.`);
+		} catch (e) {
+			if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar a imagem do Pedir estoque:', e);
+			return mostrar(i, telaVisual(i.guild, id, `${icone('aviso')} Não consegui usar a imagem: ${explicarErro(e)}.`));
+		}
+	}
 }
 
 function telaApagar(guild: Guild, id: string): Painel {
@@ -485,7 +728,8 @@ async function atualizarMensagemNoCanal(guild: Guild, p: PainelDePedidos): Promi
 	const canal = canalDeTexto(guild, enviada.canalId);
 	if (!canal) return esquecer();
 	try {
-		await canal.messages.edit(enviada.mensagemId, mensagemDePedidos(guild, p, enviada.enviadaEm));
+		// attachments: [] tira as imagens antigas; as de agora vão de novo em files
+		await canal.messages.edit(enviada.mensagemId, { ...mensagemDePedidos(guild, p, enviada.enviadaEm), attachments: [] });
 		return 'ok';
 	} catch (e) {
 		if (e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownMessage) return esquecer();
@@ -573,6 +817,35 @@ async function tratarPainel(i: Componente) {
 			return mostrar(i, telaPersonalizar(i.guild, id));
 		case ID_EST.previa:
 			return mostrar(i, telaPrevia(i.guild, id));
+		case ID_EST.visual:
+			return mostrar(i, telaVisual(i.guild, id));
+		case ID_EST.livre:
+		case ID_EST.links: {
+			if (!i.isButton()) return;
+			const chave = `${i.guildId}:${i.user.id}:${id}:${acao === ID_EST.livre ? MODAL_EST.livre : MODAL_EST.links}`;
+			const escrito = tentativas.get(chave)?.escrito;
+			tentativas.delete(chave);
+			return i.showModal(acao === ID_EST.livre ? modalLivre(p, escrito) : modalLinks(p, escrito));
+		}
+		case ID_EST.imagem:
+			if (!i.isButton() || !ehQualImagem(extra)) return;
+			return i.showModal(modalImagem(p, extra));
+		case ID_EST.icone: {
+			if (!i.isStringSelectMenu() || !ehIconeDoPedido(i.values[0])) return;
+			return i.showModal(modalIcone(p, i.values[0]));
+		}
+		case ID_EST.corDoBotao: {
+			const cor = i.isStringSelectMenu() ? i.values[0] : '';
+			if (!ehCorDoBotao(cor)) return;
+			return aplicarVisual(i, id, `Botão ${CORES_DO_BOTAO[cor].nome.toLowerCase()}.`, (x) => (x.visual.corDoBotao = cor));
+		}
+		case ID_EST.estilo: {
+			if (!i.isStringSelectMenu()) return;
+			const ligados = new Set(i.values);
+			return aplicarVisual(i, id, 'Estilo salvo.', (x) => {
+				for (const k of Object.keys(OPCOES_DO_ESTILO) as OpcaoDoEstilo[]) x.visual[k] = ligados.has(k);
+			});
+		}
 		case ID_EST.apagar:
 			return mostrar(i, telaApagar(i.guild, id));
 		case ID_EST.logs:
@@ -596,11 +869,12 @@ async function tratarPainel(i: Componente) {
 			p.textos = { ...PADRAO_TEXTOS_PEDIDO };
 			p.formulario = structuredClone(PADRAO_FORMULARIO) as FormularioDoPedido;
 			p.cor = PADRAO_COR;
+			p.visual = visualPadrao();
 			salvarConfig(i.guildId, c);
 			console.log(`Textos do painel de estoque ${numeroDoPainel(c, id)} de "${i.guild.name}" voltaram ao padrão (por ${i.user.tag}).`);
 			if (p.mensagem) await i.deferUpdate();
 			const r = await atualizarMensagemNoCanal(i.guild, p);
-			return mostrar(i, telaPersonalizar(i.guild, id, `${icone('repetir')} Os textos, o formulário e a cor voltaram ao padrão (a espera entre pedidos continua a mesma).${textoDaAtualizacao(r)}`));
+			return mostrar(i, telaPersonalizar(i.guild, id, `${icone('repetir')} Os textos, o visual, o formulário e a cor voltaram ao padrão (a espera entre pedidos continua a mesma).${textoDaAtualizacao(r)}`));
 		}
 		case ID_EST.confirmarApagar: {
 			await i.deferUpdate();
@@ -665,6 +939,8 @@ function aplicarParte(p: PainelDePedidos, parte: Parte, v: Valores): string | nu
 			if (v.cor.trim() && cor === null) return 'a cor precisa ser um código como #FFFFFF';
 			Object.assign(t, { titulo: umaLinha(v.titulo), descricao: variasLinhas(v.descricao), botao: umaLinha(v.botao) });
 			p.cooldown = cooldown;
+			// Uma cor escolhida à mão vale mais que a da imagem
+			if (cor !== p.cor) p.visual.corDaImagem = false;
 			p.cor = cor;
 			return null;
 		}
@@ -715,6 +991,8 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		return mostrar(i, telaPersonalizar(i.guild, id, `${icone('teste')} Era só um teste: nenhum pedido foi enviado. É assim que o cliente vê o formulário.`));
 	}
 
+	if (qual === MODAL_EST.livre || qual === MODAL_EST.links || qual === MODAL_EST.icone || qual === MODAL_EST.imagem) return tratarModalDoVisual(i, qual, p, extra);
+
 	if (qual === MODAL_EST.logs) {
 		const canal = canalDeTexto(i.guild, i.fields.getSelectedChannels('canal', false, TIPOS_DE_CANAL)?.first()?.id ?? null);
 		if (!canal) return mostrar(i, telaDoPainel(i.guild, id, `${icone('info')} Nada mudou.`));
@@ -754,7 +1032,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			valores.descricaoModo = valorDaLista(i, 'descricaoModo');
 			valores.linkModo = valorDaLista(i, 'linkModo');
 		}
-		const problema = aplicarParte(p, extra, valores);
+		const problema = aplicarParte(p, extra, valores) ?? (DA_MENSAGEM.includes(extra) ? problemaDaMensagem(i.guild, p) : null);
 		if (problema) {
 			if (tentativas.size > 1000) tentativas.clear();
 			tentativas.set(`${i.guildId}:${i.user.id}:${id}:${extra}`, valores);

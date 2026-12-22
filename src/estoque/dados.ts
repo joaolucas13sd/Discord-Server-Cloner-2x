@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { mesclar, salvarModulo, verModulo } from '../armazenamento';
+import { visualPadrao } from './visual';
 import type { ConfigEstoque, FormularioDoPedido, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
 
 const MODULO = 'estoque';
@@ -44,6 +45,7 @@ export const painelPadrao = (id: string, canalLogs: string | null = null): Paine
 	canalLogs,
 	mensagem: null,
 	textos: { ...PADRAO_TEXTOS_PEDIDO },
+	visual: visualPadrao(),
 	formulario: structuredClone(PADRAO_FORMULARIO) as FormularioDoPedido,
 	cooldown: PADRAO_COOLDOWN,
 	cor: PADRAO_COR,

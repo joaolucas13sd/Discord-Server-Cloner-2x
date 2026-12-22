@@ -1,10 +1,11 @@
-import { ButtonBuilder, ButtonStyle, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type Guild, type User } from 'discord.js';
+import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type Guild, type User } from 'discord.js';
 import { icone, trocarAtalhos } from '../emojis';
-import type { PainelDePedidos, PedidoEstoque } from '../tipos';
+import type { IconeDoPedido, PainelDePedidos, PedidoEstoque } from '../tipos';
 import { botao, container, linha, secao, separador, texto, type ItemDoContainer } from '../util/ui';
 import { formatarDuracao } from '../util/validacao';
 import { PADRAO_TEXTOS_PEDIDO } from './dados';
 import { ID_LOG_ESTOQUE, ID_PUBLICO_ESTOQUE } from './ids';
+import { CORES_DO_BOTAO, arquivosDoVisual, botoesDeLink, enderecoDaImagem, iconeDoPedido, pedacosDaLivre, type PedacoLivre } from './visual';
 
 const segundos = (ms: number) => Math.floor(ms / 1000);
 const COR_AGUARDANDO = 0xfee75c;
@@ -58,50 +59,102 @@ function secaoDeTexto(icone_: string, titulo: string, corpo: string): string | n
 	const t = titulo.trim();
 	const c = corpo.trim();
 	if (!t && !c) return null;
-	return [t && `${icone_} **${t}**`, c].filter(Boolean).join('\n');
+	return [t && comIcone(icone_, `**${t}**`), c].filter(Boolean).join('\n');
 }
 
-/** A mensagem do canal com o botão de pedir. Na prévia, o botão fica desativado. */
-export function containerDePedidos(guild: Guild, c: PainelDePedidos, opcoes: { previa?: boolean; enviadaEm?: number } = {}) {
-	const quando = segundos(opcoes.enviadaEm ?? Date.now());
-	const t = c.textos;
+const comIcone = (icone_: string, resto: string) => (icone_ ? `${icone_} ${resto}` : resto);
+
+/** As partes da mensagem, na ordem: pelas seções ou pela mensagem livre. */
+function pedacosDaMensagem(guild: Guild, c: PainelDePedidos, quando: number): PedacoLivre[] {
 	const p = (modelo: string) => preencherTextoDoPedido(modelo, guild, c, quando);
-	const itens: ItemDoContainer[] = [];
+	if (c.visual.livre.trim()) return pedacosDaLivre(p(c.visual.livre));
+	const t = c.textos;
+	const ic = (qual: IconeDoPedido) => iconeDoPedido(c.visual, qual, guild);
+	const textos = (...x: (string | null)[]): PedacoLivre[] => x.filter((y): y is string => !!y).map((y) => ({ tipo: 'texto', texto: y }));
 	const titulo = p(t.titulo).trim();
-	const topo = [titulo && `### ${icone('estoque')} ${titulo}`, p(t.descricao).trim()].filter(Boolean).join('\n');
-	if (topo) itens.push(texto(topo));
 	const lista = p(t.incluirLista)
 		.split('\n')
 		.map((l) => l.trim())
 		.filter(Boolean)
 		.slice(0, 15)
-		.map((l) => `${icone('setas')} ${l}`)
+		.map((l) => comIcone(ic('itens'), l))
 		.join('\n');
-	const meio = [
-		secaoDeTexto(icone('regras'), p(t.comoTitulo), p(t.comoTexto)),
-		secaoDeTexto(icone('importante'), p(t.incluirTitulo), lista),
-		secaoDeTexto(icone('notificar'), p(t.atencaoTitulo), p(t.atencaoTexto)),
-	].filter((x): x is string => !!x);
-	if (meio.length) {
-		if (itens.length) itens.push(separador());
-		itens.push(...meio.map((m) => texto(m)));
+	const rodape = p(t.rodape).replace(/\s*\n\s*/g, ' ').trim();
+	const partes: PedacoLivre[][] = [
+		textos([titulo && `### ${comIcone(ic('topo'), titulo)}`, p(t.descricao).trim()].filter(Boolean).join('\n')),
+		textos(
+			secaoDeTexto(ic('como'), p(t.comoTitulo), p(t.comoTexto)),
+			secaoDeTexto(ic('incluir'), p(t.incluirTitulo), lista),
+			secaoDeTexto(ic('atencao'), p(t.atencaoTitulo), p(t.atencaoTexto)),
+		),
+		[...textos(secaoDeTexto(ic('pronto'), p(t.prontoTitulo), p(t.prontoTexto))), { tipo: 'botao' }],
+		textos(rodape && `-# ${comIcone(ic('rodape'), rodape)}`),
+	];
+	return partes.filter((x) => x.length).flatMap((x, k) => (k && c.visual.divisores ? [{ tipo: 'linha' } as const, ...x] : x));
+}
+
+/** A mensagem do canal com o botão de pedir (na caixa ou solta). Na prévia, o botão fica desativado. */
+export function componentesDePedidos(guild: Guild, c: PainelDePedidos, opcoes: { previa?: boolean; enviadaEm?: number } = {}) {
+	const quando = segundos(opcoes.enviadaEm ?? Date.now());
+	const v = c.visual;
+	const pedacos = pedacosDaMensagem(guild, c, quando);
+	// Sem lugar marcado, o botão vai no fim e a imagem no topo (ou no fim)
+	if (!pedacos.some((x) => x.tipo === 'botao')) pedacos.push({ tipo: 'botao' });
+	const imagem = enderecoDaImagem(v, 'imagem');
+	if (imagem && !pedacos.some((x) => x.tipo === 'imagem')) {
+		if (v.imagemEmbaixo) pedacos.push({ tipo: 'imagem' });
+		else pedacos.unshift({ tipo: 'imagem' });
 	}
-	if (itens.length) itens.push(separador());
-	const rotulo = preencherTextoDoPedido(t.botao, guild, c, quando, true).slice(0, 80) || PADRAO_TEXTOS_PEDIDO.botao;
+
+	const rotulo = preencherTextoDoPedido(c.textos.botao, guild, c, quando, true).slice(0, 80) || PADRAO_TEXTOS_PEDIDO.botao;
 	const acao = botao(`${ID_PUBLICO_ESTOQUE.solicitar}:${c.id}`, rotulo, {
-		estilo: ButtonStyle.Primary,
-		emoji: icone('carrinho'),
+		estilo: CORES_DO_BOTAO[v.corDoBotao].estilo,
+		emoji: iconeDoPedido(v, 'botao', guild) || undefined,
 		desativado: opcoes.previa,
 	});
-	const pronto = secaoDeTexto(icone('presente'), p(t.prontoTitulo), p(t.prontoTexto));
-	itens.push(pronto ? secao(pronto, acao) : linha(acao));
-	const rodape = p(t.rodape).replace(/\s*\n\s*/g, ' ').trim();
-	if (rodape) itens.push(separador(), texto(`-# ${icone('carrinho')} ${rodape}`));
-	return container(itens, c.cor);
+	const links = botoesDeLink(v, guild);
+	const miniatura = enderecoDaImagem(v, 'miniatura');
+	const itens: ItemDoContainer[] = [];
+	let primeiroTexto = true;
+	for (let k = 0; k < pedacos.length; k++) {
+		const x = pedacos[k];
+		if (x.tipo === 'linha') itens.push(separador());
+		else if (x.tipo === 'imagem') {
+			if (imagem) itens.push(new MediaGalleryBuilder().addItems((m) => m.setURL(imagem)));
+		} else if (x.tipo === 'botao') itens.push(linha(acao, ...links));
+		else {
+			const comFoto = primeiroTexto && miniatura;
+			primeiroTexto = false;
+			if (comFoto) itens.push(comMiniatura(x.texto, miniatura));
+			else if (pedacos[k + 1]?.tipo === 'botao' && !v.botaoEmbaixo) {
+				// O texto logo antes do botão fica do lado dele
+				itens.push(secao(x.texto, acao));
+				if (links.length) itens.push(linha(...links));
+				k++;
+			} else itens.push(texto(x.texto));
+		}
+	}
+	return v.caixa ? [container(itens, c.cor)] : itens;
+}
+
+/** O Discord aceita até 4000 letras e 40 peças numa mensagem; a prévia tem um aviso e botões a mais. */
+export const MAX_LETRAS = 3850;
+export const MAX_PECAS = 34;
+
+/** Por que o Discord recusaria a mensagem (null = cabe). */
+export function problemaDaMensagem(guild: Guild, c: PainelDePedidos): string | null {
+	// As letras primeiro: um texto grande demais não dá nem para montar
+	const letras = pedacosDaMensagem(guild, c, segundos(Date.now())).reduce((n, x) => n + (x.tipo === 'texto' ? x.texto.length : 0), 0);
+	if (letras > MAX_LETRAS) return `a mensagem ficou com ${letras} letras e o máximo é ${MAX_LETRAS} (cada ícone conta umas 30)`;
+	const contar = (x: { components?: unknown[]; accessory?: unknown }): number =>
+		[...(x.components ?? []), ...(x.accessory ? [x.accessory] : [])].reduce<number>((n, y) => n + contar(y as typeof x), 1);
+	const pecas = componentesDePedidos(guild, c).reduce((n, x) => n + contar(x.toJSON() as Parameters<typeof contar>[0]), 0);
+	return pecas > MAX_PECAS ? 'a mensagem ficou com partes demais: use menos linhas divisórias' : null;
 }
 
 export const mensagemDePedidos = (guild: Guild, c: PainelDePedidos, enviadaEm: number) => ({
-	components: [containerDePedidos(guild, c, { enviadaEm })],
+	components: componentesDePedidos(guild, c, { enviadaEm }),
+	files: arquivosDoVisual(c.visual),
 	flags: MessageFlags.IsComponentsV2 as const,
 	allowedMentions: { parse: [] as [] },
 });

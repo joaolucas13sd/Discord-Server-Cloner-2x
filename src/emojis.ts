@@ -53,6 +53,8 @@ interface Icone {
 	ponto?: string;
 	/** Ou um desenho próprio no estilo da Lucide: o conteúdo de um SVG 24×24 feito de traços (fill="cor" preenche na cor do ícone). */
 	desenho?: string;
+	/** Ou um desenho com as próprias cores (o conteúdo de um SVG 24×24): use com `fixo`. */
+	arte?: string;
 	/** Aparece na galeria "Ícones" do editor, para usar nos anúncios. */
 	grupo?: keyof typeof GRUPOS;
 	/** Fica com a própria cor em qualquer tema (como as bolinhas do grupo "cores"). */
@@ -177,9 +179,18 @@ export const ICONES = {
 	trofeu: { padrao: '🏆', lucide: 'trophy', grupo: 'destaque' },
 	verificado: { padrao: '☑️', lucide: 'badge-check', grupo: 'destaque' },
 	coracao: { padrao: '❤️', lucide: 'heart', grupo: 'destaque' },
-	// A nota dos Feedbacks do site: coração metade roxo e metade amarelo (e o vazio, cinza). Desenhados à mão: ficam com essas cores em qualquer tema
-	coracao_nota: { padrao: '💜', fixo: true },
-	coracao_vazio: { padrao: '🤍', fixo: true },
+	// A nota dos Feedbacks do site: o coração do roxo ao dourado, com brilho, e o vazio só no contorno.
+	// (Os de antes, coracao_nota e coracao_vazio, continuam no Discord: mensagens antigas ainda usam eles)
+	coracao_cheio: {
+		padrao: '💜',
+		arte: '<defs><linearGradient id="g" x1="3" y1="3" x2="19" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#A855F7"/><stop offset=".45" stop-color="#EC4899"/><stop offset="1" stop-color="#FACC15"/></linearGradient></defs><g transform="translate(12 12) scale(1.12) translate(-12 -12.05)"><path d="M12 21.2C11.6 21.2 11.2 21 10.9 20.8 6.2 17 1.6 13.3 1.6 8.7 1.6 5.4 4.1 2.9 7.2 2.9c1.9 0 3.6.9 4.8 2.4 1.2-1.5 2.9-2.4 4.8-2.4 3.1 0 5.6 2.5 5.6 5.8 0 4.6-4.6 8.3-9.3 12.1-.3.2-.7.4-1.1.4Z" fill="url(#g)"/><path d="M4.6 8.6c0-2 1.3-3.4 3-3.5" fill="none" stroke="#FFFFFF" stroke-opacity=".75" stroke-width="1.5" stroke-linecap="round"/></g>',
+		fixo: true,
+	},
+	coracao_contorno: {
+		padrao: '🤍',
+		arte: '<g transform="translate(12 12) scale(1.04) translate(-12 -12.05)"><path d="M12 21.2C11.6 21.2 11.2 21 10.9 20.8 6.2 17 1.6 13.3 1.6 8.7 1.6 5.4 4.1 2.9 7.2 2.9c1.9 0 3.6.9 4.8 2.4 1.2-1.5 2.9-2.4 4.8-2.4 3.1 0 5.6 2.5 5.6 5.8 0 4.6-4.6 8.3-9.3 12.1-.3.2-.7.4-1.1.4Z" fill="#8B93A7" fill-opacity=".18" stroke="#8B93A7" stroke-width="1.7"/></g>',
+		fixo: true,
+	},
 	foguete: { padrao: '🚀', lucide: 'rocket', grupo: 'destaque' },
 	grafico: { padrao: '📈', lucide: 'trending-up', grupo: 'destaque' },
 	aviso: { padrao: '⚠️', lucide: 'triangle-alert', grupo: 'destaque' },

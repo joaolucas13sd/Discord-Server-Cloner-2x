@@ -334,7 +334,15 @@ Os clientes pedem produtos que ainda não estão na loja, e a equipe avisa cada 
 4. O pedido chega no canal de logs com o cliente, o produto, a descrição, o link, a data e o botão **Notificar reestoque**.
 5. Quando o produto chegar, alguém da equipe toca em **Notificar reestoque**, escreve um recado e um link do produto se quiser (os dois são opcionais) e o bot manda o aviso **Chegou no estoque!** na DM do cliente. O log fica verde, mostra quem avisou e o botão é desativado para ninguém avisar duas vezes.
 
-Em **Personalizar** dá para mudar o título, a descrição, o texto do botão, a cor da barra e a espera entre pedidos da mesma pessoa (padrão: 3 minutos; 0 = sem espera). Se a mensagem já estiver no canal, o bot atualiza ela sozinho. O painel mostra quantos pedidos chegaram, quantos aguardam reestoque e quantos clientes já foram avisados. O bot guarda os últimos 500 pedidos de cada servidor.
+Em **Personalizar** dá para mudar cada texto da mensagem e do formulário, a cor da barra e a espera entre pedidos da mesma pessoa (padrão: 3 minutos; 0 = sem espera). Em **Personalizar → Visual** você deixa a mensagem do seu jeito:
+
+- **Mensagem livre**: a mensagem inteira num campo só, na ordem que você quiser. Já vem com a de agora para você mudar. Numa linha sozinha, `---` faz uma linha divisória, `{botao}` marca o lugar do botão e `{imagem}` o da imagem. Apague tudo para voltar às partes prontas.
+- **Ícones**: troque o de cada parte por um emoji comum, um do servidor ou outro ícone do bot, ou tire.
+- **Imagem grande** e **imagem pequena** (no canto, como um logotipo): enviadas do aparelho ou por link.
+- **Botões**: a cor do botão de pedir e até 4 botões de link (o site, as regras...).
+- **Estilo**: dentro ou fora da caixa, com ou sem linhas divisórias, a barra na cor da imagem, a imagem no fim e o botão embaixo do texto.
+
+**Restaurar padrão** volta tudo ao que era. Se a mensagem já estiver no canal, o bot atualiza ela sozinho. O painel mostra quantos pedidos chegaram, quantos aguardam reestoque e quantos clientes já foram avisados. O bot guarda os últimos 500 pedidos de cada servidor.
 
 Se o cliente não aceita mensagens na DM, a equipe fica sabendo e o pedido continua aguardando, para tentar de novo depois.
 
@@ -391,7 +399,7 @@ Cada compra aprovada na loja vira uma mensagem no canal escolhido, com um compro
 
 ### Feedbacks do site
 
-Cada avaliação nova aprovada na sua loja vira uma mensagem no canal escolhido, nesta ordem: o **banner do produto** (a foto dele na loja), a **nota em corações** (de 1 a 5, cada coração metade roxo e metade amarelo; os que faltam ficam cinza), **quem avaliou** e o **nome da loja** ("Fulano avaliou Sua Loja", com a foto do cliente ao lado), o **comentário** (com as tags que o cliente marcou), as fotos que o cliente mandou (até 4 juntas; as outras viram link), a resposta da loja e, no fim, **a data | o nome exato do produto** (o produto e a opção comprada, com o link da página dele, ou o da loja se ele não estiver mais lá). A Ereemby não manda a data da compra junto da avaliação, então a data é a do dia em que o cliente avaliou.
+Cada avaliação nova aprovada na sua loja vira uma mensagem no canal escolhido, nesta ordem: o **banner do produto** (a foto dele na loja), a **nota em corações** (de 1 a 5, do roxo ao dourado; os que faltam ficam só no contorno) com ela em palavras ("Experiência excelente!"), **quem avaliou** e o **nome da loja** (com a foto do cliente ao lado), o **comentário** (com as tags que o cliente marcou), as fotos que o cliente mandou (até 4 juntas; as outras viram link), a resposta da loja e, no fim, o botão **Comprar Agora**, que leva para a página do mesmo produto que o cliente comprou (ou para a loja, se ele não estiver mais no site).
 
 - No painel (**/painel → Produtos → Feedbacks do site**): **Ligar**, o **canal dos feedbacks**, a **nota mínima** (de "todas as notas" a "só 5 estrelas"), **Só com comentário** (as avaliações só de estrelas ficam de fora), **Fotos do cliente** (aparecem ou ficam escondidas, e a mensagem só diz quantas são) e **Quem avaliou** (o nome e a foto públicos do cliente no site, ou "Cliente da loja"; as avaliações anônimas nunca mostram quem foi). **Prévia** mostra, só para você, a avaliação mais nova do site que passa nos filtros (ou uma de exemplo, com você como cliente).
 - **Postar as últimas**: ao ligar, as avaliações que já estavam no site não aparecem. Para trazer as mais novas, escolha 5, 10 ou 25: saem as que passam nos filtros, da mais velha para a mais nova, menos as que já foram postadas no servidor.
@@ -401,8 +409,8 @@ Cada avaliação nova aprovada na sua loja vira uma mensagem no canal escolhido,
 - Avaliações de produtos que as regras do Discord proíbem ficam de fora (o painel conta quantas), menos as dos produtos que você colocou de volta na [Divulgação](#divulgação) ou nas Vendas no Discord. As de uma opção com nome barrado (como "Steam Key +18") também ficam de fora.
 - O texto do cliente aparece só como texto: menções, formatação (negrito, títulos, links com nome) e links não funcionam. Os endereços aparecem sem o `https://` e não viram link. Na resposta da loja, os links funcionam.
 - O bot nunca mostra o e-mail nem o pedido de quem avaliou (a parte pública da loja nem envia esses dados) e só lê a loja.
-- A **barra** da caixa sai com a cor principal do banner de cada produto. Banners em WebP não dão para ler: esses posts usam a cor do [Tema da loja](#tema-da-loja).
-- **Personalizar** (no mesmo painel): **com ou sem embed** (sem a caixa, tudo sai solto na mensagem), **banner**, **resposta da loja** e **linhas divisórias** (aparecem ou não), **cor fixa** (no lugar da cor do banner) e **Editar textos**: o cabeçalho, o comentário, a resposta, o rodapé e um texto extra, com variáveis como `{cliente}`, `{loja}`, `{coracoes}`, `{nota}`, `{produto}`, `{data}` e `{comentario}`. Deixe um campo vazio para tirar essa parte. **Restaurar** volta tudo ao padrão.
+- A **barra** da caixa sai com a cor principal do banner de cada produto (JPG, PNG e WebP). Se o banner não der para ler, vale a cor do [Tema da loja](#tema-da-loja).
+- **Personalizar** (no mesmo painel): **com ou sem embed** (sem a caixa, tudo sai solto na mensagem), **banner**, **resposta da loja** e **linhas divisórias** (aparecem ou não), **cor fixa** (no lugar da cor do banner) e **Editar textos**: o cabeçalho, o comentário, a resposta, o rodapé e um texto extra, com variáveis como `{cliente}`, `{loja}`, `{coracoes}`, `{nota}`, `{avaliacao}`, `{produto}`, `{data}` e `{comentario}`. Deixe um campo vazio para tirar essa parte. **Editar botão** muda o texto do **Comprar Agora** (vazio tira o botão), e **Atualizar** passa as últimas mensagens que já estão no canal (até 25) para o visual de agora. **Restaurar** volta tudo ao padrão.
 - O bot precisa de **Ver canal**, **Enviar mensagens** e **Inserir links** no canal. Se o Discord falhar, ele tenta de novo até 3 vezes, só no servidor que deu erro. Se algo impedir a mensagem, o motivo aparece no painel.
 
 ### Vendas no Discord

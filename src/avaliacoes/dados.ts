@@ -7,6 +7,8 @@ export const MODULO_AVALIACOES = 'avaliacoes_site';
 export const MODULO_LEITURA_DAS_AVALIACOES = 'avaliacoes_site_leitura';
 /** As últimas avaliações postadas em cada servidor, para não postar a mesma duas vezes. */
 export const MAX_IDS_GUARDADOS = 300;
+/** De quantas avaliações postadas guardo a mensagem (para mudar o visual delas depois). */
+export const MAX_MENSAGENS_GUARDADAS = 50;
 
 /** Os textos da mensagem que dá para editar (com variáveis como {cliente} e {produto}). */
 export interface TextosDosFeedbacks {
@@ -19,11 +21,21 @@ export interface TextosDosFeedbacks {
 }
 
 export const PADRAO_TEXTOS_FEEDBACKS: Readonly<TextosDosFeedbacks> = {
+	cabecalho: '## {coracoes}\n### {avaliacao}\n{cliente} comprou na **{loja}** e deixou sua avaliação.',
+	comentario: '{icone_comentario} **O que achou da compra**\n{comentario}',
+	resposta: '**{icone_loja} Resposta da loja**',
+	rodape: '',
+	extra: '',
+};
+export const PADRAO_BOTAO_DOS_FEEDBACKS = 'Comprar Agora';
+
+/** Muda quando os textos de fábrica mudam: quem nunca editou passa para os novos. */
+export const VERSAO_DO_VISUAL = 2;
+/** Os textos de fábrica de antes, que ficaram guardados quando alguém salvou o Personalizar sem mudar os textos. */
+const TEXTOS_DE_ANTES: Partial<TextosDosFeedbacks> = {
 	cabecalho: '## {coracoes}\n{cliente} avaliou **{loja}**',
 	comentario: '{comentario}',
-	resposta: '**{icone_loja} Resposta da loja**',
 	rodape: '{icone_data} {data} | {icone_produto} Produto: {produto}',
-	extra: '',
 };
 
 /** Como a mensagem aparece. */
@@ -37,6 +49,10 @@ export interface VisualDosFeedbacks {
 	/** As linhas que separam as partes. */
 	divisores: boolean;
 	textos: TextosDosFeedbacks;
+	/** O texto do botão que leva para o mesmo produto (vazio = sem o botão). */
+	botao: string;
+	/** Com que textos de fábrica ele foi guardado (VERSAO_DO_VISUAL). */
+	versao: number;
 }
 
 export const padraoVisual = (): VisualDosFeedbacks => ({
@@ -46,14 +62,18 @@ export const padraoVisual = (): VisualDosFeedbacks => ({
 	mostrarResposta: true,
 	divisores: true,
 	textos: { ...PADRAO_TEXTOS_FEEDBACKS },
+	botao: PADRAO_BOTAO_DOS_FEEDBACKS,
+	versao: VERSAO_DO_VISUAL,
 });
 
-/** O visual salvo, completo (o que faltar vem do padrão). */
-export const visualDe = (cfg: { visual?: Partial<VisualDosFeedbacks> }): VisualDosFeedbacks => ({
-	...padraoVisual(),
-	...cfg.visual,
-	textos: { ...PADRAO_TEXTOS_FEEDBACKS, ...cfg.visual?.textos },
-});
+/** O visual salvo, completo (o que faltar vem do padrão, e um texto de fábrica antigo vira o de agora). */
+export function visualDe(cfg: { visual?: Partial<VisualDosFeedbacks> }): VisualDosFeedbacks {
+	const textos: TextosDosFeedbacks = { ...PADRAO_TEXTOS_FEEDBACKS, ...cfg.visual?.textos };
+	if ((cfg.visual?.versao ?? 1) < VERSAO_DO_VISUAL) {
+		for (const k of Object.keys(TEXTOS_DE_ANTES) as (keyof TextosDosFeedbacks)[]) if (textos[k] === TEXTOS_DE_ANTES[k]) textos[k] = PADRAO_TEXTOS_FEEDBACKS[k];
+	}
+	return { ...padraoVisual(), ...cfg.visual, textos, versao: VERSAO_DO_VISUAL };
+}
 
 export interface ConfigAvaliacoes {
 	ativo: boolean;
@@ -74,6 +94,10 @@ export interface ConfigAvaliacoes {
 	postadas: number;
 	/** As últimas avaliações postadas aqui. */
 	ids: string[];
+	/** A mensagem de cada uma das últimas (id da avaliação → mensagem), para mudar o visual das já postadas. */
+	mensagens: Record<string, { canalId: string; mensagemId: string }>;
+	/** Com que versão do visual as mensagens postadas estão (diferente da de agora: atualizo uma vez). */
+	postadasNaVersao: number | null;
 	/** Quantas não postei por serem de produtos que as regras do Discord não deixam divulgar. */
 	deFora: number;
 	/** A última avaliação postada. */
@@ -91,6 +115,8 @@ export const padraoAvaliacoes = (): ConfigAvaliacoes => ({
 	desde: null,
 	postadas: 0,
 	ids: [],
+	mensagens: {},
+	postadasNaVersao: null,
 	deFora: 0,
 	ultima: null,
 	ultimoErro: null,

@@ -37,8 +37,9 @@ import {
 	type Painel,
 } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
-import { avaliacoesRecentes, completarAutor, contextoDasAvaliacoes, erroDaLeituraAtual, fonteDosFeedbacks, liberadosDo, ligarAvaliacoes, pendenciasDosFeedbacks, postarUltimas } from './canal';
+import { MAX_ULTIMAS, atualizarPostadas, avaliacoesRecentes, completarAutor, contextoDasAvaliacoes, erroDaLeituraAtual, fonteDosFeedbacks, liberadosDo, ligarAvaliacoes, pendenciasDosFeedbacks, postarUltimas } from './canal';
 import {
+	PADRAO_BOTAO_DOS_FEEDBACKS,
 	PADRAO_TEXTOS_FEEDBACKS,
 	lerAvaliacoesDoServidor,
 	padraoVisual,
@@ -120,7 +121,7 @@ export function painelAvaliacoes(guild: Guild, aviso?: string): Painel {
 	const falta = pendenciasDosFeedbacks(guild, cfg);
 	const topo = [
 		`## ${icone('estrela_cheia')} Feedbacks do site`,
-		'-# Cada avaliação nova aprovada na loja vira uma mensagem no canal escolhido, com o banner do produto, a nota em corações, quem avaliou, o comentário, as fotos e a data com o nome do produto.',
+		'-# Cada avaliação nova aprovada na loja vira uma mensagem no canal escolhido, com o banner do produto, a nota em corações, quem avaliou, o comentário, as fotos e o botão **Comprar Agora**, que leva para o mesmo produto.',
 	];
 	if (aviso) topo.push(aviso);
 
@@ -200,7 +201,7 @@ export function painelAvaliacoes(guild: Guild, aviso?: string): Painel {
 /** O painel "Personalizar": formato, partes, cor e textos da mensagem. */
 export function painelPersonalizar(guild: Guild, aviso?: string): Painel {
 	const v = visualDe(lerAvaliacoesDoServidor(guild.id));
-	const topo = [`## ${icone('aparencia')} Personalizar feedbacks`, '-# Vale para as próximas mensagens. Toque em **Prévia** para ver como fica.'];
+	const topo = [`## ${icone('aparencia')} Personalizar feedbacks`, '-# Vale para as próximas mensagens. Toque em **Prévia** para ver como fica e em **Atualizar** para mudar também as que já estão no canal.'];
 	if (aviso) topo.push(aviso);
 	const editados = (Object.keys(PADRAO_TEXTOS_FEEDBACKS) as (keyof TextosDosFeedbacks)[]).filter((k) => v.textos[k] !== PADRAO_TEXTOS_FEEDBACKS[k]).length;
 	const caixa = v.formato === 'caixa';
@@ -228,6 +229,14 @@ export function painelPersonalizar(guild: Guild, aviso?: string): Painel {
 			secao(
 				`${icone('editar')} **Textos da mensagem** · ${editados ? plural(editados, 'editado', 'editados') : 'os de fábrica'}\n-# O cabeçalho, o comentário, a resposta, o rodapé e um texto a mais no fim.`,
 				botao(ID_AVS.textos, 'Editar textos', { emoji: icone('editar') }),
+			),
+			secao(
+				`${icone('carrinho')} **Botão do produto:** ${v.botao ? `**${trecho(v.botao, 40)}**` : 'escondido'}\n-# Leva para a página do mesmo produto que o cliente comprou (ou para a loja, se ele saiu do site).`,
+				botao(ID_AVS.botao, 'Editar botão', { emoji: icone('editar') }),
+			),
+			secao(
+				`${icone('repetir')} **Mensagens já postadas**\n-# Passa as últimas do canal (até ${MAX_ULTIMAS}) para o visual de agora.`,
+				botao(ID_AVS.atualizar, 'Atualizar', { emoji: icone('repetir') }),
 			),
 		]),
 		linha(
@@ -257,13 +266,21 @@ function modalTextos(v: VisualDosFeedbacks) {
 		.setTitle('Textos dos feedbacks')
 		.addLabelComponents(
 			// Os nomes das variáveis cabem na descrição de cada campo (até 100 caracteres)
-			rotulo('Cabeçalho', '{coracoes} {estrelas} {nota} {cliente} {loja} {produto} {data}').setTextInputComponent(c('cabecalho', 'Vazio = sem cabeçalho')),
-			rotulo('Comentário', '{comentario} é o que o cliente escreveu, em citação').setTextInputComponent(c('comentario', 'Vazio = sem o comentário')),
+			rotulo('Cabeçalho', '{coracoes} {estrelas} {nota} {avaliacao} {cliente} {loja} {produto} {data}').setTextInputComponent(c('cabecalho', 'Vazio = sem cabeçalho')),
+			rotulo('Comentário', '{comentario} é o que o cliente escreveu, em citação. {icone_comentario}').setTextInputComponent(c('comentario', 'Vazio = sem o comentário')),
 			rotulo('Título da resposta da loja', '{icone_loja} {loja}').setTextInputComponent(c('resposta', 'Vazio = só a resposta')),
 			rotulo('Rodapé', '{icone_data} {data} {icone_produto} {produto} {loja} {nota}').setTextInputComponent(c('rodape', 'Vazio = sem rodapé')),
 			rotulo('Texto a mais no fim', 'Aceita as mesmas variáveis. Por exemplo: Obrigado pela preferência!').setTextInputComponent(c('extra', 'Vazio = sem texto a mais')),
 		);
 }
+
+const modalBotao = (v: VisualDosFeedbacks) =>
+	new ModalBuilder()
+		.setCustomId(MODAL_AVS.botao)
+		.setTitle('Botão do produto')
+		.addLabelComponents(
+			rotulo('Texto do botão', 'Vazio = sem o botão. Aceita {produto} e {loja}.').setTextInputComponent(campo('botao', { dica: PADRAO_BOTAO_DOS_FEEDBACKS, max: 80, valor: v.botao || undefined })),
+		);
 
 /** Muda o visual do servidor. */
 function mudarVisual(guildId: string, mudar: (v: VisualDosFeedbacks) => void): VisualDosFeedbacks {
@@ -489,6 +506,20 @@ async function tratarPainel(i: Componente) {
 			return i.showModal(modalCor(visualDe(lerAvaliacoesDoServidor(i.guildId))));
 		case ID_AVS.textos:
 			return i.showModal(modalTextos(visualDe(lerAvaliacoesDoServidor(i.guildId))));
+		case ID_AVS.botao:
+			return i.showModal(modalBotao(visualDe(lerAvaliacoesDoServidor(i.guildId))));
+		case ID_AVS.atualizar: {
+			await i.deferUpdate();
+			const voltarAo = (aviso: string) => mostrar(i, painelPersonalizar(i.guild, aviso));
+			try {
+				const r = await atualizarPostadas(i.guild);
+				if (r.erro) return voltarAo(`${icone('aviso')} ${r.atualizadas ? `Atualizei ${plural(r.atualizadas, 'mensagem', 'mensagens')} e parei` : 'Não atualizei'}: ${trecho(r.erro, 200)}.`);
+				if (!r.atualizadas) return voltarAo(`${icone('info')} Nenhuma mensagem para atualizar: não achei no canal as avaliações mais novas do site.`);
+				return voltarAo(`${icone('sucesso')} ${plural(r.atualizadas, 'mensagem atualizada', 'mensagens atualizadas')} no canal.${r.semMudar ? ` ${plural(r.semMudar, 'ficou como estava', 'ficaram como estavam')} (não achei a mensagem).` : ''}`);
+			} catch (e) {
+				return voltarAo(`${icone('aviso')} Não atualizei: ${mensagemDoErro(e)}.`);
+			}
+		}
 		case ID_AVS.restaurar:
 			mudarVisual(i.guildId, (x) => Object.assign(x, padraoVisual()));
 			return mostrar(i, painelPersonalizar(i.guild, `${icone('sucesso')} O visual voltou ao de fábrica.`));
@@ -549,6 +580,11 @@ async function tratarPainel(i: Componente) {
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
 	if (i.customId === MODAL_AVS.cor) return mostrar(i, painelPersonalizar(i.guild, salvarCor(i)));
+	if (i.customId === MODAL_AVS.botao) {
+		const escrito = i.fields.getTextInputValue('botao').replace(/\s+/g, ' ').trim();
+		mudarVisual(i.guildId, (v) => (v.botao = escrito));
+		return mostrar(i, painelPersonalizar(i.guild, escrito ? `${icone('sucesso')} Botão salvo: **${trecho(escrito, 60)}**.` : `${icone('sucesso')} As próximas mensagens saem sem o botão.`));
+	}
 	if (i.customId === MODAL_AVS.textos) return mostrar(i, painelPersonalizar(i.guild, salvarTextos(i)));
 	if (i.customId === MODAL_AVS.chave) return mostrar(i, painelAvaliacoes(i.guild, await usarChavePublica(i)));
 }

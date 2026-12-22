@@ -1,16 +1,16 @@
-import { MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown } from 'discord.js';
+import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
 import type { Catalogo, Produto, Variante } from '../loja/ereemby';
 import { corDaCapa } from '../loja/cor-da-capa';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
-import { container, separador, texto, type ItemDoContainer } from '../util/ui';
+import { container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { PADRAO_TEXTOS_FEEDBACKS, visualDe, type ConfigAvaliacoes, type TextosDosFeedbacks, type VisualDosFeedbacks } from './dados';
 
 /**
  * O post de uma avaliação do site (Components V2): o banner do produto, a nota em corações, quem
- * avaliou (com a foto ao lado) e a loja, o comentário, as fotos do cliente e, no fim, a data e o
- * nome exato do produto. Nada do pedido ou do e-mail (a Ereemby nem manda).
+ * avaliou (com a foto ao lado) e a loja, o comentário, as fotos do cliente e, no fim, o botão que leva
+ * para o mesmo produto. Nada do pedido ou do e-mail (a Ereemby nem manda).
  */
 
 export interface ContextoDaAvaliacao {
@@ -86,11 +86,14 @@ export function estrelas(nota: number): string {
 	return `${cheia.repeat(n)}${vazia.repeat(5 - n)}`;
 }
 
-/** A nota em corações: cheios (metade roxo, metade amarelo) e vazios; sem os ícones, com os do teclado. */
+/** O que a nota quer dizer, em palavras. */
+const AVALIACAO_DA_NOTA = ['', 'Experiência ruim', 'Experiência regular', 'Boa experiência', 'Experiência muito boa!', 'Experiência excelente!'] as const;
+
+/** A nota em corações: cheios (do roxo ao dourado) e vazios (só o contorno); sem os ícones, com os do teclado. */
 export function coracoes(nota: number): string {
 	const n = Math.min(5, Math.max(0, Math.round(nota)));
-	const cheio = icone('coracao_nota');
-	const vazio = icone('coracao_vazio');
+	const cheio = icone('coracao_cheio');
+	const vazio = icone('coracao_contorno');
 	if (!cheio.startsWith('<') || !vazio.startsWith('<')) return `${'💜'.repeat(n)}${'🤍'.repeat(5 - n)}`;
 	return `${cheio.repeat(n)}${vazio.repeat(5 - n)}`;
 }
@@ -150,7 +153,7 @@ export interface MensagemDaAvaliacao {
 }
 
 /** As variáveis dos textos, para o painel explicar. */
-export const VARIAVEIS_DOS_FEEDBACKS = ['coracoes', 'estrelas', 'nota', 'cliente', 'loja', 'produto', 'data', 'comentario', 'icone_data', 'icone_produto', 'icone_loja'] as const;
+export const VARIAVEIS_DOS_FEEDBACKS = ['coracoes', 'estrelas', 'nota', 'avaliacao', 'cliente', 'loja', 'produto', 'data', 'comentario', 'icone_data', 'icone_produto', 'icone_loja', 'icone_comentario'] as const;
 type Valores = Record<(typeof VARIAVEIS_DOS_FEEDBACKS)[number], string>;
 
 /** Numa passada só: um valor que tenha "{loja}" escrito dentro não é trocado de novo. */
@@ -160,6 +163,36 @@ const preencher = (modelo: string, v: Valores) => modelo.replace(/\{([a-z_]+)\}/
 export function bannerDaAvaliacao(a: Avaliacao, cat: Catalogo | undefined): string | null {
 	const { produto, variante } = produtoDaAvaliacao(a, cat);
 	return linkHttp(variante?.image) ?? linkHttp([...(produto?.images ?? [])].sort((x, y) => x.position - y.position)[0]?.url) ?? linkHttp(a.imagemDoProduto);
+}
+
+/** Os textos de uma mensagem que já está no canal, juntos. */
+export function textosDaMensagem(componentes: readonly unknown[]): string {
+	const achados: string[] = [];
+	const olhar = (x: unknown) => {
+		const c = (x && typeof (x as { toJSON?: unknown }).toJSON === 'function' ? (x as { toJSON: () => unknown }).toJSON() : x) as { content?: unknown; components?: unknown[] } | null;
+		if (typeof c?.content === 'string') achados.push(c.content);
+		for (const filho of c?.components ?? []) olhar(filho);
+	};
+	for (const c of componentes) olhar(c);
+	return achados.join('\n');
+}
+
+/**
+ * Esses textos (de uma mensagem que eu postei antes de guardar o id dela) são dessa avaliação? Só com
+ * tudo igual: a nota em corações, quem avaliou, a data, o produto e o começo do comentário.
+ */
+export function pareceDaAvaliacao(escrito: string, a: Avaliacao, cat: Catalogo | undefined): boolean {
+	const { produto } = produtoDaAvaliacao(a, cat);
+	const nome = produto?.name.trim() ?? a.produtoNome?.trim();
+	const comentario = a.comentario ? escapar(textoSeguro(textoDoCliente(a.comentario)).texto.split('\n')[0].trim().slice(0, 40)) : '';
+	return (
+		(escrito.match(/<a?:coracao_nota\w*:\d+>|💜/gu)?.length ?? 0) === a.nota &&
+		escrito.includes(dataDaAvaliacao(a.criadaEm)) &&
+		(!a.autor || escrito.includes(escapar(corte(textoSeguro(a.autor.nome).texto, 80)))) &&
+		!!nome &&
+		escrito.includes(escapar(corte(textoSeguro(nome).texto, 60).replace(/…$/, ''))) &&
+		escrito.includes(comentario)
+	);
 }
 
 type CfgDaMensagem = Pick<ConfigAvaliacoes, 'mostrarFotos' | 'mostrarCliente' | 'visual'>;
@@ -207,12 +240,14 @@ function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visu
 	const nomeDaLoja = ctx.loja?.nome ? corte(textoSeguro(ctx.loja.nome).texto, 80) : '';
 	const mostraQuem = cfg.mostrarCliente && a.autor;
 	const quem = mostraQuem ? `**${escapar(corte(textoSeguro(a.autor!.nome).texto || 'Cliente', 80))}**` : a.anonima && cfg.mostrarCliente ? '**Cliente anônimo**' : '**Cliente da loja**';
-	const destino = linkHttp(produto?.url) ?? linkHttp(ctx.loja?.url);
+	// A página do mesmo produto; fora do catálogo (ou desativado na loja), a loja
+	const destino = (produto?.active !== false ? linkHttp(produto?.url) : null) ?? linkHttp(ctx.loja?.url);
 	const comentario = a.comentario ? textoSeguro(textoDoCliente(a.comentario)).texto : '';
 	const valores: Valores = {
 		coracoes: coracoes(a.nota),
 		estrelas: estrelas(a.nota),
 		nota: String(a.nota),
+		avaliacao: AVALIACAO_DA_NOTA[a.nota] ?? '',
 		cliente: quem,
 		loja: escapar(nomeDaLoja || 'a loja'),
 		produto: destino ? `[${escapar(nomeDoProduto)}](${paraLink(destino)})` : escapar(nomeDoProduto),
@@ -221,6 +256,7 @@ function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visu
 		icone_data: icone('calendario'),
 		icone_produto: icone('pacote'),
 		icone_loja: icone('loja'),
+		icone_comentario: icone('chat'),
 	};
 	const parte = (nome: keyof TextosDosFeedbacks, extra = 0) => {
 		const pronto = preencher(visual.textos[nome], valores);
@@ -266,10 +302,12 @@ function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visu
 	const resposta = visual.mostrarResposta && a.resposta ? textoSeguro(semMencoes(a.resposta)).texto : '';
 	if (resposta) itens.push(escrever([parte('resposta'), citar(resposta, MAX_RESPOSTA, LIMITE_RESPOSTA)].filter(Boolean).join('\n')));
 
-	// 4. A data e o nome exato do produto (com o link da página dele, ou o da loja), e o texto a mais
+	// 4. O rodapé e o texto a mais (de fábrica, nenhum dos dois), e o botão para o mesmo produto
 	const fim = [parte('rodape'), parte('extra')].filter(Boolean).join('\n');
 	if (fim) nova(escrever(fim));
-	// Tudo apagado nos textos e sem comentário: a mensagem não pode sair vazia
+	// Tudo apagado nos textos e sem comentário: a mensagem não pode sair vazia (nem só com o botão)
 	if (!itens.length) itens.push(escrever(`${valores.coracoes}`));
+	const rotulo = corte(preencher(visual.botao, { ...valores, produto: nomeDoProduto, loja: nomeDaLoja || 'a loja', cliente: mostraQuem ? a.autor!.nome : 'cliente' }), 80);
+	if (rotulo && destino && destino.length <= 512) nova(linha(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(destino).setLabel(rotulo).setEmoji(icone('carrinho'))));
 	return { itens, tamanho };
 }

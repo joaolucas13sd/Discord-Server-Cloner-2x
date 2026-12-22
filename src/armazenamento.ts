@@ -502,6 +502,12 @@ function limparArquivos() {
 		// As imagens dos painéis de ticket (/painel → Tickets)
 		const paineis = (modulos?.tickets as { paineis?: { imagem?: { arquivo?: unknown } | null }[] } | undefined)?.paineis;
 		for (const p of Array.isArray(paineis) ? paineis : []) if (typeof p?.imagem?.arquivo === 'string') usados.add(p.imagem.arquivo);
+		// As imagens das mensagens de pedidos (/painel → Pedir estoque → Visual)
+		type ComVisual = { visual?: { imagem?: { arquivo?: unknown } | null; miniatura?: { arquivo?: unknown } | null } };
+		const pedidos = (modulos?.estoque as { paineis?: ComVisual[] } | undefined)?.paineis;
+		for (const p of Array.isArray(pedidos) ? pedidos : []) {
+			for (const img of [p?.visual?.imagem, p?.visual?.miniatura]) if (typeof img?.arquivo === 'string') usados.add(img.arquivo);
+		}
 	}
 
 	const agora = Date.now();

@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, type Client, type Guild } from 'discord.js';
+import { DiscordAPIError, PermissionFlagsBits, type Client, type Guild } from 'discord.js';
 import { GLOBAL, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { lerDivulgacao } from '../loja/divulgacao';
@@ -10,15 +10,17 @@ import { explicarErro } from '../util/validacao';
 import { lerVendas } from '../vendas/dados';
 import {
 	MAX_IDS_GUARDADOS,
+	MAX_MENSAGENS_GUARDADAS,
 	MODULO_AVALIACOES,
 	MODULO_LEITURA_DAS_AVALIACOES,
+	VERSAO_DO_VISUAL,
 	lerAvaliacoesDoServidor,
 	padraoLeituraDasAvaliacoes,
 	salvarAvaliacoesDoServidor,
 	type ConfigAvaliacoes,
 	type LeituraDasAvaliacoes,
 } from './dados';
-import { mensagemComCor, motivoParaFicarDeFora, passaNosFiltros, type ContextoDaAvaliacao } from './mensagem';
+import { mensagemComCor, motivoParaFicarDeFora, pareceDaAvaliacao, passaNosFiltros, textosDaMensagem, type ContextoDaAvaliacao } from './mensagem';
 import { autorDaAvaliacao, buscarDoWebhook, webhookConfigurado, type AvaliacaoDoWebhook } from './webhook';
 import { apiDoSite } from '../pontos/vinculos';
 
@@ -175,8 +177,11 @@ async function postarNoServidor(guild: Guild, a: Avaliacao, ctx: ContextoDaAvali
 			const canal = canalDeTexto(guild, cfg.canalId)!;
 			const enviada = await canal.send(await mensagemComCor(a, ctx, cfg));
 			const atual = lerAvaliacoesDoServidor(guild.id);
+			// A primeira daqui já sai no visual de agora: não há nada antigo para atualizar
+			if (!atual.ids.length) atual.postadasNaVersao = VERSAO_DO_VISUAL;
 			atual.postadas++;
 			atual.ids = [...atual.ids.filter((id) => id !== a.id), a.id].slice(-MAX_IDS_GUARDADOS);
+			lembrarMensagem(atual, a.id, canal.id, enviada.id);
 			atual.ultima = { canalId: canal.id, mensagemId: enviada.id, em: Date.now() };
 			atual.ultimoErro = null;
 			salvarAvaliacoesDoServidor(guild.id, atual);
@@ -190,6 +195,89 @@ async function postarNoServidor(guild: Guild, a: Avaliacao, ctx: ContextoDaAvali
 	atual.ultimoErro = { em: Date.now(), motivo: erro };
 	salvarAvaliacoesDoServidor(guild.id, atual);
 	return 'erro';
+}
+
+/** Guarda qual mensagem é da avaliação (só das últimas). */
+function lembrarMensagem(cfg: ConfigAvaliacoes, id: string, canalId: string, mensagemId: string) {
+	const { [id]: _, ...outras } = cfg.mensagens;
+	cfg.mensagens = Object.fromEntries([...Object.entries(outras), [id, { canalId, mensagemId }] as const].slice(-MAX_MENSAGENS_GUARDADAS));
+}
+
+/** A mensagem ou o canal não existem mais. */
+const sumiu = (e: unknown) => e instanceof DiscordAPIError && (e.code === 10003 || e.code === 10008);
+
+/**
+ * Passa as últimas avaliações já postadas aqui (até MAX_ULTIMAS) para o visual de agora: os textos, a
+ * cor do banner e o botão. As que saíram antes de eu guardar o id da mensagem são procuradas entre as
+ * últimas 100 do canal, e só mudo quando tenho certeza de qual avaliação é.
+ */
+export async function atualizarPostadas(guild: Guild): Promise<{ atualizadas: number; semMudar: number; erro: string | null }> {
+	return comTrava(trava(guild.id), async () => {
+		const cfg = lerAvaliacoesDoServidor(guild.id);
+		const problema = problemaDoCanalDosFeedbacks(guild, cfg);
+		if (problema) return { atualizadas: 0, semMudar: 0, erro: `falta ${problema}` };
+		const canal = canalDeTexto(guild, cfg.canalId)!;
+		const lista = (await avaliacoesRecentes()).filter((a) => cfg.ids.includes(a.id)).slice(0, MAX_ULTIMAS);
+		const ctx = await contextoDasAvaliacoes();
+		if (!ctx.catalogo) return { atualizadas: 0, semMudar: lista.length, erro: SEM_CATALOGO };
+
+		const conhecidas = new Set(Object.values(cfg.mensagens).map((m) => m.mensagemId));
+		const procurar = lista.some((a) => !cfg.mensagens[a.id]);
+		const doCanal = procurar ? await canal.messages.fetch({ limit: 100 }) : null;
+		const soltas = [...(doCanal?.values() ?? [])]
+			.filter((m) => m.author.id === guild.client.user.id && !conhecidas.has(m.id))
+			.map((m) => ({ id: m.id, escrito: textosDaMensagem(m.components) }));
+
+		let atualizadas = 0;
+		for (const bruta of lista) {
+			const a = await completarAutor(bruta, guild.client);
+			let onde: { canalId: string; mensagemId: string } | undefined = cfg.mensagens[a.id];
+			if (!onde) {
+				const iguais = soltas.filter((m) => pareceDaAvaliacao(m.escrito, a, ctx.catalogo));
+				// Duas parecidas: não dá para saber qual é a dela
+				if (iguais.length !== 1) continue;
+				onde = { canalId: canal.id, mensagemId: iguais[0].id };
+			}
+			const canalDela = canalDeTexto(guild, onde.canalId);
+			if (!canalDela) continue;
+			const { components, allowedMentions } = await mensagemComCor(a, ctx, lerAvaliacoesDoServidor(guild.id));
+			try {
+				await canalDela.messages.edit(onde.mensagemId, { components, allowedMentions });
+				atualizadas++;
+			} catch (e) {
+				if (!sumiu(e)) return { atualizadas, semMudar: lista.length - atualizadas, erro: explicarErro(e) };
+				onde = undefined;
+			}
+			const atual = lerAvaliacoesDoServidor(guild.id);
+			if (onde) lembrarMensagem(atual, a.id, onde.canalId, onde.mensagemId);
+			else delete atual.mensagens[a.id];
+			salvarAvaliacoesDoServidor(guild.id, atual);
+		}
+		const fim = lerAvaliacoesDoServidor(guild.id);
+		fim.postadasNaVersao = VERSAO_DO_VISUAL;
+		salvarAvaliacoesDoServidor(guild.id, fim);
+		return { atualizadas, semMudar: lista.length - atualizadas, erro: null };
+	});
+}
+
+/** Tentativas de passar as já postadas para o visual novo, por servidor (depois disso, só pelo painel). */
+const tentativasDoVisual = new Map<string, number>();
+
+/** Uma vez, depois que o visual de fábrica muda: as últimas já postadas ganham o visual de agora. */
+async function atualizarAsAntigas(ligados: Guild[]) {
+	for (const guild of ligados) {
+		const cfg = lerAvaliacoesDoServidor(guild.id);
+		const vezes = tentativasDoVisual.get(guild.id) ?? 0;
+		if (!cfg.ids.length || cfg.postadasNaVersao === VERSAO_DO_VISUAL || vezes >= MAX_TENTATIVAS) continue;
+		tentativasDoVisual.set(guild.id, vezes + 1);
+		try {
+			const r = await atualizarPostadas(guild);
+			if (r.erro) console.warn(`Feedbacks do site em "${guild.name}": não atualizei todas as mensagens já postadas: ${r.erro}`);
+			else console.log(`⭐ Feedbacks do site em "${guild.name}": ${r.atualizadas} mensagem(ns) já postada(s) com o visual novo.`);
+		} catch (e) {
+			console.warn(`Feedbacks do site em "${guild.name}": não atualizei as mensagens já postadas: ${explicarErro(e)}`);
+		}
+	}
 }
 
 /** Os servidores com os feedbacks do site ligados. */
@@ -212,8 +300,9 @@ export async function verificarAvaliacoes(client = cliente): Promise<number> {
 	const ligados = servidoresLigados(client);
 	if (!ligados.length) return 0;
 	olhando = true;
-	if (fonte === 'webhook') return verificarPeloWebhook(client, ligados, marca).finally(() => (olhando = false));
 	try {
+		await atualizarAsAntigas(ligados);
+		if (fonte === 'webhook') return await verificarPeloWebhook(client, ligados, marca);
 		const agora = Date.now();
 		let lista: Avaliacao[];
 		try {
@@ -449,6 +538,7 @@ export function situacaoDosFeedbacks(guild: Guild): string {
 export function _esquecerPausa() {
 	pausa = null;
 	comErro.clear();
+	tentativasDoVisual.clear();
 }
 
 export function iniciarAvaliacoes(client: Client<true>) {

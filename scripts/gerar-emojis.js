@@ -74,9 +74,12 @@ function svgProprio(desenho) {
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${COR}" stroke-width="${ESPESSURA}" stroke-linecap="round" stroke-linejoin="round">${desenho.replaceAll('fill="cor"', `fill="${COR}"`)}</svg>`;
 }
 
+/** Um desenho com as próprias cores. */
+const svgDaArte = (arte) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">${arte}</svg>`;
+
 let gerados = 0;
 for (const [nome, icone] of Object.entries(ICONES)) {
-	const svg = icone.lucide ? svgDaLucide(icone.lucide) : icone.desenho ? svgProprio(icone.desenho) : icone.ponto ? svgDoPonto(nome, icone.ponto) : null;
+	const svg = icone.lucide ? svgDaLucide(icone.lucide) : icone.desenho ? svgProprio(icone.desenho) : icone.arte ? svgDaArte(icone.arte) : icone.ponto ? svgDoPonto(nome, icone.ponto) : null;
 	if (!svg) continue;
 	const png = new Resvg(svg, { fitTo: { mode: 'width', value: TAMANHO } }).render().asPng();
 	fs.writeFileSync(path.join(pasta, `${nome}.png`), png);
