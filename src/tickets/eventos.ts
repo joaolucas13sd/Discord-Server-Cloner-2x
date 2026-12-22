@@ -3,7 +3,7 @@ import { icone } from '../emojis';
 import { anonimizar } from '../ia/anonimizar';
 import { aprender, valeAprender, type FalaParaAprender } from '../ia/aprendizado';
 import { decidirNaDuvida, decidirNoTicket, pediuHumano, type DecisaoNaDuvida, type DecisaoNoTicket, type FalaDoTicket } from '../ia/atendente';
-import { iaConfigurada, refazerSemImagens, traduzirErro, type TipoDeErroDaIa } from '../ia/provedor';
+import { iaConfigurada, refazerSemImagens, traduzirErro, type FalaParaIa, type TipoDeErroDaIa } from '../ia/provedor';
 import { contarPedido, dentroDoLimiteDiario, lerIa, respondeTodas, salvarIa, verIa, type ConfigIa } from '../ia/dados';
 import { explicarErro } from '../util/validacao';
 import { aoApagarCanal, atualizarAbertura, chamarEquipe, ehDaEquipe, estaFechando, iaDisponivel, mudarTicket, porQueAIaEstaParada } from './atendimento';
@@ -366,6 +366,18 @@ export function textoNaoSei(guild: Guild, c: Readonly<ConfigIa>): string {
 	return `${icone('info')} Não consigo responder essa pergunta. Abra um ticket de atendimento${canal ? ` em <#${canal}>` : ''} que a equipe te ajuda.`;
 }
 
+const abrirTicket = (guild: Guild, c: Readonly<ConfigIa>) => {
+	const canal = canalDoAtendimento(guild, c);
+	return `abra um ticket de atendimento${canal ? ` em <#${canal}>` : ''}`;
+};
+/** A IA não sabe, mas escreveu (do jeito dela) o que entendeu: o bot só põe onde abrir o ticket. */
+const textoComTicket = (guild: Guild, c: Readonly<ConfigIa>, mensagem: string) => `${mensagem}\n\n${icone('ticket')} Para continuar com a equipe, ${abrirTicket(guild, c)}.`;
+/** A IA não respondeu (fora do ar ou no limite): não é que ela não saiba, então o aviso não diz isso. */
+const textoDeFalha = (guild: Guild, c: Readonly<ConfigIa>, limite: boolean) =>
+	limite
+		? `${icone('aviso')} Cheguei ao limite de respostas de hoje. Se for urgente, ${abrirTicket(guild, c)}.`
+		: `${icone('aviso')} Tive um problema para responder agora. Pergunte de novo daqui a pouco ou ${abrirTicket(guild, c)}.`;
+
 /** A IA achou que não era pergunta, mas não pode ficar calada (marcaram o bot ou ela responde todas): o bot responde isto. */
 const SEM_PERGUNTA = 'Opa! Se tiver alguma dúvida sobre a loja, é só mandar que eu te ajudo.';
 
@@ -444,6 +456,38 @@ async function naDuvida(m: Message<true>, c: Readonly<ConfigIa>) {
 	await responderDuvida([parte]);
 }
 
+/** O histórico da conversa no canal de dúvidas: quantas mensagens, de até quando e o tamanho de cada uma. */
+const HISTORICO = { mensagens: 8, minutos: 120, tamanho: 500 };
+
+/**
+ * A conversa recente da pessoa com a IA: o que ela escreveu no canal e as respostas do bot a ela. Vem
+ * das mensagens que ainda estão no canal (o bot não guarda cópia): apagar as mensagens apaga só isto.
+ */
+async function historicoDaDuvida(partes: ParteDaDuvida[]): Promise<FalaParaIa[]> {
+	const m = partes[0].m;
+	const lidas = await m.channel.messages.fetch({ limit: 50, before: m.id }).catch(() => null);
+	if (!lidas) return [];
+	const desde = m.createdTimestamp - HISTORICO.minutos * 60_000;
+	const emOrdem = [...lidas.values()].filter((x) => x.createdTimestamp >= desde && !x.system).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+	const daPessoa = new Set(emOrdem.filter((x) => x.author.id === m.author.id).map((x) => x.id));
+	// O que ela respondeu agora já vai junto da pergunta
+	const jaVao = new Set(partes.map((p) => p.m.reference?.messageId));
+	const falas: FalaParaIa[] = [];
+	for (const x of emOrdem) {
+		if (jaVao.has(x.id) || !x.content?.trim()) continue;
+		const texto = semRodape(x.content).slice(0, HISTORICO.tamanho);
+		if (daPessoa.has(x.id)) falas.push({ papel: 'user', texto });
+		// Os avisos do bot ("não consigo responder", "tive um problema") ficam de fora: a IA não aprende a repetir
+		else if (x.author.id === m.client.user.id && daPessoa.has(x.reference?.messageId ?? '') && !texto.startsWith(icone('info')) && !texto.startsWith(icone('aviso'))) falas.push({ papel: 'assistant', texto });
+	}
+	const recentes = falas.slice(-HISTORICO.mensagens);
+	while (recentes[0]?.papel === 'assistant') recentes.shift();
+	return recentes;
+}
+
+/** Quantas vezes tenta de novo quando a IA falha por algo que passa sozinho (limite por minuto, fora do ar). */
+const TENTATIVAS_A_MAIS = 2;
+
 /** A espera acabou: responde de uma vez o que a pessoa mandou nela. */
 async function responderJuntas(doCanal: string, chave: string) {
 	const junto = juntando.get(doCanal);
@@ -466,22 +510,37 @@ async function responderDuvida(partes: ParteDaDuvida[]) {
 		.join('\n')
 		.slice(-2 * MAX_POR_MENSAGEM);
 	const imagens = partes.flatMap((p) => p.imagens).slice(-3);
-	let decisao: DecisaoNaDuvida = { acao: 'nao_sei', mensagem: '' };
-	if (dentroDoLimiteDiario(m.guildId)) {
+	let decisao: DecisaoNaDuvida | null = null;
+	const historico = dentroDoLimiteDiario(m.guildId) ? await historicoDaDuvida(partes) : [];
+	for (let vez = 0; !decisao && vez <= TENTATIVAS_A_MAIS && dentroDoLimiteDiario(m.guildId); vez++) {
 		contarPedido(m.guildId);
 		void m.channel.sendTyping().catch(() => {});
 		const quem = { autor: m.member?.displayName ?? m.author.displayName, marcou, daEquipe };
 		try {
-			decisao = await semImagensSePrecisar((comImagens) => decidirNaDuvida(m.guildId, m.guild.name, quem, pergunta, comImagens ? imagens : []), imagens.length > 0);
+			decisao = await semImagensSePrecisar((comImagens) => decidirNaDuvida(m.guildId, m.guild.name, quem, pergunta, comImagens ? imagens : [], historico), imagens.length > 0);
 		} catch (e) {
-			console.warn(`A IA não respondeu a dúvida em ${m.guild.name}:`, traduzirErro(e).message);
+			const erro = traduzirErro(e);
+			console.warn(`A IA não respondeu a dúvida em ${m.guild.name}:`, erro.message);
+			if (erro.tipo === 'recusou') decisao = { acao: 'nao_sei', mensagem: '' };
+			else if (!PASSAGEIROS.has(erro.tipo) || vez === TENTATIVAS_A_MAIS) break;
+			else {
+				await new Promise((r) => setTimeout(r, esperas.depoisDoErro));
+				// Enquanto esperava, a equipe pode ter desligado a IA ou tirado o canal
+				const agora = verModuloDeDuvidas(m.guildId);
+				if (!agora?.duvidas.canais.includes(m.channelId) || !iaDisponivel(m.guildId)) return;
+			}
 		}
+	}
+	if (!decisao) {
+		const texto = textoDeFalha(m.guild, verIa(m.guildId), !dentroDoLimiteDiario(m.guildId));
+		await m.reply({ content: texto, allowedMentions: { parse: [], repliedUser: true } }).catch((e) => console.warn('Não consegui responder a dúvida:', explicarErro(e)));
+		return;
 	}
 	// Marcaram o bot (ou ela responde todas) e a IA achou que não era pergunta: o bot responde em vez de ficar calado
 	if (decisao.acao === 'ignorar' && (marcou || respondeTodas(verIa(m.guildId)))) decisao = { acao: 'responder', mensagem: SEM_PERGUNTA };
 	if (decisao.acao === 'ignorar') return;
 	const ci = lerIa(m.guildId);
-	const resposta = decisao.acao === 'responder' ? decisao.mensagem : textoNaoSei(m.guild, ci);
+	const resposta = decisao.acao === 'responder' ? decisao.mensagem : decisao.mensagem ? textoComTicket(m.guild, ci, decisao.mensagem) : textoNaoSei(m.guild, ci);
 	if (decisao.acao === 'responder') ci.estatisticas.duvidas++;
 	else ci.estatisticas.naoSoube++;
 	salvarIa(m.guildId, ci, { logo: false });

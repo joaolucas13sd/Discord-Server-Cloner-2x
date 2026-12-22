@@ -21,6 +21,8 @@ const PASTA = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'd
 /** Um caminho dentro da pasta de dados do bot. */
 export const naPastaDeDados = (...partes: string[]) => path.join(PASTA, ...partes);
 const ARQUIVO = path.join(PASTA, 'dados.json');
+/** O último dados.json que abriu bem (copiado quando o bot liga): se o de agora sumir ou estragar, volto para ele. */
+const COPIA = `${ARQUIVO}.anterior`;
 const PASTA_IMAGENS = path.join(PASTA, 'imagens');
 const NOME_IMAGEM = /^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/;
 const PASTA_VIDEOS = path.join(PASTA, 'videos');
@@ -73,6 +75,12 @@ function db(): Banco {
 	fs.mkdirSync(PASTA_VIDEOS, { recursive: true });
 	try {
 		banco = { ...vazio(), ...JSON.parse(fs.readFileSync(ARQUIVO, 'utf8')) };
+		try {
+			fs.copyFileSync(ARQUIVO, `${COPIA}.tmp`);
+			fs.renameSync(`${COPIA}.tmp`, COPIA);
+		} catch {
+			/* sem a cópia, o bot liga igual */
+		}
 	} catch (e) {
 		if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
 			const copia = `${ARQUIVO}.corrompido-${Date.now()}`;
@@ -81,11 +89,22 @@ function db(): Banco {
 			} catch {
 				/* ignora */
 			}
-			console.warn(`⚠️ Não consegui ler ${ARQUIVO}. Guardei uma cópia em ${copia} e comecei do zero.`);
+			console.warn(`⚠️ Não consegui ler ${ARQUIVO}. Guardei uma cópia em ${copia}.`);
 		}
-		banco = vazio();
+		banco = daCopia() ?? vazio();
 	}
 	return banco!;
+}
+
+/** Os dados da cópia de segurança, se ela existir e abrir. */
+function daCopia(): Banco | null {
+	try {
+		const d = { ...vazio(), ...JSON.parse(fs.readFileSync(COPIA, 'utf8')) };
+		console.warn('⚠️ O arquivo de dados sumiu ou estragou: voltei para a cópia de quando o bot ligou da última vez.');
+		return d;
+	} catch {
+		return null;
+	}
 }
 
 let salvarDepois: NodeJS.Timeout | undefined;

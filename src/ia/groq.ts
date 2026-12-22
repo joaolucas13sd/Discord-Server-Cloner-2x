@@ -71,6 +71,8 @@ export const descricaoDoModeloDoGroq = (id: string) => NOMES[id]?.descricao ?? '
 const TPM_PADRAO = 8000;
 /** A parte do limite por minuto que um pedido usa (sobra para outro pedido no mesmo minuto). */
 const PARTE_DO_MINUTO = 0.6;
+/** Com a memória permanente da IA, o pedido pode chegar até aqui. */
+const PARTE_COM_MEMORIA = 0.9;
 const MIN_PEDIDO = 2500;
 const MAX_PEDIDO = 24_000;
 /** Conta por baixo (português dá uns 4 caracteres por token): o pedido nunca passa do limite. */
@@ -469,10 +471,13 @@ interface Mensagem {
 	content: string | ParteDoConteudo[];
 }
 
+/** Quantos tokens a memória permanente da IA ocupa no pedido. */
+const tokensPermanentes = (p: PedidoDaIa) => Math.ceil(p.sistema.reduce((n, s) => n + (s.permanente ? s.texto.length : 0), 0) / CARACTERES_POR_TOKEN);
+
 /** Quantas imagens cabem num pedido ao modelo, pelo limite por minuto dele (no plano grátis, 2). */
-function imagensQueCabem(modelo: string): number {
+function imagensQueCabem(modelo: string, permanente = 0): number {
 	const tpm = tpmDoModelo.get(modelo) ?? TPM_PADRAO;
-	return Math.max(0, Math.min(MAX_IMAGENS, Math.floor((tpm * 0.95 - MIN_SEM_IMAGENS) / TOKENS_POR_IMAGEM)));
+	return Math.max(0, Math.min(MAX_IMAGENS, Math.floor((tpm * 0.95 - MIN_SEM_IMAGENS - permanente) / TOKENS_POR_IMAGEM)));
 }
 
 /** O aviso no lugar das imagens que ficam fora do pedido ao modelo que vê imagens. */
@@ -629,9 +634,11 @@ type Formato = 'schema' | 'json' | 'texto';
 const formatoPara = (p: PedidoDaIa, modelo: string): Formato => (!p.formato ? 'texto' : SCHEMA_ESTRITO.test(modelo) ? 'schema' : 'json');
 
 /** O tamanho do pedido em tokens (o que vai e o máximo da resposta): uma parte do limite por minuto, até o `teto`. */
-function tamanhoDoPedido(modelo: string, teto: number): number {
+function tamanhoDoPedido(modelo: string, teto: number, permanente = 0): number {
 	const tpm = tpmDoModelo.get(modelo) ?? TPM_PADRAO;
-	return Math.floor(Math.min(teto, MAX_PEDIDO, Math.max(MIN_PEDIDO, tpm * PARTE_DO_MINUTO)));
+	// A memória permanente não disputa espaço com o site e a conversa: o pedido cresce para ela caber
+	const comMemoria = Math.min(tpm * PARTE_COM_MEMORIA, tpm * PARTE_DO_MINUTO + permanente);
+	return Math.floor(Math.min(teto, MAX_PEDIDO, Math.max(MIN_PEDIDO, comMemoria)));
 }
 
 function montarCorpo(p: PedidoDaIa, modelo: string, formato: Formato, comRaciocinio: boolean, total: number, imagens = 0, sistemaNaFala = false) {
@@ -695,7 +702,7 @@ export async function perguntarAoGroq(p: PedidoDaIa): Promise<RespostaDaIa> {
 	if (!chave) throw new ErroDaIa('a IA não tem chave', 'sem_chave');
 	return naVez(async () => {
 		const visao = imagensNovas(p.falas) ? modeloQueVeImagens() : null;
-		if (visao && imagensQueCabem(visao) > 0) {
+		if (visao && imagensQueCabem(visao, tokensPermanentes(p)) > 0) {
 			try {
 				return await pedirAoGroq(p, chave, visao, true);
 			} catch (e) {
@@ -711,6 +718,7 @@ export async function perguntarAoGroq(p: PedidoDaIa): Promise<RespostaDaIa> {
 
 async function pedirAoGroq(p: PedidoDaIa, chave: string, modeloInicial: string, comImagens: boolean): Promise<RespostaDaIa> {
 	let modelo = modeloInicial;
+	const permanente = tokensPermanentes(p);
 	let formato = formatoPara(p, modelo);
 	let comRaciocinio = true;
 	let teto = MAX_PEDIDO;
@@ -722,9 +730,9 @@ async function pedirAoGroq(p: PedidoDaIa, chave: string, modeloInicial: string, 
 	let baixou = false;
 	let sistemaNaFala = false;
 	for (let tentativa = 0; tentativa < 8; tentativa++) {
-		const imagens = comImagens ? Math.min(imagensQueCabem(modelo), contarImagens(pedido.falas)) : 0;
+		const imagens = comImagens ? Math.min(imagensQueCabem(modelo, permanente), contarImagens(pedido.falas)) : 0;
 		const espacoDoTexto = imagens ? Math.max(MIN_SEM_IMAGENS, Math.floor((tpmDoModelo.get(modelo) ?? TPM_PADRAO) * 0.95) - imagens * TOKENS_POR_IMAGEM) : Infinity;
-		const total = Math.min(tamanhoDoPedido(modelo, teto), espacoDoTexto);
+		const total = Math.min(tamanhoDoPedido(modelo, teto, permanente), espacoDoTexto);
 		const corpo = montarCorpo(pedido, modelo, formato, comRaciocinio, total, imagens, sistemaNaFala);
 		let r: Response;
 		try {

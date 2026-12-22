@@ -1,4 +1,5 @@
 import {
+	escapeMarkdown,
 	ButtonStyle,
 	ChannelSelectMenuBuilder,
 	ChannelType,
@@ -17,6 +18,7 @@ import { MODELOS, modeloDaIa, type ModeloDaIa } from '../ia/claude';
 import { descricaoDoModeloDoGroq, limitesDoGroq, modeloDoGroq, modeloQueVeImagens, modelosDoGroq, nomeDoModeloDoGroq } from '../ia/groq';
 import { PROVEDORES, PROVEDORES_DA_IA, iaConfigurada, nomeCurtoDoModelo, nomeDoModelo, origemDaChave, outroProvedor, provedorDaIa, temChave } from '../ia/provedor';
 import { baseAtualizando, baseDoSite } from '../ia/conhecimento';
+import { CAMPOS_DA_MEMORIA, MAX_PERMANENTE, MAX_VERSOES, lerMemoria, textoPermanente, type CampoDaMemoria } from '../ia/memoria';
 import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, respondeTodas, usoDeHoje, verIa, type Licao } from '../ia/dados';
 import { ID_PAINEL } from '../painel/ids';
 import { cargosDeSuporte } from '../permissoes';
@@ -641,6 +643,7 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 		separador(),
 		texto(linhas.join('\n')),
 		separador(),
+		secao(`${icone('escudo')} **Memória permanente**\n-# Quem ela é, como trata os clientes e como atende. Vai em toda resposta, e apagar mensagens não mexe nela.`, botao(ID_IAC.memoria, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('escudo') })),
 		secao(`${icone('ligar')} **Atender neste servidor**\n-# ${atender}`, alternar(ID_IAC.ligar, c.ligada)),
 		secao(`${icone('cerebro')} **Aprender com a equipe**\n-# Estuda os tickets fechados e as respostas da equipe nos canais de dúvidas (sem dados dos clientes).`, alternar(ID_IAC.aprender, c.aprender)),
 		secao(`${icone('livro')} **Ensinar a IA**\n-# Regras, pagamento, entrega e o que mais ela precisa saber · ${preenchidas}/4 preenchidas`, botao(ID_IAC.ensinar, 'Ensinar', { emoji: icone('livro') })),
@@ -668,6 +671,93 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 		),
 	];
 	return painel(container(itens, cor()), linha(botao(ID_TKC.inicio, 'Voltar', { emoji: icone('voltar') })));
+}
+
+// ---------- Memória permanente ----------
+
+export function telaMemoria(guild: Guild, avisoNoTopo?: string): Painel {
+	const c = verIa(guild.id);
+	const m = lerMemoria(guild.id);
+	const p = textoPermanente(guild.id, c);
+	const manuais = c.licoes.filter((l) => l.origem === 'manual').length;
+	const topo = [
+		`## ${icone('escudo')} Memória permanente · ${escapeMarkdown(trecho(c.nome, 32))}`,
+		'-# Vai inteira em toda resposta. Limpar o chat, fechar tickets, apagar canais ou reiniciar o bot não mexe nela: só este painel muda.',
+	];
+	if (avisoNoTopo) topo.push(avisoNoTopo);
+	const campos = CAMPOS_DA_MEMORIA.map((f) => {
+		const valor = m.instrucoes[f.id].trim();
+		return `**${f.titulo}**\n-# ${valor ? escapeMarkdown(trecho(valor.replace(/\s+/g, ' '), 200)) : 'vazio'}`;
+	});
+	const fora = manuais - p.licoes.size;
+	const linhas = [
+		`${icone('regras')} **Regras escritas pela equipe:** ${p.licoes.size} de ${manuais} vão em toda resposta${fora ? ` (as outras ${fora}, quando têm a ver com a conversa)` : ''}`,
+		`${icone('grafico')} **Tamanho:** ${p.texto.length.toLocaleString('pt-BR')} de ${MAX_PERMANENTE.toLocaleString('pt-BR')} letras`,
+		`${icone('relogio')} **Última atualização:** ${m.atualizadaEm ? `<t:${segundos(m.atualizadaEm)}:f>${m.por ? ` por <@${m.por}>` : ''}` : 'nenhuma por aqui ainda'}`,
+	];
+	const itens: ItemDoContainer[] = [
+		texto(topo.join('\n')),
+		separador(),
+		texto(campos.join('\n')),
+		separador(),
+		texto(linhas.join('\n')),
+		linha(
+			botao(ID_IAC.memPersonalidade, 'Personalidade', { estilo: ButtonStyle.Primary, emoji: icone('editar') }),
+			botao(ID_IAC.memAtendimento, 'Atendimento', { estilo: ButtonStyle.Primary, emoji: icone('editar') }),
+			botao(`${ID_IAC.licoes}:0`, 'Regras da equipe', { emoji: icone('regras') }),
+			botao(ID_IAC.memVer, 'Ver tudo', { emoji: icone('olho') }),
+		),
+	];
+	if (m.versoes.length) {
+		itens.push(
+			linha(
+				new StringSelectMenuBuilder()
+					.setCustomId(ID_IAC.memVersao)
+					.setPlaceholder('Restaurar uma versão anterior')
+					.addOptions([...m.versoes].reverse().map((v) => opcao(v.id, `Antes de ${dataDaVersao(v.em)}`, { emoji: icone('relogio'), descricao: `O que mudou: ${v.motivo}` }))),
+			),
+			texto(`-# Ficam guardadas as ${MAX_VERSOES} últimas versões.`),
+		);
+	}
+	return painel(container(itens, cor()), linha(botao(ID_IAC.inicio, 'Voltar', { emoji: icone('voltar') })));
+}
+
+const dataDaVersao = (em: number) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(em));
+
+export function telaRestaurarMemoria(guild: Guild, id: string): Painel {
+	const v = lerMemoria(guild.id).versoes.find((x) => x.id === id);
+	if (!v) return telaMemoria(guild, aviso('essa versão não existe mais'));
+	const campos = CAMPOS_DA_MEMORIA.map((f) => `**${f.titulo}**\n-# ${v.instrucoes[f.id]?.trim() ? escapeMarkdown(trecho(v.instrucoes[f.id].replace(/\s+/g, ' '), 200)) : 'vazio'}`);
+	return painel(
+		container(
+			[
+				texto(`## ${icone('relogio')} Voltar para esta versão?\nComo estava até ${dataDaVersao(v.em)}. A de agora também fica guardada, para você poder desfazer.`),
+				separador(),
+				texto(`**Nome:** ${escapeMarkdown(v.nome)} · **Regras da equipe:** ${v.licoes.length} · **Ensinar a IA:** ${Object.values(v.informacoes).filter((t) => t.trim()).length}/4\n${campos.join('\n')}`),
+			],
+			cor(),
+		),
+		linha(botao(ID_IAC.memoria, 'Cancelar', { emoji: icone('voltar') }), botao(`${ID_IAC.memRestaurar}:${id}`, 'Restaurar', { estilo: ButtonStyle.Success, emoji: icone('sucesso') })),
+	);
+}
+
+/** Os dois formulários da memória (um formulário do Discord tem até 5 campos). */
+export const CAMPOS_DO_FORMULARIO = {
+	mempers: ['personalidade', 'tratamento', 'exemplos', 'regras'],
+	mematend: ['prioridades', 'encaminhamento', 'consulta'],
+} as const satisfies Record<string, readonly CampoDaMemoria[]>;
+
+export function modalMemoria(guildId: string, qual: keyof typeof CAMPOS_DO_FORMULARIO) {
+	const { instrucoes } = lerMemoria(guildId);
+	return new ModalBuilder()
+		.setCustomId(`${ID_IAC.modal}:${qual}`)
+		.setTitle(qual === 'mempers' ? 'Personalidade' : 'Atendimento')
+		.addLabelComponents(
+			CAMPOS_DO_FORMULARIO[qual].map((id) => {
+				const f = CAMPOS_DA_MEMORIA.find((x) => x.id === id)!;
+				return rotulo(f.titulo, f.ajuda).setTextInputComponent(campo(id, { longo: true, max: f.max, dica: f.exemplo, valor: instrucoes[id] }));
+			}),
+		);
 }
 
 export function modalEnsinar(guildId: string) {
@@ -826,7 +916,7 @@ export function telaLicoes(guild: Guild, pagina: number, avisoNoTopo?: string): 
 		),
 		linha(
 			botao(ID_IAC.inicio, 'Voltar', { emoji: icone('voltar') }),
-			botao(ID_IAC.limpar, 'Apagar o que aprendeu', { estilo: ButtonStyle.Danger, emoji: icone('lixeira'), desativado: !c.licoes.length && !c.estilo && !c.exemplos.length }),
+			botao(ID_IAC.limpar, 'Apagar o que aprendeu', { estilo: ButtonStyle.Danger, emoji: icone('lixeira'), desativado: !c.licoes.some((l) => l.origem !== 'manual') && !c.estilo && !c.exemplos.length }),
 		),
 	);
 }
@@ -863,7 +953,7 @@ export function modalEstilo(guildId: string) {
 	return new ModalBuilder()
 		.setCustomId(`${ID_IAC.modal}:estilo`)
 		.setTitle('Jeito de escrever da equipe')
-		.addTextDisplayComponents(texto('A IA imita esse jeito de escrever. Ela atualiza sozinha estudando a equipe, mas você pode ajustar aqui.'))
+		.addTextDisplayComponents(texto('A IA imita esse jeito de escrever e atualiza ele sozinha, estudando a equipe. O que não pode mudar nunca vai na **Memória permanente**.'))
 		.addLabelComponents(
 			rotulo('Jeito de escrever', 'Tom, cumprimentos, emojis, tamanho das mensagens.').setTextInputComponent(
 				campo('estilo', { longo: true, max: MAX_ESTILO, dica: 'Ex: Informal e simpático, chama o cliente de "mano", usa poucos emojis, responde curto.', valor: c.estilo }),
@@ -879,14 +969,14 @@ export function telaLimpar(): Painel {
 		container(
 			[
 				texto(
-					`## ${icone('lixeira')} Apagar o que a IA aprendeu?\nAs lições (também as escritas pela equipe), o jeito de escrever e os exemplos são apagados. O que a equipe escreveu em **Ensinar a IA** continua.`,
+					`## ${icone('lixeira')} Apagar o que a IA aprendeu?\nAs lições que ela aprendeu sozinha, o jeito de escrever e os exemplos são apagados. As lições escritas pela equipe, o **Ensinar a IA** e a **Memória permanente** continuam.`,
 				),
 			],
 			cor(),
 		),
 		linha(
 			botao(`${ID_IAC.licoes}:0`, 'Cancelar', { emoji: icone('voltar') }),
-			botao(ID_IAC.limparSim, 'Apagar tudo', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
+			botao(ID_IAC.limparSim, 'Apagar o aprendido', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
 		),
 	);
 }

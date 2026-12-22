@@ -102,6 +102,15 @@ export const ID_IAC = {
 	limites: 'iac:limites',
 	chave: 'iac:chave',
 	modelo: 'iac:modelo',
+	/** A memória permanente. */
+	memoria: 'iac:memoria',
+	memPersonalidade: 'iac:mempers',
+	memAtendimento: 'iac:mematend',
+	memVer: 'iac:memver',
+	/** Menu com as versões anteriores. */
+	memVersao: 'iac:memversao',
+	/** Confirmar a volta: iac:memrest:<versão> */
+	memRestaurar: 'iac:memrest',
 	/** Formulários: iac:m:<nome> */
 	modal: 'iac:m',
 } as const;

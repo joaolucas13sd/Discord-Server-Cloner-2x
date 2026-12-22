@@ -1,4 +1,5 @@
 import {
+	AttachmentBuilder,
 	ButtonBuilder,
 	ButtonStyle,
 	ChannelType,
@@ -17,7 +18,8 @@ import { corDoTema, icone } from '../emojis';
 import { resumirParaAEquipe } from '../ia/atendente';
 import { PROVEDORES, conectar, desconectar, escolherModelo, iaConfigurada, nomeDoModelo, origemDaChave, provedorDaChave, provedorDaIa, temChave, traduzirErro, usarProvedor, type ProvedorDaIa } from '../ia/provedor';
 import { atualizarBase, baseDoSite } from '../ia/conhecimento';
-import { MAX_EXEMPLO, MAX_EXEMPLOS, MAX_ESTILO, MAX_INFORMACAO, contarPedido, dentroDoLimiteDiario, lerIa, novoIdDeLicao, salvarIa, verIa } from '../ia/dados';
+import { CAMPOS_DA_MEMORIA, mudarMemoria, restaurarMemoria, textoPermanente } from '../ia/memoria';
+import { MAX_EXEMPLO, MAX_EXEMPLOS, MAX_LICOES, MAX_ESTILO, MAX_INFORMACAO, contarPedido, dentroDoLimiteDiario, lerIa, novoIdDeLicao, salvarIa, verIa } from '../ia/dados';
 import { ehDonoDoBot } from '../permissoes';
 import {
 	FLAGS_PAINEL,
@@ -113,6 +115,10 @@ import {
 	modalLicao,
 	modalLimites,
 	modalLimitesDaIa,
+	CAMPOS_DO_FORMULARIO,
+	modalMemoria,
+	telaMemoria,
+	telaRestaurarMemoria,
 	modalModelo,
 	modalPergunta,
 	modalTextosDaOpcao,
@@ -1215,11 +1221,32 @@ async function tratarIa(i: Componente) {
 			return i.showModal(modalLicao(l, Number(b) || 0));
 		}
 		case ID_IAC.apagar: {
-			const c = lerIa(guild.id);
-			c.licoes = c.licoes.filter((x) => x.id !== a);
-			salvarIa(guild.id, c);
+			mudarMemoria(guild.id, i.user.id, 'apagou uma regra da equipe', (c) => {
+				c.licoes = c.licoes.filter((x) => x.id !== a);
+			});
 			return mostrar(i, telaLicoes(guild, Number(b) || 0, `${icone('lixeira')} Lição apagada.`));
 		}
+		case ID_IAC.memoria:
+			return mostrar(i, telaMemoria(guild));
+		case ID_IAC.memPersonalidade:
+		case ID_IAC.memAtendimento:
+			if (!i.isButton()) return;
+			return i.showModal(modalMemoria(guild.id, acao as keyof typeof CAMPOS_DO_FORMULARIO));
+		case ID_IAC.memVer: {
+			const c = verIa(guild.id);
+			const tudo = `Nome: ${c.nome}\n\n${textoPermanente(guild.id, c).texto || '(a equipe ainda não escreveu nada)'}\n`;
+			await i.reply({
+				content: 'Isto vai inteiro em toda resposta da IA:',
+				files: [new AttachmentBuilder(Buffer.from(tudo, 'utf8'), { name: 'memoria-permanente.txt' })],
+				flags: MessageFlags.Ephemeral,
+			});
+			return;
+		}
+		case ID_IAC.memVersao:
+			if (!i.isStringSelectMenu()) return;
+			return mostrar(i, telaRestaurarMemoria(guild, i.values[0]));
+		case ID_IAC.memRestaurar:
+			return mostrar(i, telaMemoria(guild, restaurarMemoria(guild.id, a, i.user.id) ? sucesso('Versão restaurada.') : aviso('essa versão não existe mais')));
 		case ID_IAC.adicionar:
 			if (!i.isButton()) return;
 			return i.showModal(modalLicao());
@@ -1230,11 +1257,12 @@ async function tratarIa(i: Componente) {
 			return mostrar(i, telaLimpar());
 		case ID_IAC.limparSim: {
 			const c = lerIa(guild.id);
-			c.licoes = [];
+			// As escritas pela equipe são da memória permanente: ficam
+			c.licoes = c.licoes.filter((l) => l.origem === 'manual');
 			c.estilo = '';
 			c.exemplos = [];
 			salvarIa(guild.id, c);
-			return mostrar(i, telaLicoes(guild, 0, `${icone('lixeira')} Tudo o que a IA aprendeu foi apagado.`));
+			return mostrar(i, telaLicoes(guild, 0, `${icone('lixeira')} O que a IA aprendeu sozinha foi apagado. O que a equipe escreveu continua.`));
 		}
 	}
 }
@@ -1245,10 +1273,17 @@ async function tratarModalDaIa(i: ModalSubmitInteraction<'cached'>) {
 	const [, , tipo, licaoId, pagina] = i.customId.split(':');
 	switch (tipo) {
 		case 'ensinar': {
-			const c = lerIa(guild.id);
-			for (const campoDaInfo of ['regras', 'pagamento', 'entrega', 'extras'] as const) c.informacoes[campoDaInfo] = valorDoCampo(i, campoDaInfo).trim().slice(0, MAX_INFORMACAO);
-			salvarIa(guild.id, c);
+			mudarMemoria(guild.id, i.user.id, 'Ensinar a IA', (c) => {
+				for (const campoDaInfo of ['regras', 'pagamento', 'entrega', 'extras'] as const) c.informacoes[campoDaInfo] = valorDoCampo(i, campoDaInfo).trim().slice(0, MAX_INFORMACAO);
+			});
 			return mostrar(i, telaIa(guild, sucesso('Pronto: a IA já usa essas informações nas próximas respostas.')));
+		}
+		case 'mempers':
+		case 'mematend': {
+			const mudou = mudarMemoria(guild.id, i.user.id, tipo === 'mempers' ? 'personalidade' : 'atendimento', (_, m) => {
+				for (const id of CAMPOS_DO_FORMULARIO[tipo]) m.instrucoes[id] = valorDoCampo(i, id).trim().slice(0, CAMPOS_DA_MEMORIA.find((f) => f.id === id)!.max);
+			});
+			return mostrar(i, telaMemoria(guild, mudou ? sucesso('Salvo: já vale na próxima resposta.') : `${icone('info')} Nada mudou.`));
 		}
 		case 'duvidas': {
 			const tipos = [ChannelType.GuildText, ChannelType.GuildAnnouncement] as const;
@@ -1268,8 +1303,10 @@ async function tratarModalDaIa(i: ModalSubmitInteraction<'cached'>) {
 			const porDia = lerInteiro(valorDoCampo(i, 'pordia'), 10, 5000);
 			const erro = !nome ? 'o nome não pode ficar vazio' : porTicket === null ? 'as respostas por ticket vão de 1 a 100' : porDia === null ? 'os pedidos por dia vão de 10 a 5.000' : null;
 			if (erro) return mostrar(i, telaIa(guild, aviso(`não salvei: ${erro}`)));
+			mudarMemoria(guild.id, i.user.id, 'nome', (x) => {
+				x.nome = nome.slice(0, 32);
+			});
 			const c = lerIa(guild.id);
-			c.nome = nome.slice(0, 32);
 			c.limites = { porTicket: porTicket!, porDia: porDia! };
 			salvarIa(guild.id, c);
 			return mostrar(i, telaIa(guild, sucesso('Salvo.')));
@@ -1342,12 +1379,16 @@ async function tratarModalDaIa(i: ModalSubmitInteraction<'cached'>) {
 				const l = c.licoes.find((x) => x.id === licaoId);
 				if (!l) return mostrar(i, telaLicoes(guild, p, aviso('essa lição não existe mais')));
 				// Mexida pela equipe, ela vira uma lição da equipe (nunca sai sozinha)
-				Object.assign(l, { problema, solucao, origem: 'manual', em: Date.now() });
-				salvarIa(guild.id, c);
+				mudarMemoria(guild.id, i.user.id, 'editou uma regra da equipe', (x) => {
+					Object.assign(x.licoes.find((y) => y.id === licaoId)!, { problema, solucao, origem: 'manual', em: Date.now() });
+				});
 				return mostrar(i, telaLicao(guild, l.id, p, sucesso('Lição salva.')));
 			}
-			c.licoes.push({ id: novoIdDeLicao(), problema, solucao, origem: 'manual', em: Date.now() });
-			salvarIa(guild.id, c);
+			// As da equipe nunca saem sozinhas: com o limite cheio delas, a nova não entra
+			if (c.licoes.filter((x) => x.origem === 'manual').length >= MAX_LICOES) return mostrar(i, telaLicoes(guild, 0, aviso(`já são ${MAX_LICOES} lições da equipe: apague uma antes`)));
+			mudarMemoria(guild.id, i.user.id, 'escreveu uma regra da equipe', (x) => {
+				x.licoes.push({ id: novoIdDeLicao(), problema, solucao, origem: 'manual', em: Date.now() });
+			});
 			return mostrar(i, telaLicoes(guild, 0, sucesso('Lição salva: a IA já usa nas próximas respostas.')));
 		}
 		case 'estilo': {

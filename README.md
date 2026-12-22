@@ -232,6 +232,15 @@ Em **/painel → Tickets → IA de atendimento**, o botão de **Atender neste se
 - Ela nunca inventa preço, prazo ou estoque que não esteja no que sabe, nunca pede senha e nunca promete reembolso.
 - **Resumo da IA** (em Gerenciar) resume o ticket para quem vai assumir.
 
+**Memória permanente** (em **/painel → Tickets → IA de atendimento → Memória permanente**): quem ela é e como atende. Vai **inteira em toda resposta**, na primeira mensagem de uma conversa também.
+
+- **Personalidade**: identidade, como tratar os clientes, exemplos de comunicação e regras gerais. **Atendimento**: prioridades, quando mandar para o suporte e como usar os dados da loja. O que a equipe escreve em **Ensinar a IA** e nas **lições** vai junto, até 9.000 letras no total; o que passar disso vai quando tem a ver com a conversa.
+- **Limpar o chat, apagar canais, fechar tickets ou reiniciar o bot não mexe nela.** São coisas separadas: a memória permanente e os conhecimentos ficam no banco do bot (`data/dados.json`); o histórico das conversas são as próprias mensagens do Discord, lidas na hora; e o estado de cada ticket fica com o ticket.
+- Só quem pode usar o painel dos Tickets muda a memória. Ensinar pelo chat não grava nada: a IA avisa que é pelo painel.
+- O painel mostra a **última atualização** (quando e por quem), **Ver tudo** (um arquivo com o que vai em cada resposta) e as **10 últimas versões**, para restaurar.
+- **Apagar o que aprendeu** apaga só o que ela aprendeu sozinha: as lições escritas pela equipe ficam.
+- Quando o bot liga, ele copia o `dados.json` para `dados.json.anterior`. Se o arquivo sumir ou estragar, ele volta para essa cópia sozinho.
+
 **O que ela sabe:**
 
 - **O site da loja**: com a [loja conectada](#3-configurar-e-ligar), ela lê os produtos ativos (com preço e link), os posts do blog e até 10 páginas do site (a inicial, perguntas frequentes, termos, garantia, entrega, contato...). Ela lê de novo a cada 6 horas; **Ler o site de novo** atualiza na hora.
@@ -240,7 +249,7 @@ Em **/painel → Tickets → IA de atendimento**, o botão de **Atender neste se
 
 Em **Ver lições** a equipe vê o que ela aprendeu, edita, apaga, escreve lições novas e corrige o jeito de escrever. Ela guarda até 150 lições: quando passa disso, as aprendidas mais antigas saem primeiro (as escritas pela equipe ficam).
 
-**Canais de dúvidas:** em até 5 canais, a IA responde com o que sabe. Quando não sabe, ela responde *"Não consigo responder essa pergunta. Abra um ticket de atendimento em #canal"* (o canal do primeiro painel ou o que você escolher). As respostas saem sem rodapé.
+**Canais de dúvidas:** em até 5 canais, a IA responde com o que sabe. Antes de mandar para a equipe, ela procura no que sabe e na conversa recente com aquela pessoa (até 8 mensagens das últimas 2 horas que ainda estão no canal), responde a parte que der e pergunta se faltar um detalhe. Quando não sabe mesmo, ela diz isso do jeito dela, com o canal onde abrir o ticket (o do primeiro painel ou o que você escolher). Se a IA falhar por um instante, ela tenta mais 2 vezes, e só então avisa que teve um problema. As respostas saem sem rodapé.
 
 - **Responder todas as mensagens** ligado (o padrão): ela responde toda mensagem do canal, de membros e da equipe, sem precisar marcar o bot: perguntas, um *"oi"*, agradecimentos e respostas a outras pessoas (ela lê a mensagem respondida para entender a conversa). Só ficam sem resposta as mensagens com só emoji ou só a menção de alguém e as respostas da equipe a um membro (essas ela estuda).
 - **Responder todas as mensagens** desligado: ela responde só as perguntas e ignora conversa. A equipe (quem tem o Cargo de Suporte ou pode mexer nos Tickets) só recebe resposta quando marca o bot, por exemplo *"@NomeDoBot quais as formas de pagamento?"*. Quem marca o bot recebe resposta até num *"oi"*.
@@ -251,7 +260,7 @@ Em **Ver lições** a equipe vê o que ela aprendeu, edita, apaga, escreve liç�
 
 **Nome e limites:** o nome com que ela se apresenta, quantas respostas ela dá por ticket antes de chamar a equipe (padrão 20) e quantos pedidos ela faz por dia no servidor (padrão 400), para proteger a conta da API. **Modelo** (só o dono do bot): com o Claude, Claude Opus 5.5 (padrão, o mais capaz), Claude Sonnet 5.5 (mais rápido e barato) ou Claude Haiku 5.5 (o mais barato); se o modelo recusar um pedido, a Anthropic passa o pedido para outro modelo sozinha. Com o Groq, GPT-OSS 120B (padrão, o mais capaz do plano grátis), GPT-OSS 20B ou outro modelo de conversa da chave (os pedidos com imagem vão para o Qwen 3.8 27B, que vê imagens); quando o Groq aposenta um modelo, o bot passa sozinho para o melhor que sobrar.
 
-Com o Claude, o uso é cobrado na conta da Anthropic dona da chave; o bot guarda o que se repete em todo pedido (as instruções e o que ela sabe) para cada resposta sair bem mais barata. Com o Groq, é grátis dentro dos limites do plano: cada pedido é montado sob medida para caber (as regras, a conversa recente e só os trechos do site e do que a equipe ensinou que têm a ver com a conversa), o painel da IA mostra quantos pedidos restam e, quando o limite do dia acaba, a IA chama a equipe até o Groq liberar de novo.
+Com o Claude, o uso é cobrado na conta da Anthropic dona da chave; o bot guarda o que se repete em todo pedido (as instruções e o que ela sabe) para cada resposta sair bem mais barata. Com o Groq, é grátis dentro dos limites do plano: cada pedido é montado sob medida para caber (as regras, a memória permanente inteira, a conversa recente e só os trechos do site e do que a equipe ensinou que têm a ver com a conversa), o painel da IA mostra quantos pedidos restam e, quando o limite do dia acaba, a IA chama a equipe até o Groq liberar de novo.
 
 Para abrir os tickets, o bot precisa de **Gerenciar canais**, **Ver canais**, **Enviar mensagens**, **Ler histórico de mensagens** e **Anexar arquivos**; para adicionar e tirar pessoas e mudar o assunto, também de **Gerenciar cargos**. O painel dos Tickets avisa o que falta. O bot guarda os últimos 300 tickets fechados de cada servidor (para as avaliações e o ranking).
 

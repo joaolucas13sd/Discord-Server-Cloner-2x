@@ -18,6 +18,8 @@ export class ErroDaIa extends Error {
 export interface ParteDoSistema {
 	texto: string;
 	guardar?: boolean;
+	/** A memória permanente: vai sempre inteira (o pedido cresce para ela caber). */
+	permanente?: boolean;
 }
 
 export type Imagem = { url: string };
