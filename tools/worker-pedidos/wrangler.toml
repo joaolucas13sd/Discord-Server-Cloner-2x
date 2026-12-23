@@ -19,4 +19,5 @@ crons = ["23 * * * *"]
 
 # Os segredos NÃO vão aqui:
 #   npx wrangler secret put SEGREDO_BOT
+#   npx wrangler secret put SEGREDO_SITE      (opcional: só para o servidor do site mandar compras assinadas)
 #   npx wrangler secret put DISCORD_WEBHOOK   (opcional: a webhook de reserva)

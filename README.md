@@ -83,6 +83,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Entregas | Produto entregue (nunca o conteúdo) |
 | Sorteios | Enviado, encerrado, cancelado, outro ganhador, prêmio que não chegou, sorteio diário que não saiu |
 | E-mails e códigos | Código entregue, código recusado, pedido ligado ou desligado, caixa conectada ou removida, falha numa caixa, contas e serviços (o código nunca aparece) |
+| Prêmios (Raspadinha Pix e Roleta Robux) | Quatro canais: compras da Raspadinha, compras da Roleta, pagamentos e entregas, estoque de chaves e configuração (a chave Pix nunca aparece inteira) |
 | Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
@@ -109,6 +110,17 @@ O **Gerenciamento de e-mails** acompanha caixas do Gmail e do Outlook, reconhece
 - O código nunca vai para o disco nem para os registros. O histórico mostra o serviço, a caixa, a data, o pedido e quem recebeu.
 
 O passo a passo do Google e da Microsoft e tudo o que o bot não entrega estão em [`docs/emails.md`](docs/emails.md).
+
+### Prêmios: Raspadinha Pix e Roleta Robux
+**Configurações → Prêmios** reconhece as compras dos dois produtos na loja, acha o prêmio no estoque de chaves e guarda o pagamento ou a entrega até a equipe concluir.
+
+- **Reconhecimento:** a cada 30 segundos o bot lê os pedidos pagos pela API da loja. Os resgates feitos na página e compras assinadas pelo servidor do site também entram, pelo Worker.
+- **Valor do prêmio:** é sempre o cadastrado na chave. Se o site mostrar outro, ou a chave não existir, estiver desativada ou já usada, o prêmio vai para **Em análise** e a equipe é avisada.
+- **Reabastecer estoque:** muitas chaves de uma vez, coladas ou por arquivo `.txt`. O bot mostra as novas, as repetidas e as já cadastradas antes de gravar.
+- **Pagamentos:** o bot não transfere dinheiro. **Pago** só entra quando alguém da equipe confirma e digita o valor, e fica gravado quem foi e quando.
+- **Cada chave uma vez só:** a gravação é tudo ou nada, e prêmios nunca são apagados. O arquivo (`data/premios.json`) é cifrado nas partes sensíveis, tem 14 cópias diárias e fica fora do backup do servidor.
+
+O passo a passo, os eventos do site e o que fazer em cada falha estão em [`docs/premios.md`](docs/premios.md).
 
 ### Encomendas do site
 Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).
@@ -819,6 +831,9 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 |---|---|
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
 | Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call), Encomendas do site e Configurações | **Gerenciar servidor** |
+| Prêmios: estoque de chaves, produtos, canais e falhas | **Administrador**, ou os cargos com a função **gestão de prêmios** |
+| Pagamentos e entregas dos prêmios, e ver a chave Pix inteira | **Administrador**, ou os cargos com a função **gestão de prêmios** ou **pagamentos e entregas de prêmios** |
+| Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |
 | `/entregar` | O **dono do bot** e quem ele liberar em cada servidor (administradores, ou administradores e suporte) |

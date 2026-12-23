@@ -1,10 +1,10 @@
-# Worker de pedidos: do formulário "Sob encomenda" ao Discord
+# Worker de pedidos: do site ao Discord
 
-O formulário do site manda o pedido para este Worker da Cloudflare. Ele confere, guarda numa fila e o bot busca a cada 5 segundos, posta no canal da equipe e confirma. Aí o Worker apaga os dados do cliente.
+O formulário "Sob encomenda" manda o pedido para este Worker da Cloudflare. As páginas da raspadinha e da roleta mandam o resgate do prêmio (veja [`docs/premios.md`](../../docs/premios.md)). Ele confere, guarda numa fila e o bot busca a cada 5 segundos, posta no canal da equipe e confirma. Aí o Worker apaga os dados do cliente.
 
 **O formulário do site não muda:** o endereço, os campos e as respostas são os mesmos do Worker que já está no ar.
 
-- Só o site da loja pode enviar (`ALLOWED_ORIGINS`), com armadilha para robôs e limites: 3 por minuto e 10 por hora de cada endereço, 120 por hora no total.
+- Só o site da loja pode enviar (`ALLOWED_ORIGINS`), com armadilha para robôs e limites: 3 por minuto e 10 por hora de cada endereço, 120 por hora no total. Os limites da raspadinha, da roleta e das encomendas são separados.
 - O mesmo pedido enviado duas vezes em 10 minutos conta uma vez só, e cada um tem um ID único.
 - Só o bot lê a fila, com o `SEGREDO_BOT`. O IP e o telefone não ficam escritos nos controles: viram um resumo que não dá para desfazer sem o segredo.
 - Se o bot ficar fora do ar, o pedido espera na fila por até 30 dias. Com `DISCORD_WEBHOOK` gravado, a equipe é avisada pela webhook enquanto isso, e o bot não avisa em dobro quando volta.
@@ -46,7 +46,9 @@ O canal precisa ser só da equipe: se @everyone ou os cargos de membro conseguem
 | Rota | Quem usa | O que faz |
 |---|---|---|
 | `POST /` | O formulário do site | Recebe `{ jogo, descricao, orcamento, nome, whatsapp, pagina, site }`. Responde `{ "ok": true }` ou `{ "erro": "…" }` |
-| `GET /v1/saude` | Qualquer um | `{ "ok": true, "servico": "pedidos", "versao": 2, "pronto": true }` |
+| `GET /v1/saude` | Qualquer um | `{ "ok": true, "servico": "pedidos", "versao": 3, "pronto": true, "compras_assinadas": false }` |
+| `POST /resgate` | As páginas da raspadinha e da roleta | `{ produto, codigo, contato, nome, valor, site }`. Nunca diz se o código vale |
+| `POST /v1/site/premio` | O servidor do site, com assinatura (`SEGREDO_SITE`) | Uma compra confirmada de um dos dois produtos |
 | `GET /v1/bot/fila?depois=&limite=` | O bot (`Authorization: Bearer SEGREDO_BOT`) | Os itens novos da fila e o último número |
 | `POST /v1/bot/confirmar` | O bot | `{ "ate_seq": 12 }`: apaga os dados do que já foi guardado |
 

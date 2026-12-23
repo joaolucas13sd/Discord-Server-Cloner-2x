@@ -820,6 +820,83 @@ export async function pedidosDoDiscord(discordId: string, max = 50): Promise<Ped
 	return (pagina.items ?? []).map(lerPedidoParaPontos).filter((x): x is PedidoParaPontos => !!x && x.status === 'paid');
 }
 
+// ---------- Prêmios (Roleta Robux e Raspadinha Pix) ----------
+
+/** Um pedido com algum dos produtos de prêmio. O que foi entregue e preenchido só vem deles, nunca dos outros itens. */
+export interface PedidoDePremio {
+	id: string;
+	/** Pago, ou com o dinheiro devolvido (tudo ou uma parte). */
+	status: 'paid' | 'refunded';
+	pagoEm: number | null;
+	alteradoEm: string;
+	/** O nome de quem comprou (null sem customers:read). */
+	nome: string | null;
+	banido: boolean;
+	itens: ItemDePremio[];
+}
+export interface ItemDePremio {
+	id: string;
+	produtoId: string;
+	/** Quanto cada unidade custou, em centavos (com o desconto e a taxa, se o pedido só tem ela). */
+	pago: number;
+	quantidade: number;
+	/** O que a loja entregou. É sigiloso: nunca vai para registro nenhum. */
+	entregas: { id: string; conteudo: string }[];
+	/** Os campos extras do checkout (valor null sem customers:read). */
+	campos: { nome: string; valor: string | null }[];
+}
+
+const objetos = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
+
+export function lerPedidoDePremio(bruto: unknown, produtos: ReadonlySet<string>): PedidoDePremio | null {
+	const [p] = objetos([bruto]);
+	const id = texto(p?.id);
+	const alteradoEm = texto(p?.updated_at);
+	const status = p?.payment_status === 'paid' ? 'paid' : p?.payment_status === 'refunded' || p?.payment_status === 'partially_refunded' ? 'refunded' : null;
+	if (!id || !status || !alteradoEm || !Number.isFinite(Date.parse(alteradoEm))) return null;
+	const linhas = objetos(p.line_items);
+	const total = inteiro(p.amount_total);
+	const itens = linhas.flatMap((l): ItemDePremio[] => {
+		const produtoId = texto(l.product_id);
+		const itemId = texto(l.id);
+		if (!produtoId || !itemId || !produtos.has(produtoId)) return [];
+		const quantidade = Math.max(1, inteiro(l.quantity) ?? 1);
+		return [
+			{
+				id: itemId,
+				produtoId,
+				pago: Math.max(0, linhas.length === 1 && quantidade === 1 && total !== null ? total : (inteiro(l.unit_amount) ?? 0)),
+				quantidade,
+				entregas: objetos(l.deliveries).flatMap((d) => (texto(d.id) && typeof d.content === 'string' ? [{ id: texto(d.id)!, conteudo: d.content }] : [])),
+				campos: objetos(l.checkout_fields).map((c) => ({ nome: texto(c.name) ?? '', valor: texto(c.value) })),
+			},
+		];
+	});
+	const pagoEm = Date.parse(texto(p.paid_at) ?? '');
+	const [cliente] = objetos([p.customer]);
+	return { id, status, pagoEm: Number.isFinite(pagoEm) ? pagoEm : null, alteradoEm, nome: texto(cliente?.name), banido: p.customer_banned === true, itens };
+}
+
+/** Os pedidos pagos e reembolsados alterados depois de `depois`, do mais antigo para o mais novo. Só leitura (orders:read). */
+export async function pedidosDePremios(depois: string, cursor: string | null, produtos: ReadonlySet<string>): Promise<PaginaDaLoja<PedidoDePremio>> {
+	const params: Record<string, string | number> = { payment_status: 'paid,refunded,partially_refunded', order_by: 'updated_at', page_size: 100, updated_after: depois };
+	if (cursor) params.cursor = cursor;
+	const pagina = await pedir<{ items?: unknown[]; next_cursor?: string | null }>('/orders', params, chaveDaLoja(), 'orders:read');
+	const itens = (pagina.items ?? []).map((x) => lerPedidoDePremio(x, produtos)).filter((x): x is PedidoDePremio => !!x);
+	return { itens, proxima: pagina.items?.length ? (pagina.next_cursor ?? null) : null };
+}
+
+/** Um pedido pelo id; null se a loja não tem, ou se ele não foi pago. Só leitura (orders:read). */
+export async function buscarPedidoDePremio(id: string, produtos: ReadonlySet<string>): Promise<PedidoDePremio | null> {
+	if (!/^ord_[A-Za-z0-9]{1,64}$/.test(id)) return null;
+	try {
+		return lerPedidoDePremio(await pedir<unknown>(`/orders/${id}`, {}, chaveDaLoja(), 'orders:read'), produtos);
+	} catch (e) {
+		if (e instanceof ErroDaLoja && (e.extras.status === 404 || e.extras.status === 400)) return null;
+		throw e;
+	}
+}
+
 // ---------- Blog (base de conhecimento da IA de atendimento) ----------
 
 export interface PostDoBlog {

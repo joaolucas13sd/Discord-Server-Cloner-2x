@@ -12,6 +12,7 @@ import { abrirFormulario } from '../dm/comando';
 import { painelEmails } from '../emails/painel';
 import { painelEncomendas } from '../encomendas/painel';
 import { painelEstoque } from '../estoque/comando';
+import { painelDeEntrada } from '../premios/painel';
 import { painelProdutos } from '../loja/painel';
 import { funcoesLiberadas, painelSemPermissao, podeUsar } from '../permissoes';
 import { painelProtecao } from '../protecao/hub';
@@ -95,6 +96,7 @@ async function tratarPainel(i: Componente) {
 			return trocar(painelIcones({ voltar: true }));
 		case 'configuracoes':
 			if (podeUsar(i.member, 'configuracoes', i.memberPermissions)) return trocar(painelConfiguracoes(i.member, i.memberPermissions));
-			return trocar(podeUsar(i.member, 'emails', i.memberPermissions) ? painelEmails(i.member) : painelEncomendas(i.member));
+			if (podeUsar(i.member, 'emails', i.memberPermissions)) return trocar(painelEmails(i.member));
+			return trocar(podeUsar(i.member, 'encomendas', i.memberPermissions) ? painelEncomendas(i.member) : painelDeEntrada(i.member));
 	}
 }

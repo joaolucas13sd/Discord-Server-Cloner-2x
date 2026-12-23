@@ -17,6 +17,8 @@ import * as emails from './emails/painel';
 import { tratarEntrega } from './emails/entrega';
 import { tratarAviso } from './encomendas/canal';
 import * as encomendas from './encomendas/painel';
+import * as premiosPagamentos from './premios/pagamentos';
+import * as premios from './premios/painel';
 import * as entregas from './entregas/comando';
 import * as estoque from './estoque/comando';
 import * as leiloes from './leilao/comando';
@@ -82,6 +84,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	{ tratarComponente: tratarEntrega },
 	encomendas,
 	{ tratarComponente: tratarAviso },
+	premios,
+	premiosPagamentos,
 	entregas,
 ];
 
@@ -128,6 +132,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	eml: ['emails'],
 	// Encomendas: "ens" (os botões do aviso no canal) confere sozinho se é da equipe
 	enc: ['encomendas'],
+	// Prêmios: "prp" (pagamentos e entregas, também no aviso do canal) confere sozinho a função
+	prm: ['premios'],
 };
 
 /** A função que falta para usar esse customId, ou null se a pessoa pode usar. */
