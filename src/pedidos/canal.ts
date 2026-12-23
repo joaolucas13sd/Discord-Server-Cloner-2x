@@ -4,11 +4,12 @@ import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar } from '../util/discord';
-import { botao, canalDeTexto, container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
+import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { canalDe, estaLigado, eventoDoAviso, mudarPedidos, verPedidos, type Aviso } from './dados';
 import { CANAIS, NOME_DO_STATUS, ehConclusao, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
 import { ID_PLP } from './ids';
+import { aberturaDaRoleta, dadosDaRoleta, momentoDaRoleta, type MomentoDaRoleta } from './roleta';
 
 /** Os avisos nos canais: o que cada um diz, para onde vai e as novas tentativas. */
 
@@ -51,10 +52,10 @@ function linkDaGamepass(link: string | null): string | null {
 	return /^https:\/\/(www\.)?roblox\.com\/[^\s<>()]+$/i.test(link) ? `<${link}>` : `${escrito(link.replace(/^https?:\/\//i, ''), 150)} (link fora do Roblox: não abra)`;
 }
 
-/** Os dados do pedido. A chave Pix sai sempre escondida, e nada do que o cliente escreveu vira formatação. */
-export function camposDoPedido(p: Pedido, quando?: number): string {
+/** Os dados do pedido (rótulo e valor). A chave Pix sai sempre escondida, e nada do que o cliente escreveu vira formatação. */
+function dadosDoPedido(p: Pedido, quando?: number): [string, string][] {
 	const { cliente, roblox, gamepass: g, premio, pix } = p;
-	const usuario = roblox.usuario && `@${escrito(roblox.usuario, 40)}`;
+	const usuario = roblox.usuario && emCodigo(roblox.usuario, 40);
 	const campos: [string, string | null][] = [
 		['CLIENTE', [cliente.discordId && `<@${cliente.discordId}>`, cliente.nome && escrito(cliente.nome, 80), cliente.email && escrito(cliente.email, 80)].filter(Boolean).join(' · ') || NADA],
 		p.categoria === 'raspadinha'
@@ -78,17 +79,30 @@ export function camposDoPedido(p: Pedido, quando?: number): string {
 		['COMPROVANTE', p.atendimento.comprovante && escrito(p.atendimento.comprovante, 300)],
 		['STATUS', escrito(p.statusTexto, 120)],
 	];
-	return campos.flatMap(([rotulo, valor]) => (valor ? [`**${rotulo}**\n${valor}`] : [])).join('\n');
+	return campos.filter((c): c is [string, string] => !!c[1]);
+}
+export const camposDoPedido = (p: Pedido, quando?: number) =>
+	dadosDoPedido(p, quando)
+		.map(([rotulo, valor]) => `**${rotulo}**\n${valor}`)
+		.join('\n');
+
+/** A Roleta tem mensagem festiva, menos quando algo está errado com o pedido. */
+export function momentoFestivo(e: Evento): MomentoDaRoleta | null {
+	const p = e.pedido;
+	if (p.categoria !== 'roleta' || !/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || naoLocalizado(p) || corDoPedido(p) === COR.vermelho) return null;
+	return momentoDaRoleta(p, e.tipo.endsWith('_RESULT_GENERATED'));
 }
 
-export function mensagemDoEvento(e: Evento) {
+/** `vez`: qual das frases da Roleta usar. */
+export function mensagemDoEvento(e: Evento, vez = 0) {
 	const [nome, t] = titulo(e);
 	const p = e.pedido;
 	const entrega = e.tipo.endsWith('_UPDATED') || e.tipo === 'GAMEPASS_TICKET_OPENED';
+	const quando = entrega ? e.em : (p.pagoEm ?? p.criadoEm ?? e.em);
+	const festa = momentoFestivo(e);
+	const rotulo = `${icone(e.teste ? 'teste' : nome)} ${e.teste ? 'TESTE · ' : ''}${t}`;
 	const itens: ItemDoContainer[] = [
-		texto(`## ${icone(e.teste ? 'teste' : nome)} ${e.teste ? 'TESTE · ' : ''}${t}`),
-		separador(),
-		texto(camposDoPedido(p, entrega ? e.em : (p.pagoEm ?? p.criadoEm ?? e.em))),
+		...(festa ? [...aberturaDaRoleta(p, festa, vez, rotulo), texto(dadosDaRoleta(dadosDoPedido(p, quando)))] : [texto(`## ${rotulo}`), separador(), texto(camposDoPedido(p, quando))]),
 		...(e.substitui ? [texto(`-# ${icone('info')} Substitui o pedido provisório #${e.substitui}.`)] : []),
 		...(e.teste ? [texto(`-# ${icone('info')} Mensagem de teste: nenhum cliente comprou nada.`)] : [linha(botao(`${ID_PLP.abrir}:${p.numero}`, 'Abrir pedido', { estilo: ButtonStyle.Primary, emoji: icone('olho') }))]),
 	];
@@ -143,9 +157,12 @@ async function postarUm(guild: Guild, a: Readonly<Aviso>): Promise<string | null
 	const problema = problemaDoCanalDePedido(guild, a.canal);
 	if (problema) return problema;
 	const canal = canalDeTexto(guild, canalDe(guild.id, a.canal))!;
+	const festa = momentoFestivo(e);
+	const vez = (festa && verPedidos().falas?.[festa]) || 0;
 	try {
 		// O código é o mesmo para o mesmo evento: se eu cair entre mandar e gravar, o Discord não repete
-		await mandar(canal, mensagemDoEvento(e), { codigo: codigoDe('pedido-da-loja', a.id, canal.id) });
+		await mandar(canal, mensagemDoEvento(e, vez), { codigo: codigoDe('pedido-da-loja', a.id, canal.id) });
+		if (festa) mudarPedidos((d) => void (d.falas[festa] = vez + 1));
 		if (e.teste) testesPostados.set(a.canal, Date.now());
 		return null;
 	} catch (erro) {

@@ -5,7 +5,7 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { formatarPreco } from '../loja/ereemby';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar, sumiu } from '../util/discord';
-import { botao, canalDeTexto, container, linha, separador, texto } from '../util/ui';
+import { botao, canalDeTexto, container, emCodigo, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { SEM_MUDANCA, canaisDosPremios, ganhadorDo, premios, transacao, type CanalDosPremios, type Premio, type StatusDoPremio } from './banco';
 import { ICONE_DO_PRODUTO, NOME_DO_PRODUTO, contatoEscondido, formatarValor, numeroDaChave, numeroDoPremio, type TipoDePremio } from './formatos';
@@ -56,7 +56,7 @@ export function camposDoPremio(p: Readonly<Premio>): string {
 	const linhas: [string, string][] = [
 		['ID do pedido', p.pedidoId ? `\`${p.pedidoId}\`` : 'nenhuma compra encontrada'],
 		['Cliente', g.nome ? escrito(g.nome, 80) : 'Não informado'],
-		[p.tipo === 'pix' ? 'Chave Pix informada' : 'Usuário do Roblox', escrito(contatoEscondido(p.tipo, g.contato), 80)],
+		p.tipo === 'pix' ? ['Chave Pix informada', escrito(contatoEscondido(p.tipo, g.contato), 80)] : ['Usuário do Roblox', g.contato ? emCodigo(g.contato, 40) : escrito(contatoEscondido(p.tipo, g.contato), 80)],
 		...(p.tipo === 'pix' || p.final ? ([['Chave premiada', p.chave === null ? (p.final ? `não cadastrada (final ${p.final})` : 'não identificada') : `${numeroDaChave(p.chave)} (final ${p.final})`]] as [string, string][]) : []),
 		[p.tipo === 'pix' ? 'Valor do prêmio' : 'Prêmio', formatarValor(p.tipo, p.valor)],
 		['Valor pago', p.pago === null ? 'não informado' : formatarPreco(p.pago)],

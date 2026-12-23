@@ -91,6 +91,9 @@ export const painel = (...components: Painel['components']): Painel => ({
 });
 
 export const FLAGS_PAINEL = MessageFlags.IsComponentsV2;
+/** Um texto de fora entre crases: tocar nele copia, e nada dele vira formatação. */
+export const emCodigo = (t: string, max: number) => `\`${t.replace(/[`\s]+/g, ' ').trim().slice(0, max) || '?'}\``;
+
 export const FLAGS_PAINEL_NOVO = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 
 /** Botões e menus de um painel. */

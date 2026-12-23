@@ -28,6 +28,12 @@ As chamadas usam o módulo da loja, `src/pedidos/rdn-loja.mjs`, sem nenhuma muda
 
 Pedido criado e ainda sem pagamento só fica registrado. **Pedido não localizado** avisa em vermelho: confira o código antes de entregar. Canal desligado continua registrando, sem mensagem. Canal sem escolha ou com problema guarda os avisos até resolver.
 
+O usuário do Roblox sai entre crases, para copiar com um toque.
+
+### Mensagens da Roleta
+
+A participação paga e o resultado do giro têm mensagens festivas. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada momento). Os textos ficam em `src/pedidos/roleta.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). Pedido não localizado, cancelado ou reembolsado sai sem festa, em vermelho.
+
 ## Status
 
 | Categoria | Caminho | Quem muda |

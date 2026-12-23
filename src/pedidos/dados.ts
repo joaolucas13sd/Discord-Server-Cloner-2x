@@ -52,8 +52,10 @@ interface DadosDosPedidos {
 	vistos: string[];
 	avisos: Aviso[];
 	pedidos: Record<string, PedidoGuardado>;
+	/** Quantas mensagens da Roleta já saíram, por momento: cada uma usa uma frase diferente da anterior. */
+	falas: Record<string, number>;
 }
-const padrao = (): DadosDosPedidos => ({ url: null, segredo: null, guildId: null, ultimoEvento: null, vistos: [], avisos: [], pedidos: {} });
+const padrao = (): DadosDosPedidos => ({ url: null, segredo: null, guildId: null, ultimoEvento: null, vistos: [], avisos: [], pedidos: {}, falas: {} });
 export const verPedidos = (): Readonly<DadosDosPedidos> => verModulo<DadosDosPedidos>(GLOBAL, MODULO) ?? padrao();
 export const mudarPedidos = (f: (d: DadosDosPedidos) => void) => mudarModulo(GLOBAL, MODULO, padrao, f);
 
