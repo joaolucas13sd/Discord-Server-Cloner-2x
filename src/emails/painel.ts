@@ -31,7 +31,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { cancelarConexao, comecarConexao, conexaoComecada, removerCaixa, terminarComGoogle, terminarComMicrosoft, type Resultado } from './conectar';
+import { cancelarConexao, comecarConexao, conectarPeloLink, conexaoComecada, removerCaixa, terminarComGoogle, terminarComMicrosoft, trocarLink, type Resultado } from './conectar';
 import {
 	MAX_CAIXAS,
 	MAX_CONTAS,
@@ -40,6 +40,7 @@ import {
 	acharConta,
 	aplicativoDe,
 	auditar,
+	erroDaConta,
 	lerEmails,
 	mudarEmails,
 	nomeDoServico,
@@ -58,6 +59,7 @@ import { mensagemDoCodigo, nomeDoPedido, recusaDoPedido } from './entrega';
 import { ID_EML } from './ids';
 import { PROVEDORES, lerCaixa, ultimaLeitura } from './monitor';
 import { ErroDoEmail, type ProvedorId } from './provedores/comum';
+import { EXEMPLO_DE_LINK } from './provedores/site';
 import { MAX_SERVICOS, descreverTamanhos, ehPronto, lerDominios, lerPalavras, lerTamanhos, type Servico } from './servicos';
 
 /**
@@ -145,8 +147,9 @@ export function painelEmails(member: GuildMember, aviso?: string): Painel {
 			texto(
 				[
 					'**Para começar:**',
-					`${icone('seta')} O dono do bot configura o Google ou a Microsoft em **Aplicativos** (uma vez só).`,
-					`${icone('seta')} Em **Conectar caixa**, o dono da caixa autoriza na página oficial. Eu nunca peço a senha.`,
+					`${icone('seta')} Tem só o **link** da caixa, dado pelo fornecedor? Vá direto em **Conectar caixa → Link do site**.`,
+					`${icone('seta')} Para Gmail e Outlook, o dono do bot configura o Google ou a Microsoft em **Aplicativos** (uma vez só).`,
+					`${icone('seta')} Depois, em **Conectar caixa**, o dono da caixa autoriza na página oficial. Eu nunca peço a senha.`,
 					`${icone('seta')} Na caixa, cadastre as contas (Disney+, Netflix...) e o e-mail de cada uma.`,
 					`${icone('seta')} No ticket do cliente, use **Painel Staff → Conta e códigos** para ligar o pedido dele à conta.`,
 				].join('\n'),
@@ -175,7 +178,7 @@ export function painelEmails(member: GuildMember, aviso?: string): Painel {
 
 function telaConectar(aviso?: string): Painel {
 	const tem = { google: !!aplicativoDe('google'), microsoft: !!aplicativoDe('microsoft') };
-	const falta = (p: ProvedorId) => (tem[p] ? '' : ' · falta configurar em **Aplicativos**');
+	const falta = (p: keyof typeof tem) => (tem[p] ? '' : ' · falta configurar em **Aplicativos**');
 	return painel(
 		container([
 			texto(
@@ -186,14 +189,16 @@ function telaConectar(aviso?: string): Painel {
 					'',
 					`${icone('email')} **Gmail** e Google Workspace${falta('google')}`,
 					`${icone('email')} **Outlook**, Hotmail e Microsoft 365${falta('microsoft')}`,
+					`${icone('link')} **Link do site**: a caixa que o fornecedor da conta mostra em ${EXEMPLO_DE_LINK.replace('https://', '').replace(/[^/]+$/, '…')}`,
 					'',
-					`-# ${icone('cadeado')} O dono da caixa autoriza na página do Google ou da Microsoft, só para leitura, e pode tirar a autorização quando quiser. Eu nunca peço nem guardo a senha.`,
+					`-# ${icone('cadeado')} No Gmail e no Outlook, o dono da caixa autoriza na página do Google ou da Microsoft, só para leitura, e pode tirar a autorização quando quiser. Eu nunca peço nem guardo a senha.`,
 					`-# ${icone('info')} A conta usa um e-mail de outro provedor? Configure nele o encaminhamento automático para um Gmail ou Outlook e conecte esse.`,
 				].join('\n'),
 			),
 			linha(
 				botao(`${ID_EML.com}:google`, 'Gmail', { estilo: ButtonStyle.Primary, desativado: !tem.google }),
 				botao(`${ID_EML.com}:microsoft`, 'Outlook', { estilo: ButtonStyle.Primary, desativado: !tem.microsoft }),
+				botao(`${ID_EML.com}:site`, 'Link do site', { estilo: ButtonStyle.Primary, emoji: icone('link') }),
 				voltarPara(ID_EML.inicio),
 			),
 		]),
@@ -202,10 +207,30 @@ function telaConectar(aviso?: string): Painel {
 
 const modal = (nome: string, titulo: string) => new ModalBuilder().setCustomId(`${ID_EML.modal}:${nome}`).setTitle(titulo.slice(0, 45));
 
+const autorizo = () => rotulo('Tenho autorização', 'Sou o dono desta caixa ou tenho a autorização expressa dele para ler e encaminhar os códigos.').setCheckboxComponent(new CheckboxBuilder().setCustomId('autorizo').setDefault(false));
+const escolherServico = (d: DadosDosEmails, atual?: string) =>
+	new StringSelectMenuBuilder()
+		.setCustomId('servico')
+		.setRequired(true)
+		.addOptions(servicosDe(d).slice(0, 25).map((s) => opcao(s.id, encurtar(s.nome, 90), { padrao: s.id === atual })));
+
+/** A caixa do fornecedor: conecta e cadastra a conta de uma vez. Com a caixa, só troca o link. */
+const modalSite = (d: DadosDosEmails, caixa?: Readonly<Caixa>) =>
+	modal(`site:${caixa?.id ?? ''}`, caixa ? 'Trocar o link da caixa' : 'Conectar pelo link').addLabelComponents(
+		...(caixa
+			? []
+			: [
+					rotulo('Serviço', 'De qual streaming é a conta.').setStringSelectMenuComponent(escolherServico(d)),
+					rotulo('E-mail da conta', 'O que a pessoa digita para entrar no serviço. A senha não é necessária.').setTextInputComponent(campo('endereco', { max: 120, obrigatorio: true })),
+				]),
+		rotulo('Link da caixa de e-mail', 'Quem tem o link lê a caixa: ele fica cifrado e não aparece mais.').setTextInputComponent(campo('link', { max: 200, obrigatorio: true, dica: EXEMPLO_DE_LINK })),
+		autorizo(),
+	);
+
 const modalConectar = (p: ProvedorId, caixa?: Readonly<Caixa>) =>
 	modal(`conectar:${p}:${caixa?.id ?? ''}`, `${caixa ? 'Reconectar' : 'Conectar'} ${PROVEDORES[p].nome}`).addLabelComponents(
 		...(caixa ? [] : [rotulo('Nome da caixa no painel', 'Para você reconhecer. Vazio = o próprio endereço.').setTextInputComponent(campo('nome', { max: 60, dica: 'Ex.: Contas de streaming 1' }))]),
-		rotulo('Tenho autorização', 'Sou o dono desta caixa ou tenho a autorização expressa dele para ler e encaminhar os códigos.').setCheckboxComponent(new CheckboxBuilder().setCustomId('autorizo').setDefault(false)),
+		autorizo(),
 	);
 
 function telaAutorizar(guildId: string, userId: string, aviso?: string): Painel {
@@ -316,12 +341,7 @@ function telaCaixa(member: GuildMember, caixaId: string, aviso?: string): Painel
 
 function modalConta(d: DadosDosEmails, caixa: Readonly<Caixa>, conta?: Readonly<Caixa['contas'][number]>) {
 	return modal(conta ? `contaed:${conta.id}` : `conta:${caixa.id}`, conta ? 'Editar conta' : 'Adicionar conta').addLabelComponents(
-		rotulo('Serviço').setStringSelectMenuComponent(
-			new StringSelectMenuBuilder()
-				.setCustomId('servico')
-				.setRequired(true)
-				.addOptions(servicosDe(d).slice(0, 25).map((s) => opcao(s.id, encurtar(s.nome, 90), { padrao: s.id === conta?.servicoId }))),
-		),
+		rotulo('Serviço').setStringSelectMenuComponent(escolherServico(d, conta?.servicoId)),
 		rotulo('E-mail cadastrado no serviço', 'O endereço que a pessoa digita para entrar. É para ele que o código é enviado.').setTextInputComponent(campo('endereco', { max: 120, obrigatorio: true, valor: conta?.endereco ?? caixa.endereco })),
 	);
 }
@@ -724,7 +744,7 @@ const DE_ADMIN = new Set<string>(
 		ID_EML.contaNova, ID_EML.contaEditar, ID_EML.contaRemover, ID_EML.contaRemoverSim, ID_EML.servicoNovo, ID_EML.servicoEditar, ID_EML.servicoVoltar, ID_EML.regras,
 	].map((id) => id.split(':')[1]),
 );
-const MODAIS_DE_ADMIN = new Set(['conectar', 'colar', 'conta', 'contaed', 'renomear', 'servico', 'regras']);
+const MODAIS_DE_ADMIN = new Set(['conectar', 'site', 'colar', 'conta', 'contaed', 'renomear', 'servico', 'regras']);
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('eml:')) return false;
@@ -780,7 +800,7 @@ async function tratarBotao(i: Componente) {
 		case ID_EML.reconectar: {
 			const c = acharCaixa(d, a);
 			if (!c || !i.isButton()) return mostrar(i, painelEmails(member, SUMIU()));
-			return i.showModal(modalConectar(c.provedor, c));
+			return i.showModal(c.provedor === 'site' ? modalSite(d, c) : modalConectar(c.provedor, c));
 		}
 		case ID_EML.remover: {
 			const c = acharCaixa(d, a);
@@ -803,6 +823,7 @@ async function tratarBotao(i: Componente) {
 			const provedor = acharCaixa(d, a)?.provedor;
 			const r = await removerCaixa(guild, i.user.id, a);
 			if (!r) return mostrar(i, painelEmails(member, SUMIU()));
+			if (provedor === 'site') return mostrar(i, painelEmails(member, bom('Caixa removida e link apagado. No site do fornecedor o link continua funcionando: se precisar, peça para ele trocar.')));
 			const onde = provedor === 'google' ? 'https://myaccount.google.com/connections' : 'https://account.live.com/consent/Manage';
 			return mostrar(i, painelEmails(member, bom(`Caixa removida.${r.revogada ? ' A autorização também foi cancelada no Google.' : ` Para cancelar a autorização também no provedor, o dono da caixa usa [esta página](${onde}).`}`)));
 		}
@@ -810,6 +831,7 @@ async function tratarBotao(i: Componente) {
 		case ID_EML.conectar:
 			return mostrar(i, telaConectar());
 		case ID_EML.com:
+			if (a === 'site' && i.isButton()) return i.showModal(modalSite(d));
 			if ((a !== 'google' && a !== 'microsoft') || !i.isButton()) return mostrar(i, telaConectar());
 			return i.showModal(modalConectar(a));
 		case ID_EML.colar:
@@ -977,6 +999,14 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 				return mostrar(i, b ? telaCaixa(member, b, ruim(e.message)) : telaConectar(ruim(e.message)));
 			}
 		}
+		case 'site': {
+			const voltar = (aviso: string) => mostrar(i, a ? telaCaixa(member, a, aviso) : telaConectar(aviso));
+			if (!marcado(i, 'autorizo')) return voltar(ruim('marque que você é o dono da caixa ou tem a autorização dele'));
+			await i.deferUpdate();
+			const r = a ? await trocarLink(guild, i.user.id, a, ler('link')) : await conectarPeloLink(guild, i.user.id, { link: ler('link'), servicoId: i.fields.getStringSelectValues('servico')[0] ?? '', endereco: ler('endereco').toLowerCase() });
+			if ('erro' in r) return voltar(ruim(r.erro));
+			return mostrar(i, telaCaixa(member, r.caixaId, [bom(a ? 'Link trocado.' : 'Caixa conectada e conta cadastrada. Agora ligue o pedido do cliente: abra a conta aqui embaixo ou use **Painel Staff → Conta e códigos** no ticket dele.'), ...(r.aviso ? [ruim(r.aviso)] : [])].join('\n')));
+		}
 		case 'colar':
 			await i.deferUpdate();
 			return mostrar(i, depoisDeAutorizar(i, await terminarComGoogle(guild, i.user.id, ler('endereco'))));
@@ -997,10 +1027,8 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			const voltar = (aviso: string) => mostrar(i, achada ? telaConta(member, a, aviso) : telaCaixa(member, caixa.id, aviso));
 			const servicoId = i.fields.getStringSelectValues('servico')[0] ?? '';
 			const endereco = ler('endereco').toLowerCase();
-			if (!servicosDe(d).some((s) => s.id === servicoId)) return voltar(ruim('escolha um serviço'));
-			if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,24}$/.test(endereco)) return voltar(ruim('esse e-mail não parece certo'));
-			// O mesmo endereço no mesmo serviço em duas contas dividiria os códigos sem querer
-			if (d.caixas.some((c) => c.contas.some((k) => k.servicoId === servicoId && k.endereco === endereco && k.id !== achada?.conta.id))) return voltar(ruim('essa conta já está cadastrada'));
+			const erro = erroDaConta(d, servicoId, endereco, achada?.conta.id);
+			if (erro) return voltar(ruim(erro));
 			if (!achada && caixa.contas.length >= MAX_CONTAS) return voltar(ruim(`são até ${MAX_CONTAS} contas por caixa`));
 			mudarEmails(guildId, (x) => {
 				const c = acharCaixa(x, caixa.id)!;

@@ -119,6 +119,13 @@ export function acharConta(d: Readonly<DadosDosEmails> | undefined, contaId: str
 	return undefined;
 }
 
+/** O mesmo endereço no mesmo serviço em duas contas dividiria os códigos sem querer. */
+export function erroDaConta(d: Readonly<DadosDosEmails>, servicoId: string, endereco: string, menos?: string): string | null {
+	if (!servicosDe(d).some((s) => s.id === servicoId)) return 'escolha um serviço';
+	if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,24}$/.test(endereco)) return 'esse e-mail não parece certo';
+	return d.caixas.some((c) => c.contas.some((k) => k.servicoId === servicoId && k.endereco === endereco && k.id !== menos)) ? 'essa conta já está cadastrada' : null;
+}
+
 // ---------- Serviços ----------
 
 /** Os serviços deste servidor: os prontos (com as mudanças daqui) e os criados. */

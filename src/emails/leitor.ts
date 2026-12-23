@@ -86,6 +86,9 @@ const SENSIVEIS = [
 /** "Se você não pediu, troque a senha": é o aviso de rodapé, e não o assunto da mensagem. */
 const AVISO_COMUM = /\b(se (voce |vc |isso |isto )?nao|caso (voce |nao )|if (you|this|it) (did|didn|was|wasn|do|don|have|haven)|didn.?t (request|make|try)|nao (foi voce|solicitou|pediu)|si no|nunca|never|nao compartilhe|do not share)/;
 
+/** "Identificamos um novo login": só avisa, nunca traz código. O conselho de trocar a senha não faz dela um pedido de troca. */
+const AVISO_DE_LOGIN = /\b(nov[oa] (login|acesso|dispositivo|conexao)|new (login|sign-?in|device)|nuevo (inicio de sesion|dispositivo))\b/;
+
 const temFrase = (texto: string, frases: readonly string[]) => frases.some((f) => new RegExp(`(^|[^a-z0-9])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(texto));
 
 function ehSensivel(s: Servico, assunto: string, corpo: string): boolean {
@@ -163,7 +166,7 @@ function validade(normal: string): number {
 export function lerMensagem(s: Servico, assunto: string, corpo: string): Leitura {
 	const a = arrumar(assunto);
 	const c = arrumar(corpo);
-	if (ehSensivel(s, simples(a), simples(c))) return { tipo: 'bloqueada' };
+	if (ehSensivel(s, simples(a), simples(c))) return { tipo: AVISO_DE_LOGIN.test(simples(a)) && !ehSensivel(s, simples(a), '') ? 'sem_codigo' : 'bloqueada' };
 	const pontos = new Map<string, number>();
 	for (const [texto, extra] of [
 		[a, 1],

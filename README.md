@@ -104,7 +104,7 @@ Para o registro de saída mostrar a data de entrada e os cargos de quem entrou a
 Mostra o que impede cada módulo de funcionar: um canal ou cargo apagado, uma permissão que falta, um cargo acima do cargo do bot, o último erro. O `/painel` avisa quando há algum problema.
 
 ### E-mails
-O **Gerenciamento de e-mails** acompanha caixas do Gmail e do Outlook, reconhece os códigos de verificação (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os serviços que você adicionar) e entrega o código ao cliente, só para ele, dentro do ticket.
+O **Gerenciamento de e-mails** acompanha caixas do Gmail, do Outlook e as que o fornecedor da conta mostra por um link (hdbsoftware.com.br), reconhece os códigos de verificação (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os serviços que você adicionar) e entrega o código ao cliente, só para ele, dentro do ticket.
 
 - O dono da caixa autoriza na página oficial (OAuth 2.0), só para leitura. O bot nunca pede a senha.
 - A equipe liga o pedido pago do cliente à conta que ele recebeu, em **Painel Staff → Conta e códigos** no ticket. O cliente toca em **Pegar código** ou escreve que precisa do código.

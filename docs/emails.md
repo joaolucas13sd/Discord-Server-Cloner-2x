@@ -2,7 +2,7 @@
 
 O bot acompanha caixas de e-mail autorizadas, reconhece os códigos de verificação dos serviços (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os que você adicionar) e entrega cada código ao cliente certo, dentro do ticket dele. Fica em **/painel → Configurações → E-mails**.
 
-O bot **nunca pede nem guarda a senha** do e-mail. O dono da caixa autoriza na página oficial do Google ou da Microsoft, só para leitura, e pode cancelar quando quiser.
+O bot **nunca pede nem guarda a senha** do e-mail. No Gmail e no Outlook, o dono da caixa autoriza na página oficial do Google ou da Microsoft, só para leitura, e pode cancelar quando quiser.
 
 ## Antes de começar
 
@@ -40,11 +40,11 @@ O app não precisa passar pela verificação do Google para poucas caixas (até 
 
 ### E-mail de outro provedor
 
-O bot só lê caixas do Google e da Microsoft. Se a conta usa outro provedor (um domínio próprio, por exemplo), configure nele o **encaminhamento automático** para um Gmail ou Outlook e conecte esse. Cadastre a conta com o e-mail original: o bot usa o endereço para o qual o serviço escreveu.
+Fora o link do fornecedor (abaixo), o bot só lê caixas do Google e da Microsoft. Se a conta usa outro provedor (um domínio próprio, por exemplo), configure nele o **encaminhamento automático** para um Gmail ou Outlook e conecte esse. Cadastre a conta com o e-mail original: o bot usa o endereço para o qual o serviço escreveu.
 
-### Caixa que você abre pelo link de outro site
+### Caixa que você abre pelo link do fornecedor
 
-Alguns fornecedores dão só um link para ver a caixa no site deles. O bot não lê por esse link: ele precisa que o dono da caixa autorize na página do Google ou da Microsoft, com o e-mail e a senha dela. Se você não tem esses dados, peça ao fornecedor.
+Alguns fornecedores dão só um link para ver a caixa no site deles. O bot lê as do `hdbsoftware.com.br/email/…`, sem aplicativo do Google nem da Microsoft: veja "Link do site" no passo 2. Outro site precisa ser programado, porque cada um funciona de um jeito.
 
 ## 2. Conectar uma caixa
 
@@ -52,6 +52,12 @@ Alguns fornecedores dão só um link para ver a caixa no site deles. O bot não 
 
 - **Gmail**: abra o link, entre e autorize. O navegador vai para uma página `127.0.0.1` que não abre: é o esperado. Copie o endereço inteiro da barra e cole em **Colar o endereço**.
 - **Outlook**: abra a página da Microsoft, digite o código curto que o bot mostra, autorize e toque em **Já autorizei**.
+- **Link do site**: escolha o serviço, escreva o e-mail da conta e cole o link da caixa. O bot confere o link, conecta a caixa e já cadastra a conta. Outra conta na mesma caixa: use o mesmo link.
+  - A senha da conta não é necessária e o bot não pede.
+  - Quem tem o link lê a caixa. O bot guarda o link cifrado, fora do backup, e não mostra de novo. Não mande o link para clientes.
+  - O site não informa se a assinatura do e-mail foi conferida (nas outras caixas o bot exige). Aqui valem o remetente e o filtro da própria caixa.
+  - A caixa é lida a cada 3 minutos, e a cada poucos segundos enquanto um cliente espera um código.
+  - Se o fornecedor trocar o link, use **Reconectar** na caixa: as contas e os pedidos ligados ficam.
 
 ## 3. Cadastrar as contas
 

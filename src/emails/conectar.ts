@@ -1,16 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import type { Guild } from 'discord.js';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
-import { MAX_CAIXAS, acharCaixa, aplicativoDe, auditar, lerAutorizacao, mudarEmails, novoId, salvarAutorizacao, servidoresComEmails, verEmails } from './dados';
+import { MAX_CAIXAS, MAX_CONTAS, acharCaixa, aplicativoDe, auditar, erroDaConta, lerAutorizacao, lerEmails, mudarEmails, novoId, nomeDoServico, salvarAutorizacao, servicosDe, servidoresComEmails, verEmails } from './dados';
 import { PROVEDORES, comecarCaixa, esquecerCaixa } from './monitor';
 import { ErroDoEmail, type ProvedorId, type Tokens } from './provedores/comum';
 import { VOLTA_DO_GOOGLE, enderecoDoGmail, linkDoGoogle, novoVerificador, trocarCodigoDoGoogle } from './provedores/google';
 import { conferirLoginDaMicrosoft, pedirCodigoDaMicrosoft, type CodigoDeLogin } from './provedores/microsoft';
+import { lerLinkDoSite, olharSite, site } from './provedores/site';
+import { servicoDoRemetente } from './servicos';
 
 /**
  * Conectar uma caixa: o dono dela autoriza na página do Google ou da Microsoft (OAuth 2.0, só
  * leitura). O bot nunca vê nem pede a senha. A conexão começada vale 15 minutos e só para quem
  * começou.
+ *
+ * A caixa que o fornecedor mostra por um link (veja provedores/site.ts) não passa por isso: o link basta.
  */
 
 const VALE_POR = 15 * 60_000;
@@ -134,6 +138,87 @@ function guardar(guild: Guild, userId: string, c: Comecada, tokens: Tokens & { r
 	cancelarConexao(guild.id, userId);
 	void registrarEvento(guild, 'emails.caixa', { cor: COR_DO_LOG.bom, por: userId, linhas: [['O que mudou', antiga ? 'caixa reconectada' : 'caixa conectada'], ['Caixa', escrito(endereco, 80)], ['Provedor', PROVEDORES[c.provedor].nome]] });
 	return { situacao: 'pronta', caixaId: id, endereco };
+}
+
+export type ResultadoDoSite = { caixaId: string; aviso: string | null } | { erro: string };
+
+/** Confere o link lendo a caixa. O erro sai pronto para mostrar, sem o link. */
+async function conferirLink(colado: string): Promise<{ link: string; mensagens: Awaited<ReturnType<typeof olharSite>> } | { erro: string }> {
+	const lido = lerLinkDoSite(colado);
+	if ('erro' in lido) return lido;
+	try {
+		return { link: lido.link, mensagens: await olharSite(lido.link) };
+	} catch (e) {
+		if (!(e instanceof ErroDoEmail)) throw e;
+		return { erro: e.message };
+	}
+}
+
+/** Um formulário só: conecta a caixa do link (ou usa a que já existe) e cadastra a conta nela. */
+export async function conectarPeloLink(guild: Guild, userId: string, o: { link: string; servicoId: string; endereco: string }): Promise<ResultadoDoSite> {
+	const { servicoId, endereco } = o;
+	const conferir = () => {
+		const erro = erroDaConta(lerEmails(guild.id), servicoId, endereco);
+		return erro ? { erro } : null;
+	};
+	const antes = conferir();
+	if (antes) return antes;
+	const lido = await conferirLink(o.link);
+	if ('erro' in lido) return lido;
+	const { link, mensagens } = lido;
+	// O e-mail digitado é mesmo o desta caixa? Uma mensagem do serviço responde
+	const servicos = servicosDe(verEmails(guild.id));
+	const doServico = mensagens.filter((m) => servicoDoRemetente(servicos, m.de)?.id === servicoId).slice(0, 2);
+	let aviso: string | null = doServico.length ? 'não consegui conferir o e-mail da conta. Peça um código no serviço para testar' : 'ainda não há mensagem deste serviço entre as mais novas da caixa. Peça um código no serviço para testar';
+	try {
+		const destinos: string[] = [];
+		for (const m of doServico) destinos.push(...((await site.ler(link, m.id))?.para ?? []));
+		if (destinos.includes(endereco)) aviso = null;
+		else if (destinos.length) aviso = 'as últimas mensagens deste serviço foram para outro e-mail. Confira o e-mail da conta: se estiver errado, os códigos não chegam';
+	} catch (e) {
+		if (!(e instanceof ErroDoEmail)) throw e;
+	}
+	// Tudo pode ter mudado enquanto o site respondia. Daqui em diante, sem nada no meio
+	const mudou = conferir();
+	if (mudou) return mudou;
+	const d = lerEmails(guild.id);
+	const mesma = d.caixas.find((c) => c.provedor === 'site' && lerAutorizacao(c.id) === link);
+	if (mesma && mesma.contas.length >= MAX_CONTAS) return { erro: `são até ${MAX_CONTAS} contas por caixa` };
+	if (!mesma && d.caixas.length >= MAX_CAIXAS) return { erro: `são até ${MAX_CAIXAS} caixas por servidor` };
+	const id = mesma?.id ?? novoId();
+	const agora = Date.now();
+	if (!mesma) salvarAutorizacao(id, link);
+	mudarEmails(guild.id, (x) => {
+		if (!mesma) {
+			x.caixas.push({ id, provedor: 'site', endereco, nome: endereco, ativa: true, contas: [], autorizadaPor: userId, autorizadaEm: agora, conexao: { estado: 'ok', motivo: null, em: agora } });
+			auditar(x, userId, `Conectou a caixa ${endereco} (${site.nome}), declarando ter a autorização do dono`);
+		}
+		acharCaixa(x, id)!.contas.push({ id: novoId(), servicoId, endereco });
+		auditar(x, userId, `Adicionou a conta ${nomeDoServico(x, servicoId)} (${endereco}) na caixa ${acharCaixa(x, id)!.endereco}`);
+	});
+	comecarCaixa(id, null);
+	if (!mesma) void registrarEvento(guild, 'emails.caixa', { cor: COR_DO_LOG.bom, por: userId, linhas: [['O que mudou', 'caixa conectada'], ['Caixa', escrito(endereco, 80)], ['Provedor', site.nome]] });
+	void registrarEvento(guild, 'emails.config', { por: userId, linhas: [['O que mudou', 'conta adicionada'], ['Conta', escrito(nomeDoServico(d, servicoId), 40)], ['Caixa', escrito(mesma?.nome ?? endereco, 60)]] });
+	return { caixaId: id, aviso };
+}
+
+/** Troca o link de uma caixa que já existe: as contas e os pedidos ligados ficam. */
+export async function trocarLink(guild: Guild, userId: string, caixaId: string, colado: string): Promise<ResultadoDoSite> {
+	const lido = await conferirLink(colado);
+	if ('erro' in lido) return lido;
+	const d = verEmails(guild.id);
+	const caixa = acharCaixa(d, caixaId);
+	if (caixa?.provedor !== 'site') return { erro: 'essa caixa não existe mais' };
+	if (d!.caixas.some((c) => c.id !== caixaId && c.provedor === 'site' && lerAutorizacao(c.id) === lido.link)) return { erro: 'esse link já é de outra caixa daqui' };
+	const agora = Date.now();
+	salvarAutorizacao(caixaId, lido.link);
+	mudarEmails(guild.id, (x) => {
+		Object.assign(acharCaixa(x, caixaId)!, { conexao: { estado: 'ok', motivo: null, em: agora }, autorizadaPor: userId, autorizadaEm: agora });
+		auditar(x, userId, `Reconectou a caixa ${caixa.endereco} (${site.nome}), declarando ter a autorização do dono`);
+	});
+	comecarCaixa(caixaId, null);
+	void registrarEvento(guild, 'emails.caixa', { cor: COR_DO_LOG.bom, por: userId, linhas: [['O que mudou', 'caixa reconectada'], ['Caixa', escrito(caixa.endereco, 80)], ['Provedor', site.nome]] });
+	return { caixaId, aviso: null };
 }
 
 /** Tira a caixa, as contas, os pedidos ligados e a autorização (aqui e no provedor, quando ele deixa). */

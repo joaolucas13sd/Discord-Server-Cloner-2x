@@ -7,6 +7,7 @@ import { lerVersoes, mensagemAutentica } from './leitor';
 import { ErroDoEmail, type MensagemLida, type Provedor, type ProvedorId } from './provedores/comum';
 import { google } from './provedores/google';
 import { microsoft } from './provedores/microsoft';
+import { site } from './provedores/site';
 import { servicoDoRemetente } from './servicos';
 
 /**
@@ -18,7 +19,7 @@ import { servicoDoRemetente } from './servicos';
  * e o código que ainda vale volta, sem repetir o registro no histórico.
  */
 
-export const PROVEDORES: Record<ProvedorId, Provedor> = { google, microsoft };
+export const PROVEDORES: Record<ProvedorId, Provedor> = { google, microsoft, site };
 
 const MINUTO = 60_000;
 /** O relógio, o intervalo de cada caixa e o de quando alguém espera (os testes encurtam). */
@@ -57,10 +58,10 @@ export function esquecerCaixa(caixaId: string) {
 	for (const [id, c] of codigos) if (c.caixaId === caixaId) codigos.delete(id);
 }
 
-/** Uma caixa que acabou de ser conectada: já tenho o acesso e começo a ler agora. */
-export function comecarCaixa(caixaId: string, acesso: { acesso: string; venceEm: number }) {
+/** Uma caixa que acabou de ser conectada: já tenho o acesso (null = é o próprio link) e começo a ler agora. */
+export function comecarCaixa(caixaId: string, acesso: { acesso: string; venceEm: number } | null) {
 	const s = situacaoDa(caixaId);
-	s.acesso = { token: acesso.acesso, venceEm: acesso.venceEm };
+	s.acesso = acesso && { token: acesso.acesso, venceEm: acesso.venceEm };
 	s.falhas = 0;
 	s.proxima = 0;
 }
@@ -133,11 +134,13 @@ const resumo = (caixaId: string, mensagemId: string) => createHash('sha256').upd
 
 async function acessoDa(caixa: Readonly<Caixa>, s: Situacao, novo = false): Promise<string> {
 	if (!novo && s.acesso && s.acesso.venceEm - Date.now() > 2 * MINUTO) return s.acesso.token;
+	const provedor = PROVEDORES[caixa.provedor];
 	const app = aplicativoDe(caixa.provedor);
-	if (!app) throw new ErroDoEmail(`o aplicativo do ${PROVEDORES[caixa.provedor].nome} não está configurado`, 'aplicativo');
+	if (!app && !provedor.semAplicativo) throw new ErroDoEmail(`o aplicativo do ${provedor.nome} não está configurado`, 'aplicativo');
 	const renovacao = lerAutorizacao(caixa.id);
 	if (!renovacao) throw new ErroDoEmail('não tenho mais a autorização desta caixa', 'reconectar');
-	const t = await PROVEDORES[caixa.provedor].renovar(app, renovacao);
+	if (!app) return renovacao;
+	const t = await provedor.renovar(app, renovacao);
 	// A Microsoft troca a autorização a cada renovação. Se a caixa foi removida enquanto isso, não guardo
 	if (t.renovacao && t.renovacao !== renovacao && lerAutorizacao(caixa.id) === renovacao) salvarAutorizacao(caixa.id, t.renovacao);
 	s.acesso = { token: t.acesso, venceEm: t.venceEm };
@@ -149,7 +152,8 @@ export function avaliarMensagem(d: Readonly<DadosDosEmails>, caixa: Readonly<Cai
 	const servico = servicoDoRemetente(servicosDe(d), m.de);
 	if (!servico) return null;
 	const registro: Registro = { id: resumo(caixa.id, m.id), caixaId: caixa.id, servicoId: servico.id, contaId: null, recebidaEm: m.recebidaEm, status: 'sem_conta', entrega: null };
-	if (!mensagemAutentica(m.autenticacao, servico)) return { registro: { ...registro, status: 'nao_autentica' }, codigo: null };
+	// O link do fornecedor não traz essa conferência: vale a triagem que a caixa fez ao receber
+	if (!PROVEDORES[caixa.provedor].semConferencia && !mensagemAutentica(m.autenticacao, servico)) return { registro: { ...registro, status: 'nao_autentica' }, codigo: null };
 	const conta = caixa.contas.find((c) => c.servicoId === servico.id && m.para.includes(c.endereco));
 	if (!conta) return { registro, codigo: null };
 	registro.contaId = conta.id;
@@ -255,7 +259,8 @@ export function lerCaixa(guildId: string, caixaId: string): Promise<void> {
 		try {
 			await lerUmaVez(guildId, caixaId, s);
 			s.falhas = 0;
-			s.proxima = Date.now() + tempos.normal;
+			const provedor = acharCaixa(verEmails(guildId), caixaId)?.provedor;
+			s.proxima = Date.now() + tempos.normal * ((provedor && PROVEDORES[provedor].ritmo) ?? 1);
 			mudarConexao(guildId, caixaId, 'ok', null);
 		} catch (e) {
 			s.falhas++;

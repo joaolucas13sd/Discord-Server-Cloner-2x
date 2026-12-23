@@ -1,6 +1,6 @@
-/** O que o Gmail e o Outlook têm em comum: o que o bot pede a cada um e como os erros são contados. */
+/** O que o Gmail, o Outlook e o link do fornecedor têm em comum: o que o bot pede a cada um e como os erros são contados. */
 
-export type ProvedorId = 'google' | 'microsoft';
+export type ProvedorId = 'google' | 'microsoft' | 'site';
 
 /** O aplicativo que o dono do bot registrou no provedor (nunca uma senha de e-mail). */
 export interface Aplicativo {
@@ -44,6 +44,12 @@ export interface Provedor {
 	renovar(app: Aplicativo, renovacao: string): Promise<Tokens>;
 	/** Desfaz a autorização no provedor, quando ele deixa. */
 	revogar?(renovacao: string): Promise<void>;
+	/** Não usa aplicativo nem token: o que está guardado (o link) já é o acesso. */
+	semAplicativo?: boolean;
+	/** Não conta quem conferiu a assinatura da mensagem (Authentication-Results). */
+	semConferencia?: boolean;
+	/** Quantas vezes mais devagar que as outras eu leio, quando ninguém está esperando. */
+	ritmo?: number;
 }
 
 /**

@@ -27,7 +27,7 @@ export const ID_EML = {
 	removerSim: 'eml:removersim',
 
 	conectar: 'eml:conectar',
-	/** eml:com:<google|microsoft> */
+	/** eml:com:<google|microsoft|site> */
 	com: 'eml:com',
 	colar: 'eml:colar',
 	jaAutorizei: 'eml:pronto',
