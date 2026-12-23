@@ -13,7 +13,6 @@ import {
 	type NewsChannel,
 	type TextChannel,
 } from 'discord.js';
-import { FUSO, formatarHorario, hojeNoFuso, instanteLocal, lerHorario, nomeDoFuso, partesNoFuso, somarDias } from '../agendamentos/tempo';
 import { lerModulo, salvarModulo, servidoresComModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { quemFez } from '../logs/autor';
@@ -21,6 +20,7 @@ import { registrarEvento } from '../logs/registrar';
 import type { EstadoDoCanal, EstadoPermissao, RegraLock } from '../tipos';
 import { NOME_DA_PERMISSAO, nomesFaltando } from '../util/canais';
 import { apagarMensagem, esperaDaTentativa, falhaPassageira, insistir, servidorPronto } from '../util/discord';
+import { formatarHorario, hojeNoFuso, instanteLocal, lerHorario, minutosDoDia, nomeDoFuso, partesNoFuso, somarDias } from '../util/tempo';
 import { Tentativas } from '../util/tentativas';
 import { comTrava } from '../util/trava';
 import {
@@ -91,10 +91,7 @@ function mudarRegra(guildId: string, id: string, mudar: (r: RegraLock) => void):
 /** O minuto está no intervalo [inicio, fim)? O intervalo pode passar da meia-noite (22:00 → 11:00). */
 const dentro = (minuto: number, inicio: number, fim: number) => (inicio < fim ? minuto >= inicio && minuto < fim : minuto >= inicio || minuto < fim);
 
-function minutoAgora(agora: number) {
-	const p = partesNoFuso(agora, FUSO);
-	return p.hora * 60 + p.minuto;
-}
+const minutoAgora = (agora: number) => minutosDoDia(partesNoFuso(agora));
 
 /** Como o canal deve estar agora, pelo horário (ou pelo que foi feito à mão). */
 export function estadoDesejado(r: RegraLock, agora: number): EstadoDoCanal {
@@ -104,7 +101,7 @@ export function estadoDesejado(r: RegraLock, agora: number): EstadoDoCanal {
 
 /** O próximo instante (ms) em que o horário manda fechar ou abrir. */
 export function proximaMudanca(r: Pick<RegraLock, 'fecha' | 'abre'>, agora: number): { em: number; estado: EstadoDoCanal } {
-	const hoje = hojeNoFuso(agora, FUSO);
+	const hoje = hojeNoFuso(agora);
 	let melhor: { em: number; estado: EstadoDoCanal } | undefined;
 	for (let d = 0; d <= 2 && !melhor; d++) {
 		const dia = somarDias(hoje, d);
@@ -112,7 +109,7 @@ export function proximaMudanca(r: Pick<RegraLock, 'fecha' | 'abre'>, agora: numb
 			[r.fecha, 'fechado'],
 			[r.abre, 'aberto'],
 		] as const) {
-			const em = instanteLocal(dia, minutos, FUSO);
+			const em = instanteLocal(dia, minutos);
 			if (em > agora && (!melhor || em < melhor.em)) melhor = { em, estado };
 		}
 	}
@@ -156,7 +153,7 @@ async function avisar(canal: Canal, r: RegraLock, estado: EstadoDoCanal): Promis
 		estado === 'fechado'
 			? [`### ${icone('cadeado')} Canal fechado`, `Este canal fica fechado até as **${formatarHorario(r.abre)}**.`]
 			: [`### ${icone('cadeado_aberto')} Canal aberto`, `O canal está aberto de novo! Ele fecha às **${formatarHorario(r.fecha)}**.`];
-	linhas.push(`-# Horário automático · ${nomeDoFuso(FUSO)}`);
+	linhas.push(`-# Horário automático · ${nomeDoFuso()}`);
 	try {
 		const msg = await canal.send({
 			components: [container([texto(linhas.join('\n'))], estado === 'fechado' ? 0xed4245 : 0x57f287)],
@@ -303,7 +300,7 @@ export function painelLock(guild: Guild, aviso?: string): Painel {
 	const { regras } = ler(guild.id);
 	const topo = [
 		`## ${icone('cadeado')} Lock-Unlock`,
-		`-# Fecho o canal para todo mundo num horário e abro em outro, todos os dias · ${nomeDoFuso(FUSO)}`,
+		`-# Fecho o canal para todo mundo num horário e abro em outro, todos os dias · ${nomeDoFuso()}`,
 	];
 	if (aviso) topo.push(aviso);
 	const itens: ItemDoContainer[] = [texto(topo.join('\n')), separador()];
@@ -344,7 +341,7 @@ function painelRegra(guild: Guild, r: RegraLock, aviso?: string): Painel {
 	if (aviso) topo.push(aviso);
 	const agora = Date.now();
 	const linhas = [
-		`${icone('relogio')} **Horário:** fecha às **${formatarHorario(r.fecha)}** e abre às **${formatarHorario(r.abre)}**, todos os dias (${nomeDoFuso(FUSO)})`,
+		`${icone('relogio')} **Horário:** fecha às **${formatarHorario(r.fecha)}** e abre às **${formatarHorario(r.abre)}**, todos os dias (${nomeDoFuso()})`,
 		`${icone('sino')} **Aviso no canal:** ${r.avisar ? 'sim, quando fecha e quando abre' : 'não'}`,
 	];
 	if (r.manual && agora < r.manual.ate) {
@@ -382,7 +379,7 @@ function modalRegra(guild: Guild, r?: RegraLock, valores?: { fecha: string; abre
 	return new ModalBuilder()
 		.setCustomId(r ? `${MODAL.editar}:${r.id}` : MODAL.nova)
 		.setTitle(r ? 'Editar horário' : 'Novo horário')
-		.addTextDisplayComponents(texto(`Todo dia eu fecho o canal no primeiro horário e abro no segundo (${nomeDoFuso(FUSO)}).`))
+		.addTextDisplayComponents(texto(`Todo dia eu fecho o canal no primeiro horário e abro no segundo (${nomeDoFuso()}).`))
 		.addLabelComponents(
 			rotulo('Canal').setChannelSelectMenuComponent(canais),
 			rotulo('Fecha às', 'Ex: 22:00').setTextInputComponent(campo('fecha', { dica: '22:00', max: 5, obrigatorio: true, valor: valores?.fecha ?? (r ? formatarHorario(r.fecha) : undefined) })),

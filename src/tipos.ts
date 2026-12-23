@@ -308,7 +308,8 @@ export interface ConfigDivulgacao {
 	mensagem: { canalId: string; mensagemId: string; em: number } | null;
 	/** Quando sai a próxima (null = desligada). */
 	proxima: number | null;
-	ultimoErro: { em: number; motivo: string } | null;
+	/** `vezes`: quantas tentativas seguidas não deram certo. */
+	ultimoErro: { em: number; motivo: string; vezes?: number } | null;
 }
 
 /** Uma conta acompanhada: o estoque visto por último e o post dela que está à venda no canal. */

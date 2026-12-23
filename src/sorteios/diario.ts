@@ -1,6 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { ButtonStyle, MessageFlags, escapeMarkdown, type Client, type Guild } from 'discord.js';
-import { FUSO, dataISO, hojeNoFuso, instanteLocal, partesNoFuso, somarDias } from '../agendamentos/tempo';
 import { LIMITE_SORTEIOS, apagarSorteio, atualizarSorteio, criarSorteio, lerModulo, obterSorteio, salvarModulo, servidoresComModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { quemFez } from '../logs/autor';
@@ -11,6 +10,7 @@ import type { CampoSorteavel, ConfigSorteioDiario, ProdutoSorteavel, Sorteio } f
 import { problemaDoCanal } from '../util/canais';
 import { insistir, mandar, servidorPronto } from '../util/discord';
 import { buscarMembro } from '../util/membros';
+import { dataISO, hojeNoFuso, instanteLocal, lerDataISO, minutosDoDia, partesNoFuso, somarDias } from '../util/tempo';
 import { botao, canalDeTexto, container, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ID_SRTDM } from './ids';
@@ -352,20 +352,22 @@ const limitar = (t: string, max: number) => (t.length > max ? `${t.slice(0, max 
 
 // ---------- Horário ----------
 
-const diaDe = (instante: number) => dataISO(hojeNoFuso(instante, FUSO));
+const diaDe = (instante: number) => dataISO(hojeNoFuso(instante));
+/** O último que saiu é de hoje? (ou de "amanhã", se o fuso do bot mudou para trás nesse meio-tempo) */
+const jaSaiu = (c: ConfigSorteioDiario, hoje: string): boolean => !!c.ultimoDia && c.ultimoDia >= hoje;
 
 /** Já passou do horário hoje e o sorteio de hoje ainda não saiu. */
 export function horaDeSortear(c: ConfigSorteioDiario, agora = Date.now()): boolean {
 	if (!c.ativo || c.pausado) return false;
-	const p = partesNoFuso(agora, FUSO);
-	return c.ultimoDia !== dataISO(p) && p.hora * 60 + p.minuto >= c.horario;
+	const p = partesNoFuso(agora);
+	return !jaSaiu(c, dataISO(p)) && minutosDoDia(p) >= c.horario;
 }
 
 /** Quando sai o próximo sorteio (ms). */
 export function proximoSorteio(c: ConfigSorteioDiario, agora = Date.now()): number {
-	const hoje = hojeNoFuso(agora, FUSO);
-	if (c.ultimoDia !== dataISO(hoje)) return Math.max(instanteLocal(hoje, c.horario, FUSO), agora);
-	return instanteLocal(somarDias(hoje, 1), c.horario, FUSO);
+	const hoje = hojeNoFuso(agora);
+	if (!jaSaiu(c, dataISO(hoje))) return Math.max(instanteLocal(hoje, c.horario), agora);
+	return instanteLocal(somarDias(lerDataISO(c.ultimoDia) ?? hoje, 1), c.horario);
 }
 
 /**
@@ -373,9 +375,9 @@ export function proximoSorteio(c: ConfigSorteioDiario, agora = Date.now()): numb
  * para amanhã (em vez de sair na hora). Devolve true se pulou o de hoje.
  */
 export function comecarNoHorario(c: ConfigSorteioDiario, agora = Date.now()): boolean {
-	const p = partesNoFuso(agora, FUSO);
+	const p = partesNoFuso(agora);
 	const hoje = dataISO(p);
-	if (c.ultimoDia === hoje || p.hora * 60 + p.minuto < c.horario) return false;
+	if (jaSaiu(c, hoje) || minutosDoDia(p) < c.horario) return false;
 	c.ultimoDia = hoje;
 	return true;
 }

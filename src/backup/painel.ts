@@ -4,6 +4,7 @@ import { icone } from '../emojis';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { ID_PROTECAO } from '../protecao/ids';
 import { servidorPronto } from '../util/discord';
+import { escreverData } from '../util/tempo';
 import {
 	COR_PERIGO,
 	FLAGS_PAINEL,
@@ -157,7 +158,7 @@ function telaRestaurar(guild: Guild, userId: string, aviso?: string): Painel {
 							const nome = `${daqui ? 'Este servidor' : `${trecho(x.r.nome, 60)} (servidor que caiu)`}${x.qual === 'anterior' ? ' · backup anterior' : ''}`;
 							return opcao(chaveDaEscolha(x.r.guildId, x.qual), nome, {
 								emoji: icone(x.qual === 'anterior' ? 'historico' : daqui ? 'backup' : 'restaurar'),
-								descricao: `${new Date(x.quando).toLocaleDateString('pt-BR')} · ${x.cargos} cargos · ${x.canais} canais · ${x.feedbacks} feedbacks`,
+								descricao: `${escreverData(x.quando)} · ${x.cargos} cargos · ${x.canais} canais · ${x.feedbacks} feedbacks`,
 							});
 						}),
 					).setPlaceholder('Selecione o backup'),

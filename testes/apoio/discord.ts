@@ -4,7 +4,7 @@
  * dados ficam numa pasta só do teste (quem cria é testes/rodar.js).
  */
 import path from 'node:path';
-import { ChannelType, Collection, DiscordAPIError, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
+import { ChannelType, Collection, ComponentType, DiscordAPIError, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 
 if (!process.env.DATA_DIR || process.env.DISCORD_TOKEN) {
 	console.error('Rode pelo "npm test": as conferências precisam de uma pasta de dados só delas e nunca usam o token do bot.');
@@ -49,10 +49,22 @@ export function percorrer(c: any, visitar: (c: any) => void) {
 	if (c.component) percorrer(c.component, visitar);
 }
 export const comoJson = (p: any) => JSON.stringify((p?.components ?? []).map((x: any) => (x.toJSON ? x.toJSON() : x)));
+/** Os menus que já apareceram: o clique num deles sabe quais opções a pessoa via (como i.component no discord.js). */
+const menusNaTela = new Map<string, any>();
+const lembrarMenus = (p: any) => {
+	for (const c of p?.components ?? []) {
+		percorrer(c?.toJSON ? c.toJSON() : c, (n) => {
+			if (n.type === ComponentType.StringSelect) menusNaTela.set(n.custom_id, n);
+		});
+	}
+	return p;
+};
+
 export const vistos = new Set<string>();
 export function checarPainel(nome: string, p: any, op: { emojiDoUsuario?: boolean } = {}) {
 	ok(p && Array.isArray(p.components), `${nome}: sem componentes`);
 	if (!p?.components) return;
+	lembrarMenus(p);
 	let total = 0;
 	let textoTotal = 0;
 	const ids: string[] = [];
@@ -287,6 +299,17 @@ export function membro(g: any, id: string, roles: any[], extra: any = {}) {
 		roles: {
 			cache,
 			botRole: extra.botRole ?? null,
+			add: async (r: any) => {
+				const novo = g.roles.cache.get(r.id ?? r);
+				cache.set(novo.id, novo);
+				novo.members.set(id, m);
+				return m;
+			},
+			remove: async (r: any) => {
+				g.roles.cache.get(r.id ?? r)?.members.delete(id);
+				cache.delete(r.id ?? r);
+				return m;
+			},
 			get highest() {
 				return [...cache.values()].sort((a, b) => b.position - a.position)[0];
 			},
@@ -530,6 +553,7 @@ export async function clicar(
 		user: quem.user,
 		client,
 		values: op.values ?? [],
+		component: menusNaTela.get(customId) ?? { options: (op.values ?? []).map((value) => ({ value })) },
 		deferred: false,
 		replied: false,
 		message: op.mensagem ?? { id: op.mensagemId ?? novoId(), flags: new MessageFlagsBitField(op.efemera ? MessageFlags.Ephemeral : 0), edit: async (p: any) => r.edicoesDaMensagem.push(p) },
@@ -550,13 +574,13 @@ export async function clicar(
 		isRepliable: () => true,
 		update: async (p: any) => {
 			responder();
-			r.atualizacoes.push(p);
+			r.atualizacoes.push(lembrarMenus(p));
 			i.replied = true;
 		},
 		showModal: async (m: any) => r.modais.push(m),
 		reply: async (p: any) => {
 			responder();
-			r.respostas.push(p);
+			r.respostas.push(lembrarMenus(p));
 			i.replied = true;
 		},
 		deferUpdate: async () => {
@@ -569,10 +593,10 @@ export async function clicar(
 		},
 		// A resposta: a própria mensagem do clique, se ela já era só da pessoa, ou a que o bot mandou agora
 		editReply: async (p: any) => {
-			r.edicoes.push(p);
+			r.edicoes.push(lembrarMenus(p));
 			return { id: r.respostaId };
 		},
-		followUp: async (p: any) => r.followUps.push(p),
+		followUp: async (p: any) => r.followUps.push(lembrarMenus(p)),
 		fields: campos(op.campos ?? {}),
 	};
 	r.respostaId = i.message.flags.has(MessageFlags.Ephemeral) ? i.message.id : novoId();

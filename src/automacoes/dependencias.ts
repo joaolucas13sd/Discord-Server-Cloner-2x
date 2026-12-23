@@ -1,6 +1,6 @@
 import { ChannelType } from 'discord.js';
-import { FUSO } from '../agendamentos/tempo';
 import { declararModulo, erroGuardado, soIds } from '../registro/registro';
+import { nomeDoFuso } from '../util/tempo';
 import { definirCanalDosConvites, faltasDosConvites, lerConvites } from './convites';
 import { lerEnviarDm, pendenciasDoEnviarDm } from './enviar-dm';
 import { definirCanaisDosFeedbacks, lerFeedbacks } from './feedbacks';
@@ -19,7 +19,7 @@ declararModulo({
 		regrasDoLock(guild.id).map((r) => ({
 			id: `regra.${r.id}`,
 			nome: `Canal que fecha às ${hora(r.fecha)} e abre às ${hora(r.abre)}`,
-			descricao: `${r.ativo ? 'Ligado' : 'Desligado'} · horário de ${FUSO}. Ao trocar, eu abro o canal de antes se ele estiver fechado.`,
+			descricao: `${r.ativo ? 'Ligado' : 'Desligado'} · ${nomeDoFuso()}. Ao trocar, eu abro o canal de antes se ele estiver fechado.`,
 			emoji: 'cadeado',
 			sempre: true,
 			obrigatorio: r.ativo,

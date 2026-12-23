@@ -1,22 +1,9 @@
 import { CheckboxBuilder, CheckboxGroupBuilder, ModalBuilder, RadioGroupBuilder, type ModalSubmitInteraction } from 'discord.js';
 import type { Agendamento, Horario, Repeticao } from '../tipos';
+import { dataISO, formatarData, formatarHorario, fusoDoBot, hojeNoFuso, instanteLocal, lerDataISO, lerHorario, nomeDoFuso, somarDias } from '../util/tempo';
 import { Tentativas } from '../util/tentativas';
 import { campo, rotulo } from '../util/ui';
-import {
-	DIAS,
-	FUSO,
-	dataISO,
-	formatarData,
-	formatarHorario,
-	hojeNoFuso,
-	instanteLocal,
-	lerData,
-	lerDataISO,
-	lerHorario,
-	nomeDoFuso,
-	proximoEnvio,
-	somarDias,
-} from './tempo';
+import { DIAS, lerData, proximoEnvio } from './tempo';
 
 /** O que aparece preenchido no formulário de horário. */
 export interface ValoresHorario {
@@ -73,7 +60,7 @@ export function modalHorario(customId: string, v: ValoresHorario, titulo = 'Agen
 					// Segunda primeiro
 					.addOptions([1, 2, 3, 4, 5, 6, 0].map((d) => ({ label: NOMES_DOS_DIAS[d], value: String(d), default: v.dias.includes(d) }))),
 			),
-			rotulo('Horário', `Ex: 18:00 ou 9h30 (${nomeDoFuso(FUSO)}).`).setTextInputComponent(
+			rotulo('Horário', `Ex: 18:00 ou 9h30 (${nomeDoFuso()}).`).setTextInputComponent(
 				campo('horario', { dica: '18:00', max: 10, obrigatorio: true, valor: v.horario }),
 			),
 			rotulo('Data', 'Só para "Uma vez". Ex: 25/12, hoje ou amanhã. Vazio: a próxima vez nesse horário.').setTextInputComponent(
@@ -103,6 +90,7 @@ export function lerModalHorario(i: ModalSubmitInteraction, agora = Date.now()): 
 		apagarAnterior: i.fields.getCheckbox('apagar'),
 	};
 	const erro = (motivo: string): HorarioLido => ({ erro: motivo, valores });
+	const fuso = fusoDoBot();
 
 	const minutos = lerHorario(valores.horario);
 	if (minutos === null) return erro('horário inválido: use algo como 18:00 ou 9h30');
@@ -120,17 +108,17 @@ export function lerModalHorario(i: ModalSubmitInteraction, agora = Date.now()): 
 	}
 	if (repetir === 'uma_vez') {
 		if (valores.data) {
-			const d = lerData(valores.data, agora, FUSO);
+			const d = lerData(valores.data, agora, fuso);
 			if (!d) return erro('data inválida: use algo como 25/12, 25/12/2026, hoje ou amanhã');
 			data = dataISO(d);
 		} else {
 			// Sem data: a próxima vez que esse horário acontecer (hoje ou amanhã)
-			const hoje = hojeNoFuso(agora, FUSO);
-			data = dataISO(instanteLocal(hoje, minutos, FUSO) > agora ? hoje : somarDias(hoje, 1));
+			const hoje = hojeNoFuso(agora, fuso);
+			data = dataISO(instanteLocal(hoje, minutos, fuso) > agora ? hoje : somarDias(hoje, 1));
 		}
 	}
 
-	const horario: Horario = { repetir, horario: minutos, data, dias, fuso: FUSO };
+	const horario: Horario = { repetir, horario: minutos, data, dias, fuso };
 	const proximo = proximoEnvio(horario, agora);
 	if (proximo === null) return erro('esse dia e horário já passaram');
 	return { horario, apagarAnterior: valores.apagarAnterior, proximo };

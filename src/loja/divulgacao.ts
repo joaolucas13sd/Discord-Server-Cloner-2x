@@ -4,11 +4,11 @@ import { icone, type NomeIcone } from '../emojis';
 import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import type { ConfigDivulgacao, TextosDaDivulgacao } from '../tipos';
-import { mandar, sumiu, servidorPronto } from '../util/discord';
+import { mandar, sumiu, servidorPronto, falhaPassageira } from '../util/discord';
 import { comTrava } from '../util/trava';
 import { canalDeTexto, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { ErroDaLoja, buscarCatalogo, buscarLoja, formatarPreco, lojaConfigurada, type Catalogo } from './ereemby';
+import { ErroDaLoja, buscarCatalogo, buscarLoja, formatarPreco, lojaConfigurada, type Catalogo, lojaNaoRespondeu } from './ereemby';
 import { MODULO_DIVULGACAO } from './ids';
 import { itemDoProduto, temEstoque, type ItemDaLoja } from './itens';
 import { problemaDoCanalDosPosts } from './produtos';
@@ -318,10 +318,12 @@ export type ResultadoDaDivulgacao = { ok: true; url: string; editada: boolean; q
 export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promise<ResultadoDaDivulgacao> {
 	return travar(guild.id, async () => {
 		const cfg = lerDivulgacao(guild.id);
-		const falhar = (motivo: string): ResultadoDaDivulgacao => {
-			if (cfg.ultimoErro?.motivo !== motivo) void registrarEvento(guild, 'divulgacao.erro', { cor: COR_DO_LOG.ruim, linhas: [['Motivo', motivo]] });
+		const falhar = (motivo: string, passageira = false): ResultadoDaDivulgacao => {
+			const vezes = (cfg.ultimoErro?.vezes ?? 0) + 1;
+			// A agendada tenta de novo sozinha: a loja ou o Discord fora do ar só vira registro na terceira falha seguida
+			if (agendada && passageira ? vezes === 3 : cfg.ultimoErro?.motivo !== motivo) void registrarEvento(guild, 'divulgacao.erro', { cor: COR_DO_LOG.ruim, linhas: [['Motivo', motivo]] });
 			mudarDivulgacao(guild.id, (c) => {
-				c.ultimoErro = { em: Date.now(), motivo };
+				c.ultimoErro = { em: Date.now(), motivo, vezes };
 				if (agendada && c.ativo) c.proxima = Date.now() + DE_NOVO_EM;
 			});
 			return { erro: motivo };
@@ -332,7 +334,7 @@ export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promi
 		try {
 			montada = await montarMensagem(guild, cfg);
 		} catch (e) {
-			return falhar(e instanceof ErroDaLoja ? e.message : `não consegui ler a loja (${explicarErro(e)})`);
+			return falhar(e instanceof ErroDaLoja ? e.message : `não consegui ler a loja (${explicarErro(e)})`, lojaNaoRespondeu(e));
 		}
 		if (!montada.vitrine.naMensagem) return falhar('nenhum produto para mostrar (todos esgotados ou fora da mensagem)');
 		const canal = canalDeTexto(guild, cfg.canalId)!;
@@ -353,7 +355,7 @@ export function postarDivulgacao(guild: Guild, { agendada = false } = {}): Promi
 				if (anterior) await apagarMensagem(guild, anterior);
 			}
 		} catch (e) {
-			return falhar(explicarErro(e));
+			return falhar(explicarErro(e), falhaPassageira(e));
 		}
 		const { id: mensagemId } = msg;
 		mudarDivulgacao(guild.id, (c) => {

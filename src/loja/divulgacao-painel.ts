@@ -21,6 +21,7 @@ import {
 	type Interacao,
 	type ItemDoContainer,
 	type Painel,
+	opcoesDoMenu,
 } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
 import { PRIVADA } from './cartoes';
@@ -195,12 +196,12 @@ export function painelProdutosDaDivulgacao(guild: Guild, pagina: number, aviso?:
 	);
 }
 
-/** Marca uma página: o que está nas outras não muda. */
-function aplicarEscolha(guildId: string, pagina: number, valores: string[]): string {
+/** Marca uma página: o que está nas outras não muda. `daPagina`: os produtos que a pessoa via no menu. */
+function aplicarEscolha(guildId: string, daPagina: string[], valores: string[]): string {
 	const cfg = lerDivulgacao(guildId);
 	const cat = buscarCatalogo.agora();
 	if (!cat) return `${icone('aviso')} Não consegui ler a loja agora. Tente de novo.`;
-	const aqui = montarVitrine(cat, cfg).produtos.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA);
+	const aqui = montarVitrine(cat, cfg).produtos.filter((p) => daPagina.includes(p.id));
 	const marcados = new Set(valores);
 	const tirados = new Set(cfg.tirados);
 	const liberados = new Set(cfg.liberados);
@@ -345,7 +346,7 @@ async function tratarPainel(i: Componente) {
 		case ID_DIV.escolher: {
 			if (!i.isStringSelectMenu()) return;
 			const pagina = Number(extra) || 0;
-			return mostrar(i, painelProdutosDaDivulgacao(i.guild, pagina, aplicarEscolha(i.guildId, pagina, i.values)));
+			return mostrar(i, painelProdutosDaDivulgacao(i.guild, pagina, aplicarEscolha(i.guildId, opcoesDoMenu(i), i.values)));
 		}
 
 		case ID_DIV.previa: {

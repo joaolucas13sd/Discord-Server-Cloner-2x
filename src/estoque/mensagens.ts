@@ -1,6 +1,7 @@
 import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type Guild, type User } from 'discord.js';
 import { icone, trocarAtalhos } from '../emojis';
 import type { IconeDoPedido, PainelDePedidos, PedidoEstoque } from '../tipos';
+import { escreverData } from '../util/tempo';
 import { botao, container, linha, secao, separador, texto, type ItemDoContainer } from '../util/ui';
 import { formatarDuracao } from '../util/validacao';
 import { PADRAO_TEXTOS_PEDIDO } from './dados';
@@ -45,7 +46,7 @@ export function preencherTextoDoPedido(modelo: string, guild: Guild, c: Pick<Pai
 		servidor: rotulo ? guild.name : escapeMarkdown(guild.name),
 		bot: rotulo ? nomeDoBot : escapeMarkdown(nomeDoBot),
 		espera: formatarCooldown(c.cooldown),
-		data: rotulo ? new Date(quando * 1000).toLocaleDateString('pt-BR') : `<t:${quando}:d> <t:${quando}:t>`,
+		data: rotulo ? escreverData(quando * 1000) : `<t:${quando}:d> <t:${quando}:t>`,
 	};
 	const linhas = (rotulo ? modelo : trocarAtalhos(modelo, guild))
 		.split('\n')

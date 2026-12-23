@@ -9,12 +9,13 @@ import {
 	type MessageActionRowComponentBuilder,
 } from 'discord.js';
 import { ID_AG } from '../agendamentos/ids';
-import { descreverHorario, nomeDoFuso } from '../agendamentos/tempo';
+import { descreverHorario } from '../agendamentos/tempo';
 import { LIMITE_AGENDAMENTOS, LIMITE_MODELOS, imagemExiste, obterAgendamento, videoExiste } from '../armazenamento';
 import { emojiDoBotao, emojisDoAplicativo, galeria, icone, iconesProntos } from '../emojis';
 import { ID_PAINEL, botaoPainel } from '../painel/ids';
 import type { Agendamento, Modelo, Rascunho } from '../tipos';
 import { ENVIAR, NOME_DA_PERMISSAO, permissoesFaltando, problemaDoCanal } from '../util/canais';
+import { nomeDoFuso } from '../util/tempo';
 import { corHex } from '../util/validacao';
 import {
 	botao,

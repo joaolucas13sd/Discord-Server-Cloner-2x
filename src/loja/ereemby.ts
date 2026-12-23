@@ -40,6 +40,9 @@ export class ErroDaLoja extends Error {
 	}
 }
 
+/** A loja está fora do ar ou pediu para esperar: é passageiro, vale tentar de novo. */
+export const lojaNaoRespondeu = (e: unknown): boolean => e instanceof ErroDaLoja && (e.tipo === 'fora' || e.tipo === 'limite');
+
 // ---------- Chave da API ----------
 
 const MODULO_LOJA = 'loja';
@@ -817,7 +820,8 @@ export async function pedidosDoDiscord(discordId: string, max = 50): Promise<Ped
 		chaveDaLoja(),
 		'orders:read e customers:read',
 	);
-	return (pagina.items ?? []).map(lerPedidoParaPontos).filter((x): x is PedidoParaPontos => !!x && x.status === 'paid');
+	// Confiro o dono em cada pedido: se um dia a loja ignorar o filtro, ninguém soma as compras de outra pessoa
+	return (pagina.items ?? []).map(lerPedidoParaPontos).filter((x): x is PedidoParaPontos => x?.status === 'paid' && x.discordId === discordId);
 }
 
 // ---------- Sistema de Compras (identificação nos tickets) ----------

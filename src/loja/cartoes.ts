@@ -1,7 +1,7 @@
 import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, escapeMarkdown, type Guild, type MediaGalleryItemBuilder } from 'discord.js';
-import { FUSO, partesNoFuso } from '../agendamentos/tempo';
 import { emojiDoBotao, emojiPorNome, icone, trocarAtalhos } from '../emojis';
 import type { TextosDaAtualizacao, TextosDoJogo } from '../tipos';
+import { saudacao } from '../util/tempo';
 import { botao, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { formatarPreco } from './ereemby';
 import { ID_LOJA } from './ids';
@@ -397,12 +397,6 @@ export function secaoDaTag(tag: string | null): string {
 	return ':brilho: **O que mudou**';
 }
 
-/** Bom dia, Boa tarde ou Boa noite, pela hora no fuso do bot. */
-export function saudacaoDaHora(instante = Date.now()): string {
-	const { hora } = partesNoFuso(instante, FUSO);
-	return hora >= 5 && hora < 12 ? 'Bom dia' : hora >= 12 && hora < 18 ? 'Boa tarde' : 'Boa noite';
-}
-
 /** O que a Nota de Atualização precisa além da atualização em si. */
 export interface DadosDaNovidade extends Pick<DadosDoPost, 'cor' | 'cargoId' | 'loja'> {
 	textos: TextosDaAtualizacao;
@@ -428,7 +422,7 @@ export function mensagemDaNovidade(n: Novidade, endereco: string, banner: Banner
 		tag: n.tag ? simples(n.tag, 40) : 'Novidade',
 		data: (n.data && dataPorExtenso(n.data)) || '',
 		loja: simples(d.loja, 80),
-		saudacao: saudacaoDaHora(d.agora),
+		saudacao: saudacao(d.agora),
 		cargo: d.cargoId ? `@${simples(d.guild?.roles.cache.get(d.cargoId)?.name ?? 'cargo', 60)}` : 'pessoal',
 	};
 	const valores: Record<string, string> = {

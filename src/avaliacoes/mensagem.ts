@@ -4,6 +4,7 @@ import type { Catalogo, Produto, Variante } from '../loja/ereemby';
 import { corDaCapa } from '../loja/cor-da-capa';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
+import { FUSO_BRASILIA, escreverData } from '../util/tempo';
 import { container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { NOME_DA_ARTE, ROXO_DA_ARTE, arteDaAvaliacao, type ArteDaAvaliacao } from './arte';
 import { PADRAO_TEXTOS_FEEDBACKS, visualDe, type ConfigAvaliacoes, type TextosDosFeedbacks, type VisualDosFeedbacks } from './dados';
@@ -100,7 +101,6 @@ export function coracoes(nota: number): string {
 }
 
 /** A data no horário de Brasília: 16/12/2026. */
-export const dataDaAvaliacao = (ms: number) => new Date(ms).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /** "entrega-rapida" → "Entrega rapida"; um nome já escrito ("Entrega rápida") fica como está. */
 export function nomeDaOpiniao(t: string): string {
@@ -190,7 +190,8 @@ export function pareceDaAvaliacao(escrito: string, a: Avaliacao, cat: Catalogo |
 	const comentario = a.comentario ? escapar(textoSeguro(textoDoCliente(a.comentario)).texto.split('\n')[0].trim().slice(0, 40)) : '';
 	return (
 		(escrito.match(/<a?:coracao_nota\w*:\d+>|💜/gu)?.length ?? 0) === a.nota &&
-		escrito.includes(dataDaAvaliacao(a.criadaEm)) &&
+		// As mais antigas saíram com a data no horário de Brasília, qualquer que fosse o fuso do bot
+		(escrito.includes(escreverData(a.criadaEm)) || escrito.includes(escreverData(a.criadaEm, 'data', FUSO_BRASILIA))) &&
 		(!a.autor || escrito.includes(escapar(corte(textoSeguro(a.autor.nome).texto, 80)))) &&
 		!!nome &&
 		escrito.includes(escapar(corte(textoSeguro(nome).texto, 60).replace(/…$/, ''))) &&
@@ -277,7 +278,7 @@ function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visu
 		cliente: quem,
 		loja: escapar(nomeDaLoja || 'a loja'),
 		produto: destino ? `[${escapar(nomeDoProduto)}](${paraLink(destino)})` : escapar(nomeDoProduto),
-		data: dataDaAvaliacao(a.criadaEm),
+		data: escreverData(a.criadaEm),
 		comentario: comentario ? citar(comentario, MAX_COMENTARIO, limiteDoComentario) : '',
 		icone_data: icone('calendario'),
 		icone_produto: icone('pacote'),

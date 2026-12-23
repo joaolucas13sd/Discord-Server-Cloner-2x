@@ -1,5 +1,4 @@
 import { escapeMarkdown, type GuildMember, type PermissionsBitField } from 'discord.js';
-import { FUSO, nomeDoFuso } from '../agendamentos/tempo';
 import { problemaAoSalvar } from '../armazenamento';
 import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
 import { ID_EML } from '../emails/ids';
@@ -19,6 +18,7 @@ import { podeUsar } from '../permissoes';
 import { dependenciasDe, diagnosticar, type DiagnosticoDoModulo, type TipoDeDependencia } from '../registro/conferir';
 import { falhasDoRegistro, modulosDeclarados, type ModuloDeclarado } from '../registro/registro';
 import { ID_TEMA } from '../tema/ids';
+import { nomeDoFuso } from '../util/tempo';
 import {
 	botao,
 	container,
@@ -34,6 +34,7 @@ import {
 	type Painel,
 } from '../util/ui';
 import { tratarCargosECanais } from './cargos-canais';
+import { tratarFuso } from './fuso';
 import { ID_CFG, ID_PAINEL } from './ids';
 
 /**
@@ -83,7 +84,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		`${icone('presente')} **Prêmios** · ${resumoDosPremios(guild.id)}\n-# Raspadinha Pix e Roleta Robux: estoque de chaves premiadas, pagamentos e entregas.`,
 		`${icone('aparencia')} **Tema da loja** · cor dos ícones: ${CORES_DO_TEMA[lerTemaDosIcones().cor].nome}`,
 		`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`,
-		`-# ${icone('relogio')} Fuso dos horários: ${nomeDoFuso(FUSO)} (muda no arquivo .env, em FUSO_HORARIO)`,
+		`${icone('relogio')} **Fuso horário** · ${nomeDoFuso()}`,
 	];
 	return painel(
 		container([texto(topo.join('\n')), separador(), texto(linhas.join('\n'))]),
@@ -101,7 +102,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 			botao(ID_PRM.inicio, 'Prêmios', { emoji: icone('presente'), desativado: !podeUsar(member, 'premios', permissoes) }),
 			botao(ID_IDC.inicio, 'Sistema de Compras', { emoji: icone('carrinho'), desativado: !podeUsar(member, 'identificacao', permissoes) }),
 		),
-		linha(botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
+		linha(botao(ID_CFG.fuso, 'Fuso horário', { emoji: icone('relogio') }), botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
 	);
 }
 
@@ -159,6 +160,7 @@ export function painelDiagnostico(member: GuildMember, permissoes: Permissoes): 
 export async function tratarConfiguracoes(i: Componente): Promise<boolean> {
 	if (i.customId === ID_CFG.inicio) await mostrar(i, painelConfiguracoes(i.member, i.memberPermissions));
 	else if (i.customId === ID_CFG.diagnostico) await mostrar(i, painelDiagnostico(i.member, i.memberPermissions));
+	else if (i.customId === ID_CFG.fuso || i.customId === ID_CFG.escolherFuso) await tratarFuso(i);
 	else return tratarCargosECanais(i);
 	return true;
 }

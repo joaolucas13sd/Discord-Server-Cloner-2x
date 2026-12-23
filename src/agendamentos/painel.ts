@@ -6,9 +6,10 @@ import { ID_AUTO } from '../automacoes/ids';
 import { icone } from '../emojis';
 import { botaoPainel } from '../painel/ids';
 import type { Agendamento } from '../tipos';
+import { nomeDoFuso } from '../util/tempo';
 import { botao, container, linha, lista, opcao, painel, separador, texto, type ItemDoContainer, type Painel } from '../util/ui';
 import { ID_AG } from './ids';
-import { FUSO, descreverHorario, nomeDoFuso, proximoEnvio } from './tempo';
+import { descreverHorario, proximoEnvio } from './tempo';
 
 const segundos = (ms: number) => Math.floor(ms / 1000);
 /** Envio único cujo horário já passou: não tem como retomar sem escolher outra data. */
@@ -46,7 +47,7 @@ export function painelAgendamentos(guild: Guild, aviso?: string): Painel {
 	const agendamentos = ordenar(listarAgendamentos(guild.id));
 	const cabecalho = [
 		`## ${icone('agendar')} Mensagens automáticas`,
-		`-# eu envio sozinho no dia e horário que você escolher · ${nomeDoFuso(FUSO)}`,
+		`-# eu envio sozinho no dia e horário que você escolher · ${nomeDoFuso()}`,
 	];
 	if (aviso) cabecalho.push(aviso);
 	const itens: ItemDoContainer[] = [texto(cabecalho.join('\n')), separador()];

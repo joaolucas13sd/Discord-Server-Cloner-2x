@@ -1,5 +1,6 @@
 import { ComponentType, type Collection, type GuildTextBasedChannel, type Message } from 'discord.js';
 import { insistir } from '../util/discord';
+import { escreverData } from '../util/tempo';
 
 /**
  * O transcript do ticket: uma página HTML só (sem scripts) com a conversa inteira, para o cliente
@@ -11,9 +12,7 @@ export const MAX_MENSAGENS = 3000;
 /** O arquivo não pode passar disso (o limite de envio do Discord é 10 MB). */
 const MAX_BYTES = 8 * 1024 * 1024;
 
-const FUSO = 'America/Sao_Paulo';
-const formatoData = new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, dateStyle: 'short', timeStyle: 'short' });
-const quando = (ms: number) => formatoData.format(new Date(ms));
+const quando = (ms: number) => escreverData(ms, 'dataEHora');
 
 /** Todas as mensagens do canal, da mais antiga para a mais nova. Lança se o Discord não responder: nunca devolve uma parte. */
 export async function lerConversa(canal: GuildTextBasedChannel, max = MAX_MENSAGENS): Promise<Message[]> {

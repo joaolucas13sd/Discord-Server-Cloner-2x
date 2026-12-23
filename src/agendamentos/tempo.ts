@@ -1,103 +1,7 @@
 import type { Horario } from '../tipos';
+import { dataISO, dataValida, diaDaSemana, formatarData, formatarHorario, hojeNoFuso, instanteLocal, lerDataISO, somarDias, type DataLocal } from '../util/tempo';
 
-/** Datas e horários das mensagens automáticas, no fuso escolhido (sem bibliotecas: usa o Intl do Node). */
-
-export interface DataLocal {
-	ano: number;
-	mes: number;
-	dia: number;
-}
-
-export const FUSO_BRASILIA = 'America/Sao_Paulo';
-
-export function fusoValido(fuso: string): boolean {
-	try {
-		new Intl.DateTimeFormat('pt-BR', { timeZone: fuso });
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-/** Fuso da variável FUSO_HORARIO (ex.: America/Manaus) ou o horário de Brasília. */
-export const FUSO = (() => {
-	const doEnv = process.env.FUSO_HORARIO?.trim();
-	if (!doEnv) return FUSO_BRASILIA;
-	if (fusoValido(doEnv)) return doEnv;
-	console.warn(`⚠️ FUSO_HORARIO="${doEnv}" não é um fuso válido. Usando o horário de Brasília.`);
-	return FUSO_BRASILIA;
-})();
-
-export const nomeDoFuso = (fuso: string) => (fuso === FUSO_BRASILIA ? 'horário de Brasília' : `fuso ${fuso}`);
-
-const formatos = new Map<string, Intl.DateTimeFormat>();
-function formato(fuso: string) {
-	let f = formatos.get(fuso);
-	if (!f) {
-		f = new Intl.DateTimeFormat('en-US', {
-			timeZone: fuso,
-			hourCycle: 'h23',
-			year: 'numeric',
-			month: 'numeric',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: 'numeric',
-			second: 'numeric',
-		});
-		formatos.set(fuso, f);
-	}
-	return f;
-}
-
-/** Data e hora de um instante no fuso. */
-export function partesNoFuso(instante: number, fuso: string) {
-	const p: Record<string, number> = {};
-	for (const { type, value } of formato(fuso).formatToParts(new Date(instante))) {
-		if (type !== 'literal') p[type] = Number(value);
-	}
-	return { ano: p.year, mes: p.month, dia: p.day, hora: p.hour % 24, minuto: p.minute, segundo: p.second };
-}
-
-/** Quanto o fuso está adiantado em relação ao UTC nesse instante (ms). */
-function deslocamento(instante: number, fuso: string): number {
-	const p = partesNoFuso(instante, fuso);
-	return Date.UTC(p.ano, p.mes - 1, p.dia, p.hora, p.minuto, p.segundo) - Math.floor(instante / 1000) * 1000;
-}
-
-/** O instante (ms) de uma data e horário locais no fuso. */
-export function instanteLocal(data: DataLocal, minutos: number, fuso: string): number {
-	const comoUtc = Date.UTC(data.ano, data.mes - 1, data.dia, Math.floor(minutos / 60), minutos % 60);
-	let t = comoUtc - deslocamento(comoUtc, fuso);
-	// Segunda passada para acertar perto de mudanças de horário de verão
-	const ajuste = deslocamento(t, fuso);
-	if (comoUtc - ajuste !== t) t = comoUtc - ajuste;
-	return t;
-}
-
-export function somarDias(d: DataLocal, dias: number): DataLocal {
-	const x = new Date(Date.UTC(d.ano, d.mes - 1, d.dia + dias));
-	return { ano: x.getUTCFullYear(), mes: x.getUTCMonth() + 1, dia: x.getUTCDate() };
-}
-
-export const diaDaSemana = (d: DataLocal) => new Date(Date.UTC(d.ano, d.mes - 1, d.dia)).getUTCDay();
-
-export function hojeNoFuso(instante: number, fuso: string): DataLocal {
-	const { ano, mes, dia } = partesNoFuso(instante, fuso);
-	return { ano, mes, dia };
-}
-
-const doisDigitos = (n: number) => String(n).padStart(2, '0');
-export const dataISO = (d: DataLocal) => `${d.ano}-${doisDigitos(d.mes)}-${doisDigitos(d.dia)}`;
-
-export function lerDataISO(texto: string | null): DataLocal | null {
-	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto ?? '');
-	return m ? dataValida(Number(m[1]), Number(m[2]), Number(m[3])) : null;
-}
-
-function dataValida(ano: number, mes: number, dia: number): DataLocal | null {
-	const x = new Date(Date.UTC(ano, mes - 1, dia));
-	return x.getUTCFullYear() === ano && x.getUTCMonth() === mes - 1 && x.getUTCDate() === dia ? { ano, mes, dia } : null;
-}
+/** Os horários das mensagens automáticas: quando sai a próxima, o que a pessoa digita e a descrição. */
 
 /** O próximo envio depois de `depoisDe` (ms), ou null se não houver mais. */
 export function proximoEnvio(h: Horario, depoisDe: number): number | null {
@@ -119,19 +23,6 @@ export function proximoEnvio(h: Horario, depoisDe: number): number | null {
 }
 
 // ---------- O que a pessoa digita ----------
-
-/** "18:00", "18h", "18h30", "9:05", "18.30", "1830" → minutos desde a meia-noite. */
-export function lerHorario(texto: string): number | null {
-	const t = texto.trim().toLowerCase();
-	const m =
-		/^(\d{1,2})(?:\s*[:h.]\s*(\d{2}))?\s*(?:h|hs|hrs?|horas?|min)?$/.exec(t) ?? /^(\d{2})(\d{2})$/.exec(t);
-	if (!m) return null;
-	const hora = Number(m[1]);
-	const minuto = Number(m[2] ?? 0);
-	return hora <= 23 && minuto <= 59 ? hora * 60 + minuto : null;
-}
-
-export const formatarHorario = (minutos: number) => `${doisDigitos(Math.floor(minutos / 60))}:${doisDigitos(minutos % 60)}`;
 
 /**
  * "25/12", "25/12/2026", "25-12-26", "2026-12-25", "hoje", "amanhã" → data.
@@ -166,8 +57,6 @@ export function lerData(texto: string, agora: number, fuso: string): DataLocal |
 	}
 	return null;
 }
-
-export const formatarData = (d: DataLocal) => `${doisDigitos(d.dia)}/${doisDigitos(d.mes)}/${d.ano}`;
 
 // ---------- Descrições ----------
 

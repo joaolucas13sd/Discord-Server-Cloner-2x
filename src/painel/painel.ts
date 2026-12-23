@@ -9,7 +9,6 @@ import {
 	type GuildMember,
 	type PermissionsBitField,
 } from 'discord.js';
-import { FUSO } from '../agendamentos/tempo';
 import { listarAgendamentos, listarSorteios, obterBoasVindas, problemaAoSalvar } from '../armazenamento';
 import { icone } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
@@ -19,6 +18,7 @@ import { resumoTickets } from '../tickets/comando';
 import { resumoPontos } from '../pontos/painel';
 import { estado, portalDoBot } from '../estado';
 import { podeUsar, type Funcao } from '../permissoes';
+import { saudacao } from '../util/tempo';
 import {
 	botao,
 	canalDeTexto,
@@ -47,14 +47,6 @@ const VERSAO = (() => {
 })();
 
 const segundos = (ms: number) => Math.floor(ms / 1000);
-
-/** "Bom dia", "Boa tarde" ou "Boa noite", no fuso do bot. */
-export function saudacao(agora = new Date(), fuso = FUSO): string {
-	const hora = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: fuso }).format(agora));
-	if (hora >= 5 && hora < 12) return 'Bom dia';
-	if (hora >= 12 && hora < 18) return 'Boa tarde';
-	return 'Boa noite';
-}
 
 /** Para onde cada botão do painel leva, e as funções que liberam o botão (basta poder usar uma). */
 export const DESTINOS = {

@@ -25,6 +25,7 @@ import { dentroDoLimiteDiario, verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
 import { buscarCanal, insistir, mensagemExiste, falhaPassageira, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
+import { escreverData } from '../util/tempo';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import {
@@ -592,7 +593,6 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 		const nomeDoArquivo = `ticket-${numeroDoTicket(t.numero)}.html`;
 		let arquivo: Buffer | null = null;
 		if (leu) {
-			const formato = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 			arquivo = montarTranscript(
 				mensagens,
 				{
@@ -603,8 +603,8 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 						['Cliente', dono ? `${dono.username} (${dono.id})` : t.donoId],
 						['Assunto', o?.nome ?? '—'],
 						['Atendente', atendente?.displayName ?? (fechado.assumidoPor ? fechado.assumidoPor : '—')],
-						['Aberto em', formato.format(new Date(t.abertoEm))],
-						['Fechado em', formato.format(new Date(agora))],
+						['Aberto em', escreverData(t.abertoEm, 'dataEHora')],
+						['Fechado em', escreverData(agora, 'dataEHora')],
 						['Fechado por', f.porNome],
 						['Motivo', f.motivo || '—'],
 					],

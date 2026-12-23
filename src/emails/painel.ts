@@ -6,6 +6,7 @@ import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { ehAdministrador, ehDonoDoBot, podeUsar } from '../permissoes';
 import { atualizarAbertura } from '../tickets/atendimento';
 import { numeroDoTicket, ticketDoCanal } from '../tickets/dados';
+import { escreverData } from '../util/tempo';
 import {
 	COR_ATENCAO,
 	botao,
@@ -693,7 +694,7 @@ async function telaDoTicket(i: Interacao, aviso?: string): Promise<Painel> {
 			linha(
 				lista(
 					ID_EML.ticketPedido,
-					...compras.map((c) => opcao(c.id, encurtar(`${nomeDoPedido(c.id)} · ${c.itens.map((x) => x.nome).join(', ') || 'pedido'}`, 95), { emoji: icone('pedido'), descricao: `Pago em ${new Date(c.pagoEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` })),
+					...compras.map((c) => opcao(c.id, encurtar(`${nomeDoPedido(c.id)} · ${c.itens.map((x) => x.nome).join(', ') || 'pedido'}`, 95), { emoji: icone('pedido'), descricao: `Pago em ${escreverData(c.pagoEm)}` })),
 				).setPlaceholder('Escolha o pedido'),
 			),
 		);

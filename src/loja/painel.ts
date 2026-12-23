@@ -40,6 +40,7 @@ import {
 	type Interacao,
 	type ItemDoContainer,
 	type Painel,
+	opcoesDoMenu,
 } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
 import {
@@ -542,14 +543,12 @@ export function painelEscolher(guild: Guild, tipo: TipoDePost, cat: Catalogo, pa
 	);
 }
 
-/** O que fica escolhido depois de marcar uma página (o que está nas outras páginas não muda). */
-function aplicarEscolha(cfg: ConfigPostagem, cat: Catalogo, pagina: number, valores: string[]) {
-	const daLoja = produtosDaLoja(cat);
-	const naLoja = new Set(daLoja.map((x) => x.id));
-	const daPagina = new Set(daLoja.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map((x) => x.id));
-	const marcados = new Set(valores.filter((v) => daPagina.has(v)));
+/** O que fica escolhido depois de marcar uma página (o que está nas outras não muda). `daPagina`: os produtos que a pessoa via no menu. */
+function aplicarEscolha(cfg: ConfigPostagem, cat: Catalogo, daPagina: string[], valores: string[]) {
+	const naLoja = new Set(produtosDaLoja(cat).map((x) => x.id));
+	const marcados = valores.filter((id) => naLoja.has(id));
 	const sairam = cfg.produtos.filter((id) => !naLoja.has(id));
-	const produtos = [...cfg.produtos.filter((id) => naLoja.has(id) && (!daPagina.has(id) || marcados.has(id))), ...[...marcados].filter((id) => !cfg.produtos.includes(id))];
+	const produtos = [...cfg.produtos.filter((id) => naLoja.has(id) && (!daPagina.includes(id) || marcados.includes(id))), ...marcados.filter((id) => !cfg.produtos.includes(id))];
 	const avisos = [`${icone('sucesso')} ${plural(produtos.length, 'produto acompanhado', 'produtos acompanhados')}.`];
 	if (sairam.length) avisos.push(`${icone('info')} Tirei ${plural(sairam.length, 'produto que não existe', 'produtos que não existem')} mais na loja.`);
 	return { produtos, aviso: avisos.join('\n') };
@@ -872,10 +871,11 @@ async function tratarPainel(i: Componente) {
 			return comCatalogo(i, tipo, (cat) => mostrar(i, painelEscolher(i.guild, tipo, cat, Number(extra) || 0)));
 		case ID_PROD.escolher: {
 			if (!i.isStringSelectMenu() || tipo === 'outros') return;
+			const daPagina = opcoesDoMenu(i);
 			const valores = i.values;
 			const pagina = Number(extra) || 0;
 			return comCatalogo(i, tipo, async (cat) => {
-				const r = aplicarEscolha(lerProdutos(i.guildId)[tipo], cat, pagina, valores);
+				const r = aplicarEscolha(lerProdutos(i.guildId)[tipo], cat, daPagina, valores);
 				await mudarProdutosAcompanhados(i.guild, tipo, r.produtos, cat);
 				return mostrar(i, painelEscolher(i.guild, tipo, cat, pagina, r.aviso));
 			});

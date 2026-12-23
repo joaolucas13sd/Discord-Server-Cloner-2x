@@ -13,6 +13,9 @@ export const ID_CFG = {
 	cargos: 'cfg:cargos',
 	canais: 'cfg:canais',
 	diagnostico: 'cfg:diag',
+	fuso: 'cfg:fuso',
+	/** O menu com os fusos */
+	escolherFuso: 'cfg:fuso-sel',
 	/** Uma página da lista: + ":<cargos|canais>:<página>" */
 	lista: 'cfg:lista',
 	/** O menu "redefinir algum canal": + ":<cargos|canais>:<página>" (o valor é "<módulo>:<dependência>") */

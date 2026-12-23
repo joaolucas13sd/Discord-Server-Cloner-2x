@@ -4,6 +4,7 @@ import { Fonte } from '../util/fonte';
 import { naFilaDeImagens } from '../util/fila-de-imagens';
 import { lerPngReduzido } from '../util/png';
 import { Tela, encaixarTexto, type Cor } from '../util/tela';
+import { escreverData } from '../util/tempo';
 import { explicarErro } from '../util/validacao';
 
 /**
@@ -135,7 +136,6 @@ function encaixarProduto(fonte: Fonte, t: string): { linhas: string[]; tamanho: 
 }
 
 /** "18 de dezembro de 2026", no horário de Brasília. */
-const dataPorExtenso = (ms: number) => new Date(ms).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: 'numeric', month: 'long', year: 'numeric' });
 
 async function lerFundo(nome: string, largura: number, altura: number) {
 	const img = await lerPngReduzido(await fs.promises.readFile(path.join(PASTA, nome)), largura, altura);
@@ -158,7 +158,7 @@ export async function desenharArte(d: DadosDaArte): Promise<ArteDaAvaliacao> {
 	const nome = desenhavel(f.forte, d.nome);
 	const n = encaixarTexto(f.forte, nome.texto || 'Cliente da loja', LARGURA_DO_NOME, 56, 30, -1);
 	tela.texto(f.forte, n.texto, 66, 450, n.tamanho, BRANCO, { espaco: -1 });
-	tela.texto(f.media, `Avaliou em ${dataPorExtenso(d.criadaEm)}`, 68, 493, 26, LILAS);
+	tela.texto(f.media, `Avaliou em ${escreverData(d.criadaEm, 'porExtenso')}`, 68, 493, 26, LILAS);
 
 	// O produto e o comentário, no meio da altura do painel
 	const escrito = d.comentario ? desenhavel(f.media, d.comentario) : null;

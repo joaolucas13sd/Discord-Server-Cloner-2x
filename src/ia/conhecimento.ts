@@ -4,6 +4,7 @@ import { naPastaDeDados } from '../armazenamento';
 import { decodificarEntidades, textoDaDescricao } from '../loja/descricao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, buscarPostsDoBlog, disponivel, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
 import { abrirLink, lerAte } from '../util/baixar';
+import { escreverData } from '../util/tempo';
 
 /**
  * A base de conhecimento da IA: o que está no site da loja. Os produtos (nome, preço, se tem,
@@ -108,8 +109,7 @@ export const baseAtualizando = () => atualizando !== undefined;
 
 // ---------- Montagem ----------
 
-const FUSO = 'America/Sao_Paulo';
-const quando = (ms: number) => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms));
+const quando = (ms: number) => escreverData(ms, 'dataEHora');
 
 async function montarBase(antes: BaseDoSite | null): Promise<BaseDoSite> {
 	const agora = Date.now();

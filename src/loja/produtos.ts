@@ -31,7 +31,7 @@ import {
 	type EstadoDaConta,
 } from './cartoes';
 import { corDaCapa } from './cor-da-capa';
-import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo, type Produto } from './ereemby';
+import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo, type Produto, lojaNaoRespondeu } from './ereemby';
 import { ID_LOJA, MODULO_ATUALIZACOES } from './ids';
 import {
 	acharItem,
@@ -528,6 +528,8 @@ let cliente: Client<true> | undefined;
 let relogio: NodeJS.Timeout | undefined;
 let primeira: NodeJS.Timeout | undefined;
 let olhando = false;
+/** Olhadas seguidas em que a loja não respondeu. */
+let semResposta = 0;
 
 const comPostsLigados = () =>
 	servidoresComModulo(MODULO_PRODUTOS).filter((id) => {
@@ -556,8 +558,11 @@ export async function verificarProdutos(client = cliente): Promise<void> {
 			cat = await buscarCatalogo({ atualizar: true, conferir: new Set([...contasAcompanhadas(servidores), ...esperandoEstoque]) });
 			// Quem ainda espera estoque volta para a lista nesta olhada
 			esperandoEstoque.clear();
+			semResposta = 0;
 		} catch (e) {
 			const erro = e instanceof ErroDaLoja ? e.message : 'não consegui ler a loja';
+			// Um instante fora do ar é passageiro: só a terceira olhada seguida sem resposta vira problema no painel e nos registros
+			if (lojaNaoRespondeu(e) && ++semResposta < 3) return void console.warn(`Produtos: ${erro}; tento de novo na próxima olhada.`);
 			for (const id of servidores) {
 				const guild = client.guilds.cache.get(id);
 				if (!guild) continue;

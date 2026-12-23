@@ -31,6 +31,7 @@ import { telaDosPedidos } from '../pedidos/ticket';
 import { ehDonoDoBot } from '../permissoes';
 import { insistir, mandar, sumiu } from '../util/discord';
 import { imagemDoFormulario, type ImagemEnviada } from '../util/links';
+import { escreverData, lerHorario } from '../util/tempo';
 import { Tentativas } from '../util/tentativas';
 import { comTrava } from '../util/trava';
 import {
@@ -91,7 +92,6 @@ import {
 	MAX_PERGUNTAS,
 	acharOpcao,
 	acharPainel,
-	lerHora,
 	lerTickets,
 	mudarTickets,
 	novoIdCurto,
@@ -665,7 +665,6 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 			} catch (e) {
 				return voltar(aviso(`não consegui ler a conversa agora (${explicarErro(e)}): tente de novo daqui a pouco`));
 			}
-			const formato = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 			const nome = `ticket-${numeroDoTicket(t.numero)}.html`;
 			const arquivo = montarTranscript(
 				mensagens,
@@ -676,8 +675,8 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 					linhas: [
 						['Cliente', t.donoId],
 						['Assunto', o?.nome ?? '—'],
-						['Aberto em', formato.format(new Date(t.abertoEm))],
-						['Copiado em', formato.format(new Date())],
+						['Aberto em', escreverData(t.abertoEm, 'dataEHora')],
+						['Copiado em', escreverData(Date.now(), 'dataEHora')],
 						['Copiado por', i.member.displayName],
 					],
 				},
@@ -1184,8 +1183,8 @@ async function tratarModalDaConfig(i: ModalSubmitInteraction<'cached'>) {
 			return mostrar(i, telaConfig(guild, sucesso('Limites salvos.')));
 		}
 		case 'horario': {
-			const inicio = lerHora(valorDoCampo(i, 'inicio'));
-			const fim = lerHora(valorDoCampo(i, 'fim'));
+			const inicio = lerHorario(valorDoCampo(i, 'inicio'));
+			const fim = lerHorario(valorDoCampo(i, 'fim'));
 			let dias: number[] = [];
 			try {
 				dias = i.fields.getStringSelectValues('dias').map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);

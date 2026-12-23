@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
+import { dataISO, hojeNoFuso } from '../util/tempo';
 
 /**
  * A IA de atendimento de cada servidor: se está ligada, o que a equipe ensinou, o que ela
@@ -116,9 +117,8 @@ export function podarLicoes(licoes: Licao[]): Licao[] {
 
 // ---------- Uso diário ----------
 
-const FUSO = 'America/Sao_Paulo';
-/** "2026-12-11" no horário de Brasília. */
-export const hoje = (agora = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(agora));
+/** "2026-12-11" */
+export const hoje = (agora = Date.now()) => dataISO(hojeNoFuso(agora));
 
 /** Pedidos à IA feitos hoje neste servidor. */
 export function usoDeHoje(guildId: string): number {

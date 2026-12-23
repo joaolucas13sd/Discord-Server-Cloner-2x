@@ -36,6 +36,9 @@ export const texto = (conteudo: string) => new TextDisplayBuilder().setContent(c
 export const separador = () =>
 	new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
 
+/** Os valores que estavam no menu em que a pessoa clicou: a lista pode ter mudado depois que ela abriu a página. */
+export const opcoesDoMenu = (i: Pick<StringSelectMenuInteraction, 'component'>): string[] => i.component.options.map((o) => o.value);
+
 export function botao(
 	customId: string,
 	rotulo: string,

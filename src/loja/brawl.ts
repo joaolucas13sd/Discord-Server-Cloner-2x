@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GLOBAL, naPastaDeDados, salvarModulo, verModulo } from '../armazenamento';
+import { escreverData } from '../util/tempo';
 import type { AbaDaConta, CampoDaConta, DadosDoBrawler, ItemDoVestiario } from './descricao';
 
 /**
@@ -449,7 +450,6 @@ export interface ResumoDoPerfil {
 	data: string;
 }
 
-const DIA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export function resumoDoPerfil(visao: VisaoDoBrawl, perfil: PerfilBrawl, jogo: BrawlerDoJogo[] | null): ResumoDoPerfil {
 	const soma = (f: (b: BrawlerDoPerfil) => number) => perfil.brawlers.reduce((s, b) => s + f(b), 0);
@@ -477,6 +477,6 @@ export function resumoDoPerfil(visao: VisaoDoBrawl, perfil: PerfilBrawl, jogo: B
 		acessorios: [soma((b) => b.acessorios), doJogo((b) => b.acessorios)],
 		hipercargas: [soma((b) => (b.hipercarga ? 1 : 0)), doJogo((b) => b.hipercargas)],
 		engrenagens: [soma((b) => b.engrenagens), doJogo((b) => b.engrenagens)],
-		data: DIA.format(perfil.em),
+		data: escreverData(perfil.em),
 	};
 }

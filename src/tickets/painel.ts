@@ -26,6 +26,7 @@ import { lojaConfigurada } from '../loja/ereemby';
 import { recebeAqui } from '../pedidos/dados';
 import { cargosDeSuporte } from '../permissoes';
 import { ENVIAR, avisoDoCanal } from '../util/canais';
+import { escreverData, formatarHorario, nomeDoFuso } from '../util/tempo';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -44,6 +45,7 @@ import {
 	trecho,
 	type ItemDoContainer,
 	type Painel,
+	maiuscula,
 } from '../util/ui';
 import { LIMITE_IMAGEM_MB } from '../util/links';
 import { corHex } from '../util/validacao';
@@ -57,7 +59,6 @@ import {
 	acharPainel,
 	descreverDias,
 	descreverHorario,
-	hora,
 	notaMedia,
 	numeroDoTicket,
 	textoDoTicket,
@@ -534,7 +535,7 @@ export function telaConfig(guild: Guild, avisoNoTopo?: string): Painel {
 		),
 		secao(`${icone('cronometro')} **Limites e tempos**\n-# ${tempos.join(' · ')}`, botao(`${ID_TKC.cfg}:limites`, 'Editar', { emoji: icone('editar') })),
 		secao(
-			`${icone('relogio')} **Horário de atendimento**\n-# ${c.horario.ligado ? `${descreverHorario(c.horario)} (horário de Brasília). Fora dele, o cliente é avisado e a IA continua atendendo.` : 'sem horário: a equipe atende a qualquer hora'}`,
+			`${icone('relogio')} **Horário de atendimento**\n-# ${c.horario.ligado ? `${descreverHorario(c.horario)} (${nomeDoFuso()}). Fora dele, o cliente é avisado e a IA continua atendendo.` : 'sem horário: a equipe atende a qualquer hora'}`,
 			botao(`${ID_TKC.cfg}:horario`, 'Horário', { emoji: icone('relogio') }),
 		),
 		secao(`${icone('arquivo')} **Transcript na DM**\n-# O cliente recebe a conversa inteira (um arquivo para abrir no navegador) quando o ticket fecha.`, alternar(`${ID_TKC.cfg}:transcript`, c.transcriptNaDm)),
@@ -599,8 +600,8 @@ export function modalHorario(guild: Guild) {
 		.setTitle('Horário de atendimento')
 		.addLabelComponents(
 			rotulo('Usar horário de atendimento', 'Fora do horário, o cliente é avisado de quando a equipe volta.').setCheckboxComponent(new CheckboxBuilder().setCustomId('ligado').setDefault(h.ligado)),
-			rotulo('Começa', 'Horário de Brasília. Ex: 09:00').setTextInputComponent(campo('inicio', { max: 5, obrigatorio: true, valor: hora(h.inicio) })),
-			rotulo('Termina', 'Ex: 18:00. Pode passar da meia-noite (ex: 18:00 às 02:00).').setTextInputComponent(campo('fim', { max: 5, obrigatorio: true, valor: hora(h.fim) })),
+			rotulo('Começa', `${maiuscula(nomeDoFuso())}. Ex: 09:00`).setTextInputComponent(campo('inicio', { max: 5, obrigatorio: true, valor: formatarHorario(h.inicio) })),
+			rotulo('Termina', 'Ex: 18:00. Pode passar da meia-noite (ex: 18:00 às 02:00).').setTextInputComponent(campo('fim', { max: 5, obrigatorio: true, valor: formatarHorario(h.fim) })),
 			rotulo('Dias', `Agora: ${descreverDias(h.dias)}`).setStringSelectMenuComponent(dias),
 		);
 }
@@ -789,7 +790,7 @@ export function telaMemoria(guild: Guild, avisoNoTopo?: string): Painel {
 				new StringSelectMenuBuilder()
 					.setCustomId(ID_IAC.memVersao)
 					.setPlaceholder('Restaurar uma versão anterior')
-					.addOptions([...m.versoes].reverse().map((v) => opcao(v.id, `Antes de ${dataDaVersao(v.em)}`, { emoji: icone('relogio'), descricao: `O que mudou: ${v.motivo}` }))),
+					.addOptions([...m.versoes].reverse().map((v) => opcao(v.id, `Antes de ${escreverData(v.em, 'comSegundos')}`, { emoji: icone('relogio'), descricao: `O que mudou: ${v.motivo}` }))),
 			),
 			texto(`-# Ficam guardadas as ${MAX_VERSOES} últimas versões.`),
 		);
@@ -797,7 +798,6 @@ export function telaMemoria(guild: Guild, avisoNoTopo?: string): Painel {
 	return painel(container(itens, cor()), linha(botao(ID_IAC.inicio, 'Voltar', { emoji: icone('voltar') })));
 }
 
-const dataDaVersao = (em: number) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(em));
 
 export function telaRestaurarMemoria(guild: Guild, id: string): Painel {
 	const v = lerMemoria(guild.id).versoes.find((x) => x.id === id);
@@ -806,7 +806,7 @@ export function telaRestaurarMemoria(guild: Guild, id: string): Painel {
 	return painel(
 		container(
 			[
-				texto(`## ${icone('relogio')} Voltar para esta versão?\nComo estava até ${dataDaVersao(v.em)}. A de agora também fica guardada, para você poder desfazer.`),
+				texto(`## ${icone('relogio')} Voltar para esta versão?\nComo estava até ${escreverData(v.em, 'comSegundos')}. A de agora também fica guardada, para você poder desfazer.`),
 				separador(),
 				texto(`**Nome:** ${escapeMarkdown(v.nome)} · **Regras da equipe:** ${v.licoes.length} · **Ensinar a IA:** ${Object.values(v.informacoes).filter((t) => t.trim()).length}/4\n${campos.join('\n')}`),
 			],

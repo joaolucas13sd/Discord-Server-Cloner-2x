@@ -1,5 +1,4 @@
 import { MessageFlags, type Client, type Guild, type GuildMember, type Message, type Role } from 'discord.js';
-import { FUSO, hojeNoFuso, instanteLocal } from '../agendamentos/tempo';
 import { GLOBAL, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
 import { corDoTema, icone } from '../emojis';
@@ -10,6 +9,7 @@ import { problemaDoCanalDosPosts } from '../loja/produtos';
 import { problemaDoCargoDeMembro, type ProblemaDoCargo } from '../membros/cargo';
 import { codigoDe, falhaPassageira, mandar, sumiu, umaVezSo, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario, naoRecebeDm } from '../util/membros';
+import { hojeNoFuso, instanteLocal } from '../util/tempo';
 import { comTrava } from '../util/trava';
 import { canalDeTexto, container, separador, texto, trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -508,7 +508,7 @@ export function maisVendidos(compras: Compra[], max = 5): { nome: string; qtd: n
 }
 
 /** O começo do dia de hoje no fuso do bot (ms). */
-export const inicioDeHoje = (agora = Date.now()) => instanteLocal(hojeNoFuso(agora, FUSO), 0, FUSO);
+export const inicioDeHoje = (agora = Date.now()) => instanteLocal(hojeNoFuso(agora), 0);
 
 // ---------- Situação (painel de Produtos) ----------
 

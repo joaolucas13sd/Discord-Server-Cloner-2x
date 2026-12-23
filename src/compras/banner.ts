@@ -7,6 +7,7 @@ import { lerFontes } from '../loja/vestiario-banner';
 import { formatarPreco, type MetodoDePagamento } from '../loja/ereemby';
 import type { Contorno, Fonte } from '../util/fonte';
 import { Tela, elipse, encaixarTexto, lerCor, misturar, retanguloRedondo, type Cor, type Pixels, type Tinta } from '../util/tela';
+import { formatarData, formatarHorario, minutosDoDia, partesNoFuso } from '../util/tempo';
 
 /**
  * O comprovante de cada compra no canal de compras: um ingresso com o picote no meio. À esquerda,
@@ -65,7 +66,6 @@ export interface DadosDoComprovante {
 	pagoEm: number;
 	/** O id do pedido: dá o código de barras e os 4 últimos caracteres do código. */
 	pedido: string;
-	fuso: string;
 }
 
 const rgb = (cor: CorDoTema): Cor => lerCor(CORES_DO_TEMA[cor].hex) ?? BRANCO;
@@ -178,17 +178,10 @@ export function barrasDoPedido(pedido: string, largura: number): [number, number
 
 const CODIGO_DO_METODO: Record<MetodoDePagamento, string> = { pix: 'PIX', card: 'CARTÃO', ltc: 'LITECOIN', other: 'OUTRO' };
 
-/** "07/12/2026 · 23:33" no fuso do bot. */
-function dataEHora(ms: number, fuso: string): string {
-	try {
-		const p = new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(
-			new Date(ms),
-		);
-		const v = (t: string) => p.find((x) => x.type === t)?.value ?? '';
-		return `${v('day')}/${v('month')}/${v('year')} · ${v('hour')}:${v('minute')}`;
-	} catch {
-		return new Date(ms).toISOString().slice(0, 16).replace('T', ' · ');
-	}
+/** "07/12/2026 · 23:33" */
+function dataEHora(ms: number): string {
+	const p = partesNoFuso(ms);
+	return `${formatarData(p)} · ${formatarHorario(minutosDoDia(p))}`;
 }
 
 /** Os 4 últimos caracteres do pedido, com o resto escondido. */
@@ -285,7 +278,7 @@ function desenharItens(tela: Tela, d: DadosDoComprovante, f: ReturnType<typeof l
 function desenharCliente(tela: Tela, d: DadosDoComprovante, f: ReturnType<typeof lerFontes>, cor: Cor) {
 	const cy = 458;
 	const r = 22;
-	const data = dataEHora(d.pagoEm, d.fuso);
+	const data = dataEHora(d.pagoEm);
 	const larguraDaData = tela.texto(f.rotulo, data, X_FIM, cy + 7, 19, APAGADO, { alinhar: 'direita' });
 	const x = X_TEXTO + 2 * r + 14;
 	const espaco = X_FIM - x - larguraDaData - 24;

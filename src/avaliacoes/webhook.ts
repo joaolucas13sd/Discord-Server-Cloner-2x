@@ -1,5 +1,5 @@
 import type { Client } from 'discord.js';
-import { buscarPedidoParaPontos, lojaConfigurada, ErroDaLoja } from '../loja/ereemby';
+import { buscarPedidoParaPontos, lojaConfigurada, lojaNaoRespondeu } from '../loja/ereemby';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { apiDoSite, pedirApiDoSite } from '../pontos/vinculos';
 import { falhaPassageira } from '../util/discord';
@@ -92,7 +92,7 @@ export async function autorDaAvaliacao(a: AvaliacaoDoWebhook, client: Client | u
 		if (u) autor = { nome: u.globalName ?? u.username, avatar: u.displayAvatarURL({ extension: 'png', size: 128 }) };
 	} catch (e) {
 		// A loja ou o Discord não respondeu: sem o nome agora, mas pergunto de novo na próxima vez
-		if (falhaPassageira(e) || (e instanceof ErroDaLoja && (e.tipo === 'fora' || e.tipo === 'limite'))) return null;
+		if (falhaPassageira(e) || lojaNaoRespondeu(e)) return null;
 		// Pedido não achado ou chave sem customers:read: sem o nome
 	}
 	if (autores.size > 500) autores.clear();

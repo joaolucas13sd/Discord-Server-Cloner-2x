@@ -1,3 +1,4 @@
+import { escreverData } from '../util/tempo';
 import { perguntarAIa, perguntarJson, type FalaParaIa, type ParteDoSistema } from './provedor';
 import { baseDoSite } from './conhecimento';
 import { respondeTodas, verIa, type ConfigIa } from './dados';
@@ -61,8 +62,7 @@ const PEDIU_HUMANO = [
 ];
 export const pediuHumano = (texto: string) => PEDIU_HUMANO.some((r) => r.test(texto));
 
-const FUSO = 'America/Sao_Paulo';
-const agora = () => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date());
+const agora = () => escreverData(Date.now(), 'comODia');
 
 function nomeDaLoja(servidor: string): string {
 	return baseDoSite()?.fontes.find((f) => f.tipo === 'loja')?.titulo || servidor;

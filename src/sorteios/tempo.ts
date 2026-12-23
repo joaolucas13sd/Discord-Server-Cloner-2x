@@ -1,5 +1,5 @@
-import { FUSO, instanteLocal, partesNoFuso } from '../agendamentos/tempo';
 import type { DuracaoSorteio, UnidadeDeTempo } from '../tipos';
+import { fusoDoBot, instanteLocal, minutosDoDia, partesNoFuso } from '../util/tempo';
 
 /** Durações dos sorteios: segundos, minutos, horas, dias ou meses (meses contam pelo calendário). */
 
@@ -19,7 +19,7 @@ export const MIN_SEGUNDOS = 10;
 export const descreverDuracao = (d: DuracaoSorteio) => `${d.valor} ${d.valor === 1 ? UNIDADES[d.unidade].singular : UNIDADES[d.unidade].plural}`;
 
 /** Quando o sorteio termina, se começar em `inicio`. */
-export function fimDoSorteio(d: DuracaoSorteio, inicio: number, fuso = FUSO): number {
+export function fimDoSorteio(d: DuracaoSorteio, inicio: number, fuso = fusoDoBot()): number {
 	if (d.unidade !== 'meses') return inicio + d.valor * UNIDADES[d.unidade].ms;
 	const p = partesNoFuso(inicio, fuso);
 	const meses = p.mes - 1 + d.valor;
@@ -27,7 +27,7 @@ export function fimDoSorteio(d: DuracaoSorteio, inicio: number, fuso = FUSO): nu
 	const mes = (meses % 12) + 1;
 	// 31/01 + 1 mês → 28/02 (ou 29): o último dia do mês
 	const dia = Math.min(p.dia, new Date(Date.UTC(ano, mes, 0)).getUTCDate());
-	return instanteLocal({ ano, mes, dia }, p.hora * 60 + p.minuto, fuso) + p.segundo * 1000;
+	return instanteLocal({ ano, mes, dia }, minutosDoDia(p), fuso) + p.segundo * 1000;
 }
 
 /** O que está errado na duração (ou null se ela é válida). */

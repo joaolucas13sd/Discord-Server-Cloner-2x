@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
+import { diaDaSemana, formatarHorario, minutosDoDia, partesNoFuso } from '../util/tempo';
 
 /**
  * Os tickets de cada servidor: os painéis (cada um com as suas opções), a configuração do
@@ -296,24 +297,14 @@ export function slug(texto: string, max = 40): string {
 /** A nota média com uma casa ("4,8"), ou null sem avaliações. */
 export const notaMedia = (soma: number, n: number) => (n ? (soma / n).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : null);
 
-// ---------- Horário de atendimento (horário de Brasília) ----------
-
-const FUSO = 'America/Sao_Paulo';
-
-/** O dia da semana (0 = domingo) e os minutos desde a meia-noite em Brasília. */
-export function agoraEmBrasilia(agora = Date.now()): { dia: number; minutos: number } {
-	const partes = new Intl.DateTimeFormat('en-US', { timeZone: FUSO, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(
-		new Date(agora),
-	);
-	const valor = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? '';
-	const dia = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(valor('weekday'));
-	return { dia, minutos: Number(valor('hour')) * 60 + Number(valor('minute')) };
-}
+// ---------- Horário de atendimento ----------
 
 /** A equipe está atendendo agora? (sem horário configurado, sempre) */
 export function dentroDoHorario(h: HorarioDeAtendimento, agora = Date.now()): boolean {
 	if (!h.ligado) return true;
-	const { dia, minutos } = agoraEmBrasilia(agora);
+	const p = partesNoFuso(agora);
+	const dia = diaDaSemana(p);
+	const minutos = minutosDoDia(p);
 	// Horário que passa da meia-noite (ex.: 18:00 às 02:00): a madrugada conta para o dia anterior
 	if (h.fim <= h.inicio) {
 		if (minutos >= h.inicio) return h.dias.includes(dia);
@@ -321,19 +312,6 @@ export function dentroDoHorario(h: HorarioDeAtendimento, agora = Date.now()): bo
 		return false;
 	}
 	return h.dias.includes(dia) && minutos >= h.inicio && minutos < h.fim;
-}
-
-/** 570 → "09:30" */
-export const hora = (minutos: number) => `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
-
-/** "9", "09:30", "9h30", "18h" → minutos desde a meia-noite (ou null). */
-export function lerHora(texto: string): number | null {
-	const m = /^\s*(\d{1,2})(?:\s*(?:[:h])\s*(\d{2})?)?\s*(?:h)?\s*$/i.exec(texto);
-	if (!m) return null;
-	const h = Number(m[1]);
-	const min = Number(m[2] ?? 0);
-	if (h > 23 || min > 59) return null;
-	return h * 60 + min;
 }
 
 const NOMES_DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -350,4 +328,4 @@ export function descreverDias(dias: number[]): string {
 }
 
 /** "seg a sex, das 09:00 às 18:00" */
-export const descreverHorario = (h: HorarioDeAtendimento) => `${descreverDias(h.dias)}, das ${hora(h.inicio)} às ${hora(h.fim)}`;
+export const descreverHorario = (h: HorarioDeAtendimento) => `${descreverDias(h.dias)}, das ${formatarHorario(h.inicio)} às ${formatarHorario(h.fim)}`;

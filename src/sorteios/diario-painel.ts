@@ -11,13 +11,13 @@ import {
 	type ModalSubmitInteraction,
 	type StringSelectMenuInteraction,
 } from 'discord.js';
-import { FUSO, formatarHorario, lerHorario, nomeDoFuso } from '../agendamentos/tempo';
 import { obterSorteio } from '../armazenamento';
 import { icone } from '../emojis';
 import { ErroDaLoja, buscarCatalogo, comoConectarALoja, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
 import { podeUsar } from '../permissoes';
 import type { ConfigSorteioDiario, UnidadeDeTempo } from '../tipos';
 import { buscarMembro } from '../util/membros';
+import { formatarHorario, lerHorario, nomeDoFuso } from '../util/tempo';
 import {
 	FLAGS_PAINEL,
 	TIPOS_DE_CANAL,
@@ -40,6 +40,7 @@ import {
 	type Interacao,
 	type ItemDoContainer,
 	type Painel,
+	opcoesDoMenu,
 } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import {
@@ -111,7 +112,7 @@ export function painelDiario(guild: Guild, aviso?: string): Painel {
 	if (cargosExistentes.length) cargos.setDefaultRoles(cargosExistentes);
 
 	const horario = [
-		`${icone('relogio')} **Horário:** ${formatarHorario(c.horario)} · ${nomeDoFuso(FUSO)}`,
+		`${icone('relogio')} **Horário:** ${formatarHorario(c.horario)} · ${nomeDoFuso()}`,
 		`-# ${icone('ampulheta')} Cada sorteio dura ${descreverDuracao(c.duracao)} · ${icone('trofeu')} ${plural(c.vencedores, 'vencedor', 'vencedores')}`,
 	].join('\n');
 
@@ -268,16 +269,13 @@ export function painelProdutos(c: ConfigSorteioDiario, cat: Catalogo, pagina: nu
 	return painel(container(itens, COR_SORTEIO), navegar, fim);
 }
 
-/** Aplica o que foi marcado numa página. Devolve o aviso para mostrar. */
-function aplicarProdutos(c: ConfigSorteioDiario, cat: Catalogo, pagina: number, valores: string[]): string {
-	const daLoja = produtosDaLoja(cat);
-	const naLoja = new Set(daLoja.map((x) => x.produto.id));
-	const daPagina = new Set(daLoja.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map((x) => x.produto.id));
-	const marcados = new Set(valores.filter((v) => daPagina.has(v)));
+/** Aplica o que foi marcado numa página (`daPagina`: os produtos que a pessoa via no menu). Devolve o aviso para mostrar. */
+function aplicarProdutos(c: ConfigSorteioDiario, cat: Catalogo, daPagina: string[], valores: string[]): string {
+	const naLoja = new Set(produtosDaLoja(cat).map((x) => x.produto.id));
 	const saiuDaLoja = c.produtos.filter((x) => !naLoja.has(x.id));
 	let nova = [
-		...c.produtos.filter((x) => naLoja.has(x.id) && (!daPagina.has(x.id) || marcados.has(x.id))),
-		...[...marcados]
+		...c.produtos.filter((x) => naLoja.has(x.id) && (!daPagina.includes(x.id) || valores.includes(x.id))),
+		...valores
 			.filter((v) => !c.produtos.some((x) => x.id === v))
 			.map((v) => produtoSorteavel(cat, v))
 			.filter((x) => x !== null),
@@ -363,7 +361,7 @@ function modalHorario(c: ConfigSorteioDiario) {
 		.setCustomId(MODAL_SRTD.horario)
 		.setTitle('Horário e duração')
 		.addLabelComponents(
-			rotulo('Horário do sorteio', `Todo dia nesse horário (${nomeDoFuso(FUSO)}). Ex: 18:00`).setTextInputComponent(
+			rotulo('Horário do sorteio', `Todo dia nesse horário (${nomeDoFuso()}). Ex: 18:00`).setTextInputComponent(
 				campo('horario', { dica: '18:00', max: 5, obrigatorio: true, valor: formatarHorario(c.horario) }),
 			),
 			rotulo('Duração de cada sorteio', 'Quanto tempo cada sorteio fica aberto, na unidade abaixo.').setTextInputComponent(
@@ -556,9 +554,10 @@ async function tratarPainel(i: Componente) {
 			return comCatalogo(i, (cat, atual) => mostrar(i, painelProdutos(atual, cat, Number(a) || 0, null)));
 		case ID_SRTD.escolherProdutos: {
 			if (!i.isStringSelectMenu()) return;
+			const daPagina = opcoesDoMenu(i);
 			const valores = i.values;
 			return comCatalogo(i, (cat, atual) => {
-				const aviso = aplicarProdutos(atual, cat, Number(a) || 0, valores);
+				const aviso = aplicarProdutos(atual, cat, daPagina, valores);
 				salvarDiario(i.guildId, atual);
 				liberarTentativas(i.guildId);
 				return mostrar(i, painelProdutos(atual, cat, Number(a) || 0, null, aviso));
@@ -580,16 +579,15 @@ async function tratarPainel(i: Componente) {
 			return comCatalogo(i, (cat, atual) => mostrar(i, painelCampos(atual, cat, a ?? '', Number(b) || 0) ?? painelDiario(i.guild, `${icone('aviso')} Esse produto não está mais na lista.`)));
 		case ID_SRTD.escolherCampos: {
 			if (!i.isStringSelectMenu()) return;
+			const daPagina = opcoesDoMenu(i);
 			const valores = i.values;
 			return comCatalogo(i, (cat, atual) => {
 				const produto = atual.produtos.find((x) => x.id === a);
 				const daLoja = camposDaLoja(cat, a ?? '');
 				if (!produto || !daLoja) return mostrar(i, painelDiario(i.guild, `${icone('aviso')} Esse produto não está mais na lista.`));
 				const pagina = Number(b) || 0;
-				const daPagina = new Set(daLoja.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map((f) => f.id));
 				const antes = new Set(produto.todos ? daLoja.map((f) => f.id) : produto.campos.map((f) => f.id));
-				const marcados = new Set(valores);
-				const escolhidos = daLoja.filter((f) => (daPagina.has(f.id) ? marcados.has(f.id) : antes.has(f.id)));
+				const escolhidos = daLoja.filter((f) => (daPagina.includes(f.id) ? valores.includes(f.id) : antes.has(f.id)));
 				if (!escolhidos.length) {
 					return mostrar(i, painelCampos(atual, cat, produto.id, pagina, `${icone('aviso')} Deixe pelo menos um campo marcado. Para tirar o produto do sorteio, use **Produtos**.`)!);
 				}
@@ -711,9 +709,10 @@ export async function tratarDm(i: InteracaoDm): Promise<void> {
 			return;
 		case ID_SRTDM.escolherProdutos: {
 			if (!i.isStringSelectMenu()) return;
+			const daPagina = opcoesDoMenu(i);
 			const valores = i.values;
 			await comCatalogoNaDm((cat, atual) => {
-				const aviso = aplicarProdutos(atual, cat, Number(extra) || 0, valores);
+				const aviso = aplicarProdutos(atual, cat, daPagina, valores);
 				salvarDiario(guild.id, atual);
 				return painelProdutos(atual, cat, Number(extra) || 0, servidor, aviso);
 			});

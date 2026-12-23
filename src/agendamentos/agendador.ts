@@ -7,6 +7,7 @@ import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import type { Agendamento } from '../tipos';
 import { apagarMensagem, codigoDe, falhaPassageira } from '../util/discord';
+import { fusoDoBot } from '../util/tempo';
 import { canalDeTexto } from '../util/ui';
 import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { proximoEnvio } from './tempo';
@@ -38,7 +39,26 @@ function avancar(a: Agendamento, depoisDe: number) {
 /** Liga o agendador quando o bot fica online. */
 export function iniciarAgendador(client: Client<true>) {
 	cliente = client;
+	seguirFusoDoBot();
 	verificar();
+}
+
+/**
+ * Todas as mensagens automáticas usam o fuso do bot: quando ele muda (no painel ou no .env), a hora
+ * marcada continua a mesma, no fuso novo.
+ */
+export function seguirFusoDoBot() {
+	const fuso = fusoDoBot();
+	for (const { id } of listarAgendamentos().filter((a) => a.fuso !== fuso)) {
+		atualizarAgendamento(id, (a) => {
+			const proximo = proximoEnvio({ ...a, fuso }, Date.now());
+			// "Uma vez" que no fuso novo já teria passado: sai no instante combinado antes
+			if (a.ativo && proximo === null) return;
+			a.fuso = fuso;
+			if (a.ativo) a.proximoEnvio = proximo;
+		});
+	}
+	reprogramar();
 }
 
 /** Recalcula quando olhar de novo. Chame depois de criar, mudar ou apagar uma mensagem automática. */

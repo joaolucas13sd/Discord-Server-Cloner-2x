@@ -361,10 +361,7 @@ async function rodada(): Promise<ResultadoDaLeitura> {
 export async function atualizarPontosDoCliente(userId: string): Promise<{ creditados: Aviso[]; achados: number }> {
 	const pedidos = await pedidosDoDiscord(userId, 50);
 	const creditados: Aviso[] = [];
-	for (const p of pedidos) {
-		if (p.discordId !== userId) continue;
-		creditados.push(...transacao((t) => aplicarPedido(t, p)));
-	}
+	for (const p of pedidos) creditados.push(...transacao((t) => aplicarPedido(t, p)));
 	return { creditados: creditados.filter((a) => a.userId === userId), achados: pedidos.length };
 }
 

@@ -9,7 +9,6 @@ import {
 	type MediaGalleryItemBuilder,
 	type User,
 } from 'discord.js';
-import { FUSO } from '../agendamentos/tempo';
 import { GLOBAL, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { corDoTema, icone, lerTemaDosIcones, type CorDoTema } from '../emojis';
 import { baixarImagem, lerPixels } from '../loja/cor-da-capa';
@@ -46,6 +45,8 @@ const MAX_POR_VEZ = 15;
 const LADO_DA_IMAGEM = 152;
 const MAX_IMAGENS = 80;
 const VALIDADE_DA_IMAGEM = 6 * 60 * 60_000;
+/** A que não veio é tentada de novo logo: o site da imagem pode ter ficado fora só um instante. */
+const DE_NOVO_A_IMAGEM = 10 * 60_000;
 
 let cliente: Client<true> | undefined;
 let relogio: NodeJS.Timeout | undefined;
@@ -93,7 +94,7 @@ function reduzir(img: Pixels, lado = LADO_DA_IMAGEM): Pixels {
 export async function imagemDe(url: string | null | undefined): Promise<Pixels | null> {
 	if (!url || !/^https:\/\//i.test(url)) return null;
 	const guardada = imagens.get(url);
-	if (guardada && Date.now() - guardada.em < VALIDADE_DA_IMAGEM) return guardada.px;
+	if (guardada && Date.now() - guardada.em < (guardada.px ? VALIDADE_DA_IMAGEM : DE_NOVO_A_IMAGEM)) return guardada.px;
 	let px: Pixels | null = null;
 	try {
 		const bytes = await baixarImagem(url, 6000);
@@ -226,7 +227,6 @@ export async function montarCompra(client: Client, c: Compra, ctx: ContextoDasCo
 		cliente,
 		pagoEm: c.pagoEm,
 		pedido: c.id,
-		fuso: FUSO,
 	});
 	return { banner, quem: cliente?.nome ?? null, itens };
 }

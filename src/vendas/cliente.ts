@@ -1,7 +1,7 @@
 import { ButtonStyle, MessageFlags, ModalBuilder, type ButtonBuilder, type Guild, type ModalSubmitInteraction } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
 import { iconeDaCategoria } from '../loja/divulgacao';
-import { CODIGO_DE_CUPOM, ErroDaLoja, buscarCatalogo, buscarComprasDoCliente, buscarCupom, formatarPreco, lojaConfigurada, type Catalogo, type Compra } from '../loja/ereemby';
+import { CODIGO_DE_CUPOM, ErroDaLoja, buscarCatalogo, buscarComprasDoCliente, buscarCupom, formatarPreco, lojaConfigurada, type Catalogo, type Compra, lojaNaoRespondeu } from '../loja/ereemby';
 import { temEstoque, type ItemDaLoja } from '../loja/itens';
 import { textoSeguro } from '../loja/regras-do-discord';
 import {
@@ -86,7 +86,7 @@ function simples(conteudo: string, cor: number, botoes: ButtonBuilder[] = []): P
 
 function falhou(e: unknown, cor: number): Painel {
 	if (!(e instanceof ErroDaLoja)) console.error('Vendas: erro ao montar a resposta:', e);
-	const motivo = e instanceof ErroDaLoja && (e.tipo === 'fora' || e.tipo === 'limite') ? 'a loja não respondeu agora' : 'não consegui ler a loja';
+	const motivo = lojaNaoRespondeu(e) ? 'a loja não respondeu agora' : 'não consegui ler a loja';
 	return simples(`${icone('aviso')} Não deu para abrir: ${motivo}. Tente de novo em instantes.`, cor);
 }
 

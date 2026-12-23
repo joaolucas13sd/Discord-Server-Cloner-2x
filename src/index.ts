@@ -15,7 +15,6 @@ import {
 	type APIApplication,
 	type ClientEvents,
 } from 'discord.js';
-import { FUSO, nomeDoFuso } from './agendamentos/tempo';
 import { salvarPendencias } from './armazenamento';
 import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
 import { aoMensagemFeedback } from './automacoes/feedbacks';
@@ -37,6 +36,7 @@ import { carregarRegistro } from './registro/registro';
 import { religar } from './religar';
 import { desligarServicos, ligarServicos } from './servicos';
 import { aoApagarCanalDosTickets, aoMensagemTickets } from './tickets/eventos';
+import { nomeDoFuso } from './util/tempo';
 
 // As dependências de cada módulo: um arquivo com erro aparece já aqui, e não quando alguém abre o painel
 carregarRegistro();
@@ -196,7 +196,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	client.once(Events.ClientReady, async (c) => {
 		console.log(`✅ Bot online como ${c.user.tag} em ${c.guilds.cache.size} servidor(es).`);
 		ligarServicos(c);
-		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões, tickets e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
+		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões, tickets e Lock-Unlock ligados (${nomeDoFuso()}).`);
 		// Os ícones vão para o Discord em segundo plano; enquanto isso os painéis usam emojis comuns
 		sincronizarIcones(c.rest, c.application.id)
 			.then((r) => {
