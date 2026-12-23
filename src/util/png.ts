@@ -116,8 +116,11 @@ export async function lerPngReduzido(bytes: Buffer, maxLargura: number, maxAltur
 	const bytesDaLinha = W * bpp;
 	const colunas = divisao(W, w);
 	const linhas = divisao(H, h);
+	const data = new Uint8Array(w * h * 4);
+	// Do mesmo tamanho, os pixels vão direto para o destino (a soma usaria 4 vezes a memória da imagem)
+	const direto = w === W && h === H;
 	// Soma de cada pixel do destino: cor vezes opacidade, e a opacidade
-	const soma = new Float32Array(w * h * 4);
+	const soma = new Float32Array(direto ? 0 : w * h * 4);
 	let cima = new Uint8Array(bytesDaLinha);
 	let atual = new Uint8Array(bytesDaLinha);
 	let filtro = -1;
@@ -162,6 +165,14 @@ export async function lerPngReduzido(bytes: Buffer, maxLargura: number, maxAltur
 				a = linha[i] === cinzaTransparente ? 0 : 255;
 			}
 			if (!a) continue;
+			if (direto) {
+				const o = (sy * W + sx) * 4;
+				data[o] = r;
+				data[o + 1] = g;
+				data[o + 2] = b;
+				data[o + 3] = a;
+				continue;
+			}
 			const dx = colunas.indice[sx];
 			const wx0 = colunas.peso[sx];
 			const wx1 = colunas.escala - wx0;
@@ -214,8 +225,7 @@ export async function lerPngReduzido(bytes: Buffer, maxLargura: number, maxAltur
 		if (y === 0) return null;
 	}
 
-	const data = new Uint8Array(w * h * 4);
-	for (let i = 0; i < data.length; i += 4) {
+	for (let i = 0; i < soma.length; i += 4) {
 		const a = soma[i + 3];
 		if (a <= 0) continue;
 		data[i] = Math.round(soma[i] / a);

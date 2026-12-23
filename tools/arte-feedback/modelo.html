@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><title>Modelo da arte de feedback</title><style>
+@font-face{font-family:Titan;src:url(titan-one.woff)}
+@font-face{font-family:J;font-weight:500;src:url(../../assets/fontes/jakarta-500.woff)}
+@font-face{font-family:J;font-weight:700;src:url(../../assets/fontes/jakarta-700.woff)}
+@font-face{font-family:J;font-weight:800;src:url(../../assets/fontes/jakarta-800.woff)}
+*{box-sizing:border-box;margin:0}html,body{background:transparent}
+#c{position:relative;width:1400px;height:1116px;overflow:hidden;background:#130a21;font-family:J;color:#fff}
+#c>*{position:absolute}
+.topo{left:66px;top:60px;display:flex;align-items:center;gap:20px;font-weight:800;font-size:24px;letter-spacing:.2em;color:#cbbfe0}
+.bola{width:72px;height:72px;border-radius:50%;background:linear-gradient(160deg,#3b1467,#210c3d);border:2px solid rgba(255,255,255,.14);display:grid;place-items:center}
+.vidro{left:66px;top:606px;width:1268px;height:392px;border-radius:44px;background:linear-gradient(100deg,rgba(38,22,62,.94) 0%,rgba(38,20,66,.93) 58%,rgba(58,20,100,.9) 100%);border:2px solid rgba(255,255,255,.14);box-shadow:0 30px 70px rgba(5,0,15,.5)}
+.lux{left:66px;top:606px;width:1268px;height:392px;border-radius:44px;background:radial-gradient(470px 330px at 1025px 75px,rgba(255,206,60,.6),rgba(236,92,200,.3) 38%,rgba(150,50,255,.2) 65%,transparent 100%)}
+.fio{left:66px;top:606px;width:1268px;height:392px;border-radius:44px;border:3px solid #ffd93b;-webkit-mask:radial-gradient(560px 150px at 1030px 0,#000 20%,transparent);}
+.pe{left:70px;top:1032px;right:66px;display:flex;align-items:center;gap:18px;font-weight:700;font-size:25px;color:#e9e0f5}
+svg,img{display:block}
+</style><div id="c">
+<svg id="fundo" width="1400" height="1116" viewBox="0 0 1400 1116"><defs>
+<radialGradient id="g1" cx="1090" cy="430" r="760" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9a1ff0"/><stop offset=".55" stop-color="#7204bf"/><stop offset="1" stop-color="#4d0288"/></radialGradient>
+<radialGradient id="g2" cx="0" cy="1116" r="620" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fdd302" stop-opacity=".1"/><stop offset="1" stop-color="#fdd302" stop-opacity="0"/></radialGradient>
+<radialGradient id="g3" cx="620" cy="260" r="520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7204bf" stop-opacity=".5"/><stop offset="1" stop-color="#7204bf" stop-opacity="0"/></radialGradient>
+<path id="aro" d="M1090 118a322 322 0 0 1 0 644a322 322 0 0 1 0-644"/></defs>
+<rect width="1400" height="1116" fill="url(#g3)"/>
+<path d="M806 0C742 92 838 168 800 268C764 362 690 392 716 500C746 620 902 604 940 720C980 842 900 900 990 1000C1040 1056 1060 1080 1064 1116H1400V0Z" fill="url(#g1)"/>
+<path d="M1196 0C1200 58 1248 92 1300 88C1350 84 1366 128 1400 158V0Z" fill="#fdd302"/>
+<path d="M1400 806C1336 812 1330 884 1284 934C1236 986 1150 1000 1134 1116H1400Z" fill="#fdd302"/>
+<g fill="none" stroke="#fff"><circle cx="1090" cy="440" r="350" stroke-opacity=".12" stroke-width="2"/><circle cx="1090" cy="440" r="296" stroke-opacity=".12" stroke-width="2"/></g>
+<text font-family="J" font-weight="700" font-size="27" fill="#fff" fill-opacity=".62"><textPath href="#aro" textLength="2008">reidosnitros.com.br  ★  reidosnitros.com.br  ★  reidosnitros.com.br  ★  reidosnitros.com.br  ★  reidosnitros.com.br  ★  </textPath></text>
+</svg>
+<svg id="raios" width="1400" height="1116" viewBox="0 0 1400 1116" style="mix-blend-mode:screen"></svg>
+<div class="topo"><div class="bola"><img src="coroa.png" width="46"></div>REI DOS NITROS</div>
+<svg id="letreiro" style="left:40px;top:150px;overflow:visible" width="820" height="250" viewBox="0 0 820 250"></svg>
+<div class="vidro"></div><div class="lux"></div><div class="fio"></div>
+<div id="kiro" style="left:750px;top:108px;width:680px;height:680px"></div>
+<svg id="estrelas" width="1400" height="1116" viewBox="0 0 1400 1116"></svg>
+<div class="pe"><span>reidosnitros.com.br</span></div>
+</div>
+<script>
+// #vazias: as cinco estrelas apagadas (o bot copia delas as que faltam na nota)
+const VAZIAS=location.hash==='#vazias';
+const K=680, E=(K/544); // o png tem 16 px de margem de cada lado
+const k=document.getElementById('kiro');
+k.innerHTML=`<div style="position:absolute;inset:0;filter:drop-shadow(0 26px 30px rgba(20,0,45,.55))"><img src="contorno.png" width="${K}" style="position:absolute"><img src="luz.png" width="${K}" style="position:absolute;filter:drop-shadow(0 0 26px #ffd21f)"><img src="kiro.png" width="${K}" style="position:absolute"></div>`;
+const cx=750+273*E, cy=108+447*E;
+const s=(r,q=.52)=>{let d='';for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,z=i%2?r*q:r;d+=(i?'L':'M')+(z*Math.cos(a)).toFixed(1)+' '+(z*Math.sin(a)).toFixed(1)}return d+'Z'};
+const arr=[[136,38,-14],[268,43,9],[414,49,-8],[576,55,10],[756,62,-9]];
+let h='';for(const[x,r,a]of arr){const y=598-Math.sin((x-136)/860*Math.PI)*34;
+ h+=`<g transform="translate(${x} ${y}) rotate(${a})" stroke-linejoin="round"><path d="${s(r)}" fill="#ece8f4" stroke="#ece8f4" stroke-width="22"/><path d="${s(r)}" fill="#2c2a2f" stroke="#2c2a2f" stroke-width="15"/>${VAZIAS?`<path d="${s(r)}" fill="#4b3a68" stroke="#4b3a68" stroke-width="4"/>`:`<path d="${s(r)}" fill="#f9d721" stroke="#f9d721" stroke-width="4"/><path d="${s(r*.5)}" fill="#fff3b0" opacity=".75"/>`}</g>`}
+for(const[a,l]of[[-13,40],[9,50],[31,40]]){const R=200;h+=`<g transform="translate(${cx} ${cy}) rotate(${a}) translate(${R-12} 0)"><path d="M0 -7L${l} -14V14L0 7Z" fill="#fdd302" stroke="#2c2a2f" stroke-width="13" stroke-linejoin="round"/><path d="M0 -7L${l} -14V14L0 7Z" fill="#fdd302" stroke="#fdd302" stroke-width="4" stroke-linejoin="round"/></g>`}
+document.getElementById('estrelas').innerHTML=h;
+document.getElementById('raios').innerHTML=`<defs><radialGradient id="r" cx="${cx}" cy="${cy}" r="760" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe26a" stop-opacity=".9"/><stop offset=".3" stop-color="#ff9ad0" stop-opacity=".34"/><stop offset=".6" stop-color="#b44bff" stop-opacity=".2"/><stop offset="1" stop-color="#8a1cff" stop-opacity="0"/></radialGradient></defs><circle cx="${cx}" cy="${cy}" r="760" fill="url(#r)" opacity=".85"/>`+[[-178,5],[-168,4],[-156,6],[-10,5],[4,4]].map(([a,w])=>{const p=(g,R)=>`${cx+R*Math.cos(g*Math.PI/180)} ${cy+R*Math.sin(g*Math.PI/180)}`;return `<path d="M${cx} ${cy}L${p(a-w,900)}L${p(a+w,900)}Z" fill="url(#r)" opacity=".8"/>`}).join('');
+// letreiro de adesivo
+const T='FEEDBACK',rot=[-5,2,-2,3,-3,2,-2,4],dy=[4,0,3,-2,3,-1,3,0];
+document.fonts.load('150px Titan').then(()=>{const c=document.createElement('canvas').getContext('2d');c.font='150px Titan';let x=44,g=[];
+ [...T].forEach((l,i)=>{const w=c.measureText(l).width;g.push([l,x,190+dy[i],rot[i],w,i]);x+=w-8});
+ const cam=(cor,sw,f)=>g.map(([l,x,y,r,w,i])=>`<text x="${x}" y="${y}" transform="rotate(${r} ${x+w/2} ${y-55})" font-family="Titan" font-size="150" fill="${f?f(i):cor}" stroke="${f?'none':cor}" stroke-width="${sw}" stroke-linejoin="round">${l}</text>`).join('');
+ document.getElementById('letreiro').innerHTML=cam('#2c2a2f',36)+'<circle cx="663" cy="138" r="9" fill="#2c2a2f"/>'+cam('',0,i=>i==0?'#f9d721':'#e8e8e8')+
+ `<g transform="rotate(-3 330 44)"><rect x="250" y="16" width="176" height="52" rx="26" fill="#fdd302" stroke="#ffe777" stroke-width="3"/><text x="338" y="52" text-anchor="middle" font-family="J" font-weight="800" font-size="28" fill="#2c2a2f">Mais um</text></g>`;
+ document.title='ok '+x;});
+</script>

@@ -6,7 +6,7 @@ import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type TipoDeErro } from '../loja/ereemby';
 import { buscarAvaliacoes, buscarLojaPublica, linkHttp, lojaPublicaAgora, marcaDaChavePublica, temChavePublica, type Avaliacao } from '../loja/loja-publica';
 import { comTrava } from '../loja/produtos';
-import { ENVIAR, problemaDoCanal } from '../util/canais';
+import { ENVIAR, permissoesFaltando, problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar, sumiu } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -23,7 +23,7 @@ import {
 	type ConfigAvaliacoes,
 	type LeituraDasAvaliacoes,
 } from './dados';
-import { mensagemComCor, motivoParaFicarDeFora, pareceDaAvaliacao, passaNosFiltros, textosDaMensagem, type ContextoDaAvaliacao } from './mensagem';
+import { mensagemPronta, motivoParaFicarDeFora, pareceDaAvaliacao, passaNosFiltros, textosDaMensagem, type ContextoDaAvaliacao } from './mensagem';
 import { autorDaAvaliacao, buscarDoWebhook, webhookConfigurado, type AvaliacaoDoWebhook } from './webhook';
 import { apiDoSite } from '../pontos/vinculos';
 
@@ -119,6 +119,12 @@ function podar(l: LeituraDasAvaliacoes, agora: number) {
 export const problemaDoCanalDosFeedbacks = (guild: Guild, cfg: Pick<ConfigAvaliacoes, 'canalId'>): string | null =>
 	problemaDoCanal(guild, cfg.canalId, { escolher: 'escolher o canal dos feedbacks', precisa: [...ENVIAR, 'EmbedLinks'] });
 
+/** Dá para mandar a arte no canal dos feedbacks? (Sem "Anexar arquivos", eles saem no formato de texto.) */
+export function podeAnexarNoCanal(guild: Guild, canalId: string | null): boolean {
+	const canal = canalDeTexto(guild, canalId);
+	return !!canal && !permissoesFaltando(guild, canal, ['AttachFiles']).length;
+}
+
 export function pendenciasDosFeedbacks(guild: Guild, cfg: ConfigAvaliacoes): string[] {
 	const falta: string[] = [];
 	if (!lojaConfigurada()) falta.push('conectar a loja');
@@ -165,7 +171,7 @@ async function postarNoServidor(guild: Guild, a: Avaliacao, ctx: ContextoDaAvali
 	if (!erro) {
 		try {
 			const canal = canalDeTexto(guild, cfg.canalId)!;
-			const enviada = await mandar(canal, await mensagemComCor(a, ctx, cfg), { codigo: codigoDe('feedback', canal.id, a.id), vezes: 1 });
+			const enviada = await mandar(canal, await mensagemPronta(a, ctx, cfg, podeAnexarNoCanal(guild, canal.id)), { codigo: codigoDe('feedback', canal.id, a.id), vezes: 1 });
 			const atual = lerAvaliacoesDoServidor(guild.id);
 			// A primeira daqui já sai no visual de agora: não há nada antigo para atualizar
 			if (!atual.ids.length) atual.postadasNaVersao = VERSAO_DO_VISUAL;
@@ -196,8 +202,8 @@ function lembrarMensagem(cfg: ConfigAvaliacoes, id: string, canalId: string, men
 /** A mensagem ou o canal não existem mais. */
 
 /**
- * Passa as últimas avaliações já postadas aqui (até MAX_ULTIMAS) para o visual de agora: os textos, a
- * cor do banner e o botão. As que saíram antes de eu guardar o id da mensagem são procuradas entre as
+ * Passa as últimas avaliações já postadas aqui (até MAX_ULTIMAS) para o visual de agora: a arte (a
+ * imagem antiga sai), os textos, a cor e o botão. As que saíram antes de eu guardar o id da mensagem são procuradas entre as
  * últimas 100 do canal, e só mudo quando tenho certeza de qual avaliação é.
  */
 export async function atualizarPostadas(guild: Guild): Promise<{ atualizadas: number; semMudar: number; erro: string | null }> {
@@ -229,9 +235,9 @@ export async function atualizarPostadas(guild: Guild): Promise<{ atualizadas: nu
 			}
 			const canalDela = canalDeTexto(guild, onde.canalId);
 			if (!canalDela) continue;
-			const { components, allowedMentions } = await mensagemComCor(a, ctx, lerAvaliacoesDoServidor(guild.id));
+			const { components, allowedMentions, files } = await mensagemPronta(a, ctx, lerAvaliacoesDoServidor(guild.id), podeAnexarNoCanal(guild, canalDela.id));
 			try {
-				await canalDela.messages.edit(onde.mensagemId, { components, allowedMentions });
+				await canalDela.messages.edit(onde.mensagemId, { components, allowedMentions, files, attachments: [] });
 				atualizadas++;
 			} catch (e) {
 				if (!sumiu(e)) return { atualizadas, semMudar: lista.length - atualizadas, erro: explicarErro(e) };

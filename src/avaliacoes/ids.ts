@@ -21,6 +21,8 @@ export const ID_AVS = {
 	/** O painel "Personalizar": formato, cor e textos da mensagem. */
 	personalizar: 'avs:pers',
 	formato: 'avs:pers:formato',
+	/** Liga e desliga a arte de feedback. */
+	arte: 'avs:pers:arte',
 	banner: 'avs:pers:banner',
 	resposta: 'avs:pers:resposta',
 	divisores: 'avs:pers:divisores',

@@ -44,6 +44,8 @@ export interface VisualDosFeedbacks {
 	formato: 'caixa' | 'simples';
 	/** A cor da barra: a principal do banner do produto (null) ou uma fixa. */
 	cor: number | null;
+	/** A arte da loja com a avaliação escrita (no lugar do banner, do cabeçalho e do comentário). */
+	arte: boolean;
 	mostrarBanner: boolean;
 	mostrarResposta: boolean;
 	/** As linhas que separam as partes. */
@@ -58,6 +60,7 @@ export interface VisualDosFeedbacks {
 export const padraoVisual = (): VisualDosFeedbacks => ({
 	formato: 'caixa',
 	cor: null,
+	arte: true,
 	mostrarBanner: true,
 	mostrarResposta: true,
 	divisores: true,

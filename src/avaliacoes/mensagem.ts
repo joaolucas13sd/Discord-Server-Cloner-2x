@@ -5,12 +5,13 @@ import { corDaCapa } from '../loja/cor-da-capa';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
 import { container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
+import { NOME_DA_ARTE, ROXO_DA_ARTE, arteDaAvaliacao, type ArteDaAvaliacao } from './arte';
 import { PADRAO_TEXTOS_FEEDBACKS, visualDe, type ConfigAvaliacoes, type TextosDosFeedbacks, type VisualDosFeedbacks } from './dados';
 
 /**
- * O post de uma avaliação do site (Components V2): o banner do produto, a nota em corações, quem
- * avaliou (com a foto ao lado) e a loja, o comentário, as fotos do cliente e, no fim, o botão que leva
- * para o mesmo produto. Nada do pedido ou do e-mail (a Ereemby nem manda).
+ * O post de uma avaliação do site (Components V2): a arte de feedback com tudo escrito nela ou, sem
+ * ela, o banner do produto, a nota em corações, quem avaliou (com a foto ao lado) e a loja e o
+ * comentário. Depois, as fotos do cliente e, no fim, o botão que leva para o mesmo produto. Nada do pedido ou do e-mail (a Ereemby nem manda).
  */
 
 export interface ContextoDaAvaliacao {
@@ -150,6 +151,8 @@ export interface MensagemDaAvaliacao {
 	components: (ItemDoContainer | ReturnType<typeof container>)[];
 	flags: MessageFlags.IsComponentsV2;
 	allowedMentions: { parse: never[] };
+	/** A arte, quando a mensagem tem uma. */
+	files: { attachment: Buffer; name: string }[];
 }
 
 /** As variáveis dos textos, para o painel explicar. */
@@ -206,8 +209,30 @@ export async function corDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg
 	return (banner ? await corDaCapa(banner) : null) ?? corDoTema();
 }
 
-/** A mensagem pronta para o canal, já com a cor do banner. */
-export async function mensagemComCor(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem): Promise<MensagemDaAvaliacao> {
+/** O nome exato do que foi comprado: o produto e a opção escolhida (fora do catálogo, os que vieram na compra). */
+function nomeDoAvaliado(a: Avaliacao, cat: Catalogo | undefined): string {
+	const { produto, variante } = produtoDaAvaliacao(a, cat);
+	const doProduto = produto ? textoSeguro(produto.name.trim()).texto || 'Produto' : (a.produtoNome && textoSeguro(a.produtoNome.trim()).texto) || 'Produto da loja';
+	const daVariacao = produto && variante ? textoSeguro(variante.name.trim()).texto : !produto && a.varianteNome ? textoSeguro(a.varianteNome.trim()).texto : '';
+	return corte(daVariacao && daVariacao !== doProduto ? `${doProduto} | ${daVariacao}` : doProduto, 200);
+}
+
+/** Quem avaliou, sem formatação: o nome público, ou "Cliente anônimo", ou "Cliente da loja". */
+const quemAvaliou = (a: Avaliacao, cfg: CfgDaMensagem) =>
+	cfg.mostrarCliente && a.autor ? corte(textoSeguro(a.autor.nome).texto || 'Cliente', 80) : cfg.mostrarCliente && a.anonima ? 'Cliente anônimo' : 'Cliente da loja';
+
+const comentarioSeguro = (a: Avaliacao) => (a.comentario ? textoSeguro(textoDoCliente(a.comentario)).texto.trim() : '');
+
+/**
+ * A mensagem pronta para o canal: com a arte, se ela estiver ligada e der para anexar arquivos; senão
+ * (ou se a arte falhar), a de texto, com a cor do banner.
+ */
+export async function mensagemPronta(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, podeAnexar = true): Promise<MensagemDaAvaliacao> {
+	const visual = visualDe(cfg);
+	if (visual.arte && podeAnexar) {
+		const arte = await arteDaAvaliacao({ nome: quemAvaliou(a, cfg), nota: a.nota, produto: nomeDoAvaliado(a, ctx.catalogo), comentario: comentarioSeguro(a) || null, criadaEm: a.criadaEm });
+		if (arte) return mensagemDaAvaliacao(a, ctx, cfg, visual.cor ?? ROXO_DA_ARTE, arte);
+	}
 	return mensagemDaAvaliacao(a, ctx, cfg, await corDaAvaliacao(a, ctx, cfg));
 }
 
@@ -217,32 +242,33 @@ const MAX_TEXTO_DA_MENSAGEM = 4000;
 const MAX_TEXTO_PREENCHIDO = 900;
 
 /** A mensagem da avaliação, pronta para o canal. */
-export function mensagemDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, cor: number | null = corDoTema()): MensagemDaAvaliacao {
+export function mensagemDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, cor: number | null = corDoTema(), arte: ArteDaAvaliacao | null = null): MensagemDaAvaliacao {
 	const visual = visualDe(cfg);
 	const itens = (() => {
 		// Textos editados compridos com um comentário comprido: o comentário encurta; em último caso, os textos do padrão
 		for (const limite of [LIMITE_COMENTARIO, 900, 300]) {
-			const r = montar(a, ctx, cfg, visual, limite);
+			const r = montar(a, ctx, cfg, visual, limite, arte);
 			if (r.tamanho <= MAX_TEXTO_DA_MENSAGEM) return r.itens;
 		}
-		return montar(a, ctx, cfg, { ...visual, textos: { ...PADRAO_TEXTOS_FEEDBACKS } }, LIMITE_COMENTARIO).itens;
+		return montar(a, ctx, cfg, { ...visual, textos: { ...PADRAO_TEXTOS_FEEDBACKS } }, LIMITE_COMENTARIO, arte).itens;
 	})();
-	return { components: visual.formato === 'simples' ? itens : [container(itens, cor)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+	return {
+		components: visual.formato === 'simples' ? itens : [container(itens, cor)],
+		flags: MessageFlags.IsComponentsV2,
+		allowedMentions: { parse: [] },
+		files: arte ? [{ attachment: arte.imagem, name: NOME_DA_ARTE }] : [],
+	};
 }
 
-function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visual: VisualDosFeedbacks, limiteDoComentario: number): { itens: ItemDoContainer[]; tamanho: number } {
-	const { produto, variante } = produtoDaAvaliacao(a, ctx.catalogo);
-	// Fora do catálogo (pelo webhook), o nome e a imagem que vieram na compra
-	const doProduto = produto ? textoSeguro(produto.name.trim()).texto || 'Produto' : (a.produtoNome && textoSeguro(a.produtoNome.trim()).texto) || 'Produto da loja';
-	const daVariacao = produto && variante ? textoSeguro(variante.name.trim()).texto : !produto && a.varianteNome ? textoSeguro(a.varianteNome.trim()).texto : '';
-	// O nome exato do que foi comprado: o produto e a opção escolhida
-	const nomeDoProduto = corte(daVariacao && daVariacao !== doProduto ? `${doProduto} | ${daVariacao}` : doProduto, 200);
+function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visual: VisualDosFeedbacks, limiteDoComentario: number, arte: ArteDaAvaliacao | null): { itens: ItemDoContainer[]; tamanho: number } {
+	const { produto } = produtoDaAvaliacao(a, ctx.catalogo);
+	const nomeDoProduto = nomeDoAvaliado(a, ctx.catalogo);
 	const nomeDaLoja = ctx.loja?.nome ? corte(textoSeguro(ctx.loja.nome).texto, 80) : '';
 	const mostraQuem = cfg.mostrarCliente && a.autor;
-	const quem = mostraQuem ? `**${escapar(corte(textoSeguro(a.autor!.nome).texto || 'Cliente', 80))}**` : a.anonima && cfg.mostrarCliente ? '**Cliente anônimo**' : '**Cliente da loja**';
+	const quem = `**${escapar(quemAvaliou(a, cfg))}**`;
 	// A página do mesmo produto; fora do catálogo (ou desativado na loja), a loja
 	const destino = (produto?.active !== false ? linkHttp(produto?.url) : null) ?? linkHttp(ctx.loja?.url);
-	const comentario = a.comentario ? textoSeguro(textoDoCliente(a.comentario)).texto : '';
+	const comentario = comentarioSeguro(a);
 	const valores: Valores = {
 		coracoes: coracoes(a.nota),
 		estrelas: estrelas(a.nota),
@@ -274,18 +300,24 @@ function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visu
 		itens.push(...partes);
 	};
 
-	// 1. O banner do produto
-	const banner = visual.mostrarBanner ? bannerDaAvaliacao(a, ctx.catalogo) : null;
+	// 1. A arte de feedback ou o banner do produto
+	if (arte) {
+		const descricao = corte([`Feedback de ${quemAvaliou(a, cfg)}: ${a.nota} de 5 estrelas para ${nomeDoProduto}.`, comentario].filter(Boolean).join(' '), 1000);
+		nova(new MediaGalleryBuilder().addItems((m) => m.setURL(`attachment://${NOME_DA_ARTE}`).setDescription(descricao)));
+	}
+	const banner = visual.mostrarBanner && !arte ? bannerDaAvaliacao(a, ctx.catalogo) : null;
 	if (banner) nova(new MediaGalleryBuilder().addItems((m) => m.setURL(banner).setDescription(corte(nomeDoProduto, 100))));
 
 	// 2. A nota, quem avaliou (com a foto ao lado) e a loja avaliada
-	const cabeca = parte('cabecalho');
+	// Na arte já estão o nome, a nota e o comentário: aqui fica só o que alguém editou no painel, ou o que não coube nela
+	const naArte = (nome: 'cabecalho' | 'comentario', inteiro: boolean | undefined) => !!inteiro && visual.textos[nome] === PADRAO_TEXTOS_FEEDBACKS[nome];
+	const cabeca = naArte('cabecalho', arte?.nomeInteiro) ? '' : parte('cabecalho');
 	const foto = mostraQuem ? a.autor!.avatar : null;
 	if (cabeca) nova(foto ? new SectionBuilder().addTextDisplayComponents(escrever(cabeca)).setThumbnailAccessory(new ThumbnailBuilder().setURL(foto)) : escrever(cabeca));
 
 	// 3. O comentário (e o que mais o cliente marcou), as fotos e a resposta da loja
 	const corpo: string[] = [];
-	const doCliente = comentario ? parte('comentario', limiteDoComentario) : '';
+	const doCliente = comentario && !naArte('comentario', arte?.comentarioInteiro) ? parte('comentario', limiteDoComentario) : '';
 	if (doCliente) corpo.push(doCliente);
 	if (a.opinioes.length) {
 		const opinioes = a.opinioes.map((t) => escapar(corte(textoSeguro(textoDoCliente(nomeDaOpiniao(t))).texto, 60))).filter(Boolean);

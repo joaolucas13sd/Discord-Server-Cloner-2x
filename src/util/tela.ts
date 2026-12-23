@@ -264,8 +264,14 @@ export class Tela {
 	constructor(
 		readonly largura: number,
 		readonly altura: number,
-		fundo: Cor = [0, 0, 0],
+		/** A cor do fundo, ou uma imagem do mesmo tamanho (a tela desenha nos pixels dela, sem copiar). */
+		fundo: Cor | Pixels = [0, 0, 0],
 	) {
+		if ('data' in fundo) {
+			if (fundo.width !== largura || fundo.height !== altura) throw new Error('a imagem do fundo não é do tamanho da tela');
+			this.dados = new Uint8ClampedArray(fundo.data.buffer, fundo.data.byteOffset, fundo.data.length);
+			return;
+		}
 		this.dados = new Uint8ClampedArray(largura * altura * 4);
 		for (let i = 0; i < this.dados.length; i += 4) {
 			this.dados[i] = fundo[0];
