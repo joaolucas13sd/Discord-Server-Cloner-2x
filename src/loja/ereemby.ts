@@ -829,6 +829,8 @@ export async function pedidosDoDiscord(discordId: string, max = 50): Promise<Ped
 /** Um item comprado, com a situação da entrega que a loja registrou. O conteúdo entregue nunca é lido para cá. */
 export interface ItemDaCompra {
 	id: string;
+	/** O produto na loja, para achar o anúncio dele (pedidos antigos podem vir sem). */
+	produtoId: string | null;
 	nome: string;
 	/** Preço de todas as unidades, em centavos. */
 	valor: number;
@@ -862,7 +864,7 @@ export function lerCompraDetalhada(bruto: unknown): CompraDetalhada | null {
 		const quantidade = Math.max(1, inteiro(l.quantity) ?? 1);
 		const datas = objetos(l.deliveries).map((d) => Date.parse(texto(d.created_at) ?? ''));
 		const certas = datas.filter(Number.isFinite);
-		return [{ id: texto(l.id) ?? String(n), nome: texto(l.name) ?? 'Produto', valor: Math.max(0, inteiro(l.unit_amount) ?? 0) * quantidade, quantidade, entregas: datas.length, entregueEm: certas.length ? Math.max(...certas) : null }];
+		return [{ id: texto(l.id) ?? String(n), produtoId: texto(l.product_id), nome: texto(l.name) ?? 'Produto', valor: Math.max(0, inteiro(l.unit_amount) ?? 0) * quantidade, quantidade, entregas: datas.length, entregueEm: certas.length ? Math.max(...certas) : null }];
 	});
 	const total = Math.max(0, inteiro(p.amount_total) ?? 0);
 	const discordId = texto((p.customer as Record<string, unknown> | null | undefined)?.discord_id);
@@ -873,7 +875,7 @@ export function lerCompraDetalhada(bruto: unknown): CompraDetalhada | null {
 		criadaEm,
 		total,
 		// Pedidos anteriores à API v2 podem vir sem os itens
-		itens: itens.length ? itens : [{ id: '0', nome: 'Compra no site', valor: total, quantidade: 1, entregas: 0, entregueEm: null }],
+		itens: itens.length ? itens : [{ id: '0', produtoId: null, nome: 'Compra no site', valor: total, quantidade: 1, entregas: 0, entregueEm: null }],
 		discordId: discordId && ID_DO_DISCORD.test(discordId) ? discordId : null,
 	};
 }

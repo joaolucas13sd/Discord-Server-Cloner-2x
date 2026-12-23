@@ -643,7 +643,9 @@ function tamanhoDoPedido(modelo: string, teto: number, permanente = 0): number {
 
 function montarCorpo(p: PedidoDaIa, modelo: string, formato: Formato, comRaciocinio: boolean, total: number, imagens = 0, sistemaNaFala = false) {
 	// Num pedido apertado, a resposta também encolhe (o Groq conta o máximo dela no limite)
-	const saida = Math.min(p.maxTokens ?? 4000, p.formato ? SAIDA_JSON : SAIDA_TEXTO, Math.max(600, Math.floor(total * 0.35)));
+	// Quem pede mais raciocínio (a análise de um reembolso) precisa de espaço: ele conta como resposta
+	const maximo = (p.formato ? SAIDA_JSON : SAIDA_TEXTO) * (p.esforco && p.esforco !== 'low' ? 1.5 : 1);
+	const saida = Math.min(p.maxTokens ?? 4000, maximo, Math.max(600, Math.floor(total * 0.35)));
 	const entrada = Math.max(600, total - saida);
 	const montadas = montarMensagens(p, entrada * CARACTERES_POR_TOKEN, formato === 'json' ? p.formato : undefined, imagens);
 	const messages = sistemaNaFala ? sistemaNaPrimeiraFala(montadas) : montadas;

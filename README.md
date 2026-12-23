@@ -87,6 +87,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
 | Logs de produtos (pedidos do site) | Status de um pedido, consulta de chave Pix, ticket de Gamepass, falha nos pedidos, conexão com a loja (nestes registros a chave Pix nunca aparece) |
 | Sistema de Compras | Compra escolhida, verificação de e-mail, ticket sem compra, pedido consultado pela equipe, produto entregue visto (nunca o conteúdo), falha nas compras, serviço de envio (o e-mail sai escondido, e o código nunca aparece) |
+| Reembolsos e garantias | Solicitação analisada (ticket, cliente, produto, resultado, regra e status), solicitação atualizada, chave PIX consultada, termos atualizados (a chave nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -145,6 +146,17 @@ Nos tickets sobre produtos, o cliente informa o e-mail da compra, confirma com u
 - **Ajustes:** mensagens, status, nome do canal, compras por página, cargos que consultam e registros.
 
 Ligue em cada opção: **Tickets → painel → opção → Identificação da compra**. Passo a passo e falhas: [`docs/identificacao-de-compras.md`](docs/identificacao-de-compras.md).
+
+### Reembolsos e garantias
+No ticket, a IA acha a compra do cliente, conta os prazos e confere os **termos oficiais do site**. Em **Configurações → Reembolsos e garantias**:
+
+- **Dentro dos termos:** o cliente vê a regra usada. No reembolso, ele informa a chave PIX (ou escolhe saldo na loja); depois, os responsáveis são marcados. Quem paga e troca é sempre a equipe.
+- **Fora dos termos:** ele vê o motivo, a regra e as alternativas, e pode pedir a análise de uma pessoa.
+- **Sem certeza:** o bot confere se a regra existe nos termos e se o prazo bate com as datas. O que não fecha não é aprovado nem negado: vai para uma pessoa.
+- **Chave PIX:** cifrada, mascarada em todo lugar e apagada no fim. Só os responsáveis abrem, e cada consulta fica registrada.
+- **Ajustes:** cargos dos reembolsos e das garantias, canal das solicitações, análise automática, pedido da chave PIX e termos que a IA consulta.
+
+Passo a passo e falhas: [`docs/reembolsos-e-garantias.md`](docs/reembolsos-e-garantias.md).
 
 ### Encomendas do site
 Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).
@@ -334,9 +346,9 @@ Em **/painel → Tickets → IA de atendimento**, o botão de **Atender neste se
 **No ticket:**
 
 - Ela responde o cliente em poucos segundos (se ele escrever várias mensagens seguidas, ela espera e responde tudo junto) e lê as imagens que ele mandar, como prints de erro, no ticket e no canal de dúvidas. Com o Groq, quem lê as imagens é o **Qwen 3.8 27B** (o modelo do Groq que vê imagens): o bot passa para ele sozinho só quando chega imagem nova, com as mais recentes (até 3 por pedido, quantas couberem no limite por minuto da conta; cada imagem conta uns 2 mil tokens), e a conversa depois segue no modelo escolhido. Se a chave não tiver um modelo que vê imagens, ou se ele não responder (limite do dia, fora do ar), a IA responde sem ver a imagem e chama a equipe quando o print importa. As respostas saem como mensagens normais do bot, sem rodapé.
-- Quando não sabe, quando o caso precisa da equipe (reembolso, problema na entrega...) ou quando o cliente pede uma pessoa, ela marca quem atende e **para de responder**. Também para quando chega ao limite de respostas do ticket ou se a API ficar fora do ar.
+- Quando não sabe, quando o caso precisa da equipe (uma negociação, um problema que ela não resolve...) ou quando o cliente pede uma pessoa, ela marca quem atende e **para de responder**. Também para quando chega ao limite de respostas do ticket ou se a API ficar fora do ar.
 - Quando alguém da equipe escreve no ticket, ela para na hora (se estava pensando numa resposta, a resposta não sai). A equipe pode ligar a IA de novo em **Painel Staff → Ligar IA**: ela responde o que o cliente escrever depois.
-- Ela nunca inventa preço, prazo ou estoque que não esteja no que sabe, nunca pede senha e nunca promete reembolso.
+- Ela nunca inventa preço, prazo ou estoque que não esteja no que sabe, nunca pede senha e nunca promete reembolso. Os pedidos de reembolso e garantia passam pela [análise dos termos](#reembolsos-e-garantias).
 - **Resumo da IA** (em Gerenciar) resume o ticket para quem vai assumir.
 
 **Memória permanente** (em **/painel → Tickets → IA de atendimento → Memória permanente**): quem ela é e como atende. Vai **inteira em toda resposta**, na primeira mensagem de uma conversa também.
@@ -860,13 +872,14 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Função | Quem pode |
 |---|---|
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
-| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call), Encomendas do site, Pedidos do site, Sistema de Compras e Configurações | **Gerenciar servidor** |
+| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call), Encomendas do site, Pedidos do site, Sistema de Compras, Reembolsos e garantias e Configurações | **Gerenciar servidor** |
 | Prêmios: estoque de chaves, produtos, canais e falhas | **Administrador**, ou os cargos com a função **gestão de prêmios** |
 | Pagamentos e entregas dos prêmios, e ver a chave Pix inteira | **Administrador**, ou os cargos com a função **gestão de prêmios** ou **pagamentos e entregas de prêmios** |
 | Mudar o status dos pedidos de Robux e Gamepass | O **Cargo de Suporte** e quem tem **Gerenciar servidor**; no ticket de Gamepass, também os cargos da opção |
 | Mudar o status e ver a chave Pix dos prêmios dos pedidos do site | Os mesmos dos pagamentos e entregas dos prêmios |
 | Ver produto entregue no ticket (Sistema de Compras) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | Consultar um pedido e trocar a compra no ticket (Sistema de Compras) | Quem atende o ticket ou, se houver cargos escolhidos, só eles e quem configura o sistema |
+| Ver a chave PIX, assumir, concluir e recusar um reembolso ou uma garantia | Os cargos responsáveis por aquele tipo e quem administra os Reembolsos e garantias |
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |

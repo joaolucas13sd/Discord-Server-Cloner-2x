@@ -331,7 +331,18 @@ export interface ResumoDaDescricao {
 	abas: AbaDaConta[];
 	rastreador: Rastreador | null;
 	campos: CampoDaConta[];
+	/** As linhas do anúncio sobre garantia, reembolso, troca e prazos ('' = nenhuma). */
+	regras: string;
 }
+
+/** Linhas do anúncio que valem para a garantia e o reembolso. */
+const LINHA_DE_REGRA = /garanti|reembols|devolu|estorn|\btroca|arrepend|suporte por|prazo|\d+\s*(?:\([^)]*\)\s*)?(?:dias?|m[eê]s(?:es)?)\b/i;
+export const regrasDoAnuncio = (texto: string): string =>
+	texto
+		.split('\n')
+		.filter((l) => LINHA_DE_REGRA.test(l))
+		.join('\n')
+		.slice(0, 1500);
 
 /** Tamanho do começo do texto guardado. */
 export const TAMANHO_DO_TEXTO = 800;
@@ -339,5 +350,6 @@ export const TAMANHO_DO_TEXTO = 800;
 /** O resumo de uma descrição; null quando ela está vazia. */
 export function resumirDescricao(html: string | null | undefined): ResumoDaDescricao | null {
 	if (!html?.trim()) return null;
-	return { texto: textoDaDescricao(html).slice(0, TAMANHO_DO_TEXTO), abas: vestiarioDaConta(html), rastreador: rastreadorDaConta(html), campos: camposDaDescricao(html) };
+	const inteiro = textoDaDescricao(html);
+	return { regras: regrasDoAnuncio(inteiro), texto: inteiro.slice(0, TAMANHO_DO_TEXTO), abas: vestiarioDaConta(html), rastreador: rastreadorDaConta(html), campos: camposDaDescricao(html) };
 }

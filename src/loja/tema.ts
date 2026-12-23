@@ -124,6 +124,20 @@ export async function lerArquivoDasNovidades(): Promise<{ arquivo: string; conte
 	throw new ErroDaLoja('não achei no tema o arquivo da página Novidades (com a lista RN_NOVIDADES)', 'fora');
 }
 
+/** As páginas do tema cujo caminho combina com `quais` (até 6), com o que está escrito nelas. */
+export async function lerPaginasDoTema(quais: RegExp): Promise<{ arquivo: string; conteudo: string }[]> {
+	const token = tokenDoTema();
+	const lidas: { arquivo: string; conteudo: string }[] = [];
+	for (const f of (await listarArquivos(token)).filter((x) => quais.test(x.directory)).slice(0, 6)) {
+		const conteudo = await lerArquivo(f.id, token).catch((e) => {
+			if (e instanceof ArquivoSumiu) return null;
+			throw e;
+		});
+		if (typeof conteudo === 'string') lidas.push({ arquivo: f.directory, conteudo });
+	}
+	return lidas;
+}
+
 /** Esquece o arquivo guardado (ex.: depois de trocar o token). */
 export function esquecerTema() {
 	arquivoDasNovidades = null;

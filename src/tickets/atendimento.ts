@@ -289,9 +289,10 @@ export function pararIa(guildId: string, canalId: string, tipo: MotivoDaIaParar[
 
 /**
  * Chama a equipe no ticket: a IA para e quem atende é marcado (quem assumiu, ou os cargos da
- * opção). `marcar` false avisa sem marcar ninguém (a opção pediu para não marcar).
+ * opção). `marcar` false avisa sem marcar ninguém (a opção pediu para não marcar). `cargos`: marca estes no lugar
+ * dos da opção, e dá a eles o acesso ao canal.
  */
-export async function chamarEquipe(guild: Guild, canalId: string, motivo: MotivoDaIaParar['tipo'], frase: string, { marcar = true } = {}): Promise<boolean> {
+export async function chamarEquipe(guild: Guild, canalId: string, motivo: MotivoDaIaParar['tipo'], frase: string, { marcar = true, cargos = [] }: { marcar?: boolean; cargos?: string[] } = {}): Promise<boolean> {
 	const d = verTickets(guild.id);
 	const t = d?.abertos[canalId];
 	const canal = canalDeTexto(guild, canalId);
@@ -299,12 +300,14 @@ export async function chamarEquipe(guild: Guild, canalId: string, motivo: Motivo
 	const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId);
 	const iaEstava = t.ia.ligada;
 	pararIa(guild.id, canalId, motivo);
-	const quem = t.assumidoPor ? { users: [t.assumidoPor] } : { roles: cargosQueAtendem(guild, o) };
-	const mencao = t.assumidoPor ? `<@${t.assumidoPor}>` : quem.roles!.map((id) => `<@&${id}>`).join(' ');
+	if (cargos.length) await darAcessoAosCargos(guild, t as Ticket, o, cargos);
+	const users = t.assumidoPor ? [t.assumidoPor] : [];
+	const roles = cargos.length ? cargos : users.length ? [] : cargosQueAtendem(guild, o);
+	const mencao = [...users.map((id) => `<@${id}>`), ...roles.map((id) => `<@&${id}>`)].join(' ');
 	const linhas = [`${icone('suporte')} ${mencao ? `${mencao} ` : ''}${frase}`];
 	const h = d.config.horario;
 	if (h.ligado && !dentroDoHorario(h)) linhas.push(`-# ${icone('relogio')} A equipe atende ${descreverHorario(h)} e responde aqui assim que voltar.`);
-	await canal.send(avisoNoTicket(linhas.join('\n'), marcar ? quem : {})).catch(() => {});
+	await canal.send(avisoNoTicket(linhas.join('\n'), marcar ? { users, roles } : {})).catch(() => {});
 	if (iaEstava) await atualizarAbertura(guild, canalId);
 	return true;
 }
@@ -396,6 +399,17 @@ async function acessoDe(guild: Guild, t: Ticket, userId: string, dar: boolean) {
 			await c.permissionOverwrites.edit(userId, allow, { reason: 'Adicionado ao ticket', type: OverwriteType.Member });
 		}
 	}
+}
+
+/** Um cargo que não atende essa opção passa a ver e escrever neste ticket. */
+async function darAcessoAosCargos(guild: Guild, t: Ticket, o: OpcaoDeTicket | undefined, cargos: string[]) {
+	const canal = guild.channels.cache.get(t.canalId);
+	const jaVeem = cargosQueVeem(guild, o);
+	if (!canal || !('permissionOverwrites' in canal)) return;
+	const me = guild.members.me!;
+	const allow = Object.fromEntries(DO_CLIENTE.filter((x) => me.permissions.has(x)).map((x) => [nomeDaPermissao(x), true]));
+	for (const id of cargos.filter((x) => !jaVeem.includes(x)))
+		await canal.permissionOverwrites.edit(id, allow, { reason: 'Responsável pela solicitação', type: OverwriteType.Role }).catch((e) => console.warn(`Não consegui dar acesso ao ticket #${t.numero} para um cargo:`, explicarErro(e)));
 }
 
 /** "ViewChannel" a partir do bit (para permissionOverwrites.edit). */

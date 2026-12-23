@@ -703,6 +703,7 @@ export async function escrever(c: any, quem: any, texto: string, op: { imagens?:
 			return ref;
 		},
 		reply: async (p: any) => c.send({ ...p, reply: { messageReference: id } }),
+		delete: async () => void c.mensagens.splice(c.mensagens.indexOf(m), 1),
 	};
 	c.mensagens.push(m);
 	if (op.semEvento) return m;

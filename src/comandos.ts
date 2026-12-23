@@ -20,6 +20,8 @@ import { tratarAviso } from './encomendas/canal';
 import * as encomendas from './encomendas/painel';
 import * as identificacaoFluxo from './identificacao/fluxo';
 import * as identificacaoPainel from './identificacao/painel';
+import { tratarComponente as tratarSolicitacao } from './solicitacoes/cliques';
+import * as solicitacoes from './solicitacoes/painel';
 import * as pedidosPainel from './pedidos/painel';
 import * as pedidosPedido from './pedidos/pedido';
 import * as pedidosTicket from './pedidos/ticket';
@@ -96,6 +98,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	premiosPagamentos,
 	identificacaoFluxo,
 	identificacaoPainel,
+	solicitacoes,
+	{ tratarComponente: tratarSolicitacao },
 	pedidosPainel,
 	pedidosPedido,
 	pedidosTicket,
@@ -147,6 +151,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	prm: ['premios'],
 	plj: ['pedidos'],
 	idc: ['identificacao'],
+	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',
 	// (o dou-lhe e as configurações do leilão conferem a equipe)
@@ -170,6 +175,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	plt: 'publico',
 	// Sistema de Compras: o cartão no ticket (confere quem clicou)
 	idt: 'publico',
+	slt: 'publico',
 	// /entregar (confere quem o dono do bot liberou)
 	etg: 'publico',
 };

@@ -13,10 +13,12 @@ import { TITULOS_DAS_INFORMACOES, textoPermanente, type TextoPermanente } from '
 /** O que a IA decidiu no ticket. */
 export interface DecisaoNoTicket {
 	/** buscar_codigo: usar a ferramenta de e-mail. O bot confere, procura e responde. */
-	acao: 'responder' | 'chamar_equipe' | 'buscar_codigo';
+	acao: 'responder' | 'chamar_equipe' | 'buscar_codigo' | 'analisar_pedido';
 	mensagem: string;
 	/** Só em buscar_codigo: o que a IA entendeu da conversa (o bot confere os dois). */
 	codigo?: { email: string; servico: string };
+	/** Só em analisar_pedido: o bot confere a compra e os termos. */
+	pedido?: 'reembolso' | 'garantia';
 	motivo: 'nenhum' | 'pediu_humano' | 'nao_sabe' | 'precisa_da_equipe';
 }
 
@@ -37,12 +39,20 @@ const SCHEMA_TICKET = {
 	additionalProperties: false,
 } as const;
 
-/** Com a ferramenta de códigos ligada. */
-const SCHEMA_TICKET_COM_CODIGO = {
-	...SCHEMA_TICKET,
-	properties: { ...SCHEMA_TICKET.properties, acao: { type: 'string', enum: ['responder', 'chamar_equipe', 'buscar_codigo'] }, email: { type: 'string' }, servico: { type: 'string' } },
-	required: ['acao', 'mensagem', 'motivo', 'email', 'servico'],
-} as const;
+/** O formato com as ferramentas que estão ligadas. */
+function formatoDoTicket(x: Pick<ContextoDoTicket, 'codigos' | 'pedidos'>) {
+	const codigos = x.codigos.length > 0;
+	return {
+		...SCHEMA_TICKET,
+		properties: {
+			...SCHEMA_TICKET.properties,
+			acao: { type: 'string', enum: [...SCHEMA_TICKET.properties.acao.enum, ...(codigos ? ['buscar_codigo'] : []), ...(x.pedidos ? ['analisar_pedido'] : [])] },
+			...(codigos ? { email: { type: 'string' }, servico: { type: 'string' } } : {}),
+			...(x.pedidos ? { pedido: { type: 'string', enum: ['nenhum', 'reembolso', 'garantia'] } } : {}),
+		},
+		required: [...SCHEMA_TICKET.required, ...(codigos ? ['email', 'servico'] : []), ...(x.pedidos ? ['pedido'] : [])],
+	};
+}
 
 const SCHEMA_DUVIDA = {
 	type: 'object',
@@ -121,6 +131,18 @@ Você consegue procurar, na caixa de e-mail das contas que a loja entregou, o ú
 - Se houver dúvida de que a conta é dele (diz que é de outra pessoa, não sabe o e-mail, tenta vários), acao "chamar_equipe" com motivo "precisa_da_equipe".
 - Em qualquer outra acao, "email" e "servico" ficam "".`;
 
+/** A análise de reembolso e garantia, quando está ligada. */
+const REGRAS_DOS_PEDIDOS = `
+
+# Ferramenta: reembolso e garantia (acao "analisar_pedido")
+Você consegue pedir a análise de um reembolso ou de uma garantia: o bot acha a compra do cliente, conta os prazos, confere os termos oficiais e responde no ticket. Este caso é seu, mesmo que a memória ou a lista acima mandem reembolso e problema com compra para a equipe: quando precisa de alguém, a análise chama os responsáveis sozinha.
+- Use quando o cliente quer o dinheiro de volta ou quer cancelar uma compra paga (pedido "reembolso"), ou quando um produto que ele comprou e recebeu está com defeito, não funciona, veio inválido, é diferente do anunciado ou a conta foi perdida (pedido "garantia"). Entenda pela conversa, e não só pela palavra: "comprei e parou de funcionar" é garantia; "qual é a garantia?" é só uma dúvida.
+- Se ele ainda não contou o que aconteceu, pergunte primeiro (acao "responder", uma pergunta só). Se for um erro que as informações ensinam a resolver, ajude antes; se não resolver, analise.
+- Não peça o e-mail, o comprovante, o número do pedido nem a chave PIX: o bot cuida disso.
+- Nunca diga por conta própria que o pedido foi aprovado, negado, está no prazo ou vai ser pago, nem prometa troca: só a análise e a equipe dizem isso.
+- Dúvida sobre a regra (prazo da garantia, como funciona o reembolso), sem um pedido: responda com os termos da loja.
+- Em analisar_pedido, a "mensagem" fica vazia. Em qualquer outra acao, "pedido" é "nenhum".`;
+
 const REGRAS_DA_DUVIDA = `
 
 # Canal de dúvidas
@@ -153,12 +175,12 @@ function blocoDaEquipe(c: Readonly<ConfigIa>, ja: TextoPermanente): string {
 }
 
 /** As instruções, lidas do banco a cada pedido: nada aqui depende das mensagens do canal. */
-function sistema(guildId: string, servidor: string, modo: 'ticket' | 'duvida', codigos: ContextoDoTicket['codigos'] = []): ParteDoSistema[] {
+function sistema(guildId: string, servidor: string, modo: 'ticket' | 'duvida', { codigos, pedidos }: Pick<ContextoDoTicket, 'codigos' | 'pedidos'> = { codigos: [], pedidos: false }): ParteDoSistema[] {
 	const c = verIa(guildId);
 	const base = baseDoSite();
 	const permanente = textoPermanente(guildId, c);
 	return [
-		{ texto: REGRAS_GERAIS(c, nomeDaLoja(servidor)) + (modo === 'ticket' ? REGRAS_DO_TICKET + (codigos.length ? REGRAS_DO_CODIGO(codigos) : '') : respondeTodas(c) ? REGRAS_DE_TODAS : REGRAS_DA_DUVIDA) },
+		{ texto: REGRAS_GERAIS(c, nomeDaLoja(servidor)) + (modo === 'ticket' ? REGRAS_DO_TICKET + (codigos.length ? REGRAS_DO_CODIGO(codigos) : '') + (pedidos ? REGRAS_DOS_PEDIDOS : '') : respondeTodas(c) ? REGRAS_DE_TODAS : REGRAS_DA_DUVIDA) },
 		{ texto: `<memoria_permanente>\nVocê é ${c.nome}.${permanente.texto ? `\n\n${permanente.texto}` : ''}\n</memoria_permanente>`, permanente: true },
 		{ texto: `<site>\n${base?.texto || '(o site da loja ainda não foi lido)'}\n</site>`, guardar: true },
 		{ texto: blocoDaEquipe(c, permanente), guardar: true },
@@ -179,6 +201,10 @@ export interface ContextoDoTicket {
 	foraDoHorario: string | null;
 	/** Os serviços em que ela pode procurar códigos (vazio = sem a ferramenta). */
 	codigos: { id: string; nome: string }[];
+	/** Ela pode pedir a análise de um reembolso ou de uma garantia. */
+	pedidos: boolean;
+	/** Em que pé está a solicitação deste ticket (null = não há uma). */
+	solicitacao: string | null;
 }
 
 export interface FalaDoTicket {
@@ -194,6 +220,7 @@ export async function decidirNoTicket(guildId: string, ctx: ContextoDoTicket, co
 	const cabecalho = [
 		`[Ticket #${ctx.numero} · Assunto: ${ctx.assunto} · Cliente: ${ctx.cliente} · Agora: ${agora()}]`,
 		ctx.foraDoHorario ? `[A equipe está fora do horário de atendimento (${ctx.foraDoHorario}). Se precisar chamá-la, avise o cliente que ela responde quando voltar.]` : '[A equipe está no horário de atendimento.]',
+		ctx.solicitacao ? `[${ctx.solicitacao}]` : '',
 		ctx.respostas.length ? `Respostas do formulário de abertura:\n${ctx.respostas.map((r) => `- ${r.pergunta}: ${r.resposta}`).join('\n')}` : '',
 	]
 		.filter(Boolean)
@@ -205,8 +232,9 @@ export async function decidirNoTicket(guildId: string, ctx: ContextoDoTicket, co
 	}));
 	if (falas[0]?.papel === 'user') falas[0] = { ...falas[0], texto: `${cabecalho}\n\n${falas[0].texto}` };
 	else falas.unshift({ papel: 'user', texto: cabecalho });
-	const r = await perguntarJson<Partial<DecisaoNoTicket> & { email?: unknown; servico?: unknown }>({ sistema: sistema(guildId, ctx.servidor, 'ticket', ctx.codigos), falas, formato: ctx.codigos.length ? SCHEMA_TICKET_COM_CODIGO : SCHEMA_TICKET, esforco: 'low', maxTokens: 4000 });
+	const r = await perguntarJson<Omit<Partial<DecisaoNoTicket>, 'pedido'> & { email?: unknown; servico?: unknown; pedido?: unknown }>({ sistema: sistema(guildId, ctx.servidor, 'ticket', ctx), falas, formato: formatoDoTicket(ctx), esforco: 'low', maxTokens: 4000 });
 	if (r.acao === 'buscar_codigo' && ctx.codigos.length) return { acao: 'buscar_codigo', mensagem: '', motivo: 'nenhum', codigo: { email: limpar(r.email, 200).toLowerCase(), servico: limpar(r.servico, 60) } };
+	if (r.acao === 'analisar_pedido' && ctx.pedidos) return { acao: 'analisar_pedido', mensagem: '', motivo: 'nenhum', pedido: r.pedido === 'garantia' ? 'garantia' : 'reembolso' };
 	const acao = r.acao === 'chamar_equipe' ? 'chamar_equipe' : 'responder';
 	const motivos: DecisaoNoTicket['motivo'][] = ['nenhum', 'pediu_humano', 'nao_sabe', 'precisa_da_equipe'];
 	const motivo = motivos.includes(r.motivo as DecisaoNoTicket['motivo']) ? (r.motivo as DecisaoNoTicket['motivo']) : acao === 'chamar_equipe' ? 'nao_sabe' : 'nenhum';

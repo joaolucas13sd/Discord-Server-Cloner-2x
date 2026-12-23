@@ -17,6 +17,8 @@ import { resumoDosLogs } from '../logs/painel';
 import { podeUsar } from '../permissoes';
 import { dependenciasDe, diagnosticar, type DiagnosticoDoModulo, type TipoDeDependencia } from '../registro/conferir';
 import { falhasDoRegistro, modulosDeclarados, type ModuloDeclarado } from '../registro/registro';
+import { ID_SLC } from '../solicitacoes/ids';
+import { resumoDasSolicitacoes } from '../solicitacoes/painel';
 import { ID_TEMA } from '../tema/ids';
 import { nomeDoFuso } from '../util/tempo';
 import {
@@ -81,6 +83,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		`${icone('pedido')} **Encomendas do site** · ${resumoDasEncomendas(guild.id)}\n-# Os pedidos do formulário Sob encomenda, avisados no canal da equipe.`,
 		`${icone('loja')} **Pedidos do site** · ${resumoDosPedidos(guild.id)}\n-# Robux, Gamepass, Roleta e Raspadinha: os avisos nos canais, os status e os tickets.`,
 		`${icone('carrinho')} **Sistema de Compras** · ${resumoDaIdentificacao(guild.id)}\n-# Nos tickets, o cliente confirma o e-mail e escolhe a compra; a equipe vê o pedido e a entrega.`,
+		`${icone('escudo')} **Reembolsos e garantias** · ${resumoDasSolicitacoes(guild.id)}\n-# A IA confere os termos e a compra no ticket e chama os responsáveis.`,
 		`${icone('presente')} **Prêmios** · ${resumoDosPremios(guild.id)}\n-# Raspadinha Pix e Roleta Robux: estoque de chaves premiadas, pagamentos e entregas.`,
 		`${icone('aparencia')} **Tema da loja** · cor dos ícones: ${CORES_DO_TEMA[lerTemaDosIcones().cor].nome}`,
 		`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`,
@@ -102,7 +105,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 			botao(ID_PRM.inicio, 'Prêmios', { emoji: icone('presente'), desativado: !podeUsar(member, 'premios', permissoes) }),
 			botao(ID_IDC.inicio, 'Sistema de Compras', { emoji: icone('carrinho'), desativado: !podeUsar(member, 'identificacao', permissoes) }),
 		),
-		linha(botao(ID_CFG.fuso, 'Fuso horário', { emoji: icone('relogio') }), botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
+		linha(botao(ID_SLC.inicio, 'Reembolsos e garantias', { emoji: icone('escudo'), desativado: !podeUsar(member, 'solicitacoes', permissoes) }), botao(ID_CFG.fuso, 'Fuso horário', { emoji: icone('relogio') }), botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
 	);
 }
 

@@ -4,6 +4,7 @@ import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { conteudoDaEntrega } from '../entregas/conteudo';
 import { ErroDaLoja, buscarComprasPorEmail, buscarConteudoEntregue, buscarLoja } from '../loja/ereemby';
+import { compraEscolhida } from '../solicitacoes/caso';
 import { atualizarAbertura, estaFechando, mudarTicket, renomearCanal } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, numeroDoTicket, slug, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
 import { agendarRespostaDaIa } from '../tickets/eventos';
@@ -243,7 +244,9 @@ async function selecionar(guild: Guild, canalId: string, s: SituacaoDaCompra, po
 	await irPara(guild, canalId, 'pedido', { situacao: s }, true);
 	const cliente = guild.members.cache.get(t.donoId)?.user.username ?? 'cliente';
 	void trocarNome(guild, canalId, nomeDoCanal(c.nomeDoCanal, { produto: escolhida.nome, numero: t.numero, cliente }));
-	if (por === t.donoId) chamarIa(guild, canalId);
+	// Um reembolso ou uma garantia esperando a compra: a IA analisa agora
+	if (compraEscolhida(guild.id, canalId, escolhida) && ticketDoCanal(guild.id, canalId)?.ia.ligada) agendarRespostaDaIa(guild, canalId, 1500);
+	else if (por === t.donoId) chamarIa(guild, canalId);
 }
 
 // ---------- Cliques ----------

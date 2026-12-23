@@ -8,6 +8,7 @@ import { decidirNaDuvida, decidirNoTicket, pediuHumano, type DecisaoNaDuvida, ty
 import { iaConfigurada, refazerSemImagens, traduzirErro, type FalaParaIa, type TipoDeErroDaIa } from '../ia/provedor';
 import { contarPedido, dentroDoLimiteDiario, lerIa, respondeTodas, salvarIa, verIa, type ConfigIa } from '../ia/dados';
 import { registrarEvento } from '../logs/registrar';
+import { analisaAqui, atenderSolicitacao, encaminharSemAnalise, esperaAnalise, receberPixNaConversa, situacaoParaAIa, type Atendido } from '../solicitacoes/caso';
 import { explicarErro } from '../util/validacao';
 import { aoApagarCanal, atualizarAbertura, chamarEquipe, ehDaEquipe, estaFechando, iaDisponivel, mudarTicket, porQueAIaEstaParada } from './atendimento';
 import {
@@ -117,6 +118,8 @@ async function noTicket(m: Message<true>, d: Readonly<DadosTickets>, t: Readonly
 		},
 		{ logo: false },
 	);
+	// A chave PIX de um reembolso aprovado: guardo cifrada e tiro do ticket
+	if (await receberPixNaConversa(m)) return cancelarRespostaDaIa(t.canalId);
 	const iaAtende = t.ia.ligada && !!o?.ia && iaDisponivel(m.guildId);
 	if (conversaLigada(m.guildId)) {
 		// A IA tem a ferramenta de códigos; onde ela não atende, o bot reconhece o pedido sozinho
@@ -290,14 +293,15 @@ async function umaResposta(guild: Guild, canalId: string) {
 	while (daUltimaResposta >= 0 && conversa[daUltimaResposta].papel === 'cliente') daUltimaResposta--;
 	const novas = conversa.slice(daUltimaResposta + 1).filter((f) => (f.em ?? 0) >= religada);
 	// Pediu uma pessoa: chama a equipe sem gastar um pedido à IA
-	if (novas.some((f) => pediuHumano(f.texto))) return chamar('pediu-humano');
+	const paraOsResponsaveis = (motivo: string) => encaminharSemAnalise(guild, canalId, novas.map((f) => f.texto), motivo);
+	if (novas.some((f) => pediuHumano(f.texto))) return (await paraOsResponsaveis('o cliente pediu uma pessoa')) ? undefined : chamar('pediu-humano');
 	// Sem a IA (limite ou fora do ar), um pedido de código não precisa esperar a equipe
 	const doDono = emOrdem.filter((m) => m.author.id === t.donoId);
 	const semIa = async () => {
 		const m = doDono.at(-1);
 		return !!m?.inGuild() && responderSemIa(m, t as Ticket);
 	};
-	if (t.ia.respostas >= c.limites.porTicket || !dentroDoLimiteDiario(guild.id)) return (await semIa()) ? undefined : chamar('limite');
+	if (t.ia.respostas >= c.limites.porTicket || !dentroDoLimiteDiario(guild.id)) return (await semIa()) || (await paraOsResponsaveis('a IA chegou ao limite de respostas')) ? undefined : chamar('limite');
 
 	const h = d.config.horario;
 	const dono = guild.members.cache.get(t.donoId);
@@ -309,13 +313,21 @@ async function umaResposta(guild: Guild, canalId: string) {
 		respostas: t.respostas,
 		foraDoHorario: h.ligado && !dentroDoHorario(h) ? descreverHorario(h) : null,
 		codigos: conversaLigada(guild.id) ? servicosDaConversa(guild.id) : [],
+		pedidos: analisaAqui(guild.id),
+		solicitacao: situacaoParaAIa(guild.id, canalId),
 	};
 	const temImagens = conversa.some((f) => f.imagens?.length);
-	contarPedido(guild.id);
 	void canal.sendTyping().catch(() => {});
-	let decisao: DecisaoNoTicket;
+	let decisao: DecisaoNoTicket | null = null;
+	let pedido: Atendido | null = null;
 	try {
-		decisao = await semImagensSePrecisar((comImagens) => decidirNoTicket(guild.id, contexto, comImagens ? conversa : conversa.map((f) => ({ ...f, imagens: undefined }))), temImagens);
+		// O cliente respondeu o que faltava (ou escolheu a compra): a análise continua daqui
+		if (contexto.pedidos && esperaAnalise(guild.id, canalId)) pedido = await atenderSolicitacao(guild, canalId, null, conversa);
+		if (!pedido?.feito) {
+			contarPedido(guild.id);
+			decisao = await semImagensSePrecisar((comImagens) => decidirNoTicket(guild.id, contexto, comImagens ? conversa : conversa.map((f) => ({ ...f, imagens: undefined }))), temImagens);
+			if (decisao.acao === 'analisar_pedido' && aindaAtende(guild.id, canalId)) pedido = await atenderSolicitacao(guild, canalId, decisao.pedido ?? 'reembolso', conversa);
+		}
 	} catch (e) {
 		const erro = traduzirErro(e);
 		console.warn(`A IA não respondeu no ticket #${t.numero} de ${guild.name}:`, erro.message);
@@ -326,12 +338,12 @@ async function umaResposta(guild: Guild, canalId: string) {
 			return;
 		}
 		tentouDeNovo.delete(canalId);
-		if (await semIa()) return;
+		if ((await semIa()) || (await paraOsResponsaveis(`a IA não respondeu (${erro.message})`))) return;
 		return chamar(erro.tipo === 'recusou' ? 'nao-sabe' : 'erro');
 	}
 	tentouDeNovo.delete(canalId);
-	// A equipe entrou enquanto a IA pensava: a resposta não sai
-	if (!aindaAtende(guild.id, canalId)) return;
+	// A equipe entrou enquanto a IA pensava: a resposta não sai (a análise pode ter acabado de chamar ela)
+	if (!pedido?.feito && !aindaAtende(guild.id, canalId)) return;
 	const contarResposta = () => {
 		const agora = Date.now();
 		mudarTicket(
@@ -349,6 +361,13 @@ async function umaResposta(guild: Guild, canalId: string) {
 		ci.estatisticas.respostas++;
 		salvarIa(guild.id, ci, { logo: false });
 	};
+	if (pedido?.feito) {
+		if (pedido.mensagemId) ultimaResposta.set(canalId, { lidoAte, resposta: BigInt(pedido.mensagemId) });
+		return contarResposta();
+	}
+	if (!decisao || !aindaAtende(guild.id, canalId)) return;
+	// A análise viu que não era um reembolso nem uma garantia
+	if (decisao.acao === 'analisar_pedido') return chamar('nao-sabe');
 	if (decisao.acao === 'buscar_codigo' && decisao.codigo) {
 		// Só vale o e-mail que o dono do ticket escreveu, na conversa ou no formulário de abertura
 		const escritos = [...t.respostas.map((r) => r.resposta), ...doDono.map((m) => m.content)].flatMap(emailsNoTexto);

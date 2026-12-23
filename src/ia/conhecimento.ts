@@ -3,6 +3,7 @@ import type { Client } from 'discord.js';
 import { naPastaDeDados } from '../armazenamento';
 import { decodificarEntidades, textoDaDescricao } from '../loja/descricao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, buscarPostsDoBlog, disponivel, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
+import { lerTermosDoSite } from '../loja/termos';
 import { abrirLink, lerAte } from '../util/baixar';
 import { escreverData } from '../util/tempo';
 
@@ -152,6 +153,12 @@ async function montarBase(antes: BaseDoSite | null): Promise<BaseDoSite> {
 	if (site)
 		await ler('paginas', async () => {
 			const lidas = await lerSite(site);
+			// Os termos vêm do tema: o texto completo, e também quando o site não deixa ler as páginas
+			const termos = await lerTermosDoSite().catch((e) => void avisos.push(`termos: ${mensagemDe(e)}`));
+			if (termos) {
+				lidas.paginas = lidas.paginas.filter((p) => !/\/(regras|termos|terms)\/?$/i.test(new URL(p.url).pathname));
+				lidas.paginas.unshift({ titulo: 'Termos da loja (regras oficiais de entrega, reembolso e garantia)', url: new URL(`/${termos.paginas[0].replace(/^pages\/|\.liquid$/g, '')}`, site).href, texto: termos.texto });
+			}
 			if (!lidas.paginas.length && lidas.avisos.length) throw new Error(lidas.avisos.join(' · '));
 			avisos.push(...lidas.avisos);
 			return {
