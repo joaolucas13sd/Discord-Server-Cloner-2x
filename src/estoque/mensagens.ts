@@ -2,13 +2,13 @@ import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, SectionB
 import { icone, trocarAtalhos } from '../emojis';
 import type { IconeDoPedido, PainelDePedidos, PedidoEstoque } from '../tipos';
 import { escreverData } from '../util/tempo';
+import { segundos } from '../util/texto';
 import { botao, container, linha, secao, separador, texto, type ItemDoContainer } from '../util/ui';
 import { formatarDuracao } from '../util/validacao';
 import { PADRAO_TEXTOS_PEDIDO } from './dados';
 import { ID_LOG_ESTOQUE, ID_PUBLICO_ESTOQUE } from './ids';
 import { CORES_DO_BOTAO, arquivosDoVisual, botoesDeLink, enderecoDaImagem, iconeDoPedido, pedacosDaLivre, type PedacoLivre } from './visual';
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 const COR_AGUARDANDO = 0xfee75c;
 const COR_AVISADO = 0x57f287;
 

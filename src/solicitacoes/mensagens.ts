@@ -2,6 +2,7 @@ import { ButtonStyle, StringSelectMenuBuilder } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
 import { formatarPreco } from '../loja/ereemby';
 import { escreverData } from '../util/tempo';
+import { segundos } from '../util/texto';
 import { COR_ATENCAO, botao, container, encurtar, linha, opcao, painel, separador, texto, trecho, type Painel } from '../util/ui';
 import { NOME_DO_RESULTADO, NOME_DO_TIPO, terminou, type Caso, type Etapa, type TipoDeSolicitacao } from './dados';
 import { ID_SLT } from './ids';
@@ -10,7 +11,6 @@ import { ID_SLT } from './ids';
 
 const BOM = 0x57f287;
 const RUIM = 0xed4245;
-const segundos = (ms: number) => Math.floor(ms / 1000);
 export const ICONE_DO_TIPO: Record<TipoDeSolicitacao, NomeIcone> = { reembolso: 'dinheiro', garantia: 'escudo' };
 export const ICONE_DA_ETAPA: Record<Etapa, NomeIcone> = { compra: 'carrinho', analisar: 'ampulheta', dados: 'chat', pagamento: 'ampulheta', equipe: 'suporte', negada: 'proibido', concluida: 'sucesso', recusada: 'proibido', cancelada: 'fechar' };
 

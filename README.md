@@ -31,7 +31,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Produtos** | A divulgação dos produtos, o canal de compras, os feedbacks do site, as Vendas no Discord (com os posts de produtos novos), posts automáticos de jogos e contas novos e as atualizações do site |
 | **Enviar DM** | O formulário do `/dm` |
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
-| **Configurações** | Todos os cargos e canais que o bot usa, os Registros (logs), o Diagnóstico e o Tema da loja |
+| **Configurações** | Tudo o que o bot usa, por assunto: cargos, canais, registros, tema e fuso; atendimento; compras e entregas; sistemas automatizados; e o Diagnóstico |
 | **Proteção** | Moderação, Sistema Anti-Raid e Backup |
 | **Ícones** | A lista de ícones do bot para usar nos textos |
 
@@ -41,7 +41,9 @@ Os botões das funções que a pessoa não pode usar aparecem desativados. O rod
 
 Tudo o que o bot usa de cargos e canais fica aqui, separado por módulo. Cada módulo declara o que precisa, então a lista está sempre completa: um painel de tickets, um painel de estoque, um horário do Lock-Unlock ou uma recompensa nova aparece sozinho. Escolheu no menu, está salvo; para tirar, desmarque. As telas de cada função continuam mostrando a mesma escolha: é um lugar só, visto de dois jeitos.
 
-Só ficam fora os canais e cargos de uma vez só (o canal de um anúncio, de um sorteio ou de um leilão), que você escolhe ao criar, e quem pode usar o `/entregar`, que só o dono do bot escolhe no próprio comando.
+Só ficam fora os canais e cargos de uma vez só (o canal de um anúncio, de um sorteio ou de um leilão), que você escolhe ao criar.
+
+A entrada é separada por assunto (Geral, Atendimento, Compras e entregas, Sistemas automatizados), com a situação de cada um. Quem só cuida de alguns módulos vê só os dele.
 
 ### Cargos
 - **Cargos de Administrador** (até 10): usam todas as funções do bot, mesmo sem as permissões do Discord (a Proteção é a exceção, veja abaixo). Só o dono do servidor e quem tem a permissão **Administrador** escolhem.
@@ -169,6 +171,14 @@ Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da e
 
 O site não fala direto com o bot, porque a hospedagem não recebe requisições de fora: o formulário manda para um Cloudflare Worker, e o bot busca a cada 5 segundos. O passo a passo está em [`tools/worker-pedidos`](tools/worker-pedidos/README.md).
 
+### Entregas
+
+Em **Configurações → Entregas** o **dono do bot** escolhe quem usa o [`/entregar`](#entregar) no servidor: só ele, os administradores ou também o suporte.
+
+### Fuso horário
+
+Em **Configurações → Fuso horário** o dono do servidor (ou o do bot) escolhe o fuso do bot inteiro: mensagens automáticas, Lock-Unlock, sorteio diário, atendimento dos tickets e as datas que o bot escreve. Ao trocar, o que já está marcado continua na mesma hora, no fuso novo. Sem escolha no painel, vale o `FUSO_HORARIO` do `.env` e, sem ele, o horário de Brasília.
+
 ### Tema da loja
 A cor de todos os ícones do bot. Na primeira vez que o dono abre o `/painel`, a escolha do tema aparece antes do painel: um banner com os ícones na cor e, embaixo, as 12 cores (Branco, Cinza, Vermelho, Laranja, Amarelo, Verde, Turquesa, Ciano, Azul, Índigo, Roxo e Rosa). Depois de escolher a cor, o bot pede a chave da API da loja na Ereemby (veja [Como configurar](#3-configurar-e-ligar)); dá para pular e conectar depois em **Produtos → Conectar loja**.
 
@@ -246,7 +256,7 @@ Anúncios que o bot envia sozinho no dia e horário que você escolher.
 **Para gerenciar:** use `/mensagens_automáticas`, o botão **Gerenciar** no início do `/anúncio` ou **Automações → Mensagens automáticas** no painel. Abrindo uma mensagem, dá para editar a mensagem ou o horário, ver a prévia, pausar e retomar, enviar agora ou apagar.
 
 - Até 25 mensagens automáticas por servidor.
-- Os horários seguem o horário de Brasília. Para outro fuso, defina `FUSO_HORARIO` no `.env` ou na hospedagem (ex.: `America/Manaus`, `Europe/Lisbon`).
+- Os horários seguem o horário de Brasília. Para outro fuso, veja [Fuso horário](#fuso-horário).
 - O bot precisa estar ligado na hora. Se estava desligado e voltou mais de 10 minutos depois do horário, ele pula esse envio (o painel avisa) e segue com os próximos.
 - Se um envio falhar (canal apagado, bot sem permissão…), o motivo aparece no painel da mensagem. Se foi o Discord que não respondeu, o bot tenta de novo depois de 1, 3 e 5 minutos, sem repetir a mensagem.
 
@@ -811,7 +821,7 @@ Preencha o `.env`:
 ```
 DISCORD_TOKEN=seu_token
 GUILD_ID=id_do_seu_servidor      # opcional: faz os comandos aparecerem na hora
-FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários
+FUSO_HORARIO=America/Sao_Paulo   # opcional: fuso dos horários (dá para escolher pelo painel)
 EREEMBY_API_KEY=sua_chave        # opcional: chave da loja (dá para colar pelo painel)
 EREEMBY_PUBLIC_KEY=pk_sua_chave  # opcional: chave pública da loja, para os Feedbacks do site (dá para colar pelo painel)
 EREEMBY_THEME_TOKEN=seu_token    # opcional: token do tema do site, para as Atualizações do site (dá para colar pelo painel)
@@ -905,7 +915,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars e segundo bot) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`
@@ -914,6 +924,7 @@ Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelo
 - `npm run pacote`: gera o `.zip` para a hospedagem (`-- --com-token` inclui o `.env`)
 - `npm run deploy`: só registra os comandos, sem ligar o bot
 - `npm run typecheck`: verifica os tipos do TypeScript
+- `npm test`: roda os testes da pasta `testes/` com um Discord e uma loja de mentira (não liga o bot nem mexe na pasta `data/`); `npm test -- tickets loja` roda só esses
 - `npm run icones`: gera de novo os ícones da pasta `emojis/` (veja [Ícones](#ícones))
 - `npm run banner`: gera de novo o banner do `/painel` (`assets/painel.png`)
 

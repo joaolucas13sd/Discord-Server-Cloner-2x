@@ -4,6 +4,7 @@ import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, comVersaoSimples, mandar } from '../util/discord';
+import { segundos } from '../util/texto';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { canalDe, estaLigado, eventoDoAviso, mudarPedidos, verPedidos, type Aviso } from './dados';
@@ -13,7 +14,6 @@ import { aberturaDaFesta, dadosDaFesta, festaDaEntrega, festaDo, type Festa } fr
 
 /** Os avisos nos canais: o que cada um diz, para onde vai e as novas tentativas. */
 
-export const segundos = (ms: number) => Math.floor(ms / 1000);
 export const NOME_DO_CANAL: Record<CanalDePedido, string> = { robux: 'Robux', gamepass: 'Gamepass', roleta: 'Roleta Robux', raspadinha: 'Raspadinha Pix', entregas: 'Entregas' };
 export const ICONE_DO_CANAL = { robux: 'moedas', gamepass: 'jogo', roleta: 'dado', raspadinha: 'ticket', entregas: 'pacote' } as const satisfies Record<CanalDePedido, NomeIcone>;
 

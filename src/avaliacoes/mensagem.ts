@@ -6,6 +6,7 @@ import type { Catalogo, Produto, Variante } from '../loja/ereemby';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
 import { FUSO_BRASILIA, escreverData } from '../util/tempo';
+import { plural } from '../util/texto';
 import { container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { NOME_DA_ARTE, PASTA_DA_ARTE, ROXO_DA_ARTE, arteDaAvaliacao, type ArteDaAvaliacao } from './arte';
@@ -42,7 +43,6 @@ const LIMITE_OPINIOES = 300;
 /** Os links das fotos que não couberam na galeria. */
 const MAX_CAMPO = 600;
 
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 
 /** Corta sem escapar nada (para o autor, o título e o rodapé, que o Discord mostra como texto puro). */
 function corte(t: string, max: number): string {

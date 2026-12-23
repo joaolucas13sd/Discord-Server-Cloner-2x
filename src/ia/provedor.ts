@@ -33,8 +33,6 @@ export function provedorDaIa(): ProvedorDaIa {
 	return temChave(p) || !temChave(outroProvedor(p)) ? p : outroProvedor(p);
 }
 
-/** Se a IA de agora vê imagens (o Claude vê; o Groq, com um modelo que vê imagens na chave). */
-export const iaVeImagens = () => provedorDaIa() === 'claude' || groq.groqVeImagens();
 /** Um pedido com imagem que deu erro vale a pena de novo sem as imagens? (o Groq já tenta sem elas sozinho) */
 export const refazerSemImagens = () => provedorDaIa() === 'claude';
 

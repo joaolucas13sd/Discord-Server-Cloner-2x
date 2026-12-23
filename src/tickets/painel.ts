@@ -27,6 +27,7 @@ import { recebeAqui } from '../pedidos/dados';
 import { cargosDeSuporte } from '../permissoes';
 import { ENVIAR, avisoDoCanal } from '../util/canais';
 import { escreverData, formatarHorario, nomeDoFuso } from '../util/tempo';
+import { segundos, plural } from '../util/texto';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -60,7 +61,6 @@ import {
 	descreverDias,
 	descreverHorario,
 	notaMedia,
-	numeroDoTicket,
 	textoDoTicket,
 	padraoTickets,
 	verTickets,
@@ -75,8 +75,6 @@ import { faltaNoCanal } from './paineis';
 
 /** As telas de configuração dos tickets e da IA (/painel → Tickets) e os formulários delas. */
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 const cor = () => corDoTema();
 const dados = (guildId: string): Readonly<DadosTickets> => verTickets(guildId) ?? padraoTickets();
 
@@ -1069,5 +1067,3 @@ export function telaLimpar(): Painel {
 	);
 }
 
-/** "#0042" para as mensagens do painel. */
-export const nomeDoTicket = (numero: number) => `#${numeroDoTicket(numero)}`;

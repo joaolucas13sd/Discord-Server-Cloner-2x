@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, type Guild } from 'discord.js';
 import { icone } from '../emojis';
 import { iconeDaCategoria } from '../loja/divulgacao';
-import { formatarPreco, type Compra } from '../loja/ereemby';
+import { formatarPreco, type Compra, nomeDoMetodo } from '../loja/ereemby';
 import { temEstoque, type ItemDaLoja } from '../loja/itens';
 import { textoSeguro } from '../loja/regras-do-discord';
 import { botao, container, linha, lista, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
@@ -37,7 +37,6 @@ export const MAIS_CATEGORIAS = '+';
 export const SEM_CATEGORIA = 'sem';
 export const RODAPE_DAS_VENDAS = 'Preço e estoque do site, conferidos a cada 2 minutos. O pagamento e a entrega são pelo site.';
 
-export type MensagemDasVendasNoCanal = ReturnType<typeof mensagemDaVitrine>;
 
 /** Preenche {loja} e {qtd} e passa pelas regras do Discord. */
 export function preencherTexto(modelo: string, padrao: string, loja: string, qtd: number): string {
@@ -202,13 +201,12 @@ export function dmDeReestoque(guild: Guild, item: ItemDaLoja, nome: string, pedi
 	return { components: [container(itens, cor)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
 }
 
-const NOMES_DOS_METODOS: Record<string, string> = { pix: 'Pix', card: 'cartão', ltc: 'Litecoin', other: 'outra forma' };
 
 /** A DM de "compra aprovada" (nunca com o que foi entregue: isso fica no site). */
 export function dmDaCompra(c: Compra, guild: Guild, d: DadosDaLoja, cor: number, cargos: string[]) {
 	const linhas = c.itens.slice(0, 10).map((x) => `• ${x.quantidade > 1 ? `${x.quantidade}× ` : ''}**${trecho(textoSeguro(x.nome).texto || 'Produto', 70)}** — ${formatarPreco(x.preco * x.quantidade, c.moeda)}`);
 	if (c.itens.length > 10) linhas.push(`-# E mais ${plural(c.itens.length - 10, 'item', 'itens')}.`);
-	const metodo = c.metodo ? ` · ${NOMES_DOS_METODOS[c.metodo] ?? c.metodo}` : '';
+	const metodo = c.metodo ? ` · ${nomeDoMetodo(c.metodo)}` : '';
 	const itens: ItemDoContainer[] = [
 		texto(`## ${icone('sucesso')} Compra aprovada!\nObrigado por comprar na **${trecho(d.loja, 60)}**.`),
 		texto(linhas.join('\n') || '• Sua compra'),

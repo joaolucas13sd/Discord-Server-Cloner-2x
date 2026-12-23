@@ -16,6 +16,9 @@ export const ID_CFG = {
 	fuso: 'cfg:fuso',
 	/** O menu com os fusos */
 	escolherFuso: 'cfg:fuso-sel',
+	/** Quem usa o /entregar, e o menu para trocar (só o dono do bot). */
+	entregas: 'cfg:entregas',
+	quemEntrega: 'cfg:quem-entrega',
 	/** Uma página da lista: + ":<cargos|canais>:<página>" */
 	lista: 'cfg:lista',
 	/** O menu "redefinir algum canal": + ":<cargos|canais>:<página>" (o valor é "<módulo>:<dependência>") */

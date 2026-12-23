@@ -5,6 +5,7 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { formatarPreco } from '../loja/ereemby';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar, sumiu, servidorPronto, comVersaoSimples } from '../util/discord';
+import { segundos } from '../util/texto';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { SEM_MUDANCA, canaisDosPremios, ganhadorDo, premios, transacao, type CanalDosPremios, type Premio, type StatusDoPremio } from './banco';
@@ -14,7 +15,6 @@ import { NOME_DO_STATUS, type Acontecimento } from './regras';
 
 /** Os canais dos prêmios: o aviso de cada compra (que muda com o status) e os registros. */
 
-export const segundos = (ms: number) => Math.floor(ms / 1000);
 export const NOME_DO_CANAL: Record<CanalDosPremios, string> = {
 	robux: 'Logs de Roleta Robux',
 	pix: 'Logs de Raspadinha Pix',

@@ -11,6 +11,7 @@ import {
 	type ButtonInteraction,
 	type Guild,
 	type ModalSubmitInteraction,
+	type User,
 } from 'discord.js';
 import { icone, recarregarEmojisDoApp } from '../emojis';
 import { escrito, registrarEvento } from '../logs/registrar';
@@ -18,7 +19,9 @@ import { ID_PAINEL } from '../painel/ids';
 import type { FormularioDoPedido, IconeDoPedido, ImagemDoPedido, ModoDoCampo, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
 import { avisoDoCanal } from '../util/canais';
 import { imagemDoFormulario, LIMITE_IMAGEM_MB, lerLink } from '../util/links';
+import { buscarUsuario } from '../util/membros';
 import { Tentativas } from '../util/tentativas';
+import { segundos } from '../util/texto';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
@@ -45,7 +48,7 @@ import {
 	type Painel,
 	valorDoCampo,
 } from '../util/ui';
-import { mensagemExiste } from '../util/discord';
+import { mensagemExiste, apagarMensagem, insistir, umaVezSo } from '../util/discord';
 import { ErroDeUsuario, corHex, explicarErro, lerCorHex, lerEmoji } from '../util/validacao';
 import {
 	MAX_COOLDOWN,
@@ -104,7 +107,6 @@ import {
  * com a mensagem dele num canal, os textos, o formulário e o canal de logs.
  */
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 const VERMELHO = 0xed4245;
 const AMARELO = 0xfee75c;
 const VERDE = 0x57f287;
@@ -707,7 +709,8 @@ async function atualizarMensagemNoCanal(guild: Guild, p: PainelDePedidos): Promi
 		return 'apagada';
 	};
 	const canal = canalDeTexto(guild, enviada.canalId);
-	if (!canal) return esquecer();
+	// Numa queda do Discord, os canais somem por um tempo: a mensagem continua lá
+	if (!canal) return guild.available === false ? 'o Discord está fora do ar agora' : esquecer();
 	try {
 		// attachments: [] tira as imagens antigas; as de agora vão de novo em files
 		await canal.messages.edit(enviada.mensagemId, { ...mensagemDePedidos(guild, p, enviada.enviadaEm), attachments: [] });
@@ -1011,12 +1014,16 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			const msg = await canal.send(mensagemDePedidos(i.guild, p, enviadaEm));
 			const atual = lerConfig(i.guildId);
 			const doPainel = acharPainel(atual, id);
+			const antiga = doPainel?.mensagem ?? null;
 			if (doPainel) {
 				doPainel.mensagem = { canalId: canal.id, mensagemId: msg.id, enviadaEm };
 				salvarConfig(i.guildId, atual);
 			}
 			console.log(`Mensagem de pedidos de estoque (painel ${numeroDoPainel(atual, id)}) enviada em #${canal.name} ("${i.guild.name}") por ${i.user.tag}.`);
-			return mostrar(i, telaDoPainel(i.guild, id, `${icone('sucesso')} Mensagem enviada em ${canal}.`));
+			// Só uma mensagem por painel: a anterior ficaria no canal sem nunca mais se atualizar
+			const sobrou = antiga && (await apagarMensagem(i.client, antiga.canalId, antiga.mensagemId).then(() => false, () => true));
+			const extraDaAntiga = sobrou ? ` Não consegui apagar a anterior, em <#${antiga.canalId}>: apague por lá.` : antiga ? ' A anterior foi apagada.' : '';
+			return mostrar(i, telaDoPainel(i.guild, id, `${icone('sucesso')} Mensagem enviada em ${canal}.${extraDaAntiga}`));
 		} catch (e) {
 			return mostrar(i, telaDoPainel(i.guild, id, `${icone('aviso')} Não consegui enviar: ${explicarErro(e)}.`));
 		}
@@ -1325,10 +1332,17 @@ async function avisarCliente(i: ModalSubmitInteraction<'cached'>, id: string) {
 		// O formulário veio do botão no log: confirma agora e edita essa mesma mensagem no fim
 		if (i.isFromMessage()) await i.deferUpdate();
 		else await i.deferReply({ flags: MessageFlags.Ephemeral });
-		const cliente = await i.client.users.fetch(p.userId).catch(() => null);
+		let cliente: User | null;
+		try {
+			cliente = await insistir(() => buscarUsuario(i.client, p.userId), 2);
+		} catch (e) {
+			tentativasAviso.guardar(i, p.id, valores);
+			return i.followUp(respostaDaEquipe(`${icone('aviso')} O Discord não respondeu agora: ${explicarErro(e)}. Toque em **Notificar reestoque** para tentar de novo.`, VERMELHO));
+		}
 		if (!cliente) return i.followUp(respostaDaEquipe(`${icone('aviso')} Não achei a conta desse cliente: ela pode ter sido apagada.`, VERMELHO));
 		try {
-			await cliente.send(avisoDeReestoque(p, i.guild, valores.recado, link));
+			const aviso = { ...avisoDeReestoque(p, i.guild, valores.recado, link), ...umaVezSo() };
+			await insistir(() => cliente!.send(aviso), 2);
 		} catch (e) {
 			tentativasAviso.guardar(i, p.id, valores);
 			return i.followUp(respostaDaEquipe(`${icone('aviso')} Não consegui avisar ${cliente}: ${explicarErro(e)}. Toque em **Notificar reestoque** para tentar de novo.`, VERMELHO));

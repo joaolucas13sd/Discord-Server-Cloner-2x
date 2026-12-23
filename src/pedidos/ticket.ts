@@ -4,8 +4,9 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { abrirTicket } from '../tickets/atendimento';
 import { verTickets } from '../tickets/dados';
 import { sumiu } from '../util/discord';
+import { bom, ruim } from '../util/texto';
 import { comTrava } from '../util/trava';
-import { botao, campo, canalDeTexto, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
+import { botao, campo, canalDeTexto, container, linha, lista, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ErroDosPedidos, api } from './api';
 import { botoesDeStatus, camposDoPedido, corDoPedido } from './canal';
@@ -19,8 +20,6 @@ import { ID_PLT } from './ids';
  * O e-mail só vai para a loja conferir: não é guardado, mostrado nem registrado.
  */
 
-const bom = (t: string) => `${icone('sucesso')} ${t}`;
-const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
 
 export function textoDoErro(e: unknown): string {
 	if (e instanceof ErroDosPedidos) return e.message;

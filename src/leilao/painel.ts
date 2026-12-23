@@ -12,6 +12,7 @@ import {
 } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
+import { segundos, plural } from '../util/texto';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -55,8 +56,6 @@ import { corDoLeilao } from './mensagem';
 
 /** Os painéis da equipe (/painel → Leilões) e os formulários. */
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 const terminou = (l: Leilao) => l.status === 'encerrado' || l.status === 'cancelado';
 
 const ONDE_FALTA: Record<PassoDoFim, string> = { canal: 'no canal', topico: 'na discussão', vencedor: 'na DM de quem ganhou', vendedor: 'na DM de quem vendeu' };

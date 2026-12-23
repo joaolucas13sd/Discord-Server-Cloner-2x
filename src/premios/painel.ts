@@ -7,13 +7,14 @@ import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { estaLigado, recebeAqui } from '../pedidos/dados';
 import { ehDonoDoBot, podeUsar } from '../permissoes';
 import { lerAte } from '../util/baixar';
+import { plural, voltarPara, segundos, bom, ruim } from '../util/texto';
 import { COR_ATENCAO, botao, campo, canalDeTexto, container, encurtar, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { ErroDoPremio, SEM_MUDANCA, canaisDosPremios, daqui, definirCanal, premios, transacao, type CanalDosPremios, type Chave, type StatusDaChave } from './banco';
-import { CANAIS_DOS_PREMIOS, NOME_DO_CANAL, avisarJa, porAvisar, problemaDoCanalDePremios, registrar, segundos, ultimoErroDosAvisos } from './canal';
+import { CANAIS_DOS_PREMIOS, NOME_DO_CANAL, avisarJa, porAvisar, problemaDoCanalDePremios, registrar, ultimoErroDosAvisos } from './canal';
 import { ICONE_DO_PRODUTO, NOME_DO_PRODUTO, TIPOS, ehTipo, formatarValor, lerValor, numeroDaChave, numeroDoPremio, type TipoDePremio } from './formatos';
 import { ID_PRM, ID_PRP } from './ids';
 import { leituraDosPremios, lerLojaJa, reconhecerPedido } from './loja';
-import { bom, painelLista as painelPagamentos, ruim, somaAberta } from './pagamentos';
+import { painelLista as painelPagamentos, somaAberta } from './pagamentos';
 import { NOME_DA_CHAVE, ativarChave, codigoCompleto, editarValor, lerLista, reabastecer, removerChave, tirarFalha, type Acontecimento, type LinhaLida } from './regras';
 import { reprocessarFalha } from './site';
 
@@ -27,8 +28,6 @@ const POR_PAGINA = 10;
 const LIMITE_DO_ARQUIVO = 1024 * 1024;
 const STATUS: readonly StatusDaChave[] = ['disponivel', 'reservada', 'utilizada', 'desativada'];
 const ICONE_DA_CHAVE = { disponivel: 'cor_verde', reservada: 'cor_amarelo', utilizada: 'sucesso', desativada: 'cor_vermelho' } as const;
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
-const voltarPara = (id: string) => botao(id, 'Voltar', { emoji: icone('voltar') });
 const chavesDo = (tipo: TipoDePremio) => premios().chaves.filter((c) => c.tipo === tipo);
 const quantas = (tipo: TipoDePremio, s: StatusDaChave) => chavesDo(tipo).filter((c) => c.status === s).length;
 

@@ -2,6 +2,7 @@ import { montarVitrine, type ProdutoDaVitrine, type Vitrine } from '../loja/divu
 import { buscarLoja, formatarPreco, variacoesDoProduto, type Catalogo, type Loja, type Produto, type Variante } from '../loja/ereemby';
 import { itensDoProduto, temEstoque, type ItemDaLoja } from '../loja/itens';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
+import { plural } from '../util/texto';
 import { trecho } from '../util/ui';
 import type { ConfigVendas } from './dados';
 
@@ -74,7 +75,6 @@ export function categoriasDoProduto(cat: Catalogo, p: Pick<Produto, 'category_id
 
 // ---------- Textos ----------
 
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 export { plural };
 
 /**

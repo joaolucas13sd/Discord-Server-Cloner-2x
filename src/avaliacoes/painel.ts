@@ -15,6 +15,7 @@ import {
 import { painelProdutos } from '../loja/painel';
 import { motivoDasRegras } from '../loja/regras-do-discord';
 import { ehDonoDoBot } from '../permissoes';
+import { segundos, plural } from '../util/texto';
 import {
 	painelConfirmar,
 	TIPOS_DE_CANAL,
@@ -58,9 +59,6 @@ import { VARIAVEIS_DOS_FEEDBACKS, mensagemPronta, motivoParaFicarDeFora, passaNo
 
 /** Painel dos Feedbacks do site (/painel → Produtos → Feedbacks do site). */
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
-const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 
 /** As opções da nota mínima. */
 export const NOTAS = [
@@ -334,7 +332,7 @@ async function usarChavePublica(i: ModalSubmitInteraction<'cached'>): Promise<st
 		if (lojaConfigurada() && !buscarLoja.agora()) await buscarLoja().catch(() => undefined);
 		return [`${icone('sucesso')} Chave pública conectada${loja.nome ? `: loja **${trecho(loja.nome, 60)}**` : ''}.`, ...avisosDaLojaPublica()].join('\n');
 	} catch (e) {
-		return `${icone('aviso')} Não consegui usar a chave: ${mensagemDoErro(e)}.`;
+		return `${icone('aviso')} Não consegui usar a chave: ${explicarErro(e)}.`;
 	}
 }
 
@@ -350,7 +348,7 @@ async function avaliacaoDaPrevia(i: Componente, cfg: ConfigAvaliacoes, ctx: Cont
 			if (real) return { a: await completarAutor(real, i.client), nota: 'Prévia com a avaliação mais nova do site que passa nos filtros (só você está vendo).' };
 			motivo = recentes.length ? 'nenhuma das mais novas do site passa nos filtros' : fonte === 'webhook' ? 'ainda não chegou nenhuma avaliação pelo webhook' : 'o site ainda não tem avaliações aprovadas';
 		} catch (e) {
-			motivo = `não consegui ler as avaliações: ${mensagemDoErro(e)}`;
+			motivo = `não consegui ler as avaliações: ${explicarErro(e)}`;
 		}
 	} else motivo = 'falta ligar o webhook da Ereemby ou colocar a chave pública';
 	// Um produto da loja que pode ir para o Discord, e quem tocou em Prévia como cliente
@@ -397,7 +395,7 @@ async function abrir(i: Componente) {
 		try {
 			await buscarLojaPublica();
 		} catch (e) {
-			aviso = `${icone('aviso')} Não consegui ler a loja com a chave pública: ${mensagemDoErro(e)}.`;
+			aviso = `${icone('aviso')} Não consegui ler a loja com a chave pública: ${explicarErro(e)}.`;
 		}
 	}
 	return mostrar(i, painelAvaliacoes(i.guild, aviso));
@@ -435,7 +433,7 @@ async function tratarPainel(i: Componente) {
 				await ligarAvaliacoes(i.guildId, true);
 			} catch (e) {
 				const dica = e instanceof ErroDaLoja && e.tipo === 'chave' ? ' O dono do bot troca a chave em **Chave pública da loja**, aqui no painel.' : '';
-				return voltar(`${icone('aviso')} Não liguei: ${mensagemDoErro(e)}.${dica}`);
+				return voltar(`${icone('aviso')} Não liguei: ${explicarErro(e)}.${dica}`);
 			}
 			return voltar(
 				[
@@ -509,7 +507,7 @@ async function tratarPainel(i: Componente) {
 				if (!r.atualizadas) return voltarAo(`${icone('info')} Nenhuma mensagem para atualizar: não achei no canal as avaliações mais novas do site.`);
 				return voltarAo(`${icone('sucesso')} ${plural(r.atualizadas, 'mensagem atualizada', 'mensagens atualizadas')} no canal.${r.semMudar ? ` ${plural(r.semMudar, 'ficou como estava', 'ficaram como estavam')} (não achei a mensagem).` : ''}`);
 			} catch (e) {
-				return voltarAo(`${icone('aviso')} Não atualizei: ${mensagemDoErro(e)}.`);
+				return voltarAo(`${icone('aviso')} Não atualizei: ${explicarErro(e)}.`);
 			}
 		}
 		case ID_AVS.restaurar:
@@ -551,7 +549,7 @@ async function tratarPainel(i: Componente) {
 			try {
 				r = await postarUltimas(i.guild, quantas);
 			} catch (e) {
-				return voltar(`${icone('aviso')} Não postei: ${mensagemDoErro(e)}.`);
+				return voltar(`${icone('aviso')} Não postei: ${explicarErro(e)}.`);
 			}
 			const linhas = [
 				r.postadas
@@ -580,7 +578,7 @@ async function tratarPainel(i: Componente) {
 					allowedMentions: { parse: [] },
 				});
 			} catch (e) {
-				return voltar(`${icone('aviso')} Sem prévia: ${mensagemDoErro(e)}.`);
+				return voltar(`${icone('aviso')} Sem prévia: ${explicarErro(e)}.`);
 			}
 			return;
 		}

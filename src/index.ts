@@ -36,10 +36,14 @@ import { carregarRegistro } from './registro/registro';
 import { religar } from './religar';
 import { desligarServicos, ligarServicos } from './servicos';
 import { aoApagarCanalDosTickets, aoMensagemTickets } from './tickets/eventos';
+import { cifrarSegredosAntigos } from './util/segredos';
 import { nomeDoFuso } from './util/tempo';
 
 // As dependências de cada módulo: um arquivo com erro aparece já aqui, e não quando alguém abre o painel
 carregarRegistro();
+// Chaves que uma versão antiga guardou em texto puro
+const cifradas = cifrarSegredosAntigos();
+if (cifradas) console.log(`🔐 ${cifradas} chave(s) guardada(s) no painel agora ficam cifradas.`);
 // Tema da loja: quando os ícones mudam de cor, as mensagens que o bot mantém ganham a cor nova
 aoTrocarACorDosIcones(async () => {
 	if (!clienteAtual?.isReady()) return;

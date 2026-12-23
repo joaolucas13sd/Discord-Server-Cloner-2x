@@ -13,6 +13,7 @@ import { blocosDeTexto } from '../anuncio/mensagem';
 import { icone, trocarAtalhos } from '../emojis';
 import { escrito, verMensagem, type Registro } from '../logs/registrar';
 import type { Sorteio } from '../tipos';
+import { segundos, plural } from '../util/texto';
 import { botao, container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { ID_PUBLICO } from './ids';
 
@@ -22,7 +23,6 @@ export const COR_SORTEIO = 0xf5a623;
 const COR_ENCERRADO = 0x57f287;
 const COR_CANCELADO = 0xed4245;
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 const mencionar = (ids: string[], prefixo: '@' | '@&') => ids.map((id) => `<${prefixo}${id}>`).join(', ');
 
 export const totalDeParticipantes = (s: Sorteio) => Object.keys(s.participantes).length;
@@ -31,7 +31,6 @@ export const totalDeEntradas = (s: Sorteio) => Object.values(s.participantes).re
 export const linkDoSorteio = (s: Sorteio) =>
 	s.canalId && s.mensagemId ? `https://discord.com/channels/${s.guildId}/${s.canalId}/${s.mensagemId}` : null;
 
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 
 /** A mensagem do sorteio no canal (também usada para atualizar o número de participantes e o resultado). */
 export function mensagemDoSorteio(s: Sorteio, guild: Guild) {

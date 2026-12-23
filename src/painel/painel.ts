@@ -19,6 +19,7 @@ import { resumoPontos } from '../pontos/painel';
 import { estado, portalDoBot } from '../estado';
 import { podeUsar, type Funcao } from '../permissoes';
 import { saudacao } from '../util/tempo';
+import { segundos } from '../util/texto';
 import {
 	botao,
 	canalDeTexto,
@@ -46,7 +47,6 @@ const VERSAO = (() => {
 	}
 })();
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 
 /** Para onde cada botão do painel leva, e as funções que liberam o botão (basta poder usar uma). */
 export const DESTINOS = {

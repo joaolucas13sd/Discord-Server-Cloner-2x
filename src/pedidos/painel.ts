@@ -4,9 +4,10 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot, podeUsar } from '../permissoes';
 import { enderecoValido } from '../site/fila';
-import { COR_ATENCAO, botao, campo, canalDeTexto, container, linha, lista, maiuscula, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
+import { plural, bom, ruim, voltarPara, segundos } from '../util/texto';
+import { COR_ATENCAO, botao, campo, canalDeTexto, container, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
 import { api } from './api';
-import { ICONE_DO_CANAL, NOME_DO_CANAL, avisarJa, porAvisar, problemaDoCanalDePedido, segundos, testesPostados, ultimoErroDosAvisos } from './canal';
+import { ICONE_DO_CANAL, NOME_DO_CANAL, avisarJa, porAvisar, problemaDoCanalDePedido, testesPostados, ultimoErroDosAvisos } from './canal';
 import { ENDERECO_DA_LOJA, canalDe, conexaoDosPedidos, emAberto, estaLigado, ligarCanal, premiosCuidam, recebeAqui, receberNesteServidor, salvarCanal, salvarConexao, servidorDosPedidos, verPedidos } from './dados';
 import { CANAIS, type CanalDePedido, type Categoria } from './evento';
 import { ID_PLJ, ID_PLP } from './ids';
@@ -18,11 +19,7 @@ import { textoDoErro } from './ticket';
  * de pedidos da loja. A conexão vale para o bot inteiro, então só o dono do bot mexe nela.
  */
 
-const bom = (t: string) => `${icone('sucesso')} ${t}`;
-const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const SO_DONO = () => `${icone('cadeado')} Só o dono do bot conecta a loja: essa conexão vale para o bot inteiro.`;
-const voltarPara = (id: string) => botao(id, 'Voltar', { emoji: icone('voltar') });
 const ehCanal = (t: string | undefined): t is CanalDePedido => CANAIS.includes(t as CanalDePedido);
 /** Os Prêmios já cuidam deste canal? (o de entregas é de todos) */
 const dosPremios = (q: CanalDePedido) => q !== 'entregas' && premiosCuidam(q as Categoria);

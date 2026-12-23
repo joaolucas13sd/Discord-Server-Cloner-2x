@@ -1,26 +1,29 @@
 import { escapeMarkdown, type GuildMember, type PermissionsBitField } from 'discord.js';
 import { problemaAoSalvar } from '../armazenamento';
-import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
+import { CORES_DO_TEMA, icone, lerTemaDosIcones, type NomeIcone } from '../emojis';
 import { ID_EML } from '../emails/ids';
 import { resumoDosEmails } from '../emails/painel';
 import { ID_ENC } from '../encomendas/ids';
 import { resumoDasEncomendas } from '../encomendas/painel';
+import { NOME_DE_QUEM_ENTREGA, quemEntrega, tratarQuemEntrega } from '../entregas/comando';
 import { ID_IDC } from '../identificacao/ids';
 import { resumoDaIdentificacao } from '../identificacao/painel';
 import { ID_PLJ } from '../pedidos/ids';
 import { resumoDosPedidos } from '../pedidos/painel';
-import { ID_PRM } from '../premios/ids';
+import { ID_PRM, ID_PRP } from '../premios/ids';
 import { resumoDosPremios } from '../premios/pagamentos';
 import { estado } from '../estado';
 import { ID_LOG } from '../logs/ids';
 import { resumoDosLogs } from '../logs/painel';
-import { podeUsar } from '../permissoes';
+import { podeUsar, type Funcao } from '../permissoes';
 import { dependenciasDe, diagnosticar, type DiagnosticoDoModulo, type TipoDeDependencia } from '../registro/conferir';
 import { falhasDoRegistro, modulosDeclarados, type ModuloDeclarado } from '../registro/registro';
 import { ID_SLC } from '../solicitacoes/ids';
 import { resumoDasSolicitacoes } from '../solicitacoes/painel';
 import { ID_TEMA } from '../tema/ids';
+import { resumoTickets } from '../tickets/comando';
 import { nomeDoFuso } from '../util/tempo';
+import { plural } from '../util/texto';
 import {
 	botao,
 	container,
@@ -49,7 +52,6 @@ type Permissoes = Readonly<PermissionsBitField>;
 /** Quanto texto cabe nas listas, com folga para o limite de 4.000 caracteres do Discord. */
 const MAX_TEXTO = 3300;
 
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 const podeVer = (member: GuildMember, permissoes: Permissoes) => (m: ModuloDeclarado) => podeUsar(member, m.funcao, permissoes);
 const contarProblemas = (d: DiagnosticoDoModulo[]) => d.reduce((n, x) => n + x.problemas.length, 0) + (problemaAoSalvar() ? 1 : 0) + estado.servicosParados.length + falhasDoRegistro().length;
@@ -58,6 +60,17 @@ const contarProblemas = (d: DiagnosticoDoModulo[]) => d.reduce((n, x) => n + x.p
 export const problemasDosModulos = (member: GuildMember, permissoes: Permissoes) => diagnosticar(member.guild, podeVer(member, permissoes)).reduce((n, d) => n + d.problemas.length, 0);
 
 // ---------- Início ----------
+
+interface ItemDasConfiguracoes {
+	id: string;
+	emoji: NomeIcone;
+	/** O nome do botão; `rotulo` é o do texto, quando é diferente. */
+	nome: string;
+	rotulo?: string;
+	situacao: () => string;
+	ajuda?: string;
+	pode: boolean;
+}
 
 export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes, aviso?: string): Painel {
 	const guild = member.guild;
@@ -73,41 +86,73 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		}
 		return `${escolhidos} de ${total} ${escolhidos === 1 ? 'escolhido' : 'escolhidos'}`;
 	};
+	const libera = (f: Funcao) => podeUsar(member, f, permissoes);
+	const geral = libera('configuracoes');
+	const grupos: { nome: string; itens: ItemDasConfiguracoes[] }[] = [
+		{
+			nome: 'Geral',
+			itens: [
+				{ id: ID_CFG.cargos, emoji: 'cargo', nome: 'Cargos', rotulo: 'Cargos e permissões', situacao: () => contar('cargos'), ajuda: 'Quem usa o bot, quem atende e os cargos que eu dou ou marco.', pode: geral },
+				{ id: ID_CFG.canais, emoji: 'canal', nome: 'Canais', situacao: () => contar('canais'), ajuda: 'Onde cada módulo posta, avisa e atende.', pode: geral },
+				{ id: ID_LOG.abrir, emoji: 'logs', nome: 'Registros', rotulo: 'Registros (logs)', situacao: () => resumoDosLogs(guild), ajuda: 'O que eu registro, em qual canal, e o que fica desligado.', pode: geral },
+				{ id: ID_TEMA.abrir, emoji: 'aparencia', nome: 'Tema da loja', situacao: () => `cor dos ícones: ${CORES_DO_TEMA[lerTemaDosIcones().cor].nome}`, pode: geral },
+				{ id: ID_CFG.fuso, emoji: 'relogio', nome: 'Fuso horário', situacao: () => nomeDoFuso(), pode: geral },
+			],
+		},
+		{
+			nome: 'Atendimento',
+			itens: [
+				{ id: `${ID_PAINEL.ir}:tickets`, emoji: 'ticket', nome: 'Tickets', situacao: () => resumoTickets(guild), pode: libera('tickets') },
+				{ id: ID_IDC.inicio, emoji: 'carrinho', nome: 'Sistema de Compras', situacao: () => resumoDaIdentificacao(guild.id), ajuda: 'No ticket, o cliente confirma o e-mail e escolhe a compra; a equipe vê o pedido e a entrega.', pode: libera('identificacao') },
+				{ id: ID_SLC.inicio, emoji: 'escudo', nome: 'Reembolsos e garantias', situacao: () => resumoDasSolicitacoes(guild.id), ajuda: 'A IA confere os termos e a compra no ticket e chama os responsáveis.', pode: libera('solicitacoes') },
+				{ id: ID_EML.inicio, emoji: 'email', nome: 'E-mails', rotulo: 'Gerenciamento de e-mails', situacao: () => resumoDosEmails(guild.id), ajuda: 'As caixas autorizadas e os códigos de verificação dos clientes.', pode: libera('emails') },
+			],
+		},
+		{
+			nome: 'Compras e entregas',
+			itens: [
+				{ id: ID_PLJ.inicio, emoji: 'loja', nome: 'Pedidos do site', situacao: () => resumoDosPedidos(guild.id), ajuda: 'Robux, Gamepass, Roleta e Raspadinha: os avisos, os status e os tickets.', pode: libera('pedidos') },
+				{ id: ID_ENC.inicio, emoji: 'pedido', nome: 'Encomendas', rotulo: 'Encomendas do site', situacao: () => resumoDasEncomendas(guild.id), ajuda: 'Os pedidos do formulário Sob encomenda.', pode: libera('encomendas') },
+				{ id: libera('premios') ? ID_PRM.inicio : `${ID_PRP.lista}:pix:todos:0`, emoji: 'presente', nome: 'Prêmios', situacao: () => resumoDosPremios(guild.id), ajuda: 'Raspadinha Pix e Roleta Robux: chaves premiadas, pagamentos e entregas.', pode: libera('premios') || libera('premios_pagamentos') },
+				{ id: ID_CFG.entregas, emoji: 'entrega', nome: 'Entregas', rotulo: 'Entregas (/entregar)', situacao: () => `quem usa: ${NOME_DE_QUEM_ENTREGA[quemEntrega(guild.id)]}`, pode: geral },
+			],
+		},
+		{
+			nome: 'Sistemas automatizados',
+			itens: [
+				{ id: `${ID_PAINEL.ir}:automacoes`, emoji: 'automacao', nome: 'Automações', situacao: () => 'mensagens automáticas, Lock-Unlock, feedbacks, convites e DM', pode: libera('automacoes') || libera('automaticas') },
+				{ id: `${ID_PAINEL.ir}:protecao`, emoji: 'escudo', nome: 'Proteção', situacao: () => 'moderação, Anti-Raid e backup', pode: libera('protecao') },
+			],
+		},
+	];
 	const topo = [`## ${icone('configuracoes')} Configurações`, `${icone('seta')} O que precisa configurar?`];
 	if (aviso) topo.push(aviso);
-	const linhas = [
-		`${icone('cargo')} **Cargos** · ${contar('cargos')}\n-# Quem usa o bot, quem atende e os cargos que eu dou ou marco, de todos os módulos.`,
-		`${icone('canal')} **Canais** · ${contar('canais')}\n-# Onde cada módulo posta, avisa e atende.`,
-		`${icone('logs')} **Registros (logs)** · ${resumoDosLogs(guild)}\n-# O que eu registro, em qual canal, e o que fica desligado.`,
-		`${icone('email')} **Gerenciamento de e-mails** · ${resumoDosEmails(guild.id)}\n-# As caixas autorizadas e os códigos de verificação dos clientes.`,
-		`${icone('pedido')} **Encomendas do site** · ${resumoDasEncomendas(guild.id)}\n-# Os pedidos do formulário Sob encomenda, avisados no canal da equipe.`,
-		`${icone('loja')} **Pedidos do site** · ${resumoDosPedidos(guild.id)}\n-# Robux, Gamepass, Roleta e Raspadinha: os avisos nos canais, os status e os tickets.`,
-		`${icone('carrinho')} **Sistema de Compras** · ${resumoDaIdentificacao(guild.id)}\n-# Nos tickets, o cliente confirma o e-mail e escolhe a compra; a equipe vê o pedido e a entrega.`,
-		`${icone('escudo')} **Reembolsos e garantias** · ${resumoDasSolicitacoes(guild.id)}\n-# A IA confere os termos e a compra no ticket e chama os responsáveis.`,
-		`${icone('presente')} **Prêmios** · ${resumoDosPremios(guild.id)}\n-# Raspadinha Pix e Roleta Robux: estoque de chaves premiadas, pagamentos e entregas.`,
-		`${icone('aparencia')} **Tema da loja** · cor dos ícones: ${CORES_DO_TEMA[lerTemaDosIcones().cor].nome}`,
-		`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`,
-		`${icone('relogio')} **Fuso horário** · ${nomeDoFuso()}`,
-	];
-	return painel(
-		container([texto(topo.join('\n')), separador(), texto(linhas.join('\n'))]),
-		linha(
-			botao(ID_CFG.cargos, 'Cargos', { emoji: icone('cargo') }),
-			botao(ID_CFG.canais, 'Canais', { emoji: icone('canal') }),
-			botao(ID_LOG.abrir, 'Registros', { emoji: icone('logs') }),
-			botao(ID_TEMA.abrir, 'Tema da loja', { emoji: icone('aparencia') }),
-			botao(ID_CFG.diagnostico, 'Diagnóstico', { emoji: icone(problemas ? 'aviso' : 'sucesso') }),
-		),
-		linha(
-			botao(ID_EML.inicio, 'E-mails', { emoji: icone('email'), desativado: !podeUsar(member, 'emails', permissoes) }),
-			botao(ID_ENC.inicio, 'Encomendas', { emoji: icone('pedido'), desativado: !podeUsar(member, 'encomendas', permissoes) }),
-			botao(ID_PLJ.inicio, 'Pedidos do site', { emoji: icone('loja'), desativado: !podeUsar(member, 'pedidos', permissoes) }),
-			botao(ID_PRM.inicio, 'Prêmios', { emoji: icone('presente'), desativado: !podeUsar(member, 'premios', permissoes) }),
-			botao(ID_IDC.inicio, 'Sistema de Compras', { emoji: icone('carrinho'), desativado: !podeUsar(member, 'identificacao', permissoes) }),
-		),
-		linha(botao(ID_SLC.inicio, 'Reembolsos e garantias', { emoji: icone('escudo'), desativado: !podeUsar(member, 'solicitacoes', permissoes) }), botao(ID_CFG.fuso, 'Fuso horário', { emoji: icone('relogio') }), botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
-	);
+	const itens: ItemDoContainer[] = [texto(topo.join('\n'))];
+	for (const g of grupos) {
+		// Quem só cuida de alguns módulos vê só os dele
+		const daPessoa = geral ? g.itens : g.itens.filter((x) => x.pode);
+		if (!daPessoa.length) continue;
+		itens.push(
+			separador(),
+			texto([`### ${g.nome}`, ...daPessoa.map((x) => `${icone(x.emoji)} **${x.rotulo ?? x.nome}** · ${x.situacao()}${x.ajuda ? `\n-# ${x.ajuda}` : ''}`)].join('\n')),
+			linha(...daPessoa.map((x) => botao(x.id, x.nome, { emoji: icone(x.emoji), desativado: !x.pode }))),
+		);
+	}
+	const fim = [botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })];
+	if (geral) {
+		itens.push(separador(), texto(`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`));
+		fim.push(botao(ID_CFG.diagnostico, 'Diagnóstico', { emoji: icone(problemas ? 'aviso' : 'sucesso') }));
+	}
+	return painel(container(itens), linha(...fim));
 }
+
+/**
+ * Quem não tem as Configurações, mas cuida de módulos que ficam nelas: com um só, abre direto nele; com mais de um,
+ * escolhe qual. Devolve quantos são.
+ */
+export const areasDaPessoa = (member: GuildMember, permissoes: Permissoes): number =>
+	(['emails', 'encomendas', 'pedidos', 'identificacao', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
+	(podeUsar(member, 'premios', permissoes) || podeUsar(member, 'premios_pagamentos', permissoes) ? 1 : 0);
 
 // ---------- Diagnóstico ----------
 
@@ -163,6 +208,7 @@ export function painelDiagnostico(member: GuildMember, permissoes: Permissoes): 
 export async function tratarConfiguracoes(i: Componente): Promise<boolean> {
 	if (i.customId === ID_CFG.inicio) await mostrar(i, painelConfiguracoes(i.member, i.memberPermissions));
 	else if (i.customId === ID_CFG.diagnostico) await mostrar(i, painelDiagnostico(i.member, i.memberPermissions));
+	else if (i.customId === ID_CFG.entregas || i.customId === ID_CFG.quemEntrega) await tratarQuemEntrega(i);
 	else if (i.customId === ID_CFG.fuso || i.customId === ID_CFG.escolherFuso) await tratarFuso(i);
 	else return tratarCargosECanais(i);
 	return true;

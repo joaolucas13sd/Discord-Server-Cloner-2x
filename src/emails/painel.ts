@@ -7,6 +7,7 @@ import { ehAdministrador, ehDonoDoBot, podeUsar } from '../permissoes';
 import { atualizarAbertura } from '../tickets/atendimento';
 import { numeroDoTicket, ticketDoCanal } from '../tickets/dados';
 import { escreverData } from '../util/tempo';
+import { segundos, plural, bom, ruim, voltarPara, caber } from '../util/texto';
 import {
 	COR_ATENCAO,
 	botao,
@@ -18,7 +19,6 @@ import {
 	linha,
 	lista,
 	marcado,
-	maiuscula,
 	mostrar,
 	opcao,
 	painel,
@@ -73,13 +73,8 @@ import { MAX_SERVICOS, descreverTamanhos, ehPronto, lerDominios, lerPalavras, le
  */
 
 const POR_PAGINA = 8;
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
-const bom = (t: string) => `${icone('sucesso')} ${t}`;
-const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
 const SO_ADMIN = () => `${icone('cadeado')} Só o dono do servidor e quem tem a permissão **Administrador** muda isto.`;
 const SO_DONO = () => `${icone('cadeado')} Só o dono do bot configura os aplicativos: eles valem para o bot inteiro.`;
-const voltarPara = (id: string, rotulo = 'Voltar') => botao(id, rotulo, { emoji: icone('voltar') });
 const paginas = (total: number) => Math.max(1, Math.ceil(total / POR_PAGINA));
 const pagina = (p: unknown, total: number) => Math.min(paginas(total) - 1, Math.max(0, Number(p) || 0));
 const setas = (id: (p: number) => string, p: number, total: number) => [
@@ -315,11 +310,11 @@ function telaCaixa(member: GuildMember, caixaId: string, aviso?: string): Painel
 			c.contas.length
 				? [
 						`**Contas desta caixa**`,
-						...c.contas.slice(0, MAX_CONTAS).map((k) => {
+						...caber(c.contas.slice(0, MAX_CONTAS).map((k) => {
 							const n = new Set(vinculosDaConta(d, k.id).map((v) => v.clienteId)).size;
 							return `${icone('chave')} **${trecho(nomeDoServico(d, k.servicoId), 30)}** · ${trecho(k.endereco, 60)} · ${n ? plural(n, 'cliente', 'clientes') : 'sem cliente'}`;
-						}),
-					].join('\n').slice(0, 2800)
+						}), 2800),
+					].join('\n')
 				: `**Nenhuma conta ainda.** Adicione o serviço e o e-mail cadastrado nele: eu só leio mensagens dos serviços que estão aqui.`,
 		),
 	];
@@ -514,7 +509,7 @@ function telaServicos(member: GuildMember, aviso?: string): Painel {
 				].join('\n'),
 			),
 			separador(),
-			texto(servicos.map((s) => `**${trecho(s.nome, 40)}** · ${descreverTamanhos(s)}\n-# ${trecho(s.dominios.join(', '), 90)}`).join('\n').slice(0, 3200)),
+			texto(caber(servicos.map((s) => `**${trecho(s.nome, 40)}** · ${descreverTamanhos(s)}\n-# ${trecho(s.dominios.join(', '), 90)}`), 3200).join('\n')),
 			linha(lista(ID_EML.servico, ...servicos.slice(0, 25).map((s) => opcao(s.id, encurtar(s.nome, 90), { emoji: icone('tag') }))).setPlaceholder('Abrir um serviço')),
 		]),
 		linha(botao(ID_EML.servicoNovo, 'Adicionar serviço', { estilo: ButtonStyle.Success, emoji: icone('mais'), desativado: !admin || servicos.length >= MAX_SERVICOS }), voltarPara(ID_EML.inicio)),

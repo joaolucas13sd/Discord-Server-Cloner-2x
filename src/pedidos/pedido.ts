@@ -5,10 +5,11 @@ import { ehSuporte, podeUsar } from '../permissoes';
 import { podePagar } from '../premios/pagamentos';
 import { assumirTicket, ehDaEquipe } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, verTickets, type DadosTickets } from '../tickets/dados';
-import { botao, campo, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
+import { bom, ruim, segundos } from '../util/texto';
+import { botao, campo, container, linha, lista, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { api, type ConexaoDaLoja } from './api';
-import { ICONE_DO_CANAL, NOME_DO_CANAL, botoesDeStatus, camposDoPedido, corDoPedido, segundos } from './canal';
+import { ICONE_DO_CANAL, NOME_DO_CANAL, botoesDeStatus, camposDoPedido, corDoPedido } from './canal';
 import { conexaoDosPedidos, guardarPedido, lerGuardado, pedidoDoTicket, premiosCuidam, recebeAqui } from './dados';
 import { CATEGORIAS, NOME_DO_STATUS, categoriaDoNumero, ehCategoria, ehConclusao, ehPremio, numeroValido, proximosStatus, type Categoria, type Pedido } from './evento';
 import { ID_PLJ, ID_PLP } from './ids';
@@ -19,8 +20,6 @@ import { atualizarCartao, textoDoErro } from './ticket';
  * diz que é o atendente, então o cargo é conferido aqui antes de cada chamada. Nada se conclui sozinho.
  */
 
-const bom = (t: string) => `${icone('sucesso')} ${t}`;
-const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
 const SEM_CARGO = () => `${icone('cadeado')} Você não tem o cargo para mexer nesse pedido.`;
 
 /** Robux e Gamepass são da equipe; prêmio em dinheiro ou Robux, só de quem cuida dos pagamentos. */

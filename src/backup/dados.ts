@@ -149,12 +149,48 @@ function gravar(arquivo: string, dados: string) {
 	fs.renameSync(tmp, arquivo);
 }
 
+/** O resumo de um backup, para o índice. `antes`: o que já estava lá (guarda a escolha do Restaurar sozinho). */
+const resumir = (b: BackupDoServidor, anterior: BackupDoServidor | null, antes?: ResumoDoBackup): ResumoDoBackup => ({
+	guildId: b.guildId,
+	nome: b.servidor.nome,
+	feitoEm: b.feitoEm,
+	feitoPor: b.feitoPor,
+	donoId: b.donoId,
+	autorizados: b.autorizados,
+	cargos: b.cargos.length,
+	canais: b.canais.length,
+	feedbacks: b.feedbacks.length,
+	restaurarSozinho: antes?.restaurarSozinho ?? true,
+	restaurado: null,
+	anterior: anterior ? { feitoEm: anterior.feitoEm, ...tamanho(anterior), feedbacks: anterior.feedbacks.length } : null,
+});
+
 function lerIndice(): Record<string, ResumoDoBackup> {
 	try {
-		return JSON.parse(fs.readFileSync(INDICE(), 'utf8'));
-	} catch {
-		return {};
+		const lido = JSON.parse(fs.readFileSync(INDICE(), 'utf8'));
+		if (lido && typeof lido === 'object' && !Array.isArray(lido)) return lido;
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Backup: o índice estava estragado e foi refeito a partir dos backups guardados.');
 	}
+	return refazerIndice();
+}
+
+/** O índice sumiu ou estragou: ele é refeito com os backups que estão nas pastas, para nenhum ficar esquecido. */
+function refazerIndice(): Record<string, ResumoDoBackup> {
+	const indice: Record<string, ResumoDoBackup> = {};
+	let pastas: string[] = [];
+	try {
+		pastas = fs.readdirSync(PASTA()).filter((n) => ID_VALIDO.test(n));
+	} catch {
+		/* nenhum backup ainda */
+	}
+	for (const id of pastas) {
+		const b = lerBackup(id);
+		// A escolha do Restaurar sozinho se perdeu com o índice: volta ao padrão (ligado)
+		if (b) indice[id] = resumir(b, lerBackup(id, 'anterior'));
+	}
+	if (pastas.length) gravar(INDICE(), JSON.stringify(indice));
+	return indice;
 }
 
 export function listarBackups(): ResumoDoBackup[] {
@@ -216,21 +252,7 @@ export function guardarBackup(b: BackupDoServidor): ResumoDoBackup {
 	if (anterior) gravar(arquivoDoBackup(b.guildId, 'anterior'), JSON.stringify(anterior));
 	gravar(arquivoDoBackup(b.guildId, 'atual'), JSON.stringify(b));
 	const indice = lerIndice();
-	const antes = indice[b.guildId];
-	const resumo: ResumoDoBackup = {
-		guildId: b.guildId,
-		nome: b.servidor.nome,
-		feitoEm: b.feitoEm,
-		feitoPor: b.feitoPor,
-		donoId: b.donoId,
-		autorizados: b.autorizados,
-		cargos: b.cargos.length,
-		canais: b.canais.length,
-		feedbacks: b.feedbacks.length,
-		restaurarSozinho: antes?.restaurarSozinho ?? true,
-		restaurado: null,
-		anterior: anterior ? { feitoEm: anterior.feitoEm, ...tamanho(anterior), feedbacks: anterior.feedbacks.length } : null,
-	};
+	const resumo = resumir(b, anterior, indice[b.guildId]);
 	indice[b.guildId] = resumo;
 	gravar(INDICE(), JSON.stringify(indice));
 	// As imagens que nenhum dos dois backups usa mais saem da pasta

@@ -22,6 +22,8 @@ import { lerModulo, salvarModulo } from '../armazenamento';
 import { corDoTema, icone } from '../emojis';
 import { escrito, registrarEvento } from '../logs/registrar';
 import { corDaCapa } from '../loja/cor-da-capa';
+import { ID_CFG } from '../painel/ids';
+import { segundos, voltarPara } from '../util/texto';
 import { comTrava } from '../util/trava';
 import { conteudoDaEntrega } from './conteudo';
 import {
@@ -42,7 +44,7 @@ import {
 import { linkHttp } from '../loja/loja-publica';
 import { motivoDasRegras } from '../loja/regras-do-discord';
 import { ehAdminDoBot, ehDonoDoBot, ehSuporte } from '../permissoes';
-import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, container, linha, lista, mostrar, opcao, painel, separador, texto, trecho, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
+import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, container, linha, lista, mostrar, opcao, painel, separador, texto, trecho, type Interacao, type ItemDoContainer, type Painel, type Componente } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 
 /**
@@ -108,9 +110,53 @@ async function podeEntregar(member: GuildMember, permissoes: Readonly<Permission
 	return ehDonoDoBot(member.client as GuildMember['client'] & { application: NonNullable<GuildMember['client']['application']> }, member.id);
 }
 
+/** Só o dono do bot escolhe: uma entrega tira produto do estoque da loja. */
+export const NOME_DE_QUEM_ENTREGA: Record<QuemEntrega, string> = { dono: 'só o dono do bot', admins: 'administradores', suporte: 'administradores e suporte' };
+export const quemEntrega = (guildId: string): QuemEntrega => lerEntregas(guildId).quem;
+
+function escolherQuemEntrega(guildId: string, quem: string): boolean {
+	if (!Object.hasOwn(NOME_DE_QUEM_ENTREGA, quem)) return false;
+	const c = lerEntregas(guildId);
+	c.quem = quem as QuemEntrega;
+	salvarEntregas(guildId, c);
+	return true;
+}
+
+const menuDeQuemEntrega = (id: string, quem: QuemEntrega) =>
+	lista(
+		id,
+		opcao('dono', 'Só o dono do bot', { emoji: icone('coroa'), padrao: quem === 'dono' }),
+		opcao('admins', 'Administradores', { emoji: icone('escudo'), descricao: 'O dono do servidor, quem tem Administrador e os Cargos de Administrador', padrao: quem === 'admins' }),
+		opcao('suporte', 'Administradores e Suporte', { emoji: icone('suporte'), descricao: 'Também quem tem um dos Cargos de Suporte', padrao: quem === 'suporte' }),
+	);
+
+const ultimasEntregas = (guildId: string): string[] =>
+	lerEntregas(guildId)
+		.historico.slice(-5)
+		.reverse()
+		.map((h) => `-# <t:${segundos(h.em)}:R> <@${h.por}> entregou ${h.quantidade}× ${escapeMarkdown(trecho(h.produto, 60))} para <@${h.para}>`);
+
+/** Configurações → Entregas: quem usa o /entregar neste servidor. */
+export async function tratarQuemEntrega(i: Componente) {
+	const dono = await ehDonoDoBot(i.client, i.user.id);
+	let dica: string | undefined;
+	if (i.isStringSelectMenu()) dica = dono && escolherQuemEntrega(i.guildId, i.values[0]) ? `${icone('sucesso')} Salvo.` : `${icone('cadeado')} Só o dono do bot muda isto.`;
+	const topo = [`## ${icone('entrega')} Entregas (/entregar)`, 'A equipe usa o **/entregar** para mandar um produto da loja na DM de um cliente. As unidades saem do estoque de verdade.'];
+	if (dica) topo.push(dica);
+	const itens: ItemDoContainer[] = [
+		texto(topo.join('\n')),
+		separador(),
+		texto(`${icone('cadeado')} **Quem pode entregar neste servidor**${dono ? '' : '\n-# Só o dono do bot muda isto.'}`),
+		linha(menuDeQuemEntrega(ID_CFG.quemEntrega, quemEntrega(i.guildId)).setDisabled(!dono)),
+	];
+	const ultimas = dono ? ultimasEntregas(i.guildId) : [];
+	if (ultimas.length) itens.push(separador(), texto([`${icone('historico')} **Últimas entregas**`, ...ultimas].join('\n')));
+	return mostrar(i, painel(container(itens), linha(voltarPara(ID_CFG.inicio))));
+}
+
 const aviso = (conteudo: string): Painel => painel(container([texto(conteudo)]));
 const semPermissao = () =>
-	aviso(`${icone('cadeado')} **Você não pode usar o /entregar aqui.**\n-# Ele tira produtos do estoque da loja. O dono do bot libera a equipe deste servidor: é só ele usar o **/entregar** e escolher em **Quem pode entregar**.`);
+	aviso(`${icone('cadeado')} **Você não pode usar o /entregar aqui.**\n-# Ele tira produtos do estoque da loja. O dono do bot libera a equipe deste servidor: é em **/painel → Configurações → Entregas**.`);
 
 // ---------- Achar o produto ----------
 
@@ -213,21 +259,11 @@ function painelConfirmar(guild: Guild, p: Pedido, codigo: string, dono: boolean,
 		linha(botao(`${ID_ETG.confirmar}:${codigo}`, 'Entregar', { estilo: ButtonStyle.Success, emoji: icone('entrega') }), botao(`${ID_ETG.cancelar}:${codigo}`, 'Cancelar', { emoji: icone('fechar') })),
 	];
 	if (dono) {
-		const ultimas = c.historico
-			.slice(-5)
-			.reverse()
-			.map((h) => `-# <t:${Math.floor(h.em / 1000)}:R> <@${h.por}> entregou ${h.quantidade}× ${escapeMarkdown(trecho(h.produto, 60))} para <@${h.para}>`);
+		const ultimas = ultimasEntregas(guild.id);
 		itens.push(
 			separador(),
 			texto(`${icone('cadeado')} **Quem pode entregar neste servidor**\n-# Só você (o dono do bot) vê e muda isto.${ultimas.length ? `\n${ultimas.join('\n')}` : ''}`),
-			linha(
-				lista(
-					`${ID_ETG.quem}:${codigo}`,
-					opcao('dono', 'Só o dono do bot', { emoji: icone('coroa'), padrao: c.quem === 'dono' }),
-					opcao('admins', 'Administradores', { emoji: icone('escudo'), descricao: 'O dono do servidor, quem tem Administrador e os Cargos de Administrador', padrao: c.quem === 'admins' }),
-					opcao('suporte', 'Administradores e Suporte', { emoji: icone('suporte'), descricao: 'Também quem tem um dos Cargos de Suporte', padrao: c.quem === 'suporte' }),
-				),
-			),
+			linha(menuDeQuemEntrega(`${ID_ETG.quem}:${codigo}`, c.quem)),
 		);
 	}
 	return painel(container(itens));
@@ -235,7 +271,7 @@ function painelConfirmar(guild: Guild, p: Pedido, codigo: string, dono: boolean,
 
 const motivoDoErro = (e: unknown) => {
 	if (!(e instanceof ErroDaLoja)) return explicarErro(e);
-	return e.tipo === 'permissao' ? `${e.message}. Na Ereemby, crie uma chave v2 com **stock:write** (além das que você já usa) e troque em **/painel → Produtos → Conectar loja**` : e.message;
+	return e.tipo === 'permissao' ? `${e.message}. Na Ereemby, crie uma chave v2 com **stock:write** (além das que você já usa) e troque em **/painel → Produtos → Chave da loja**` : e.message;
 };
 
 export async function executar(i: ChatInputCommandInteraction<'cached'>): Promise<void> {
@@ -411,12 +447,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	}
 	if (acao === 'quem' && i.isStringSelectMenu()) {
 		const dono = await ehDonoDoBot(i.client, i.user.id);
-		const quem = i.values[0] as QuemEntrega;
-		if (dono && ['dono', 'admins', 'suporte'].includes(quem)) {
-			const c = lerEntregas(i.guildId);
-			c.quem = quem;
-			salvarEntregas(i.guildId, c);
-		}
+		if (dono) escolherQuemEntrega(i.guildId, i.values[0]);
 		await mostrar(i, painelConfirmar(i.guild, p, codigo, dono, dono ? `${icone('sucesso')} Salvo.` : undefined));
 		return true;
 	}

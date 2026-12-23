@@ -4,6 +4,7 @@ import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { buscarPedidoParaPontos, lojaConfigurada } from '../loja/ereemby';
 import { ESPERA_CHAMAR, chamarEquipe, ehDaEquipe, estaFechando, mudarTicket } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, numeroDoTicket, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
+import { segundos } from '../util/texto';
 import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, container, linha, lista, opcao, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { acharCaixa, acharConta, emailsEmUso, nomeDoServico, verEmails, vinculosDaConta, vinculosDoCliente, type Vinculo } from './dados';
 import { linhaDoCodigo } from './esconder';
@@ -30,7 +31,6 @@ const ANTES_SE_DIVIDIDA = MINUTO;
 const MOSTRAR_POR = 10 * MINUTO;
 const BUSCAS_POR_HORA = 12;
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 const codigoCurto = (pedidoId: string) => pedidoId.replace(/^ord_/, '').slice(-8).toUpperCase();
 export const nomeDoPedido = (pedidoId: string) => `#${codigoCurto(pedidoId)}`;
 

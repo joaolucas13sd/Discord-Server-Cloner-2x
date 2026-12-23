@@ -3,6 +3,7 @@ import { icone } from '../emojis';
 import { podeUsar, recusaParaDar, temPermissao } from '../permissoes';
 import { dependenciasDe, problemaDaDependencia, type TipoDeDependencia } from '../registro/conferir';
 import { moduloDeclarado, modulosDeclarados, type CanalAutomatico, type CanalDeclarado, type CargoDeclarado, type ModuloDeclarado, type QuemMuda } from '../registro/registro';
+import { plural, caber } from '../util/texto';
 import { TIPOS_DE_CANAL, botao, container, linha, lista, maiuscula, mostrar, opcao, painel, painelConfirmar, separador, texto, trecho, type Componente, type ItemDoContainer, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { canalQueServe, criarCanal, nomeDoCanalNovo, visivelParaTodos } from './canais-automaticos';
@@ -26,7 +27,6 @@ export const TIPOS: Record<TipoDeDependencia, { nome: string; um: string; emoji:
 };
 const ehTipo = (t: string | undefined): t is TipoDeDependencia => t === 'cargos' || t === 'canais';
 
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const existe = (guild: Guild, tipo: TipoDeDependencia, id: string) => (tipo === 'cargos' ? guild.roles.cache.has(id) : guild.channels.cache.has(id));
 
 /** "@A @B +2", ou "apagado" para o que não existe mais. */
@@ -299,7 +299,10 @@ function painelAutomatico(member: GuildMember, permissoes: Permissoes, aviso?: s
 	});
 	const topo = [`## ${icone('varinha')} Criação automática`];
 	if (aviso) topo.push(aviso);
-	topo.push('Aproveito os canais que você já tem com o nome certo e crio os que faltam. Os que já estão escolhidos não mudam.', '', ...linhas);
+	topo.push('Aproveito os canais que você já tem com o nome certo e crio os que faltam. Os que já estão escolhidos não mudam.', '');
+	const cabem = caber(linhas, MAX_TEXTO - topo.join('\n').length);
+	topo.push(...cabem);
+	if (cabem.length < linhas.length) topo.push(`-# …e mais ${linhas.length - cabem.length}, que aparecem no menu.`);
 	if (problema) topo.push(`-# ${icone('aviso')} ${maiuscula(problema)}.`);
 	return painel(
 		container([texto(topo.join('\n')), separador(), rodape(member.guild)]),

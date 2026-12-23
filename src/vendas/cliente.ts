@@ -1,7 +1,7 @@
 import { ButtonStyle, MessageFlags, ModalBuilder, type ButtonBuilder, type Guild, type ModalSubmitInteraction } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
 import { iconeDaCategoria } from '../loja/divulgacao';
-import { CODIGO_DE_CUPOM, ErroDaLoja, buscarCatalogo, buscarComprasDoCliente, buscarCupom, formatarPreco, lojaConfigurada, type Catalogo, type Compra, lojaNaoRespondeu } from '../loja/ereemby';
+import { CODIGO_DE_CUPOM, ErroDaLoja, buscarCatalogo, buscarComprasDoCliente, buscarCupom, formatarPreco, lojaConfigurada, type Catalogo, type Compra, lojaNaoRespondeu, nomeDoMetodo } from '../loja/ereemby';
 import { temEstoque, type ItemDaLoja } from '../loja/itens';
 import { textoSeguro } from '../loja/regras-do-discord';
 import {
@@ -386,7 +386,6 @@ function comprasDe(userId: string): Promise<Compra[]> {
 	return busca;
 }
 
-const NOMES_DOS_METODOS: Record<string, string> = { pix: 'Pix', card: 'cartão', ltc: 'Litecoin', other: 'outra forma' };
 /** Um texto destacado como `código`: sem crases (que fechariam o destaque) e sem escapar nada (lá dentro o markdown não vale). */
 const emCodigo = (valor: string, max = 40) => `\`${valor.replace(/`/g, '').replace(/\s+/g, ' ').trim().slice(0, max) || '—'}\``;
 
@@ -417,7 +416,7 @@ async function painelDasCompras(guildId: string, userId: string): Promise<Painel
 			texto(
 				compras
 					.map((c) => {
-						const metodo = c.metodo ? ` · ${NOMES_DOS_METODOS[c.metodo] ?? c.metodo}` : '';
+						const metodo = c.metodo ? ` · ${nomeDoMetodo(c.metodo)}` : '';
 						const nomes = c.itens.map((x) => `${x.quantidade > 1 ? `${x.quantidade}× ` : ''}${trecho(textoSeguro(x.nome).texto || 'Produto', 40)}`);
 						const produtos = nomes.length > 4 ? `${nomes.slice(0, 4).join(', ')} e mais ${nomes.length - 4}` : nomes.join(', ');
 						return `**<t:${Math.floor(c.pagoEm / 1000)}:d>** · **${formatarPreco(c.total, c.moeda)}**${metodo} · ${emCodigo(c.id)}\n-# ${produtos || 'Compra'}`;

@@ -14,6 +14,7 @@ import { apagarAgendamento, apagarRascunho, atualizarAgendamento, obterAgendamen
 import { icone } from '../emojis';
 import type { Funcao } from '../permissoes';
 import type { Rascunho } from '../tipos';
+import { segundos } from '../util/texto';
 import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, painelConfirmar, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { enviarAgendamento, registrarMudanca, reprogramar } from './agendador';
@@ -39,7 +40,6 @@ export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 const atualizar = (i: ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'>, p: Painel) =>
 	i.update({ ...p, flags: FLAGS_PAINEL });
 const editar = (i: Qualquer, p: Painel) => i.editReply({ ...p, flags: FLAGS_PAINEL });
-const segundos = (ms: number) => Math.floor(ms / 1000);
 
 /** Trata botões, menus e formulários das mensagens automáticas. Devolve false se a interação não for daqui. */
 export async function tratarComponente(i: Interacao): Promise<boolean> {

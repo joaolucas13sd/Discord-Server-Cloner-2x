@@ -10,8 +10,9 @@ import { acharOpcao, acharPainel, numeroDoTicket, slug, ticketDoCanal, verTicket
 import { agendarRespostaDaIa } from '../tickets/eventos';
 import { ehAdminDoBot } from '../permissoes';
 import { sumiu } from '../util/discord';
+import { ruim } from '../util/texto';
 import { comTrava } from '../util/trava';
-import { FLAGS_PAINEL_NOVO, botao, campo, canalDeTexto, container, encurtar, linha, maiuscula, painel, rotulo, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
+import { FLAGS_PAINEL_NOVO, botao, campo, canalDeTexto, container, encurtar, linha, painel, rotulo, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { blocosDoPedido, montarCartao, preencher, type ParaOCartao } from './cartao';
 import { cadastrarEmail, emailCadastrado, lerConfig, mudarAndamento, naLista, podeConsultar, verAndamento, type Andamento, type CompraNaLista } from './dados';
@@ -27,7 +28,6 @@ import { VALE_POR, conferirCodigo, criarCodigo, emailPendente, esquecerCodigo, l
  * antes disso. Nada aqui fecha ou trava o ticket: em qualquer passo dá para tentar de novo ou seguir sem a compra.
  */
 
-const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
 const simples = (t: string): Painel => painel(container([texto(t)]));
 /** A resposta do formulário com a compra: aparece no começo do ticket, no transcript e para a IA. */
 const RESPOSTA = 'Compra';

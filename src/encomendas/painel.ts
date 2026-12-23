@@ -4,6 +4,7 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot, podeUsar } from '../permissoes';
 import { conexaoDoSite, enderecoValido, leituraDaFila, lerFila, receberNesteServidor, salvarConexaoDoSite, servidorDoSite, testarConexaoDoSite, ultimoItemDoSite } from '../site/fila';
+import { segundos, plural, bom, ruim, voltarPara } from '../util/texto';
 import {
 	COR_ATENCAO,
 	botao,
@@ -13,7 +14,6 @@ import {
 	lerInteiro,
 	linha,
 	lista,
-	maiuscula,
 	mostrar,
 	opcao,
 	painel,
@@ -39,12 +39,7 @@ import { ID_ENC } from './ids';
 
 const POR_PAGINA = 10;
 const DIAS = { min: 1, max: 365 };
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
-const bom = (t: string) => `${icone('sucesso')} ${t}`;
-const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
 const SO_DONO = () => `${icone('cadeado')} Só o dono do bot conecta o site: essa conexão vale para o bot inteiro.`;
-const voltarPara = (id: string) => botao(id, 'Voltar', { emoji: icone('voltar') });
 const hostDe = (url: string) => new URL(url).host;
 
 type Filtro = Situacao | 'todas';

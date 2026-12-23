@@ -10,6 +10,7 @@ import {
 } from 'discord.js';
 import { caminhoImagem, imagemExiste } from '../armazenamento';
 import { corDoTema, icone, trocarAtalhos } from '../emojis';
+import { segundos, plural } from '../util/texto';
 import { botao, container, linha, painel, separador, texto, trecho, type ItemDoContainer, type Painel } from '../util/ui';
 import {
 	CHAMADAS,
@@ -30,8 +31,6 @@ import { ID_LEILAO } from './ids';
 /** As mensagens que todo mundo vê: o leilão no canal, o histórico, o resultado, o tópico e as DMs. */
 
 const COR_CANCELADO = 0x80848e;
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 
 /** A cor do leilão acompanha o Tema da loja (cancelado fica cinza). */
 export const corDoLeilao = (l: Leilao) => (l.status === 'cancelado' ? COR_CANCELADO : corDoTema());

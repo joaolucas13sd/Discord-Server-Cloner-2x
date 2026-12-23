@@ -13,11 +13,12 @@ import {
 } from 'discord.js';
 import { obterSorteio } from '../armazenamento';
 import { icone } from '../emojis';
-import { ErroDaLoja, buscarCatalogo, comoConectarALoja, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
+import { buscarCatalogo, comoConectarALoja, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
 import { podeUsar } from '../permissoes';
 import type { ConfigSorteioDiario, UnidadeDeTempo } from '../tipos';
 import { buscarMembro } from '../util/membros';
 import { formatarHorario, lerHorario, nomeDoFuso } from '../util/tempo';
+import { segundos, plural, listaCurta } from '../util/texto';
 import {
 	FLAGS_PAINEL,
 	TIPOS_DE_CANAL,
@@ -71,10 +72,6 @@ const POR_PAGINA = 25;
 const LIMITE_PRODUTOS = 25;
 const MAX_VENCEDORES = 50;
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
-const listaCurta = (nomes: string[], max = 12) => (nomes.length > max ? `${nomes.slice(0, max).join(', ')} e mais ${nomes.length - max}` : nomes.join(', '));
-const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 
 // ---------- Painel principal ----------
 
@@ -126,7 +123,7 @@ export function painelDiario(guild: Guild, aviso?: string): Painel {
 			: `já saíram ${c.produtos.length - faltam.length} de ${c.produtos.length}${faltam.length && faltam.length < c.produtos.length ? ` · faltam: ${listaCurta(faltam.map((n) => trecho(n, 30)), 5)}` : ''}`;
 		produtos = [
 			`${icone('pacote')} **Produtos (${c.produtos.length})**`,
-			listaCurta(c.produtos.map((p) => trecho(p.nome, 40))),
+			listaCurta(c.produtos.map((p) => trecho(p.nome, 40)), 12),
 			...(so ? ['-# Um produto só: cada sorteio usa um campo diferente, até todos saírem.'] : []),
 			`-# ${icone('repetir')} Rodada ${c.rodada} · ${rodada}`,
 		].join('\n');
@@ -286,7 +283,7 @@ function aplicarProdutos(c: ConfigSorteioDiario, cat: Catalogo, daPagina: string
 		avisos.push(`${icone('aviso')} Dá para escolher até ${LIMITE_PRODUTOS} produtos.`);
 	}
 	mudarProdutos(c, nova);
-	if (saiuDaLoja.length) avisos.push(`${icone('info')} Tirei ${listaCurta(saiuDaLoja.map((x) => trecho(x.nome, 40)))}: não está mais à venda.`);
+	if (saiuDaLoja.length) avisos.push(`${icone('info')} Tirei ${listaCurta(saiuDaLoja.map((x) => trecho(x.nome, 40)), 12)}: não está mais à venda.`);
 	return avisos.join('\n') || `${icone('sucesso')} ${plural(nova.length, 'produto escolhido', 'produtos escolhidos')}.`;
 }
 
@@ -294,7 +291,7 @@ function aplicarSugestao(c: ConfigSorteioDiario, cat: Catalogo): string {
 	const sugeridos = sugerirProdutos(cat);
 	if (!sugeridos.length) return `${icone('info')} Não achei Netflix, Disney, HBO, Crunchyroll, Prime Video, Jogos Steam nem Discord Nitro na loja.`;
 	mudarProdutos(c, sugeridos);
-	return `${icone('brilho')} Escolhi ${listaCurta(sugeridos.map((x) => `**${escapeMarkdown(x.nome)}**`))}, com todos os campos.`;
+	return `${icone('brilho')} Escolhi ${listaCurta(sugeridos.map((x) => `**${escapeMarkdown(x.nome)}**`), 12)}, com todos os campos.`;
 }
 
 // ---------- Escolher campos ----------
@@ -452,7 +449,7 @@ async function comCatalogo(i: Componente, seguir: (cat: Catalogo, c: ConfigSorte
 	try {
 		cat = await buscarCatalogo();
 	} catch (e) {
-		return mostrar(i, painelDiario(i.guild, `${icone('aviso')} Não consegui ler os produtos da loja: ${mensagemDoErro(e)}.`));
+		return mostrar(i, painelDiario(i.guild, `${icone('aviso')} Não consegui ler os produtos da loja: ${explicarErro(e)}.`));
 	}
 	return seguir(cat, lerDiario(i.guildId));
 }
@@ -472,7 +469,7 @@ async function abrir(i: Componente) {
 			salvarDiario(i.guildId, atual);
 		}
 	} catch (e) {
-		aviso = `${icone('aviso')} Não consegui ler os produtos da loja: ${mensagemDoErro(e)}.`;
+		aviso = `${icone('aviso')} Não consegui ler os produtos da loja: ${explicarErro(e)}.`;
 	}
 	return mostrar(i, painelDiario(i.guild, aviso));
 }
@@ -651,7 +648,7 @@ export async function tratarDm(i: InteracaoDm): Promise<void> {
 			const c = lerDiario(guild.id);
 			await mostrarNaDm(i, seguir(cat, c));
 		} catch (e) {
-			const motivo = lojaConfigurada() ? `Não consegui ler os produtos da loja: ${mensagemDoErro(e)}.` : comoConectarALoja();
+			const motivo = lojaConfigurada() ? `Não consegui ler os produtos da loja: ${explicarErro(e)}.` : comoConectarALoja();
 			await mostrarNaDm(
 				i,
 				painel(

@@ -5,6 +5,7 @@ import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import type { ConfigDivulgacao, TextosDaDivulgacao } from '../tipos';
 import { mandar, sumiu, servidorPronto, falhaPassageira } from '../util/discord';
+import { plural } from '../util/texto';
 import { comTrava } from '../util/trava';
 import { canalDeTexto, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -61,7 +62,6 @@ export const mudarDivulgacao = (guildId: string, mudar: (c: ConfigDivulgacao) =>
 /** O post e as mudanças do painel: um de cada vez por servidor (separado dos outros posts). */
 const travar = <T>(guildId: string, fazer: () => Promise<T>) => comTrava(`div:${guildId}`, fazer);
 
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 const intervaloEmTexto = (h: number) => (h === 1 ? 'a cada 1 hora' : `a cada ${h} horas`);
 export { intervaloEmTexto };
 

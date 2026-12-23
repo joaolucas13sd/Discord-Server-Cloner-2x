@@ -1,5 +1,6 @@
 import { DiscordAPIError, REST, Routes, type APIDMChannel, type APIUser, type RESTOptions, type RESTPostAPIChannelMessageJSONBody } from 'discord.js';
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
+import { guardarSegredo, lerSegredo } from '../util/segredos';
 import { ErroDeUsuario } from '../util/validacao';
 
 /**
@@ -19,7 +20,7 @@ interface ConfigDoSegundoBot {
 
 const tokenDoEnv = () => process.env.DM_BOT_TOKEN?.trim() ?? '';
 const salvo = () => verModulo<ConfigDoSegundoBot>(GLOBAL, MODULO);
-const tokenDoPainel = () => salvo()?.token?.trim() ?? '';
+const tokenDoPainel = () => lerSegredo(MODULO);
 /** O do .env (ou das variáveis da hospedagem) vale mais que o do painel. */
 const tokenEmUso = () => tokenDoEnv() || tokenDoPainel();
 
@@ -124,7 +125,7 @@ export async function conectarSegundoBot(token: string, idDoPrincipal: string): 
 		throw traduzir(e);
 	}
 	await apresentarNoGateway(token);
-	salvarModulo(GLOBAL, MODULO, { token, nome: eu.username, apresentado: eu.id } satisfies ConfigDoSegundoBot);
+	salvarModulo(GLOBAL, MODULO, { token: guardarSegredo(MODULO, token), nome: eu.username, apresentado: eu.id } satisfies ConfigDoSegundoBot);
 	recusado = false;
 	cliente = undefined;
 	return eu.username;

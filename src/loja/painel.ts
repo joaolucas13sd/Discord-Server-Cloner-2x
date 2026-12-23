@@ -18,6 +18,7 @@ import { ehDonoDoBot } from '../permissoes';
 import type { ConfigJogos, ConfigPostagem, ConfigProdutos, TextosDoJogo } from '../tipos';
 import { problemaDaMencao } from '../util/canais';
 import { Tentativas } from '../util/tentativas';
+import { segundos, plural, listaCurta } from '../util/texto';
 import {
 	maiuscula,
 	painelConfirmar,
@@ -62,7 +63,6 @@ import {
 } from './cartoes';
 import { corDaCapa } from './cor-da-capa';
 import {
-	ErroDaLoja,
 	buscarCatalogo,
 	buscarLoja,
 	comoConectarALoja,
@@ -130,10 +130,6 @@ import {
 
 const POR_PAGINA = 25;
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
-const listaCurta = (nomes: string[], max = 12) => (nomes.length > max ? `${nomes.slice(0, max).join(', ')} e mais ${nomes.length - max}` : nomes.join(', '));
-const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 const ehTipo = (t: string | undefined): t is TipoDePost => TIPOS_DE_POST.includes(t as TipoDePost);
 /** Os tipos com aparência para personalizar (textos, botão e cor da imagem): Produtos e Jogos. */
 type TipoComAparencia = Exclude<TipoDePost, 'contas'>;
@@ -687,7 +683,7 @@ async function comCatalogo(i: Componente, tipo: TipoDePost, seguir: (cat: Catalo
 	try {
 		cat = await buscarCatalogo();
 	} catch (e) {
-		return mostrar(i, volta(`${icone('aviso')} Não consegui ler a loja: ${mensagemDoErro(e)}.`));
+		return mostrar(i, volta(`${icone('aviso')} Não consegui ler a loja: ${explicarErro(e)}.`));
 	}
 	return seguir(cat);
 }
@@ -704,11 +700,11 @@ async function abrirTipo(i: Componente, tipo: TipoDePost) {
 			const sugeridos = sugerirProdutos(cat, tipo);
 			if (sugeridos.length) {
 				await mudarProdutosAcompanhados(i.guild, tipo, sugeridos, cat);
-				aviso = `${icone('brilho')} Já deixei escolhidos ${listaCurta(nomesDosProdutos(cat, sugeridos).map((n) => `**${escapeMarkdown(n)}**`))}. Mude em **Escolher** se quiser.`;
+				aviso = `${icone('brilho')} Já deixei escolhidos ${listaCurta(nomesDosProdutos(cat, sugeridos).map((n) => `**${escapeMarkdown(n)}**`), 12)}. Mude em **Escolher** se quiser.`;
 			}
 		}
 	} catch (e) {
-		aviso = `${icone('aviso')} Não consegui ler a loja: ${mensagemDoErro(e)}.`;
+		aviso = `${icone('aviso')} Não consegui ler a loja: ${explicarErro(e)}.`;
 	}
 	return mostrar(i, painelTipo(i.guild, tipo, aviso));
 }
@@ -860,7 +856,7 @@ async function tratarPainel(i: Componente) {
 				const nomes = marcadas.map((id) => `**${escapeMarkdown(cat.categorias.get(id) ?? id)}**`);
 				return voltar(
 					nomes.length
-						? `${icone('proibido')} Ficam de fora os produtos novos de ${listaCurta(nomes)} (e os jogos da Steam e as contas dos outros posts).`
+						? `${icone('proibido')} Ficam de fora os produtos novos de ${listaCurta(nomes, 12)} (e os jogos da Steam e as contas dos outros posts).`
 						: `${icone('info')} Nenhuma categoria fica de fora: só os jogos da Steam, as contas e os produtos dos posts de Jogos e de Contas.`,
 				);
 			});
@@ -886,7 +882,7 @@ async function tratarPainel(i: Componente) {
 				const sugeridos = sugerirProdutos(cat, tipo);
 				if (!sugeridos.length) return mostrar(i, painelEscolher(i.guild, tipo, cat, 0, `${icone('info')} Não achei produtos de ${t.nome.toLowerCase()} na loja: marque abaixo.`));
 				await mudarProdutosAcompanhados(i.guild, tipo, sugeridos, cat);
-				return mostrar(i, painelEscolher(i.guild, tipo, cat, 0, `${icone('brilho')} Escolhi ${listaCurta(nomesDosProdutos(cat, sugeridos).map((n) => `**${escapeMarkdown(n)}**`))}.`));
+				return mostrar(i, painelEscolher(i.guild, tipo, cat, 0, `${icone('brilho')} Escolhi ${listaCurta(nomesDosProdutos(cat, sugeridos).map((n) => `**${escapeMarkdown(n)}**`), 12)}.`));
 			});
 
 		case ID_PROD.previa: {
@@ -963,7 +959,7 @@ export async function usarChaveDoFormulario(i: ModalSubmitInteraction<'cached'>,
 		void registrarEvento(i.guild, 'posts.loja', { titulo: 'Loja conectada', cor: COR_DO_LOG.bom, por: i.user.id, linhas: [['Loja', escrito(loja.name)]] });
 		return `${icone('sucesso')} Loja **${escapeMarkdown(loja.name.trim() || 'da Ereemby')}** conectada!${depois}`;
 	} catch (e) {
-		return `${icone('aviso')} Não consegui conectar: ${mensagemDoErro(e)}.`;
+		return `${icone('aviso')} Não consegui conectar: ${explicarErro(e)}.`;
 	}
 }
 

@@ -4,6 +4,7 @@ import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, conferirPedidos, lojaConfigurada, type Compra } from '../loja/ereemby';
 import { painelProdutos } from '../loja/painel';
 import { PRIVADA } from '../loja/cartoes';
+import { segundos, plural } from '../util/texto';
 import { TIPOS_DE_CANAL, botao, canalDeTexto, container, linha, mostrar, painel, secao, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { contextoDasCompras, erroDaLeitura, ligarCompras, mensagemDaCompra, montarCompra, pendenciasDasCompras } from './canal';
@@ -12,9 +13,6 @@ import { ID_CMP } from './ids';
 
 /** Painel do Canal de compras (/painel → Produtos → Canal de compras). */
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
-const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 
 const PERMISSOES =
 	'-# A chave da API da loja precisa da permissão **orders:read** para eu ler as compras. Para mostrar quem comprou, também da **customers:read**. Nunca guardo nem mostro e-mail, CPF, telefone, endereço, código Pix ou o que foi entregue.';
@@ -131,7 +129,7 @@ async function tratarPainel(i: Componente) {
 			try {
 				await conferirPedidos();
 			} catch (e) {
-				const motivo = mensagemDoErro(e);
+				const motivo = explicarErro(e);
 				const dica = e instanceof ErroDaLoja && (e.tipo === 'permissao' || e.tipo === 'chave') ? ' O dono do bot troca a chave em **Produtos → Chave da loja**, com uma que tenha a permissão orders:read.' : '';
 				return voltar(`${icone('aviso')} Não liguei: ${motivo}.${dica}`);
 			}
@@ -156,7 +154,7 @@ async function tratarPainel(i: Componente) {
 			try {
 				await conferirPedidos();
 			} catch (e) {
-				permissao = `${icone('aviso')} Ainda não consigo ler as compras: ${mensagemDoErro(e)}.`;
+				permissao = `${icone('aviso')} Ainda não consigo ler as compras: ${explicarErro(e)}.`;
 			}
 			try {
 				const compra = await compraDeExemplo(i);
@@ -171,7 +169,7 @@ async function tratarPainel(i: Componente) {
 					allowedMentions: { parse: [] },
 				});
 			} catch (e) {
-				return voltar(`${icone('aviso')} Sem prévia: ${mensagemDoErro(e)}.`);
+				return voltar(`${icone('aviso')} Sem prévia: ${explicarErro(e)}.`);
 			}
 			return;
 		}

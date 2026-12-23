@@ -1,6 +1,7 @@
 import { ButtonStyle, ChannelSelectMenuBuilder, ModalBuilder, RoleSelectMenuBuilder, type ButtonBuilder, type Guild, type ModalSubmitInteraction } from 'discord.js';
 import { icone } from '../emojis';
 import type { ConfigDivulgacao } from '../tipos';
+import { segundos, plural, listaCurta } from '../util/texto';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -41,17 +42,13 @@ import {
 	type ResultadoDaDivulgacao,
 	type Vitrine,
 } from './divulgacao';
-import { ErroDaLoja, buscarCatalogo, formatarPreco, lojaConfigurada } from './ereemby';
+import { buscarCatalogo, formatarPreco, lojaConfigurada } from './ereemby';
 import { ID_DIV, MODAL_DIV } from './ids';
 import { avisoDoCargo, painelProdutos } from './painel';
 
 /** Painel da Divulgação (/painel → Produtos → Divulgação). */
 
 const POR_PAGINA = 25;
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
-const listaCurta = (nomes: string[], max = 8) => (nomes.length > max ? `${nomes.slice(0, max).join(', ')} e mais ${nomes.length - max}` : nomes.join(', '));
-const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 
 /** A vitrine com o catálogo já buscado (o painel não espera a loja). */
 function vitrineDeAgora(cfg: ConfigDivulgacao): Vitrine | null {
@@ -269,7 +266,7 @@ async function comALoja(i: Componente, montar: (aviso?: string) => Painel) {
 	try {
 		await buscarCatalogo();
 	} catch (e) {
-		aviso = `${icone('aviso')} Não consegui ler a loja: ${mensagemDoErro(e)}.`;
+		aviso = `${icone('aviso')} Não consegui ler a loja: ${explicarErro(e)}.`;
 	}
 	return mostrar(i, montar(aviso));
 }
@@ -355,7 +352,7 @@ async function tratarPainel(i: Componente) {
 			try {
 				montada = await montarMensagem(i.guild);
 			} catch (e) {
-				return voltar(`${icone('aviso')} Sem prévia: ${mensagemDoErro(e)}.`);
+				return voltar(`${icone('aviso')} Sem prévia: ${explicarErro(e)}.`);
 			}
 			if (!montada.vitrine.naMensagem) return voltar(`${icone('aviso')} Sem prévia: nenhum produto entra na mensagem (todos esgotados ou de fora).`);
 			await i.followUp({

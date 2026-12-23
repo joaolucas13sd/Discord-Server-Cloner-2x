@@ -13,6 +13,7 @@ import { COR_DO_LOG, escrito, registrarEvento, verMensagem } from '../logs/regis
 import { ENVIAR, permissoesFaltando, problemaDoCanal } from '../util/canais';
 import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, recusado, umaVezSo, insistir, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
+import { segundos } from '../util/texto';
 import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -70,7 +71,6 @@ const ocupados = new Set<string>();
 const edicoes = new Map<string, { timer?: NodeJS.Timeout; ultima: number }>();
 const avisados = new Map<string, number>();
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 type Resultado<T = object> = ({ ok: true } & T) | { erro: string };
 
 export function iniciarLeiloes(client: Client<true>) {

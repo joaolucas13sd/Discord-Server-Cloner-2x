@@ -1,5 +1,6 @@
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
 import { lerAte } from '../util/baixar';
+import { guardarSegredo, lerSegredo } from '../util/segredos';
 import { ErroDaIa, juntarFalas, naVez, type FalaParaIa, type Imagem, type PedidoDaIa, type RespostaDaIa, type TipoDeErroDaIa } from './comum';
 
 /**
@@ -108,7 +109,7 @@ function gravar(mudar: Partial<ConfigDoGroq>) {
 }
 
 const chaveDoEnv = () => process.env.GROQ_API_KEY?.trim() ?? '';
-const chaveDoPainel = () => salva()?.chave?.trim() ?? '';
+const chaveDoPainel = () => lerSegredo(MODULO);
 /** A do .env (ou das variáveis da hospedagem) vale mais que a do painel. */
 export const chaveDoGroq = () => chaveDoEnv() || chaveDoPainel();
 export const groqConfigurado = () => chaveDoGroq().length > 0;
@@ -172,7 +173,7 @@ export async function conectarGroq(chave: string): Promise<void> {
 	const modelos = await listarModelos(chave);
 	if (!modelos.length) throw new ErroDaIa('o Groq não mostrou nenhum modelo de conversa para essa chave', 'chave');
 	const atual = salva()?.modelo;
-	gravar({ chave, modelos, modelosEm: Date.now(), modelo: typeof atual === 'string' && modelos.includes(atual) ? atual : melhorModelo(modelos) });
+	gravar({ chave: guardarSegredo(MODULO, chave), modelos, modelosEm: Date.now(), modelo: typeof atual === 'string' && modelos.includes(atual) ? atual : melhorModelo(modelos) });
 }
 
 /** Apaga a chave guardada pelo painel (a do .env continua valendo). */

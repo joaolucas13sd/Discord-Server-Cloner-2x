@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
+import { GLOBAL, salvarModulo } from '../armazenamento';
+import { guardarSegredo, lerSegredo } from '../util/segredos';
 import { ErroDaLoja, lerJson } from './ereemby';
 
 /**
@@ -28,7 +29,7 @@ interface ConfigDaChave {
 // ---------- A chave pública ----------
 
 const chaveDoEnv = () => process.env.EREEMBY_PUBLIC_KEY?.trim() ?? '';
-const chaveDoPainel = () => verModulo<ConfigDaChave>(GLOBAL, MODULO)?.chave?.trim() ?? '';
+const chaveDoPainel = () => lerSegredo(MODULO);
 /** A do .env (ou das variáveis da hospedagem) vale mais que a do painel. */
 export const chavePublica = () => chaveDoEnv() || chaveDoPainel();
 export const temChavePublica = () => chavePublica().length > 0;
@@ -120,7 +121,7 @@ export async function conectarChavePublica(chave: string): Promise<LojaPublica> 
 	if (pareceChaveSecreta(limpa)) throw new ErroDaLoja('essa é a chave secreta da API (sk_), que não pode ir aqui. Cole a chave pública, que começa com pk_', 'chave');
 	if (!pareceChavePublica(limpa)) throw new ErroDaLoja('a chave pública começa com pk_ (como pk_ereemby_...) e tem só letras, números e _', 'chave');
 	const loja = lerLojaPublica(await pedirPublico('/store', {}, limpa));
-	salvarModulo(GLOBAL, MODULO, { chave: limpa } satisfies ConfigDaChave);
+	salvarModulo(GLOBAL, MODULO, { chave: guardarSegredo(MODULO, limpa) } satisfies ConfigDaChave);
 	lojaPublica = loja;
 	return loja;
 }

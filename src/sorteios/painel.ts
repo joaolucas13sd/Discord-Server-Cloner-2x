@@ -13,6 +13,7 @@ import { icone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
 import type { Sorteio, UnidadeDeTempo } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
+import { segundos, plural } from '../util/texto';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -36,9 +37,7 @@ import { ID_SRT, ID_SRTD, MODAL_SRT } from './ids';
 import { COR_SORTEIO, linkDoSorteio, totalDeEntradas, totalDeParticipantes } from './mensagem';
 import { UNIDADES, descreverDuracao } from './tempo';
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 const terminou = (s: Sorteio) => s.status === 'encerrado' || s.status === 'cancelado';
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 
 const STATUS: Record<Sorteio['status'], { nome: string; emoji: () => string }> = {
 	rascunho: { nome: 'Configurando', emoji: () => icone('editar') },

@@ -33,6 +33,7 @@ import { insistir, mandar, sumiu } from '../util/discord';
 import { imagemDoFormulario, type ImagemEnviada } from '../util/links';
 import { escreverData, lerHorario } from '../util/tempo';
 import { Tentativas } from '../util/tentativas';
+import { segundos } from '../util/texto';
 import { comTrava } from '../util/trava';
 import {
 	FLAGS_PAINEL,
@@ -185,7 +186,6 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	return false;
 }
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 const sucesso = (mensagem: string) => `${icone('sucesso')} ${mensagem}`;
 /** Uma resposta curta só para quem clicou. */
 const soParaVoce = (conteudo: string, ...extras: ReturnType<typeof linha>[]): Painel => painel(container([texto(conteudo)], corDoTema()), ...extras);

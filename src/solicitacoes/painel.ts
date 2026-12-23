@@ -7,7 +7,8 @@ import { podeUsar } from '../permissoes';
 import { numeroDoTicket } from '../tickets/dados';
 import { abrirLink, lerAte } from '../util/baixar';
 import { nomesFaltando } from '../util/canais';
-import { FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, botao, campo, canalDeTexto, container, encurtar, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, trecho, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
+import { segundos, bom, ruim, voltarPara } from '../util/texto';
+import { FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, botao, campo, canalDeTexto, container, encurtar, linha, lista, mostrar, opcao, painel, rotulo, separador, texto, trecho, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
 import { oQueFalta } from './caso';
 import { MAX_DA_EQUIPE, NOME_DO_TIPO, acharCaso, atualizarTermos, cargosDoCaso, lerConfig, mudarConfig, termosEmUso, termosGuardados, terminou, verCasos, type TipoDeSolicitacao } from './dados';
 import { ID_SLC } from './ids';
@@ -15,10 +16,6 @@ import { ICONE_DA_ETAPA, cartaoDaEquipe, nomeDaEtapa } from './mensagens';
 
 /** /painel → Configurações → Reembolsos e garantias. */
 
-const bom = (t: string) => `${icone('sucesso')} ${t}`;
-const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
-const voltarPara = (id: string) => botao(id, 'Voltar', { emoji: icone('voltar') });
-const segundos = (ms: number) => Math.floor(ms / 1000);
 const PRECISA = ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] as const;
 
 const abertas = (guildId: string) => verCasos(guildId).filter((c) => c.etapa === 'equipe' || c.etapa === 'pagamento');

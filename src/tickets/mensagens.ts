@@ -15,6 +15,7 @@ import { caminhoImagem, imagemExiste } from '../armazenamento';
 import { emailsEmUso } from '../emails/dados';
 import { ID_COD, ID_EML } from '../emails/ids';
 import { corDoTema, emojiDoBotao, icone } from '../emojis';
+import { segundos } from '../util/texto';
 import { botao, container, linha, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import {
 	MAX_BOTOES,
@@ -40,7 +41,6 @@ export interface MensagemComArquivos {
 	allowedMentions: { parse: []; users?: string[]; roles?: string[] };
 }
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 
 /** "2 h 15 min", "3 dias e 4 h", "menos de 1 min" */
 export function duracao(ms: number): string {
@@ -56,7 +56,6 @@ export function duracao(ms: number): string {
 
 /** O nome do arquivo da imagem do painel na mensagem (attachment://...). */
 const extensao = (arquivo: string) => arquivo.split('.').pop() ?? 'png';
-export const nomeDaImagemDoPainel = (p: PainelDeTicket) => (p.imagem && 'arquivo' in p.imagem ? `painel-${p.id}.${extensao(p.imagem.arquivo)}` : null);
 
 /** Uma imagem guardada, pronta para a mensagem (null se não tem ou se o arquivo sumiu). */
 function prepararImagem(imagem: ImagemDoPainel, nomeSemExtensao: string): { url: string; arquivo?: AttachmentPayload } | null {

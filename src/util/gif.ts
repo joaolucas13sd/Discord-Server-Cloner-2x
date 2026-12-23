@@ -114,13 +114,6 @@ export class ContagemDeCores {
 	}
 }
 
-/** A paleta das imagens de exemplo (veja ContagemDeCores). */
-export function paletaDe(imagens: readonly Rgba[], maximo = 256): Paleta {
-	const contagem = new ContagemDeCores();
-	for (const q of imagens) contagem.contar(q);
-	return contagem.paleta(maximo);
-}
-
 /**
  * Para cada cor de 5 bits por canal, a cor mais perto na paleta: a da média de verdade dos pixels
  * dela nas imagens de exemplo (assim o preto puro fica preto) ou, sem pixels, a do meio dela.

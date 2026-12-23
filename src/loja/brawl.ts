@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { GLOBAL, naPastaDeDados, salvarModulo, verModulo } from '../armazenamento';
+import { GLOBAL, naPastaDeDados, salvarModulo } from '../armazenamento';
+import { guardarSegredo, lerSegredo } from '../util/segredos';
 import { escreverData } from '../util/tempo';
 import type { AbaDaConta, CampoDaConta, DadosDoBrawler, ItemDoVestiario } from './descricao';
 
@@ -24,7 +25,7 @@ const API_PADRAO = 'https://bsproxy.royaleapi.dev/v1';
 const TEMPO = 10_000;
 
 const chaveDoEnv = () => process.env.BRAWL_STARS_API_KEY?.trim() ?? '';
-const chaveDoPainel = () => verModulo<ConfigDaChave>(GLOBAL, MODULO)?.chave?.trim() ?? '';
+const chaveDoPainel = () => lerSegredo(MODULO);
 export const chaveDoBrawl = () => chaveDoEnv() || chaveDoPainel();
 export const brawlConfigurado = () => chaveDoBrawl().length > 0;
 export const origemDaChaveDoBrawl = (): 'env' | 'painel' | null => (chaveDoEnv() ? 'env' : chaveDoPainel() ? 'painel' : null);
@@ -72,7 +73,7 @@ async function pedir(caminho: string, chave = chaveDoBrawl()): Promise<unknown |
 export async function conectarBrawl(chave: string): Promise<void> {
 	const lista = await pedir('/brawlers', chave);
 	if (!lista) throw new ErroDoBrawl('a API do Brawl Stars não achou a lista de brawlers');
-	salvarModulo(GLOBAL, MODULO, { chave } satisfies ConfigDaChave);
+	salvarModulo(GLOBAL, MODULO, { chave: guardarSegredo(MODULO, chave) } satisfies ConfigDaChave);
 	esquecerBrawl();
 }
 

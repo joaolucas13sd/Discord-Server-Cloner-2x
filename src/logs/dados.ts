@@ -1,5 +1,5 @@
 import type { Guild } from 'discord.js';
-import { lerModulo, mudarModulo, verModulo } from '../armazenamento';
+import { mudarModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { moduloDeclarado, modulosDeclarados, soIds, type CanalDeclarado, type EventoDeclarado, type ModuloDeclarado } from '../registro/registro';
 import { ENVIAR } from '../util/canais';
@@ -21,7 +21,6 @@ export interface ConfigLogs {
 }
 
 const padraoLogs = (): ConfigLogs => ({ canalId: null, grupos: {}, eventos: {} });
-export const lerLogs = (guildId: string) => lerModulo(guildId, MODULO_LOGS, padraoLogs);
 const verLogs = (guildId: string): Readonly<ConfigLogs> => verModulo<ConfigLogs>(guildId, MODULO_LOGS) ?? padraoLogs();
 const mudarLogs = (guildId: string, mudar: (c: ConfigLogs) => void) => mudarModulo(guildId, MODULO_LOGS, padraoLogs, mudar);
 

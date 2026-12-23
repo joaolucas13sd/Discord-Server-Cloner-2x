@@ -2,9 +2,9 @@ import type { Client } from 'discord.js';
 import { GLOBAL, lerModulo, mudarModulo } from '../armazenamento';
 import { nomeCurto, ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
 import { COR_DO_LOG, registraEvento, registrarEvento } from '../logs/registrar';
-import { ErroDaLoja, formatarPreco, lojaConfigurada, pedidosAlterados, type MetodoDePagamento } from '../loja/ereemby';
+import { ErroDaLoja, formatarPreco, lojaConfigurada, pedidosAlterados, nomeDoMetodo } from '../loja/ereemby';
 import { codigoDe } from '../util/discord';
-import { trecho } from '../util/ui';
+import { trecho, maiuscula } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 
 /**
@@ -25,8 +25,6 @@ const padrao = (): DadosDosRegistros => ({ desde: {}, marca: null, devolvidos: [
 const ler = () => lerModulo(GLOBAL, MODULO, padrao);
 const mudar = (f: (d: DadosDosRegistros) => void) => mudarModulo(GLOBAL, MODULO, padrao, f, { logo: false });
 const MAX_DEVOLVIDOS = 500;
-
-const METODOS: Record<MetodoDePagamento, string> = { pix: 'Pix', card: 'Cartão', ltc: 'Litecoin', other: 'Outro' };
 
 let cliente: Client<true> | undefined;
 let relogio: NodeJS.Timeout | undefined;
@@ -70,7 +68,7 @@ export const ouvinteDosRegistros: OuvinteDasCompras = {
 					['Pedido', `\`${c.id}\``],
 					['Itens', itens.join(' · ')],
 					['Total', formatarPreco(c.total, c.moeda)],
-					['Pagamento', c.metodo && METODOS[c.metodo]],
+					['Pagamento', c.metodo && maiuscula(nomeDoMetodo(c.metodo))],
 					['Cliente', c.cliente.discordId ? `<@${c.cliente.discordId}>` : (nomeCurto(c.cliente.nome) ?? 'sem Discord ligado à loja')],
 					['Pago em', `<t:${Math.floor(c.pagoEm / 1000)}:f>`],
 				],

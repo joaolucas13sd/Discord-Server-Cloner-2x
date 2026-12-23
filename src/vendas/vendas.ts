@@ -49,7 +49,6 @@ const DIA = 24 * 60 * 60_000;
 
 const travar = <T>(guildId: string, fazer: () => Promise<T>) => comTrava(`vnd:${guildId}`, fazer);
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 const linkDa = (guildId: string, m: Pick<MensagemDasVendas, 'canalId' | 'mensagemId'>) => `https://discord.com/channels/${guildId}/${m.canalId}/${m.mensagemId}`;
 
 // ---------- A vitrine ----------
@@ -92,7 +91,7 @@ export function postarVitrine(guild: Guild, { novaMensagem = false } = {}): Prom
 		try {
 			montada = await montarAVitrine(guild, cfg);
 		} catch (e) {
-			return falhar(`não consegui ler a loja (${mensagemDoErro(e)})`);
+			return falhar(`não consegui ler a loja (${explicarErro(e)})`);
 		}
 		const canal = canalDeTexto(guild, cfg.canalId)!;
 		const anterior = cfg.vitrine;
@@ -162,7 +161,7 @@ export function postarProduto(guild: Guild, produtoId: string, canalId: string):
 			post = mensagemDoPost(p, (await opcoesDeAgora(cat, p.item.produto)).itens, cfg, corDoTema());
 			nome = p.nomeNaLoja;
 		} catch (e) {
-			return { erro: `não consegui ler a loja (${mensagemDoErro(e)})` };
+			return { erro: `não consegui ler a loja (${explicarErro(e)})` };
 		}
 		let msg: Message;
 		try {
@@ -544,7 +543,7 @@ export async function rodadaDasVendas(client = cliente): Promise<void> {
 				if (!(e instanceof ErroDaLoja)) console.warn(`Vendas em "${guild.name}": ${explicarErro(e)}`);
 			});
 		}
-		await verificarAvisos(client).catch((e: unknown) => console.warn(`Vendas: avisos de estoque: ${mensagemDoErro(e)}`));
+		await verificarAvisos(client).catch((e: unknown) => console.warn(`Vendas: avisos de estoque: ${explicarErro(e)}`));
 	} finally {
 		olhando = false;
 	}

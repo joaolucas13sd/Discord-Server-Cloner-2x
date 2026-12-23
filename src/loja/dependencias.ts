@@ -137,6 +137,11 @@ declararModulo({
 			},
 		];
 	},
+	logs: [
+		{ id: 'post', nome: 'Atualização publicada', descricao: 'Uma novidade do site postada no canal, com o link.', emoji: 'enviar', desligado: true },
+		{ id: 'erro', nome: 'Atualização que não saiu', descricao: 'O que impediu um post das novidades do site.', emoji: 'aviso' },
+		{ id: 'tema', nome: 'Tema conectado ou desconectado', descricao: 'Quem trocou ou tirou o token do tema (o token nunca aparece).', emoji: 'chave' },
+	],
 	alteracoes: [{ dados: MODULO_ATUALIZACOES, campos: { ativo: 'Atualizações do site', canalId: 'Canal das atualizações', cargoId: 'Cargo marcado nas atualizações', cor: 'Cor', banner: 'Banner', animacao: 'Animação', textos: 'Textos' } }],
 	problemas: (guild) => {
 		const c = lerAtualizacoes(guild.id);

@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
+import { guardarSegredo, lerSegredo } from '../util/segredos';
 import { ErroDaIa, juntarFalas, naVez, _zerarFila, type PedidoDaIa, type RespostaDaIa } from './comum';
 
 export { ErroDaIa, type FalaParaIa, type Imagem, type ParteDoSistema, type PedidoDaIa, type RespostaDaIa, type TipoDeErroDaIa } from './comum';
@@ -40,7 +41,7 @@ interface ConfigDaChave {
 
 const chaveDoEnv = () => process.env.ANTHROPIC_API_KEY?.trim() ?? '';
 const salva = () => verModulo<ConfigDaChave>(GLOBAL, MODULO);
-const chaveDoPainel = () => salva()?.chave?.trim() ?? '';
+const chaveDoPainel = () => lerSegredo(MODULO);
 /** A do .env (ou das variáveis da hospedagem) vale mais que a do painel. */
 export const chaveDaIa = () => chaveDoEnv() || chaveDoPainel();
 export const iaConfigurada = () => chaveDaIa().length > 0;
@@ -54,7 +55,7 @@ export const nomeDoModelo = (m: ModeloDaIa = modeloDaIa()) => MODELOS[m].nome;
 
 export function escolherModelo(modelo: string): boolean {
 	if (!ehModelo(modelo)) return false;
-	salvarModulo(GLOBAL, MODULO, { chave: chaveDoPainel() || null, modelo } satisfies ConfigDaChave);
+	salvarModulo(GLOBAL, MODULO, { chave: salva()?.chave ?? null, modelo } satisfies ConfigDaChave);
 	return true;
 }
 
@@ -78,7 +79,7 @@ export async function conectarIa(chave: string): Promise<void> {
 	} catch (e) {
 		throw traduzirErro(e);
 	}
-	salvarModulo(GLOBAL, MODULO, { chave, modelo: modeloDaIa() } satisfies ConfigDaChave);
+	salvarModulo(GLOBAL, MODULO, { chave: guardarSegredo(MODULO, chave), modelo: modeloDaIa() } satisfies ConfigDaChave);
 	cliente = undefined;
 }
 
@@ -160,16 +161,6 @@ export async function perguntarAIa(p: PedidoDaIa): Promise<RespostaDaIa> {
 		.trim();
 	if (!texto) throw new ErroDaIa('a IA respondeu vazio', 'resposta');
 	return { texto, modelo: resposta.model };
-}
-
-/** Pede uma resposta no formato JSON do schema e devolve o objeto (quem chama confere os campos). */
-export async function perguntarJson<T>(p: PedidoDaIa & { formato: Record<string, unknown> }): Promise<T> {
-	const { texto } = await perguntarAIa(p);
-	try {
-		return JSON.parse(texto) as T;
-	} catch {
-		throw new ErroDaIa('a resposta da IA veio num formato errado', 'resposta');
-	}
 }
 
 /** Só para os testes: zera o cliente guardado e a fila e troca quem responde os pedidos do SDK. */

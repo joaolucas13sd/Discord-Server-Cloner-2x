@@ -7,11 +7,11 @@ import { icone } from '../emojis';
 import { botaoPainel } from '../painel/ids';
 import type { Agendamento } from '../tipos';
 import { nomeDoFuso } from '../util/tempo';
+import { segundos } from '../util/texto';
 import { botao, container, linha, lista, opcao, painel, separador, texto, type ItemDoContainer, type Painel } from '../util/ui';
 import { ID_AG } from './ids';
 import { descreverHorario, proximoEnvio } from './tempo';
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 /** Envio único cujo horário já passou: não tem como retomar sem escolher outra data. */
 const encerrada = (a: Agendamento) => !a.ativo && a.repetir === 'uma_vez' && proximoEnvio(a, Date.now()) === null;
 const concluida = (a: Agendamento) => encerrada(a) && a.ultimoEnvio !== null;

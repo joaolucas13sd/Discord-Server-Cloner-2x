@@ -5,6 +5,7 @@ import { cargosDeMembro, ehSuporte, podeUsar } from '../permissoes';
 import { receberDaFila } from '../site/fila';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar, mensagemExiste, sumiu, servidorPronto, comVersaoSimples } from '../util/discord';
+import { segundos } from '../util/texto';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type Interacao, type ItemDoContainer, maiuscula } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { apagarDadosVencidos, clienteDa, codigoDaEncomenda, ehSituacao, guardarEncomenda, lerDoSite, lerEncomendas, mudarEncomendas, servidoresComEncomendas, verEncomendas, type DadosDoCliente, type Encomenda, type Situacao } from './dados';
@@ -12,7 +13,6 @@ import { ID_AVISO } from './ids';
 
 /** O aviso de cada encomenda no canal da equipe: posta, atualiza a situação e tenta de novo quando falha. */
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 export const NOME_DA_SITUACAO: Record<Situacao, string> = { aguardando: 'Aguardando atendimento', atendendo: 'Em atendimento', concluida: 'Concluída', cancelada: 'Cancelada' };
 export const ICONE_DA_SITUACAO = { aguardando: 'ampulheta', atendendo: 'suporte', concluida: 'sucesso', cancelada: 'fechar' } as const;
 

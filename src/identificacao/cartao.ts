@@ -2,6 +2,7 @@ import { ButtonStyle, MessageFlags } from 'discord.js';
 import { corDoTema, icone, type NomeIcone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { escreverData } from '../util/tempo';
+import { segundos } from '../util/texto';
 import { COR_ATENCAO, botao, container, encurtar, linha, lista, maiuscula, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import type { Andamento, ConfigDaIdentificacao, StatusDaEntrega } from './dados';
 import { ID_IDT } from './ids';
@@ -11,7 +12,6 @@ import { nomeDoPagamento, preco, temConteudo, type SituacaoDaCompra } from './pe
 
 export const ICONE_DO_STATUS: Record<StatusDaEntrega, NomeIcone> = { entregue: 'sucesso', aguardando: 'ampulheta', pendencia: 'aviso', cancelado: 'proibido' };
 const COR_DO_STATUS: Record<StatusDaEntrega, number> = { entregue: COR_DO_LOG.bom, aguardando: COR_DO_LOG.atencao, pendencia: COR_DO_LOG.atencao, cancelado: COR_DO_LOG.ruim };
-const segundos = (ms: number) => Math.floor(ms / 1000);
 
 /** Troca {quantidade}, {produto}, {cliente} e {pedido} nos textos da equipe. */
 export const preencher = (t: string, valores: Record<string, string>) => t.replace(/\{(\w+)\}/g, (tudo, nome: string) => valores[nome.toLowerCase()] ?? tudo);

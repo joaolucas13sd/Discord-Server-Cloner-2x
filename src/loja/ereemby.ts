@@ -1,4 +1,5 @@
-import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
+import { GLOBAL, salvarModulo } from '../armazenamento';
+import { guardarSegredo, lerSegredo } from '../util/segredos';
 import { decodificarEntidades, resumirDescricao, textoDaDescricao, type ResumoDaDescricao } from './descricao';
 
 /**
@@ -47,11 +48,12 @@ export const lojaNaoRespondeu = (e: unknown): boolean => e instanceof ErroDaLoja
 
 const MODULO_LOJA = 'loja';
 interface ConfigLoja {
+	/** Cifrada (util/segredos.ts). */
 	chave: string | null;
 }
 
 const chaveDoEnv = () => process.env.EREEMBY_API_KEY?.trim() ?? '';
-const chaveDoPainel = () => verModulo<ConfigLoja>(GLOBAL, MODULO_LOJA)?.chave?.trim() ?? '';
+const chaveDoPainel = () => lerSegredo(MODULO_LOJA);
 /** A do .env (ou das variáveis da hospedagem) vale mais que a do painel. */
 export const chaveDaLoja = () => chaveDoEnv() || chaveDoPainel();
 export const lojaConfigurada = () => chaveDaLoja().length > 0;
@@ -376,7 +378,7 @@ export function esquecerLoja() {
 export async function conectarLoja(chave: string): Promise<Loja> {
 	const loja = await pedir<Loja>('/store', {}, chave);
 	await pedir('/categories', {}, chave);
-	salvarModulo(GLOBAL, MODULO_LOJA, { chave } satisfies ConfigLoja);
+	salvarModulo(GLOBAL, MODULO_LOJA, { chave: guardarSegredo(MODULO_LOJA, chave) } satisfies ConfigLoja);
 	esquecerLoja();
 	return loja;
 }
@@ -390,6 +392,12 @@ export function desconectarLoja() {
 // ---------- Pedidos (canal de compras) ----------
 
 export type MetodoDePagamento = 'pix' | 'card' | 'ltc' | 'other';
+const NOMES_DOS_METODOS: Record<string, string> = { pix: 'Pix', card: 'cartão', ltc: 'Litecoin', crypto: 'cripto', balance: 'saldo', other: 'outra forma' };
+/** A forma de pagamento por extenso, para o meio de uma frase (uma que a Ereemby criar depois aparece como veio). */
+export const nomeDoMetodo = (m: string): string => {
+	const id = m.toLowerCase();
+	return Object.hasOwn(NOMES_DOS_METODOS, id) ? NOMES_DOS_METODOS[id] : m;
+};
 
 /** Um item comprado. O que foi entregue (as contas e códigos) nunca é lido para cá. */
 export interface ItemComprado {

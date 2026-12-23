@@ -6,7 +6,8 @@ import { buscarComprasPorEmail, buscarLoja, conferirPedidos, lojaConfigurada } f
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot, podeUsar } from '../permissoes';
 import { verTickets } from '../tickets/dados';
-import { COR_ATENCAO, botao, campo, container, lerInteiro, linha, lista, maiuscula, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
+import { segundos, bom, ruim, voltarPara } from '../util/texto';
+import { COR_ATENCAO, botao, campo, container, lerInteiro, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
 import { ICONE_DO_STATUS } from './cartao';
 import { NOME_PADRAO, STATUS, STATUS_PADRAO, TEXTOS_PADRAO, lerConfig, mudarConfig, quantosCadastrados, type TextoDoSistema } from './dados';
 import { SERVICOS_DE_ENVIO, conferirEnvio, ehServico, enviarEmail, envioDeEmail, salvarEnvio, textoDoCodigo, type ServicoDeEnvio } from './envio';
@@ -16,11 +17,7 @@ import { lerEmail } from './verificacao';
 
 /** Sistema de Compras (/painel → Configurações → Sistema de Compras): tudo o que dá para ajustar na identificação das compras. */
 
-const bom = (t: string) => `${icone('sucesso')} ${t}`;
-const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
-const voltarPara = (id: string) => botao(id, 'Voltar', { emoji: icone('voltar') });
 const SO_DONO = () => `${icone('cadeado')} Só o dono do bot mexe no serviço de envio: a chave vale para o bot inteiro.`;
-const segundos = (ms: number) => Math.floor(ms / 1000);
 
 const opcoesQueUsam = (guildId: string) => (verTickets(guildId)?.paineis ?? []).flatMap((p) => p.opcoes.filter((o) => o.compras));
 

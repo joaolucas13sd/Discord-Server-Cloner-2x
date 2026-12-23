@@ -4,6 +4,7 @@ import { ID_CFG } from '../painel/ids';
 import { podeUsar } from '../permissoes';
 import { moduloDeclarado, modulosDeclarados, type EventoDeclarado, type ModuloDeclarado } from '../registro/registro';
 import { ENVIAR, avisoDoCanal } from '../util/canais';
+import { emPartes } from '../util/texto';
 import { TIPOS_DE_CANAL, botao, canalDeTexto, container, linha, lista, mostrar, opcao, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { canalDoGrupo, canalPadraoDosLogs, canalSoDoEvento, definirCanalDoEvento, definirCanalDoGrupo, definirCanalPadrao, definirLigados, situacaoDoEvento } from './dados';
 import { ID_LOG } from './ids';
@@ -79,11 +80,13 @@ export function painelLogs(member: GuildMember, permissoes: Permissoes, aviso?: 
 			linha(menuDeCanal(guild, ID_LOG.canal, padrao, 'Nenhum: só registro o que tem canal próprio')),
 			separador(),
 			texto(linhas.join('\n')),
-			linha(
-				lista(
-					ID_LOG.modulo,
-					...abertos.slice(0, 25).map((m) => opcao(m.id, m.nome, { emoji: icone(m.emoji), descricao: trecho(m.logs.map((e) => e.nome).join(', '), 100) })),
-				).setPlaceholder('Escolha o módulo para configurar'),
+			// Um menu do Discord tem até 25 opções: os outros módulos vão no seguinte
+			...emPartes(abertos, 25).map((parte, k) =>
+				linha(
+					lista(k ? `${ID_LOG.modulo}:${k}` : ID_LOG.modulo, ...parte.map((m) => opcao(m.id, m.nome, { emoji: icone(m.emoji), descricao: trecho(m.logs.map((e) => e.nome).join(', '), 100) }))).setPlaceholder(
+						k ? `Mais módulos: ${parte[0].nome} a ${parte.at(-1)!.nome}` : 'Escolha o módulo para configurar',
+					),
+				),
 			),
 		]),
 		linha(botao(ID_CFG.inicio, 'Voltar', { emoji: icone('voltar') }), botao(ID_CFG.canais, 'Canais', { emoji: icone('canal') })),

@@ -1,4 +1,4 @@
-import { formatarPreco, type Cupom } from '../loja/ereemby';
+import { formatarPreco, type Cupom, nomeDoMetodo } from '../loja/ereemby';
 
 /**
  * A conferência de um cupom no Discord: diz se ele vale para a opção escolhida e quanto fica.
@@ -21,8 +21,6 @@ export type ConferenciaDoCupom =
 	/** `geral`: não depende da opção (não existe, expirou, acabou): não adianta tentar em outro produto. */
 	| { ok: false; motivo: string; geral: boolean };
 
-const NOMES_DOS_METODOS: Record<string, string> = { pix: 'Pix', card: 'cartão', ltc: 'Litecoin', crypto: 'cripto', balance: 'saldo' };
-const nomeDoMetodo = (m: string) => NOMES_DOS_METODOS[m.toLowerCase()] ?? m;
 const juntar = (nomes: string[]) => (nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} ou ${nomes.at(-1)}` : nomes.join(''));
 
 /** Quando o código não existe ou está desligado: a mesma frase, para não dizer quais existem. */

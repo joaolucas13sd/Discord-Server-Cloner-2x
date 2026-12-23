@@ -3,9 +3,10 @@ import { icone } from '../emojis';
 import { escrito } from '../logs/registrar';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { podeUsar } from '../permissoes';
+import { bom, ruim, segundos } from '../util/texto';
 import { FLAGS_PAINEL_NOVO, botao, campo, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
 import { ErroDoPremio, daqui, ganhadorDo, premios, type Premio, type StatusDoPremio } from './banco';
-import { ICONE_DO_STATUS, avisarJa, avisosDo, camposDoPremio, registrar, segundos, temStatus } from './canal';
+import { ICONE_DO_STATUS, avisarJa, avisosDo, camposDoPremio, registrar, temStatus } from './canal';
 import { ICONE_DO_PRODUTO, NOME_DO_CONTATO, NOME_DO_PRODUTO, ehTipo, formatarValor, lerChavePix, lerValor, numeroDoPremio, type TipoDePremio } from './formatos';
 import { ID_PRM, ID_PRP } from './ids';
 import { NOME_DO_STATUS, PROXIMOS, conferirDeNovo, informarContato, mudarStatus } from './regras';
@@ -17,8 +18,6 @@ import { NOME_DO_STATUS, PROXIMOS, conferirDeNovo, informarContato, mudarStatus 
 
 const POR_PAGINA = 10;
 export const STATUS: readonly StatusDoPremio[] = ['aguardando', 'processando', 'analise', 'pago', 'cancelado'];
-export const bom = (t: string) => `${icone('sucesso')} ${t}`;
-export const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
 
 export const podeGerir = (m: GuildMember) => podeUsar(m, 'premios');
 export const podePagar = (m: GuildMember) => podeGerir(m) || podeUsar(m, 'premios_pagamentos');
@@ -244,7 +243,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 		return true;
 	}
 	if (!daqui(i.guildId)) {
-		await sussurro(i, ruim('os prêmios são cuidados em outro servidor'));
+		await sussurro(i, ruim(premios().guildId ? 'os prêmios são cuidados em outro servidor' : 'os prêmios ainda não foram ligados. Quem é administrador liga em Configurações → Prêmios'));
 		return true;
 	}
 	if (i.isModalSubmit()) await tratarModal(i);

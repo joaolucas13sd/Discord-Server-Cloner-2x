@@ -9,6 +9,7 @@ import { ESPERA_CHAMAR, chamarEquipe, mudarTicket } from '../tickets/atendimento
 import { acharOpcao, acharPainel, numeroDoTicket, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
 import { textoDosComponentes } from '../tickets/transcript';
 import { apagarMensagem, insistir, sumiu } from '../util/discord';
+import { segundos } from '../util/texto';
 import { botao, canalDeTexto, container, linha, separador, texto, trecho, type Interacao } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { acharConta, emailsEmUso, nomeDoServico, regraLigada, registrarConsulta, servicosDe, verEmails, vinculosDoCliente, type Conta, type DadosDosEmails, type Vinculo } from './dados';
@@ -30,7 +31,6 @@ import { ehPronto, type Servico } from './servicos';
 
 type Canal = TextChannel | NewsChannel;
 const HORA = 3_600_000;
-const segundos = (ms: number) => Math.floor(ms / 1000);
 
 /** A conversa com códigos vale neste servidor agora? */
 export const conversaLigada = (guildId: string) => emailsEmUso(guildId) && regraLigada(verEmails(guildId), 'conversa');

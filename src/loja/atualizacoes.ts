@@ -1,6 +1,7 @@
 import type { Client, Guild, NewsChannel, TextChannel } from 'discord.js';
 import { caminhoImagem, imagemExiste, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { ConfigAtualizacoes } from '../tipos';
 import { codigoDe, mandar, recusado, servidorPronto } from '../util/discord';
 import { comTrava } from '../util/trava';
@@ -209,8 +210,9 @@ interface Resultado {
 }
 
 /** Guarda o resultado da olhada (sem sobrescrever o que o painel mudou nesse meio-tempo). */
-function anotar(guild: Pick<Guild, 'id' | 'name'>, r: Resultado) {
-	const c = lerAtualizacoes(guild.id);
+function anotar(alvo: Guild | { id: string; name: string }, r: Resultado) {
+	const guild = 'client' in alvo ? alvo : null;
+	const c = lerAtualizacoes(alvo.id);
 	let mudou = false;
 	if (r.vistas) {
 		c.vistas = juntar(c.vistas ?? [], r.vistas);
@@ -220,18 +222,22 @@ function anotar(guild: Pick<Guild, 'id' | 'name'>, r: Resultado) {
 		c.historico = [...[...r.postados].reverse(), ...c.historico].slice(0, MAX_HISTORICO);
 		c.pulou = null;
 		mudou = true;
+		if (guild) for (const x of r.postados) void registrarEvento(guild, 'atualizacoes.post', { linhas: [['Post', `${escrito(x.nome)} · [ver a mensagem](${x.url})`]] });
 	}
 	if (r.pulou) {
 		c.pulou = { em: Date.now(), quantas: r.pulou };
-		console.warn(`Atualizações do site em "${guild.name}": ${r.pulou} atualizações desconhecidas de uma vez (a lista foi trocada?); ficaram como vistas, sem post.`);
+		console.warn(`Atualizações do site em "${alvo.name}": ${r.pulou} atualizações desconhecidas de uma vez (a lista foi trocada?); ficaram como vistas, sem post.`);
 		mudou = true;
 	}
 	if ((r.erro ?? null) !== (c.ultimoErro?.motivo ?? null)) {
 		c.ultimoErro = r.erro ? { em: Date.now(), motivo: r.erro } : null;
-		if (r.erro) console.warn(`Atualizações do site em "${guild.name}": ${r.erro}`);
+		if (r.erro) {
+			console.warn(`Atualizações do site em "${alvo.name}": ${r.erro}`);
+			if (guild) void registrarEvento(guild, 'atualizacoes.erro', { cor: COR_DO_LOG.ruim, linhas: [['Motivo', escrito(r.erro)]] });
+		}
 		mudou = true;
 	}
-	if (mudou) salvarAtualizacoes(guild.id, c);
+	if (mudou) salvarAtualizacoes(alvo.id, c);
 }
 
 async function olharServidor(guild: Guild, novidades: Novidade[], contexto: () => Promise<Contexto | { erro: string }>) {

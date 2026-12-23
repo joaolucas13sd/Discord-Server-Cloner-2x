@@ -24,6 +24,7 @@ import { ehDonoDoBot } from '../permissoes';
 import { falhaPassageira } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { Tentativas } from '../util/tentativas';
+import { segundos, plural } from '../util/texto';
 import { botao, campo, container, linha, mostrar, painel, painelConfirmar, rotulo, secao, separador, texto, trecho, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { ID_AUTO } from './ids';
@@ -94,8 +95,6 @@ const padrao = (): ConfigEnviarDm => ({ ativo: false, ...PADRAO_DM_DE_ENTRADA, e
 export const lerEnviarDm = (guildId: string) => lerModulo(guildId, MODULO, padrao);
 const salvar = (guildId: string, c: ConfigEnviarDm, logo = true) => salvarModulo(guildId, MODULO, c, { logo });
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 
 // ---------- A mensagem ----------
 

@@ -1,11 +1,11 @@
 import { MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type GuildMember, type PartialGuildMember } from 'discord.js';
 import { icone } from '../emojis';
 import { mandarAoLog, registraEvento } from '../logs/registrar';
+import { segundos } from '../util/texto';
 import { container, separador, texto } from '../util/ui';
 
 /** Registros de quem entra e sai do servidor (Configurações → Registros). */
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 const DIA = 86_400_000;
 /** Quantos cargos aparecem no registro de saída. */
 const MAX_CARGOS = 15;

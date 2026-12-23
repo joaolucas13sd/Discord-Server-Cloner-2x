@@ -22,6 +22,7 @@ import { NOME_DA_PERMISSAO, nomesFaltando } from '../util/canais';
 import { apagarMensagem, esperaDaTentativa, falhaPassageira, insistir, servidorPronto } from '../util/discord';
 import { formatarHorario, hojeNoFuso, instanteLocal, lerHorario, minutosDoDia, nomeDoFuso, partesNoFuso, somarDias } from '../util/tempo';
 import { Tentativas } from '../util/tentativas';
+import { segundos } from '../util/texto';
 import { comTrava } from '../util/trava';
 import {
 	TIPOS_DE_CANAL,
@@ -290,7 +291,6 @@ export function pararLock() {
 
 // ---------- Painéis ----------
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
 
 function descreverEstado(r: RegraLock): string {
 	return r.estado === 'fechado' ? `${icone('cadeado')} fechado agora` : `${icone('cadeado_aberto')} aberto agora`;

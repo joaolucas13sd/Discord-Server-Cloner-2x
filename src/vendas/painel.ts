@@ -2,13 +2,14 @@ import { ButtonStyle, ChannelSelectMenuBuilder, ModalBuilder, RoleSelectMenuBuil
 import { erroDaLeitura } from '../compras/canal';
 import { corDoTema, icone } from '../emojis';
 import { PRIVADA } from '../loja/cartoes';
-import { ErroDaLoja, buscarCatalogo, formatarPreco, lojaConfigurada } from '../loja/ereemby';
+import { buscarCatalogo, formatarPreco, lojaConfigurada } from '../loja/ereemby';
 import { ID_PROD } from '../loja/ids';
 import { painelProdutos } from '../loja/painel';
 import { explicarProblemaDoCargo } from '../membros/cargo';
 import { lerValor } from '../leilao/dados';
 import { recusaParaDar } from '../permissoes';
 import { escreverData } from '../util/tempo';
+import { segundos, listaCurta } from '../util/texto';
 import {
 	maiuscula,
 	TIPOS_DE_CANAL,
@@ -62,9 +63,6 @@ import {
 
 const POR_PAGINA = 25;
 const DIA = 24 * 60 * 60_000;
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const listaCurta = (nomes: string[], max = 8) => (nomes.length > max ? `${nomes.slice(0, max).join(', ')} e mais ${nomes.length - max}` : nomes.join(', '));
-const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 const corDoPainel = (cfg: ConfigVendas) => corDasVendas(cfg, corDoTema());
 
 /** A vitrine com o catálogo já buscado (o painel não espera a loja). */
@@ -88,6 +86,7 @@ function resumoDoPosCompra(guild: Guild, cfg: ConfigVendas): string {
 	const partes = [cfg.dm ? 'DM ligada' : 'sem DM'];
 	if (cfg.cargoId) partes.push(guild.roles.cache.has(cfg.cargoId) ? `cargo <@&${cfg.cargoId}>` : `${icone('aviso')} cargo apagado`);
 	else partes.push('sem cargo');
+	if (cfg.vip?.cargoId) partes.push(guild.roles.cache.has(cfg.vip.cargoId) ? `VIP <@&${cfg.vip.cargoId}>` : `${icone('aviso')} cargo de VIP apagado`);
 	return partes.join(' · ');
 }
 
@@ -363,7 +362,7 @@ async function painelEstatisticas(guild: Guild, atualizar: boolean): Promise<Pai
 	try {
 		dados = await comprasDoMes({ atualizar });
 	} catch (e) {
-		return painel(container([texto(topo), separador(), texto(`${icone('aviso')} Não consegui ler as compras: ${mensagemDoErro(e)}.`)], cor), botoes);
+		return painel(container([texto(topo), separador(), texto(`${icone('aviso')} Não consegui ler as compras: ${explicarErro(e)}.`)], cor), botoes);
 	}
 	const agora = Date.now();
 	const doMes = dados.compras.filter((c) => c.pagoEm >= agora - 30 * DIA);
@@ -438,7 +437,7 @@ async function comALoja(i: Componente, montar: (aviso?: string) => Painel) {
 	try {
 		await buscarCatalogo();
 	} catch (e) {
-		aviso = `${icone('aviso')} Não consegui ler a loja: ${mensagemDoErro(e)}.`;
+		aviso = `${icone('aviso')} Não consegui ler a loja: ${explicarErro(e)}.`;
 	}
 	return mostrar(i, montar(aviso));
 }
@@ -622,7 +621,7 @@ async function tratarPainel(i: Componente) {
 			try {
 				montada = await montarAVitrine(i.guild);
 			} catch (e) {
-				return voltar(`${icone('aviso')} Sem prévia: ${mensagemDoErro(e)}.`);
+				return voltar(`${icone('aviso')} Sem prévia: ${explicarErro(e)}.`);
 			}
 			await i.followUp({
 				components: [texto(`-# ${icone('olho')} Prévia: é assim que a vitrine vai aparecer (só você está vendo).`), ...montada.mensagem.components],

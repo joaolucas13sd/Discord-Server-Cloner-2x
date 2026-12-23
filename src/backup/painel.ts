@@ -5,6 +5,7 @@ import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { ID_PROTECAO } from '../protecao/ids';
 import { servidorPronto } from '../util/discord';
 import { escreverData } from '../util/tempo';
+import { segundos } from '../util/texto';
 import {
 	COR_PERIGO,
 	FLAGS_PAINEL,
@@ -54,7 +55,6 @@ export const ID_BACKUP = {
 } as const;
 
 const ler = (guildId: string) => lerModulo<ConfigBackup>(guildId, MODULO, () => ({ automatico: false }));
-const segundos = (ms: number) => Math.floor(ms / 1000);
 
 /** Linha do resumo (Proteção). */
 export function resumoDoBackupNoPainel(guildId: string): string {

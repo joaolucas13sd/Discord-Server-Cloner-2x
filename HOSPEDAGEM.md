@@ -57,7 +57,7 @@ O Enviar DM usa um segundo bot para mandar a mensagem no privado de quem entra. 
 
 A Discloud e a Square Cloud recebem o bot como um `.zip` com o código já compilado, a pasta de ícones (`emojis/`), o banner do painel (`assets/`) e os arquivos de configuração delas (`discloud.config` e `squarecloud.app`). Cada uma lê o seu arquivo e ignora o da outra.
 
-Para gerar o zip (precisa do Node.js 18+):
+Para gerar o zip (precisa do Node.js 22 ou mais novo):
 
 ```bash
 npm install
@@ -121,9 +121,9 @@ A pasta `data/` (configurações, rascunhos, modelos, imagens, vídeos, mensagen
 
 Os vídeos enviados ficam em `data/videos` e ocupam espaço em disco na hospedagem. O bot apaga sozinho os que nenhum rascunho, modelo ou mensagem automática usa mais.
 
-## Fuso horário das mensagens automáticas
+## Fuso horário
 
-O fuso do servidor da hospedagem não importa: o bot calcula os horários pelo horário de Brasília. Para usar outro fuso, defina `FUSO_HORARIO` (ex.: `America/Manaus`, `America/Fortaleza`, `Europe/Lisbon`) nas variáveis de ambiente da hospedagem ou no `.env`, e reinicie o bot.
+O fuso do servidor da hospedagem não importa: o bot calcula os horários pelo horário de Brasília. Para usar outro, escolha em **/painel → Configurações → Fuso horário**. Se preferir, defina `FUSO_HORARIO` (ex.: `America/Manaus`, `America/Fortaleza`, `Europe/Lisbon`) nas variáveis de ambiente da hospedagem ou no `.env`, e reinicie o bot: ele vale enquanto ninguém escolher um fuso no painel.
 
 ## Trocar o token
 

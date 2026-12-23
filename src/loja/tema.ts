@@ -1,4 +1,5 @@
-import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
+import { GLOBAL, salvarModulo } from '../armazenamento';
+import { guardarSegredo, lerSegredo } from '../util/segredos';
 import { ErroDaLoja, lerJson } from './ereemby';
 import { temListaDeNovidades } from './novidades';
 
@@ -24,7 +25,7 @@ export interface ArquivoDoTema {
 }
 
 const tokenDoEnv = () => process.env.EREEMBY_THEME_TOKEN?.trim() ?? '';
-const tokenDoPainel = () => verModulo<ConfigTema>(GLOBAL, MODULO_TEMA)?.token?.trim() ?? '';
+const tokenDoPainel = () => lerSegredo(MODULO_TEMA);
 /** O do .env (ou das variáveis da hospedagem) vale mais que o do painel. */
 export const tokenDoTema = () => tokenDoEnv() || tokenDoPainel();
 export const temaConectado = () => tokenDoTema().length > 0;
@@ -146,7 +147,7 @@ export function esquecerTema() {
 /** Confere o token na Ereemby e, se funcionar, guarda. Devolve o arquivo das novidades que parece ser o certo (se tiver). */
 export async function conectarTema(token: string): Promise<{ arquivo: string | null }> {
 	const arquivos = await listarArquivos(token);
-	salvarModulo(GLOBAL, MODULO_TEMA, { token } satisfies ConfigTema);
+	salvarModulo(GLOBAL, MODULO_TEMA, { token: guardarSegredo(MODULO_TEMA, token) } satisfies ConfigTema);
 	esquecerTema();
 	const arquivo = arquivos.filter(ehDasNovidades).sort((a, b) => nomeDoArquivo(b).localeCompare(nomeDoArquivo(a), 'pt-BR', { numeric: true }))[0];
 	return { arquivo: arquivo?.directory ?? null };

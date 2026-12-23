@@ -10,10 +10,12 @@ import {
 	type ModalSubmitInteraction,
 } from 'discord.js';
 import { icone } from '../emojis';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { ehDonoDoBot } from '../permissoes';
 import type { ConfigAtualizacoes, TextosDaAtualizacao } from '../tipos';
 import { imagemDoFormulario, LIMITE_IMAGEM_MB } from '../util/links';
 import { Tentativas } from '../util/tentativas';
+import { segundos, plural } from '../util/texto';
 import {
 	painelConfirmar,
 	TIPOS_DE_CANAL,
@@ -51,7 +53,7 @@ import {
 	salvarAtualizacoes,
 } from './atualizacoes';
 import { PADRAO_TEXTOS_ATUALIZACAO, PALAVRAS_DA_ATUALIZACAO, PRIVADA } from './cartoes';
-import { ErroDaLoja, lojaConfigurada } from './ereemby';
+import { lojaConfigurada } from './ereemby';
 import { ID_ATU, MODAL_ATU } from './ids';
 import { dataPorExtenso } from './novidades';
 import { avisoDoCargo, painelProdutos } from './painel';
@@ -60,9 +62,6 @@ import { comoConectarOTema, conectarTema, desconectarTema, lerTokenDoTema, orige
 
 /** Painel das Atualizações do site (/painel → Produtos → Atualizações do site). */
 
-const segundos = (ms: number) => Math.floor(ms / 1000);
-const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
-const mensagemDoErro = (e: unknown) => (e instanceof ErroDaLoja ? e.message : explicarErro(e));
 
 const SO_O_DONO = () => `${icone('cadeado')} Só o dono do bot (a conta dona do aplicativo no Developer Portal) conecta o tema: o token vale para o bot inteiro.`;
 const TOKEN_NO_ENV = () => `${icone('info')} O token do tema em uso está no .env (EREEMBY_THEME_TOKEN) e vale mais que o do painel. Para trocar, mude ele lá e reinicie o bot.`;
@@ -283,7 +282,7 @@ async function abrir(i: Componente) {
 	try {
 		await buscarNovidades();
 	} catch (e) {
-		aviso = `${icone('aviso')} Não consegui ler a página Novidades do site: ${mensagemDoErro(e)}.`;
+		aviso = `${icone('aviso')} Não consegui ler a página Novidades do site: ${explicarErro(e)}.`;
 	}
 	return mostrar(i, painelAtualizacoes(i.guild, aviso));
 }
@@ -417,6 +416,7 @@ async function tratarPainel(i: Componente) {
 			if (origemDoTokenDoTema() === 'painel') {
 				desconectarTema();
 				esquecerNovidades();
+				void registrarEvento(i.guild, 'atualizacoes.tema', { titulo: 'Tema desconectado', cor: COR_DO_LOG.ruim, por: i.user.id });
 			}
 			return voltar(`${icone('cor_vermelho')} Tema desconectado. As atualizações do site param até o tema ser conectado de novo.`);
 		}
@@ -481,6 +481,7 @@ async function salvarToken(i: ModalSubmitInteraction<'cached'>) {
 	try {
 		const { arquivo } = await conectarTema(token);
 		esquecerNovidades();
+		void registrarEvento(i.guild, 'atualizacoes.tema', { titulo: 'Tema conectado', cor: COR_DO_LOG.bom, por: i.user.id });
 		const doSite = await buscarNovidades({ atualizar: true }).catch(() => null);
 		if (doSite) return voltar(`${icone('sucesso')} Tema conectado! Achei ${plural(doSite.novidades.length, 'atualização', 'atualizações')} na página Novidades (\`${doSite.arquivo}\`).`);
 		return voltar(
@@ -489,7 +490,7 @@ async function salvarToken(i: ModalSubmitInteraction<'cached'>) {
 				: `${icone('aviso')} Tema conectado, mas não achei nele o arquivo da página Novidades (um script com “novidades” no nome e a lista RN_NOVIDADES).`,
 		);
 	} catch (e) {
-		return voltar(`${icone('aviso')} Não consegui conectar o tema: ${mensagemDoErro(e)}.`);
+		return voltar(`${icone('aviso')} Não consegui conectar o tema: ${explicarErro(e)}.`);
 	}
 }
 
