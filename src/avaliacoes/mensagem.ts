@@ -1,18 +1,21 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import type { Catalogo, Produto, Variante } from '../loja/ereemby';
-import { corDaCapa } from '../loja/cor-da-capa';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { motivoDasRegras, textoSeguro } from '../loja/regras-do-discord';
 import { FUSO_BRASILIA, escreverData } from '../util/tempo';
 import { container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
-import { NOME_DA_ARTE, ROXO_DA_ARTE, arteDaAvaliacao, type ArteDaAvaliacao } from './arte';
-import { PADRAO_TEXTOS_FEEDBACKS, visualDe, type ConfigAvaliacoes, type TextosDosFeedbacks, type VisualDosFeedbacks } from './dados';
+import { explicarErro } from '../util/validacao';
+import { NOME_DA_ARTE, PASTA_DA_ARTE, ROXO_DA_ARTE, arteDaAvaliacao, type ArteDaAvaliacao } from './arte';
+import { BOTAO_DA_LOJA, PADRAO_TEXTOS_FEEDBACKS, visualDe, type ConfigAvaliacoes, type TextosDosFeedbacks, type VisualDosFeedbacks } from './dados';
 
 /**
- * O post de uma avaliação do site (Components V2): a arte de feedback com tudo escrito nela ou, sem
- * ela, o banner do produto, a nota em corações, quem avaliou (com a foto ao lado) e a loja e o
- * comentário. Depois, as fotos do cliente e, no fim, o botão que leva para o mesmo produto. Nada do pedido ou do e-mail (a Ereemby nem manda).
+ * O post de uma avaliação do site (Components V2): o banner de feedback, a nota em estrelas com quem
+ * avaliou e o produto (e a foto da pessoa ao lado), o comentário em citação, as fotos do cliente e, no
+ * fim, o botão que leva para o mesmo produto. As cores são sempre as da marca. Nada do pedido ou do
+ * e-mail (a Ereemby nem manda).
  */
 
 export interface ContextoDaAvaliacao {
@@ -30,6 +33,8 @@ export const FOTOS_NA_GRADE = 4;
  */
 const MAX_COMENTARIO = 1300;
 const LIMITE_COMENTARIO = 1700;
+/** Um comentário curto, de uma linha, sai em letras maiores. */
+const COMENTARIO_CURTO = 90;
 const MAX_RESPOSTA = 600;
 const LIMITE_RESPOSTA = 700;
 const MAX_LINHAS = 15;
@@ -61,14 +66,15 @@ export const textoDoCliente = (t: string) => semMencoes(t).replace(/https?:\/\//
  * O texto em citação ("> "), sem virar formatação do Discord: até `max` caracteres do texto e
  * `limite` do resultado (as marcações e as barras do escape também contam).
  */
-function citar(t: string, max: number, limite: number): string {
+function citar(t: string, max: number, limite: number, destacar = false): string {
 	const limpo = t
 		.replace(/\r\n?/g, '\n')
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
 	const curto = limpo.length > max ? `${limpo.slice(0, max - 1).trimEnd()}…` : limpo;
 	const linhas = curto.split('\n');
-	const citadas = linhas.slice(0, MAX_LINHAS).map((l) => `> ${escapar(l.trim())}`);
+	const marca = destacar && linhas.length === 1 && curto.length <= COMENTARIO_CURTO ? '> ### ' : '> ';
+	const citadas = linhas.slice(0, MAX_LINHAS).map((l) => `${marca}${escapar(l.trim())}`);
 	if (linhas.length > MAX_LINHAS) citadas[MAX_LINHAS - 1] += ' …';
 	const tudo = citadas.join('\n');
 	// Uma barra solta no fim do corte escaparia o "…"
@@ -78,11 +84,11 @@ function citar(t: string, max: number, limite: number): string {
 /** Parênteses no endereço quebrariam o link em markdown. */
 const paraLink = (u: string) => u.replace(/\(/g, '%28').replace(/\)/g, '%29');
 
-/** ★★★★☆ com os ícones do tema (estrela cheia e vazia); sem eles, com as estrelas do teclado. */
+/** ★★★★☆ com as estrelas amarelas da marca; sem os ícones, com as do teclado. */
 export function estrelas(nota: number): string {
 	const n = Math.min(5, Math.max(0, Math.round(nota)));
-	const cheia = icone('estrela_cheia');
-	const vazia = icone('estrela');
+	const cheia = icone('estrela_nota');
+	const vazia = icone('estrela_apagada');
 	// Antes dos ícones chegarem ao Discord, os dois seriam o mesmo emoji: a nota ficaria errada
 	if (!cheia.startsWith('<') || !vazia.startsWith('<')) return `${'★'.repeat(n)}${'☆'.repeat(5 - n)}`;
 	return `${cheia.repeat(n)}${vazia.repeat(5 - n)}`;
@@ -151,12 +157,12 @@ export interface MensagemDaAvaliacao {
 	components: (ItemDoContainer | ReturnType<typeof container>)[];
 	flags: MessageFlags.IsComponentsV2;
 	allowedMentions: { parse: never[] };
-	/** A arte, quando a mensagem tem uma. */
+	/** O banner de feedback ou a arte, quando a mensagem tem um. */
 	files: { attachment: Buffer; name: string }[];
 }
 
 /** As variáveis dos textos, para o painel explicar. */
-export const VARIAVEIS_DOS_FEEDBACKS = ['coracoes', 'estrelas', 'nota', 'avaliacao', 'cliente', 'loja', 'produto', 'data', 'comentario', 'icone_data', 'icone_produto', 'icone_loja', 'icone_comentario'] as const;
+export const VARIAVEIS_DOS_FEEDBACKS = ['coracoes', 'estrelas', 'nota', 'avaliacao', 'cliente', 'loja', 'produto', 'nome_produto', 'data', 'comentario', 'icone_data', 'icone_produto', 'icone_loja', 'icone_comentario'] as const;
 type Valores = Record<(typeof VARIAVEIS_DOS_FEEDBACKS)[number], string>;
 
 /** Numa passada só: um valor que tenha "{loja}" escrito dentro não é trocado de novo. */
@@ -182,14 +188,14 @@ export function textosDaMensagem(componentes: readonly unknown[]): string {
 
 /**
  * Esses textos (de uma mensagem que eu postei antes de guardar o id dela) são dessa avaliação? Só com
- * tudo igual: a nota em corações, quem avaliou, a data, o produto e o começo do comentário.
+ * tudo igual: a nota (em estrelas ou, nas antigas, em corações), quem avaliou, a data, o produto e o começo do comentário.
  */
 export function pareceDaAvaliacao(escrito: string, a: Avaliacao, cat: Catalogo | undefined): boolean {
 	const { produto } = produtoDaAvaliacao(a, cat);
 	const nome = produto?.name.trim() ?? a.produtoNome?.trim();
 	const comentario = a.comentario ? escapar(textoSeguro(textoDoCliente(a.comentario)).texto.split('\n')[0].trim().slice(0, 40)) : '';
 	return (
-		(escrito.match(/<a?:coracao_nota\w*:\d+>|💜/gu)?.length ?? 0) === a.nota &&
+		(escrito.match(/<a?:(?:coracao_nota|coracao_cheio|estrela_nota|estrela_cheia)\w*:\d+>|💜|★/gu)?.length ?? 0) === a.nota &&
 		// As mais antigas saíram com a data no horário de Brasília, qualquer que fosse o fuso do bot
 		(escrito.includes(escreverData(a.criadaEm)) || escrito.includes(escreverData(a.criadaEm, 'data', FUSO_BRASILIA))) &&
 		(!a.autor || escrito.includes(escapar(corte(textoSeguro(a.autor.nome).texto, 80)))) &&
@@ -200,15 +206,6 @@ export function pareceDaAvaliacao(escrito: string, a: Avaliacao, cat: Catalogo |
 }
 
 type CfgDaMensagem = Pick<ConfigAvaliacoes, 'mostrarFotos' | 'mostrarCliente' | 'visual'>;
-
-/** A cor da barra: a fixa, se escolhida, ou a que mais aparece no banner (sem banner legível, a do tema). */
-export async function corDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem): Promise<number | null> {
-	const v = visualDe(cfg);
-	if (v.formato === 'simples') return null;
-	if (v.cor !== null) return v.cor;
-	const banner = bannerDaAvaliacao(a, ctx.catalogo);
-	return (banner ? await corDaCapa(banner) : null) ?? corDoTema();
-}
 
 /** O nome exato do que foi comprado: o produto e a opção escolhida (fora do catálogo, os que vieram na compra). */
 function nomeDoAvaliado(a: Avaliacao, cat: Catalogo | undefined): string {
@@ -225,16 +222,17 @@ const quemAvaliou = (a: Avaliacao, cfg: CfgDaMensagem) =>
 const comentarioSeguro = (a: Avaliacao) => (a.comentario ? textoSeguro(textoDoCliente(a.comentario)).texto.trim() : '');
 
 /**
- * A mensagem pronta para o canal: com a arte, se ela estiver ligada e der para anexar arquivos; senão
- * (ou se a arte falhar), a de texto, com a cor do banner.
+ * A mensagem pronta para o canal, com o que o servidor escolheu para o topo. Sem poder anexar arquivos
+ * (ou se a imagem falhar), ela sai com o banner do produto.
  */
 export async function mensagemPronta(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, podeAnexar = true): Promise<MensagemDaAvaliacao> {
-	const visual = visualDe(cfg);
-	if (visual.arte && podeAnexar) {
-		const arte = await arteDaAvaliacao({ nome: quemAvaliou(a, cfg), nota: a.nota, produto: nomeDoAvaliado(a, ctx.catalogo), comentario: comentarioSeguro(a) || null, criadaEm: a.criadaEm });
-		if (arte) return mensagemDaAvaliacao(a, ctx, cfg, visual.cor ?? ROXO_DA_ARTE, arte);
-	}
-	return mensagemDaAvaliacao(a, ctx, cfg, await corDaAvaliacao(a, ctx, cfg));
+	const { topo } = visualDe(cfg);
+	const semNada: Topo = { arte: null, arquivo: null };
+	if (!podeAnexar) return mensagemDaAvaliacao(a, ctx, cfg, semNada);
+	if (topo === 'feedback' || topo === 'parado') return mensagemDaAvaliacao(a, ctx, cfg, { arte: null, arquivo: await bannerDeFeedback(topo) });
+	if (topo !== 'arte') return mensagemDaAvaliacao(a, ctx, cfg, semNada);
+	const arte = await arteDaAvaliacao({ nome: quemAvaliou(a, cfg), nota: a.nota, produto: nomeDoAvaliado(a, ctx.catalogo), comentario: comentarioSeguro(a) || null, criadaEm: a.criadaEm });
+	return mensagemDaAvaliacao(a, ctx, cfg, arte ? { arte, arquivo: { attachment: arte.imagem, name: NOME_DA_ARTE } } : { arte: null, arquivo: await bannerDeFeedback('feedback') });
 }
 
 /** Todos os textos de uma mensagem (V2) juntos: o Discord aceita até 4000. */
@@ -243,32 +241,63 @@ const MAX_TEXTO_DA_MENSAGEM = 4000;
 const MAX_TEXTO_PREENCHIDO = 900;
 
 /** A mensagem da avaliação, pronta para o canal. */
-export function mensagemDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, cor: number | null = corDoTema(), arte: ArteDaAvaliacao | null = null): MensagemDaAvaliacao {
+export function mensagemDaAvaliacao(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, topo: Topo = { arte: null, arquivo: null }): MensagemDaAvaliacao {
 	const visual = visualDe(cfg);
 	const itens = (() => {
 		// Textos editados compridos com um comentário comprido: o comentário encurta; em último caso, os textos do padrão
 		for (const limite of [LIMITE_COMENTARIO, 900, 300]) {
-			const r = montar(a, ctx, cfg, visual, limite, arte);
+			const r = montar(a, ctx, cfg, visual, limite, topo);
 			if (r.tamanho <= MAX_TEXTO_DA_MENSAGEM) return r.itens;
 		}
-		return montar(a, ctx, cfg, { ...visual, textos: { ...PADRAO_TEXTOS_FEEDBACKS } }, LIMITE_COMENTARIO, arte).itens;
+		return montar(a, ctx, cfg, { ...visual, textos: { ...PADRAO_TEXTOS_FEEDBACKS } }, LIMITE_COMENTARIO, topo).itens;
 	})();
 	return {
-		components: visual.formato === 'simples' ? itens : [container(itens, cor)],
+		components: visual.formato === 'simples' ? itens : [container(itens, ROXO_DA_ARTE)],
 		flags: MessageFlags.IsComponentsV2,
 		allowedMentions: { parse: [] },
-		files: arte ? [{ attachment: arte.imagem, name: NOME_DA_ARTE }] : [],
+		files: topo.arquivo ? [topo.arquivo] : [],
 	};
 }
 
-function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visual: VisualDosFeedbacks, limiteDoComentario: number, arte: ArteDaAvaliacao | null): { itens: ItemDoContainer[]; tamanho: number } {
-	const { produto } = produtoDaAvaliacao(a, ctx.catalogo);
+/**
+ * A página do produto que o cliente comprou. Se ele saiu do site (ou foi desativado), a do produto à
+ * venda com o mesmo nome, se houver um só (a loja recriou o cadastro). null = não está mais no site.
+ */
+export function paginaDoProduto(a: Avaliacao, cat: Catalogo | undefined): string | null {
+	const { produto } = produtoDaAvaliacao(a, cat);
+	if (produto && produto.active !== false) return linkHttp(produto.url);
+	const igual = (t: string | null | undefined) => t?.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+	const nome = igual(produto?.name ?? a.produtoNome);
+	const outros = nome ? (cat?.produtos ?? []).filter((p) => p.active !== false && igual(p.name) === nome) : [];
+	return outros.length === 1 ? linkHttp(outros[0].url) : null;
+}
+
+/** O que vai em cima: um arquivo do bot ou nada (null = o topo escolhido não é um arquivo). */
+interface Topo {
+	arte: ArteDaAvaliacao | null;
+	arquivo: { attachment: Buffer; name: string } | null;
+}
+
+/** Os banners de feedback, lidos do disco uma vez só. */
+const banners = new Map<string, Promise<Buffer>>();
+export async function bannerDeFeedback(qual: 'feedback' | 'parado'): Promise<Topo['arquivo']> {
+	const nome = qual === 'feedback' ? 'banner.gif' : 'banner.png';
+	try {
+		if (!banners.has(nome)) banners.set(nome, fs.promises.readFile(path.join(PASTA_DA_ARTE, nome)));
+		return { attachment: await banners.get(nome)!, name: `feedback-${nome}` };
+	} catch (e) {
+		banners.delete(nome);
+		console.warn(`Feedbacks do site: não consegui ler o banner: ${explicarErro(e)}`);
+		return null;
+	}
+}
+
+function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visual: VisualDosFeedbacks, limiteDoComentario: number, { arte, arquivo }: Topo): { itens: ItemDoContainer[]; tamanho: number } {
 	const nomeDoProduto = nomeDoAvaliado(a, ctx.catalogo);
 	const nomeDaLoja = ctx.loja?.nome ? corte(textoSeguro(ctx.loja.nome).texto, 80) : '';
 	const mostraQuem = cfg.mostrarCliente && a.autor;
 	const quem = `**${escapar(quemAvaliou(a, cfg))}**`;
-	// A página do mesmo produto; fora do catálogo (ou desativado na loja), a loja
-	const destino = (produto?.active !== false ? linkHttp(produto?.url) : null) ?? linkHttp(ctx.loja?.url);
+	const pagina = paginaDoProduto(a, ctx.catalogo);
 	const comentario = comentarioSeguro(a);
 	const valores: Valores = {
 		coracoes: coracoes(a.nota),
@@ -277,9 +306,10 @@ function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visu
 		avaliacao: AVALIACAO_DA_NOTA[a.nota] ?? '',
 		cliente: quem,
 		loja: escapar(nomeDaLoja || 'a loja'),
-		produto: destino ? `[${escapar(nomeDoProduto)}](${paraLink(destino)})` : escapar(nomeDoProduto),
+		produto: pagina ? `[${escapar(nomeDoProduto)}](${paraLink(pagina)})` : escapar(nomeDoProduto),
+		nome_produto: escapar(nomeDoProduto),
 		data: escreverData(a.criadaEm),
-		comentario: comentario ? citar(comentario, MAX_COMENTARIO, limiteDoComentario) : '',
+		comentario: comentario ? citar(comentario, MAX_COMENTARIO, limiteDoComentario, true) : '',
 		icone_data: icone('calendario'),
 		icone_produto: icone('pacote'),
 		icone_loja: icone('loja'),
@@ -301,19 +331,21 @@ function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visu
 		itens.push(...partes);
 	};
 
-	// 1. A arte de feedback ou o banner do produto
-	if (arte) {
+	// 1. O banner de feedback, a arte ou o banner do produto
+	if (arquivo) {
 		const descricao = corte([`Feedback de ${quemAvaliou(a, cfg)}: ${a.nota} de 5 estrelas para ${nomeDoProduto}.`, comentario].filter(Boolean).join(' '), 1000);
-		nova(new MediaGalleryBuilder().addItems((m) => m.setURL(`attachment://${NOME_DA_ARTE}`).setDescription(descricao)));
+		nova(new MediaGalleryBuilder().addItems((m) => m.setURL(`attachment://${arquivo.name}`).setDescription(arte ? descricao : 'Mais um feedback da Rei dos Nitros')));
 	}
-	const banner = visual.mostrarBanner && !arte ? bannerDaAvaliacao(a, ctx.catalogo) : null;
+	// Sem poder anexar o banner de feedback (ou a arte), o do produto fica no lugar
+	const banner = visual.topo !== 'nenhum' && !arquivo ? bannerDaAvaliacao(a, ctx.catalogo) : null;
 	if (banner) nova(new MediaGalleryBuilder().addItems((m) => m.setURL(banner).setDescription(corte(nomeDoProduto, 100))));
 
-	// 2. A nota, quem avaliou (com a foto ao lado) e a loja avaliada
+	// 2. A nota, quem avaliou (com a foto ao lado) e o produto
 	// Na arte já estão o nome, a nota e o comentário: aqui fica só o que alguém editou no painel, ou o que não coube nela
 	const naArte = (nome: 'cabecalho' | 'comentario', inteiro: boolean | undefined) => !!inteiro && visual.textos[nome] === PADRAO_TEXTOS_FEEDBACKS[nome];
 	const cabeca = naArte('cabecalho', arte?.nomeInteiro) ? '' : parte('cabecalho');
-	const foto = mostraQuem ? a.autor!.avatar : null;
+	// Quem não tem foto (ou não quer aparecer) fica com o ícone da loja: todas têm o mesmo desenho
+	const foto = (mostraQuem ? a.autor!.avatar : null) ?? ctx.loja?.icone ?? null;
 	if (cabeca) nova(foto ? new SectionBuilder().addTextDisplayComponents(escrever(cabeca)).setThumbnailAccessory(new ThumbnailBuilder().setURL(foto)) : escrever(cabeca));
 
 	// 3. O comentário (e o que mais o cliente marcou), as fotos e a resposta da loja
@@ -339,8 +371,11 @@ function montar(a: Avaliacao, ctx: ContextoDaAvaliacao, cfg: CfgDaMensagem, visu
 	const fim = [parte('rodape'), parte('extra')].filter(Boolean).join('\n');
 	if (fim) nova(escrever(fim));
 	// Tudo apagado nos textos e sem comentário: a mensagem não pode sair vazia (nem só com o botão)
-	if (!itens.length) itens.push(escrever(`${valores.coracoes}`));
-	const rotulo = corte(preencher(visual.botao, { ...valores, produto: nomeDoProduto, loja: nomeDaLoja || 'a loja', cliente: mostraQuem ? a.autor!.nome : 'cliente' }), 80);
-	if (rotulo && destino && destino.length <= 512) nova(linha(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(destino).setLabel(rotulo).setEmoji(icone('carrinho'))));
+	if (!itens.length) itens.push(escrever(valores.estrelas));
+	// O produto saiu do site: o botão leva para a loja e diz isso, em vez de um link que não abre
+	const destino = pagina ?? linkHttp(ctx.loja?.url);
+	const doBotao = visual.botao && !pagina ? BOTAO_DA_LOJA : visual.botao;
+	const rotulo = corte(preencher(doBotao, { ...valores, produto: nomeDoProduto, nome_produto: nomeDoProduto, loja: nomeDaLoja || 'a loja', cliente: mostraQuem ? a.autor!.nome : 'cliente' }), 80);
+	if (rotulo && destino && destino.length <= 512) nova(linha(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(destino).setLabel(rotulo).setEmoji(icone(pagina ? 'carrinho' : 'loja'))));
 	return { itens, tamanho };
 }

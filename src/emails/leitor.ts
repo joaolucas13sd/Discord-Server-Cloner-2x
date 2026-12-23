@@ -74,14 +74,20 @@ const PERTO = ['codigo', 'code', 'passcode', 'otp', 'uso unico', 'acesso unico',
 
 /** Assuntos que não são login: quem decide é o dono da conta. */
 const SENSIVEIS = [
-	/(redefin|troc|alter|mud|recuper)\w* (de |da |do |a |o |sua |seu |minha |meu )*(senha|e-?mail|telefone|celular)/,
-	/(reset|change|update|recover)\w* (your |the |account |my )*(password|e-?mail|phone)/,
-	/password (reset|change)/,
-	/(restablec|cambi)\w* (de |tu |su |la |el )*(contrasena|correo)/,
+	/(redefin|troc|alter|mud|recuper)\w* (de |da |do |a |o |sua |seu |minha |meu )*(e-?mail|telefone|celular)/,
+	/(reset|change|update|recover)\w* (your |the |account |my )*(e-?mail|phone)/,
+	/(restablec|cambi)\w* (de |tu |su |la |el )*correo/,
 	/(exclu|encerr|cancel)\w* (a |de |da |sua )*conta/,
 	/(delete|close) (your |the )*account/,
 	/(aprov|autoriz|confirm)\w* (a |o |sua |seu |uma |um |de )*(compra|pagamento)/,
 	/(approve|authorize|confirm) (your |a |the |this )*(purchase|payment)/,
+];
+/** Troca de senha: também é do dono da conta, a não ser que a loja ligue os códigos de recuperação. */
+const DE_SENHA = [
+	/(redefin|troc|alter|mud|recuper)\w* (de |da |do |a |o |sua |seu |minha |meu )*senha/,
+	/(reset|change|update|recover)\w* (your |the |account |my )*password/,
+	/password (reset|change)/,
+	/(restablec|cambi)\w* (de |tu |su |la |el )*contrasena/,
 ];
 /** "Se você não pediu, troque a senha": é o aviso de rodapé, e não o assunto da mensagem. */
 const AVISO_COMUM = /\b(se (voce |vc |isso |isto )?nao|caso (voce |nao )|if (you|this|it) (did|didn|was|wasn|do|don|have|haven)|didn.?t (request|make|try)|nao (foi voce|solicitou|pediu)|si no|nunca|never|nao compartilhe|do not share)/;
@@ -91,9 +97,10 @@ const AVISO_DE_LOGIN = /\b(nov[oa] (login|acesso|dispositivo|conexao)|new (login
 
 const temFrase = (texto: string, frases: readonly string[]) => frases.some((f) => new RegExp(`(^|[^a-z0-9])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(texto));
 
-function ehSensivel(s: Servico, assunto: string, corpo: string): boolean {
+function ehSensivel(s: Servico, assunto: string, corpo: string, recuperacao: boolean): boolean {
 	const extras = s.bloqueios.map(simples);
-	const avaliar = (frase: string) => SENSIVEIS.some((r) => r.test(frase)) || temFrase(frase, extras);
+	const padroes = recuperacao ? SENSIVEIS : [...SENSIVEIS, ...DE_SENHA];
+	const avaliar = (frase: string) => padroes.some((r) => r.test(frase)) || temFrase(frase, extras);
 	if (avaliar(assunto)) return true;
 	return corpo.split(/\n|(?<=[.!?]) /).some((f) => f.length > 3 && !AVISO_COMUM.test(f) && avaliar(f));
 }
@@ -162,11 +169,11 @@ function validade(normal: string): number {
 	return VALIDADE_PADRAO;
 }
 
-/** O que a mensagem deste serviço traz. */
-export function lerMensagem(s: Servico, assunto: string, corpo: string): Leitura {
+/** O que a mensagem deste serviço traz. `recuperacao`: aceita o código de uma troca de senha. */
+export function lerMensagem(s: Servico, assunto: string, corpo: string, recuperacao = false): Leitura {
 	const a = arrumar(assunto);
 	const c = arrumar(corpo);
-	if (ehSensivel(s, simples(a), simples(c))) return { tipo: AVISO_DE_LOGIN.test(simples(a)) && !ehSensivel(s, simples(a), '') ? 'sem_codigo' : 'bloqueada' };
+	if (ehSensivel(s, simples(a), simples(c), recuperacao)) return { tipo: AVISO_DE_LOGIN.test(simples(a)) && !ehSensivel(s, simples(a), '', recuperacao) ? 'sem_codigo' : 'bloqueada' };
 	const pontos = new Map<string, number>();
 	for (const [texto, extra] of [
 		[a, 1],
@@ -208,8 +215,8 @@ export function mensagemAutentica(resultados: string | null, s: Pick<Servico, 'd
 }
 
 /** Lê as versões do corpo (texto puro e HTML): elas dizem a mesma coisa, mas às vezes só uma traz o código. */
-export function lerVersoes(s: Servico, assunto: string, corpos: readonly string[]): Leitura {
-	const lidas = (corpos.length ? corpos : ['']).map((c) => lerMensagem(s, assunto, c));
+export function lerVersoes(s: Servico, assunto: string, corpos: readonly string[], recuperacao = false): Leitura {
+	const lidas = (corpos.length ? corpos : ['']).map((c) => lerMensagem(s, assunto, c, recuperacao));
 	const travada = lidas.find((l) => l.tipo === 'bloqueada') ?? lidas.find((l) => l.tipo === 'duvida');
 	if (travada) return travada;
 	const codigos = lidas.filter((l) => l.tipo === 'codigo');

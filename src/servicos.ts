@@ -9,6 +9,7 @@ import { pararExclusoes, retomarExclusoes } from './boas-vindas/evento';
 import { iniciarCompras, pararCompras } from './compras/canal';
 import { entrarNasCalls, pararCall } from './customizar/call';
 import { iniciarStatus, pararStatus } from './customizar/comando';
+import { pararCodigosNaTela, retomarCodigosNaTela } from './emails/conversa';
 import { iniciarEmails, pararEmails } from './emails/monitor';
 import { iniciarEncomendas, pararEncomendas } from './encomendas/canal';
 import { estado } from './estado';
@@ -66,7 +67,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'IA (Groq)', iniciar: iniciarGroq, parar: pararGroq },
 	// Lê os pedidos aprovados na Ereemby, retoma resgates e atualiza as lojas
 	{ nome: 'Kiro Points', iniciar: iniciarPontos, parar: pararPontos },
-	{ nome: 'E-mails e códigos', iniciar: iniciarEmails, parar: pararEmails },
+	{ nome: 'E-mails e códigos', iniciar: (c) => (iniciarEmails(c), retomarCodigosNaTela(c)), parar: () => (pararEmails(), pararCodigosNaTela()) },
 	{ nome: 'Encomendas do site', iniciar: iniciarEncomendas, parar: pararEncomendas },
 	{ nome: 'Prêmios', iniciar: iniciarPremios, parar: pararPremios },
 	{ nome: 'Pedidos do site', iniciar: iniciarPedidos, parar: pararPedidos },

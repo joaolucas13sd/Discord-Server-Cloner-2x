@@ -55,10 +55,13 @@ export interface Vinculo {
 	contaId: string;
 	clienteId: string;
 	pedidoId: string;
-	/** A loja não diz de qual Discord é o pedido: a equipe confirmou que é deste cliente. */
+	/** A loja não diz de qual Discord é o pedido: a equipe confirmou, ou o cliente confirmou o e-mail da compra com um código. */
 	confirmadoPelaEquipe: boolean;
+	/** Quem da equipe ligou, ou o próprio bot (a loja entregou essa conta neste pedido). */
 	criadoPor: string;
 	criadoEm: number;
+	/** Ligado pela entrega da loja: a conta é do cliente desde então. Sem isto, vale desde que foi ligado. */
+	desde?: number;
 	/** null = sem prazo. */
 	venceEm: number | null;
 }
@@ -83,6 +86,19 @@ export interface Auditoria {
 	oQue: string;
 }
 
+/** Uma busca feita pela conversa do ticket. O código nunca entra aqui, e o e-mail só mascarado. */
+export interface Consulta {
+	em: number;
+	ticket: number;
+	clienteId: string;
+	email: string | null;
+	servicoId: string | null;
+	achou: boolean;
+	/** O cliente já tinha recebido um código desta conta neste ticket. */
+	reenvio: boolean;
+	resultado: string;
+}
+
 export interface DadosDosEmails {
 	/** O monitoramento inteiro ligado ou desligado. */
 	ativo: boolean;
@@ -95,10 +111,22 @@ export interface DadosDosEmails {
 		porHora: number;
 		/** Por quantos dias um pedido novo dá direito aos códigos (0 = sem prazo). */
 		dias: number;
+		/** Achar e mandar o código pela conversa do ticket (sem isto: ligado). */
+		conversa?: boolean;
+		/** Ligar o pedido sozinho quando a loja registrou a entrega dessa conta (sem isto: ligado). */
+		sozinho?: boolean;
+		/** Mandar também os códigos de recuperação de senha, de contas com um cliente só (sem isto: desligado). */
+		recuperacao?: boolean;
 	};
 	historico: Registro[];
 	auditoria: Auditoria[];
+	consultas?: Consulta[];
+	/** "pedido:conta" que a equipe desligou: o bot não liga de novo sozinho. */
+	desligados?: string[];
 }
+
+const PADRAO_DAS_REGRAS = { conversa: true, sozinho: true, recuperacao: false };
+export const regraLigada = (d: Readonly<DadosDosEmails> | undefined, regra: keyof typeof PADRAO_DAS_REGRAS): boolean => d?.regras[regra] ?? PADRAO_DAS_REGRAS[regra];
 
 export const padraoEmails = (): DadosDosEmails => ({ ativo: true, caixas: [], vinculos: [], servicos: [], regras: { porHora: 5, dias: 30 }, historico: [], auditoria: [] });
 
@@ -159,6 +187,13 @@ export function registrarNoHistorico(d: DadosDosEmails, r: Registro) {
 	d.historico.unshift(r);
 	d.historico.sort((a, b) => b.recebidaEm - a.recebidaEm);
 	if (d.historico.length > MAX_HISTORICO) d.historico.length = MAX_HISTORICO;
+}
+
+const MAX_CONSULTAS = 200;
+export function registrarConsulta(guildId: string, c: Consulta) {
+	mudarEmails(guildId, (d) => {
+		d.consultas = [c, ...(d.consultas ?? [])].slice(0, MAX_CONSULTAS);
+	});
 }
 
 export function auditar(d: DadosDosEmails, por: string, oQue: string) {

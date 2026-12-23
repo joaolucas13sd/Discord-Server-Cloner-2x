@@ -19,7 +19,7 @@ export const NOME_DA_ARTE = 'feedback.jpg';
 /** A cor da barra da mensagem com a arte: o roxo da marca. */
 export const ROXO_DA_ARTE = 0x7204bf;
 
-const PASTA = path.join(__dirname, '..', '..', 'assets', 'feedback');
+export const PASTA_DA_ARTE = path.join(__dirname, '..', '..', 'assets', 'feedback');
 const PASTA_DAS_FONTES = path.join(__dirname, '..', '..', 'assets', 'fontes');
 
 const BRANCO: Cor = [255, 255, 255];
@@ -138,7 +138,7 @@ function encaixarProduto(fonte: Fonte, t: string): { linhas: string[]; tamanho: 
 /** "18 de dezembro de 2026", no horário de Brasília. */
 
 async function lerFundo(nome: string, largura: number, altura: number) {
-	const img = await lerPngReduzido(await fs.promises.readFile(path.join(PASTA, nome)), largura, altura);
+	const img = await lerPngReduzido(await fs.promises.readFile(path.join(PASTA_DA_ARTE, nome)), largura, altura);
 	if (!img || img.width !== largura || img.height !== altura) throw new Error(`não consegui ler assets/feedback/${nome}`);
 	return img;
 }

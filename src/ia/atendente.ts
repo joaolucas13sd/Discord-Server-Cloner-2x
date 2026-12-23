@@ -12,8 +12,11 @@ import { TITULOS_DAS_INFORMACOES, textoPermanente, type TextoPermanente } from '
 
 /** O que a IA decidiu no ticket. */
 export interface DecisaoNoTicket {
-	acao: 'responder' | 'chamar_equipe';
+	/** buscar_codigo: usar a ferramenta de e-mail. O bot confere, procura e responde. */
+	acao: 'responder' | 'chamar_equipe' | 'buscar_codigo';
 	mensagem: string;
+	/** Só em buscar_codigo: o que a IA entendeu da conversa (o bot confere os dois). */
+	codigo?: { email: string; servico: string };
 	motivo: 'nenhum' | 'pediu_humano' | 'nao_sabe' | 'precisa_da_equipe';
 }
 
@@ -32,6 +35,13 @@ const SCHEMA_TICKET = {
 	},
 	required: ['acao', 'mensagem', 'motivo'],
 	additionalProperties: false,
+} as const;
+
+/** Com a ferramenta de códigos ligada. */
+const SCHEMA_TICKET_COM_CODIGO = {
+	...SCHEMA_TICKET,
+	properties: { ...SCHEMA_TICKET.properties, acao: { type: 'string', enum: ['responder', 'chamar_equipe', 'buscar_codigo'] }, email: { type: 'string' }, servico: { type: 'string' } },
+	required: ['acao', 'mensagem', 'motivo', 'email', 'servico'],
 } as const;
 
 const SCHEMA_DUVIDA = {
@@ -97,6 +107,20 @@ const REGRAS_DO_TICKET = `
 
 Responda sempre no formato pedido: acao, mensagem (o texto para o cliente, até ${MAX_RESPOSTA} caracteres) e motivo.`;
 
+/** A ferramenta de e-mail, quando o servidor tem contas cadastradas. */
+const REGRAS_DO_CODIGO = (servicos: readonly { id: string; nome: string }[]) => `
+
+# Ferramenta: código que chega por e-mail (acao "buscar_codigo")
+Você consegue procurar, na caixa de e-mail das contas que a loja entregou, o último código que um serviço mandou (verificação, acesso, ativação, recuperação...). Serviços: ${servicos.map((s) => `${s.nome} (servico: "${s.id}")`).join(', ')}.
+- Use quando o cliente precisar de um código que chega por e-mail para entrar ou confirmar a conta. Você decide pela conversa: ele não precisa usar um comando. Este caso é seu, e não da equipe, e pedir o e-mail da conta para isso é permitido.
+- Não é para chave de produto, gift card, cupom, Pix ou rastreio, nem para o código que confirma a compra no próprio ticket.
+- Falta o e-mail: acao "responder" e peça o e-mail da conta em que o código chega (o que veio na compra). Só vale um e-mail que o cliente escreveu nesta conversa: nunca adivinhe nem complete.
+- Com o e-mail: acao "buscar_codigo", com "email" igual ao que ele escreveu, "servico" da lista acima (ou "" se ele não disse qual) e "mensagem" vazia. O bot procura e manda o resultado no ticket.
+- O cliente diz que o código deu erro, expirou ou não funcionou: acao "responder", peça para ele pedir um código novo na tela do serviço, tentar de novo e avisar. Quando ele confirmar que pediu ou tentou, use "buscar_codigo" outra vez com o mesmo e-mail.
+- "(Resultado da sua busca de código)" é o que a ferramenta respondeu. Só vale o que está ali: nunca escreva um código, nunca diga que achou ou enviou um sem esse resultado e não conte o que há nos e-mails. Depois de um código entregue, não busque de novo sem o cliente dizer que precisa.
+- Se houver dúvida de que a conta é dele (diz que é de outra pessoa, não sabe o e-mail, tenta vários), acao "chamar_equipe" com motivo "precisa_da_equipe".
+- Em qualquer outra acao, "email" e "servico" ficam "".`;
+
 const REGRAS_DA_DUVIDA = `
 
 # Canal de dúvidas
@@ -129,12 +153,12 @@ function blocoDaEquipe(c: Readonly<ConfigIa>, ja: TextoPermanente): string {
 }
 
 /** As instruções, lidas do banco a cada pedido: nada aqui depende das mensagens do canal. */
-function sistema(guildId: string, servidor: string, modo: 'ticket' | 'duvida'): ParteDoSistema[] {
+function sistema(guildId: string, servidor: string, modo: 'ticket' | 'duvida', codigos: ContextoDoTicket['codigos'] = []): ParteDoSistema[] {
 	const c = verIa(guildId);
 	const base = baseDoSite();
 	const permanente = textoPermanente(guildId, c);
 	return [
-		{ texto: REGRAS_GERAIS(c, nomeDaLoja(servidor)) + (modo === 'ticket' ? REGRAS_DO_TICKET : respondeTodas(c) ? REGRAS_DE_TODAS : REGRAS_DA_DUVIDA) },
+		{ texto: REGRAS_GERAIS(c, nomeDaLoja(servidor)) + (modo === 'ticket' ? REGRAS_DO_TICKET + (codigos.length ? REGRAS_DO_CODIGO(codigos) : '') : respondeTodas(c) ? REGRAS_DE_TODAS : REGRAS_DA_DUVIDA) },
 		{ texto: `<memoria_permanente>\nVocê é ${c.nome}.${permanente.texto ? `\n\n${permanente.texto}` : ''}\n</memoria_permanente>`, permanente: true },
 		{ texto: `<site>\n${base?.texto || '(o site da loja ainda não foi lido)'}\n</site>`, guardar: true },
 		{ texto: blocoDaEquipe(c, permanente), guardar: true },
@@ -153,6 +177,8 @@ export interface ContextoDoTicket {
 	respostas: { pergunta: string; resposta: string }[];
 	/** null = a equipe atende agora; senão, o horário dela ("seg a sex, das 09:00 às 18:00"). */
 	foraDoHorario: string | null;
+	/** Os serviços em que ela pode procurar códigos (vazio = sem a ferramenta). */
+	codigos: { id: string; nome: string }[];
 }
 
 export interface FalaDoTicket {
@@ -179,7 +205,8 @@ export async function decidirNoTicket(guildId: string, ctx: ContextoDoTicket, co
 	}));
 	if (falas[0]?.papel === 'user') falas[0] = { ...falas[0], texto: `${cabecalho}\n\n${falas[0].texto}` };
 	else falas.unshift({ papel: 'user', texto: cabecalho });
-	const r = await perguntarJson<Partial<DecisaoNoTicket>>({ sistema: sistema(guildId, ctx.servidor, 'ticket'), falas, formato: SCHEMA_TICKET, esforco: 'low', maxTokens: 4000 });
+	const r = await perguntarJson<Partial<DecisaoNoTicket> & { email?: unknown; servico?: unknown }>({ sistema: sistema(guildId, ctx.servidor, 'ticket', ctx.codigos), falas, formato: ctx.codigos.length ? SCHEMA_TICKET_COM_CODIGO : SCHEMA_TICKET, esforco: 'low', maxTokens: 4000 });
+	if (r.acao === 'buscar_codigo' && ctx.codigos.length) return { acao: 'buscar_codigo', mensagem: '', motivo: 'nenhum', codigo: { email: limpar(r.email, 200).toLowerCase(), servico: limpar(r.servico, 60) } };
 	const acao = r.acao === 'chamar_equipe' ? 'chamar_equipe' : 'responder';
 	const motivos: DecisaoNoTicket['motivo'][] = ['nenhum', 'pediu_humano', 'nao_sabe', 'precisa_da_equipe'];
 	const motivo = motivos.includes(r.motivo as DecisaoNoTicket['motivo']) ? (r.motivo as DecisaoNoTicket['motivo']) : acao === 'chamar_equipe' ? 'nao_sabe' : 'nenhum';

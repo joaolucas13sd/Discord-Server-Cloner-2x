@@ -82,7 +82,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Produtos | Avaliação que não foi postada, post publicado *, post que não saiu, loja conectada ou desconectada, divulgação enviada *, divulgação que não saiu |
 | Entregas | Produto entregue (nunca o conteúdo) |
 | Sorteios | Enviado, encerrado, cancelado, outro ganhador, prêmio que não chegou, sorteio diário que não saiu |
-| E-mails e códigos | Código entregue, código recusado, pedido ligado ou desligado, caixa conectada ou removida, falha numa caixa, contas e serviços (o código nunca aparece) |
+| E-mails e códigos | Consulta de código pelo ticket, código entregue, código recusado, pedido ligado ou desligado, caixa conectada ou removida, falha numa caixa, contas e serviços (o código nunca aparece) |
 | Prêmios (Raspadinha Pix e Roleta Robux) | Quatro canais: compras da Raspadinha, compras da Roleta, pagamentos e entregas, estoque de chaves e configuração (a chave Pix nunca aparece inteira) |
 | Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
 | Logs de produtos (pedidos do site) | Status de um pedido, consulta de chave Pix, ticket de Gamepass, falha nos pedidos, conexão com a loja (nestes registros a chave Pix nunca aparece) |
@@ -104,7 +104,7 @@ Para o registro de saída mostrar a data de entrada e os cargos de quem entrou a
 Mostra o que impede cada módulo de funcionar: um canal ou cargo apagado, uma permissão que falta, um cargo acima do cargo do bot, o último erro. O `/painel` avisa quando há algum problema.
 
 ### E-mails
-O **Gerenciamento de e-mails** acompanha caixas do Gmail, do Outlook e as que o fornecedor da conta mostra por um link (hdbsoftware.com.br), reconhece os códigos de verificação (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os serviços que você adicionar) e entrega o código ao cliente, só para ele, dentro do ticket.
+O **Gerenciamento de e-mails** acompanha caixas do Gmail, do Outlook e as que o fornecedor da conta mostra por um link (hdbsoftware.com.br), reconhece os códigos de verificação (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os serviços que você adicionar) e entrega o código ao cliente dentro do ticket: na conversa (a IA pede o e-mail, procura e manda o mais recente) ou pelo botão, só para ele.
 
 - O dono da caixa autoriza na página oficial (OAuth 2.0), só para leitura. O bot nunca pede a senha.
 - A equipe liga o pedido pago do cliente à conta que ele recebeu, em **Painel Staff → Conta e códigos** no ticket. O cliente toca em **Pegar código** ou escreve que precisa do código.
@@ -506,15 +506,18 @@ Cada compra aprovada na loja vira uma mensagem no canal escolhido, com um compro
 
 ### Feedbacks do site
 
-Cada avaliação nova aprovada na sua loja vira uma mensagem no canal escolhido, com a **arte de feedback**: uma imagem de 1400 × 1116 com o Kiro, o nome de quem avaliou, a data, as estrelas (as que faltam ficam apagadas), o produto, o comentário e a nota. Embaixo vão as tags e as fotos do cliente, a resposta da loja e o botão **Comprar Agora**.
+Cada avaliação nova aprovada na sua loja vira uma mensagem no canal escolhido, nesta ordem:
 
-- O texto diminui para caber na arte. Se mesmo assim o comentário ou o nome não couber inteiro (ou tiver letras que a fonte não tem, como as japonesas), ele também vai escrito embaixo. Os emojis não aparecem na imagem.
-- O cabeçalho e o comentário de fábrica não se repetem em texto. Se você editar um deles em **Editar textos**, o seu aparece embaixo da arte.
-- A arte precisa da permissão **Anexar arquivos** no canal. Sem ela, ou se a imagem falhar, o feedback sai em texto.
-- Para desligar: **Personalizar → Arte de feedback**. Ela vale para as próximas; **Atualizar** passa também as que já estão no canal.
-- O fundo é feito por `tools/arte-feedback` (só é preciso rodar para mudar o desenho).
+1. o **banner de feedback** da Rei dos Nitros, com um brilho discreto passando;
+2. as **estrelas**, quem avaliou e o **produto**, com a foto da pessoa ao lado (sem foto, ou anônima, fica o ícone da loja);
+3. o **comentário** em destaque, com as tags e as fotos do cliente e a resposta da loja;
+4. o botão **VER PRODUTO**, que abre a página do produto que a pessoa comprou. Se ele saiu do site, o bot procura o produto à venda com o mesmo nome; sem ele, o botão vira **VER A LOJA** e leva para a loja.
 
-Sem a arte, a mensagem sai em texto, nesta ordem: o **banner do produto** (a foto dele na loja), a **nota em corações** (de 1 a 5, do roxo ao dourado; os que faltam ficam só no contorno) com ela em palavras ("Experiência excelente!"), **quem avaliou** e o **nome da loja** (com a foto do cliente ao lado), o **comentário** (com as tags que o cliente marcou), as fotos que o cliente mandou (até 4 juntas; as outras viram link), a resposta da loja e, no fim, o botão **Comprar Agora**, que leva para a página do mesmo produto que o cliente comprou (ou para a loja, se ele não estiver mais no site).
+As cores são sempre as da marca: não há escolha de cor. Em **Personalizar → O que vai em cima da avaliação** dá para usar o banner parado, a **arte com a avaliação escrita** (uma imagem de 1400 × 1116 com o nome, a nota e o comentário), a foto do produto ou nenhuma imagem.
+
+- O banner e a arte precisam da permissão **Anexar arquivos** no canal. Sem ela, sai a foto do produto.
+- O banner fica em `assets/feedback/banner.png`; `tools/arte-feedback/banner.py` faz a versão com brilho.
+- Na arte, o texto diminui para caber. O que não couber (ou tiver letras que a fonte não tem, como as japonesas) também vai escrito embaixo.
 
 - No painel (**/painel → Produtos → Feedbacks do site**): **Ligar**, o **canal dos feedbacks**, a **nota mínima** (de "todas as notas" a "só 5 estrelas"), **Só com comentário** (as avaliações só de estrelas ficam de fora), **Fotos do cliente** (aparecem ou ficam escondidas, e a mensagem só diz quantas são) e **Quem avaliou** (o nome e a foto públicos do cliente no site, ou "Cliente da loja"; as avaliações anônimas nunca mostram quem foi). **Prévia** mostra, só para você, a avaliação mais nova do site que passa nos filtros (ou uma de exemplo, com você como cliente).
 - **Postar as últimas**: ao ligar, as avaliações que já estavam no site não aparecem. Para trazer as mais novas, escolha 5, 10 ou 25: saem as que passam nos filtros, da mais velha para a mais nova, menos as que já foram postadas no servidor.
@@ -524,9 +527,8 @@ Sem a arte, a mensagem sai em texto, nesta ordem: o **banner do produto** (a fot
 - Avaliações de produtos que as regras do Discord proíbem ficam de fora (o painel conta quantas), menos as dos produtos que você colocou de volta na [Divulgação](#divulgação) ou nas Vendas no Discord. As de uma opção com nome barrado (como "Steam Key +18") também ficam de fora.
 - O texto do cliente aparece só como texto: menções, formatação (negrito, títulos, links com nome) e links não funcionam. Os endereços aparecem sem o `https://` e não viram link. Na resposta da loja, os links funcionam.
 - O bot nunca mostra o e-mail nem o pedido de quem avaliou (a parte pública da loja nem envia esses dados) e só lê a loja.
-- A **barra** da caixa sai com o roxo da arte ou, sem ela, com a cor principal do banner de cada produto (JPG, PNG e WebP). Se o banner não der para ler, vale a cor do [Tema da loja](#tema-da-loja).
-- **Personalizar** (no mesmo painel): **arte de feedback** (ligada ou não), **com ou sem embed** (sem a caixa, tudo sai solto na mensagem), **banner**, **resposta da loja** e **linhas divisórias** (aparecem ou não), **cor fixa** (no lugar da cor do banner) e **Editar textos**: o cabeçalho, o comentário, a resposta, o rodapé e um texto extra, com variáveis como `{cliente}`, `{loja}`, `{coracoes}`, `{nota}`, `{avaliacao}`, `{produto}`, `{data}` e `{comentario}`. Deixe um campo vazio para tirar essa parte. **Editar botão** muda o texto do **Comprar Agora** (vazio tira o botão), e **Atualizar** passa as últimas mensagens que já estão no canal (até 25) para o visual de agora. **Restaurar** volta tudo ao padrão.
-- O bot precisa de **Ver canal**, **Enviar mensagens** e **Inserir links** no canal (e **Anexar arquivos**, para a arte). Se o Discord falhar, ele tenta de novo até 3 vezes, só no servidor que deu erro. Se algo impedir a mensagem, o motivo aparece no painel.
+- **Personalizar** (no mesmo painel): **o que vai em cima**, **com ou sem embed**, **resposta da loja** e **linhas divisórias** (aparecem ou não) e **Editar textos**: o cabeçalho, o comentário, a resposta, o rodapé e um texto extra, com variáveis como `{estrelas}`, `{cliente}`, `{nome_produto}`, `{produto}` (com link), `{nota}`, `{avaliacao}`, `{data}`, `{loja}`, `{coracoes}` e `{comentario}`. Deixe um campo vazio para tirar essa parte. **Editar botão** muda o texto do **VER PRODUTO** (vazio tira o botão), e **Atualizar** passa as últimas mensagens que já estão no canal (até 25) para o visual de agora. **Restaurar** volta tudo ao padrão.
+- O bot precisa de **Ver canal**, **Enviar mensagens** e **Inserir links** no canal (e **Anexar arquivos**, para o banner). Se o Discord falhar, ele tenta de novo até 3 vezes, só no servidor que deu erro. Se algo impedir a mensagem, o motivo aparece no painel.
 
 ### Vendas no Discord
 
@@ -748,7 +750,7 @@ Para restaurar, o bot precisa da permissão **Administrador** (para criar os car
 
 ## Ícones
 
-O bot vem com 160 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
+O bot vem com 164 ícones minimalistas de traço branco, usados em todos os painéis no lugar dos emojis comuns (a cor muda no [Tema da loja](#tema-da-loja)). Ao ligar, ele os envia ao Discord como emojis do próprio aplicativo: não ocupam vaga de emoji do servidor e funcionam em qualquer servidor onde o bot estiver. Na primeira vez isso leva uns 30 segundos; enquanto isso, os painéis usam emojis comuns.
 
 - **No texto** (anúncios, boas-vindas, DM, Invite Tracker, prêmios): escreva o nome entre dois-pontos, como `:carrinho: Loja aberta!`. O botão **Ícones** mostra todos os nomes.
 - **Nos botões**: no campo Emoji, escreva `:loja:`.

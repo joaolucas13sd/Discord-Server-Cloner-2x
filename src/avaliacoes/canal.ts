@@ -119,7 +119,7 @@ function podar(l: LeituraDasAvaliacoes, agora: number) {
 export const problemaDoCanalDosFeedbacks = (guild: Guild, cfg: Pick<ConfigAvaliacoes, 'canalId'>): string | null =>
 	problemaDoCanal(guild, cfg.canalId, { escolher: 'escolher o canal dos feedbacks', precisa: [...ENVIAR, 'EmbedLinks'] });
 
-/** Dá para mandar a arte no canal dos feedbacks? (Sem "Anexar arquivos", eles saem no formato de texto.) */
+/** Dá para mandar o banner (ou a arte) no canal dos feedbacks? (Sem "Anexar arquivos", sai o banner do produto.) */
 export function podeAnexarNoCanal(guild: Guild, canalId: string | null): boolean {
 	const canal = canalDeTexto(guild, canalId);
 	return !!canal && !permissoesFaltando(guild, canal, ['AttachFiles']).length;
@@ -200,8 +200,8 @@ function lembrarMensagem(cfg: ConfigAvaliacoes, id: string, canalId: string, men
 }
 
 /**
- * Passa as últimas avaliações já postadas aqui (até MAX_ULTIMAS) para o visual de agora: a arte (a
- * imagem antiga sai), os textos, a cor e o botão. As que saíram antes de eu guardar o id da mensagem são procuradas entre as
+ * Passa as últimas avaliações já postadas aqui (até MAX_ULTIMAS) para o visual de agora: o banner (a
+ * imagem antiga sai), os textos e o botão. As que saíram antes de eu guardar o id da mensagem são procuradas entre as
  * últimas 100 do canal, e só mudo quando tenho certeza de qual avaliação é.
  */
 export async function atualizarPostadas(guild: Guild): Promise<{ atualizadas: number; semMudar: number; erro: string | null }> {

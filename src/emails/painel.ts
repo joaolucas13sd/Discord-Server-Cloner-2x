@@ -1,6 +1,6 @@
 import { ButtonBuilder, ButtonStyle, CheckboxBuilder, ModalBuilder, StringSelectMenuBuilder, UserSelectMenuBuilder, type Guild, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
 import { icone } from '../emojis';
-import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
+import { escrito, registrarEvento } from '../logs/registrar';
 import { buscarComprasDoCliente, lojaConfigurada, comoConectarALoja } from '../loja/ereemby';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { ehAdministrador, ehDonoDoBot, podeUsar } from '../permissoes';
@@ -36,7 +36,6 @@ import { cancelarConexao, comecarConexao, conectarPeloLink, conexaoComecada, rem
 import {
 	MAX_CAIXAS,
 	MAX_CONTAS,
-	MAX_VINCULOS,
 	acharCaixa,
 	acharConta,
 	aplicativoDe,
@@ -55,9 +54,11 @@ import {
 	type DadosDosEmails,
 	type StatusDaMensagem,
 	type Vinculo,
+	regraLigada,
 } from './dados';
-import { mensagemDoCodigo, nomeDoPedido, recusaDoPedido } from './entrega';
+import { mensagemDoCodigo, nomeDoPedido } from './entrega';
 import { ID_EML } from './ids';
+import { desligarPedido, ligarPedido } from './ligar';
 import { PROVEDORES, lerCaixa, ultimaLeitura } from './monitor';
 import { ErroDoEmail, type ProvedorId } from './provedores/comum';
 import { EXEMPLO_DE_LINK } from './provedores/site';
@@ -124,6 +125,7 @@ export function painelEmails(member: GuildMember, aviso?: string): Painel {
 			[
 				`${icone(d.ativo ? 'ligar' : 'pausar')} **Monitoramento** · ${d.ativo ? 'ligado' : 'pausado'}`,
 				`${icone('link')} **Pedidos ligados** · ${d.vinculos.filter((v) => vinculoVale(v, agora)).length}`,
+				`${icone('ticket')} **Código pela conversa do ticket** · ${regraLigada(d, 'conversa') ? 'ligado' : 'desligado'} (em **Regras**)`,
 				`${icone('historico')} **Últimas 24 horas** · ${plural(hoje.filter((r) => r.status === 'codigo').length, 'código recebido', 'códigos recebidos')}, ${plural(hoje.filter((r) => r.entrega).length, 'entregue', 'entregues')}`,
 			].join('\n'),
 		),
@@ -389,54 +391,6 @@ const modalLigarPedido = (contaId: string) =>
 		rotulo('Confirmo que o pedido é deste cliente', 'Só é preciso quando o cliente não ligou o Discord à conta da loja.').setCheckboxComponent(new CheckboxBuilder().setCustomId('confirmo').setDefault(false)),
 	);
 
-/** Liga o pedido de um cliente a uma conta, depois de conferir o pedido na loja. */
-export async function ligarPedido(guild: Guild, por: string, o: { contaId: string; clienteId: string; pedidoId: string; confirmado: boolean }): Promise<{ vinculo: Vinculo } | { erro: string }> {
-	const pedidoId = o.pedidoId.trim();
-	if (!/^ord_[A-Za-z0-9]{1,64}$/.test(pedidoId)) return { erro: 'o ID do pedido começa com ord_ e tem só letras e números' };
-	if (!lojaConfigurada()) return { erro: comoConectarALoja() };
-	const recusa = await recusaDoPedido({ pedidoId, clienteId: o.clienteId, confirmadoPelaEquipe: o.confirmado });
-	if (recusa) return { erro: `não liguei: ${recusa.replace('o seu pedido', 'o pedido').replace('à sua conta do Discord', 'ao Discord deste cliente (se você conferiu que é dele, marque a confirmação)')}` };
-	// Daqui para baixo não há espera: a conta e o limite são os de agora
-	const d = verEmails(guild.id);
-	const achada = acharConta(d, o.contaId);
-	if (!d || !achada) return { erro: 'essa conta foi removida' };
-	if (d.vinculos.some((v) => v.pedidoId === pedidoId && v.clienteId !== o.clienteId && vinculoVale(v))) return { erro: 'esse pedido já está ligado a outro cliente' };
-	const agora = Date.now();
-	const vinculo: Vinculo = {
-		id: novoId(),
-		caixaId: achada.caixa.id,
-		contaId: o.contaId,
-		clienteId: o.clienteId,
-		pedidoId,
-		confirmadoPelaEquipe: o.confirmado,
-		criadoPor: por,
-		criadoEm: agora,
-		venceEm: d.regras.dias ? agora + d.regras.dias * 86_400_000 : null,
-	};
-	const servico = nomeDoServico(d, achada.conta.servicoId);
-	mudarEmails(guild.id, (x) => {
-		// O mesmo pedido na mesma conta: renova o prazo. Os vencidos saem quando a lista enche
-		x.vinculos = x.vinculos.filter((v) => !(v.pedidoId === pedidoId && v.contaId === o.contaId));
-		if (x.vinculos.length >= MAX_VINCULOS) x.vinculos = x.vinculos.filter((v) => vinculoVale(v, agora)).slice(-(MAX_VINCULOS - 1));
-		x.vinculos.push(vinculo);
-		auditar(x, por, `Ligou o pedido ${pedidoId} de ${o.clienteId} à conta ${servico} (${achada.conta.endereco})${o.confirmado ? ', confirmando que é do cliente' : ''}`);
-	});
-	void registrarEvento(guild, 'emails.vinculo', { cor: COR_DO_LOG.bom, por, linhas: [['O que mudou', 'pedido ligado'], ['Cliente', `<@${o.clienteId}>`], ['Pedido', `\`${pedidoId}\``], ['Conta', escrito(servico, 40)]] });
-	return { vinculo };
-}
-
-function desligarPedido(guild: Guild, por: string, id: string): boolean {
-	const v = verEmails(guild.id)?.vinculos.find((x) => x.id === id);
-	if (!v) return false;
-	const { clienteId, pedidoId } = v;
-	mudarEmails(guild.id, (x) => {
-		x.vinculos = x.vinculos.filter((k) => k.id !== id);
-		auditar(x, por, `Desligou o pedido ${pedidoId} de ${clienteId}`);
-	});
-	void registrarEvento(guild, 'emails.vinculo', { cor: COR_DO_LOG.atencao, por, linhas: [['O que mudou', 'pedido desligado'], ['Cliente', `<@${clienteId}>`], ['Pedido', `\`${pedidoId}\``]] });
-	return true;
-}
-
 function telaPedidos(guild: Guild, qual: unknown, aviso?: string): Painel {
 	const d = lerEmails(guild.id);
 	const todos = [...d.vinculos].sort((a, b) => b.criadoEm - a.criadoEm);
@@ -509,7 +463,24 @@ function telaHistorico(guild: Guild, qualFiltro: string, qual: unknown): Painel 
 					: 'Nada aqui ainda.',
 			),
 		]),
-		linha(...setas((n) => `${ID_EML.historico}:${filtro}:${n}`, p, todos.length), voltarPara(ID_EML.inicio)),
+		linha(...setas((n) => `${ID_EML.historico}:${filtro}:${n}`, p, todos.length), botao(`${ID_EML.consultas}:0`, 'Consultas', { emoji: icone('email') }), voltarPara(ID_EML.inicio)),
+	);
+}
+
+function telaConsultas(guild: Guild, qual: unknown): Painel {
+	const d = lerEmails(guild.id);
+	const todas = d.consultas ?? [];
+	const p = pagina(qual, todas.length);
+	const linhas = todas
+		.slice(p * POR_PAGINA, (p + 1) * POR_PAGINA)
+		.map((c) => `${icone(c.achou ? 'sucesso' : 'info')} **Ticket #${numeroDoTicket(c.ticket)}** · <@${c.clienteId}> · <t:${segundos(c.em)}:f>\n-# ${c.servicoId ? trecho(nomeDoServico(d, c.servicoId), 30) : 'serviço não informado'} · ${trecho(c.email ?? 'sem e-mail', 60)}${c.reenvio ? ' · reenvio' : ''} · ${trecho(c.resultado, 120)}`);
+	return painel(
+		container([
+			texto(`## ${icone('email')} Consultas pelos tickets\n-# Cada vez que um cliente pediu um código na conversa. O e-mail aparece mascarado e o código não fica guardado.`),
+			separador(),
+			texto(linhas.length ? linhas.join('\n') : 'Nenhuma consulta ainda.'),
+		]),
+		linha(...setas((n) => `${ID_EML.consultas}:${n}`, p, todas.length), voltarPara(`${ID_EML.historico}:tudo:0`)),
 	);
 }
 
@@ -913,6 +884,8 @@ async function tratarBotao(i: Componente) {
 			return mostrar(i, telaHistorico(guild, a, b));
 		case ID_EML.filtro:
 			return mostrar(i, telaHistorico(guild, valor, 0));
+		case ID_EML.consultas:
+			return mostrar(i, telaConsultas(guild, a));
 		case ID_EML.auditoria:
 			return mostrar(i, telaAuditoria(guild, a));
 
@@ -943,6 +916,9 @@ async function tratarBotao(i: Componente) {
 				modal('regras', 'Regras').addLabelComponents(
 					rotulo('Códigos por hora para cada cliente', 'De 1 a 20.').setTextInputComponent(campo('hora', { max: 2, obrigatorio: true, valor: String(d.regras.porHora) })),
 					rotulo('Por quantos dias o pedido vale', 'Vale para os próximos pedidos ligados. 0 = sem prazo.').setTextInputComponent(campo('dias', { max: 4, obrigatorio: true, valor: String(d.regras.dias) })),
+					rotulo('Mandar o código pela conversa', 'A IA (ou o bot) pede o e-mail da conta e manda o código no ticket.').setCheckboxComponent(new CheckboxBuilder().setCustomId('conversa').setDefault(regraLigada(d, 'conversa'))),
+					rotulo('Ligar o pedido sozinho', 'Quando a loja registrou que entregou essa conta ao cliente.').setCheckboxComponent(new CheckboxBuilder().setCustomId('sozinho').setDefault(regraLigada(d, 'sozinho'))),
+					rotulo('Enviar códigos de recuperação de senha', 'Só de contas com um cliente. Quem recebe pode trocar a senha.').setCheckboxComponent(new CheckboxBuilder().setCustomId('recuperacao').setDefault(regraLigada(d, 'recuperacao'))),
 				),
 			);
 
@@ -1078,10 +1054,11 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		case 'regras': {
 			const porHora = lerInteiro(ler('hora'), 1, 20);
 			const dias = lerInteiro(ler('dias'), 0, 3650);
+			const [conversa, sozinho, recuperacao] = ['conversa', 'sozinho', 'recuperacao'].map((c) => marcado(i, c));
 			if (porHora === null || dias === null) return mostrar(i, painelEmails(member, ruim('os códigos por hora vão de 1 a 20, e os dias de 0 a 3650')));
 			mudarEmails(guildId, (x) => {
-				x.regras = { porHora, dias };
-				auditar(x, i.user.id, `Mudou as regras: ${porHora} por hora, ${dias || 'sem'} ${dias ? 'dias' : 'prazo'}`);
+				x.regras = { ...x.regras, porHora, dias, conversa, sozinho, recuperacao };
+				auditar(x, i.user.id, `Mudou as regras: ${porHora} por hora, ${dias || 'sem'} ${dias ? 'dias' : 'prazo'}, pela conversa ${conversa ? 'sim' : 'não'}, ligar sozinho ${sozinho ? 'sim' : 'não'}, recuperação ${recuperacao ? 'sim' : 'não'}`);
 			});
 			return mostrar(i, painelEmails(member, bom('Regras salvas.')));
 		}

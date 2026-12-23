@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Client, Guild } from 'discord.js';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { cifrar, decifrar } from '../util/cofre';
-import { acharCaixa, aplicativoDe, lerAutorizacao, mudarEmails, registrarNoHistorico, salvarAutorizacao, servicosDe, servidoresComEmails, verEmails, type Caixa, type Conexao, type DadosDosEmails, type Registro } from './dados';
+import { acharCaixa, aplicativoDe, lerAutorizacao, mudarEmails, registrarNoHistorico, salvarAutorizacao, servicosDe, servidoresComEmails, verEmails, type Caixa, type Conexao, type DadosDosEmails, type Registro, regraLigada, vinculosDaConta } from './dados';
 import { lerVersoes, mensagemAutentica } from './leitor';
 import { ErroDoEmail, type MensagemLida, type Provedor, type ProvedorId } from './provedores/comum';
 import { google } from './provedores/google';
@@ -161,7 +161,9 @@ export function avaliarMensagem(d: Readonly<DadosDosEmails>, caixa: Readonly<Cai
 	const conta = caixa.contas.find((c) => c.servicoId === servico.id && m.para.includes(c.endereco));
 	if (!conta) return { registro, codigo: null };
 	registro.contaId = conta.id;
-	const lida = lerVersoes(servico, m.assunto, m.corpos);
+	// Numa conta dividida, quem troca a senha tira o acesso dos outros: aí continua só com a equipe
+	const recuperacao = regraLigada(d, 'recuperacao') && new Set(vinculosDaConta(d, conta.id).map((v) => v.clienteId)).size <= 1;
+	const lida = lerVersoes(servico, m.assunto, m.corpos, recuperacao);
 	registro.status = lida.tipo;
 	return { registro, codigo: lida.tipo === 'codigo' ? { valor: lida.codigo, minutos: lida.minutos } : null };
 }

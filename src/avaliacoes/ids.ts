@@ -18,15 +18,13 @@ export const ID_AVS = {
 	/** Tira a chave pública (depois do "tem certeza?"). */
 	chaveTirar: 'avs:chavetirar',
 	previa: 'avs:previa',
-	/** O painel "Personalizar": formato, cor e textos da mensagem. */
+	/** O painel "Personalizar": formato, topo e textos da mensagem. */
 	personalizar: 'avs:pers',
 	formato: 'avs:pers:formato',
-	/** Liga e desliga a arte de feedback. */
-	arte: 'avs:pers:arte',
-	banner: 'avs:pers:banner',
+	/** Menu do que vai em cima da avaliação. */
+	topo: 'avs:pers:topo',
 	resposta: 'avs:pers:resposta',
 	divisores: 'avs:pers:divisores',
-	cor: 'avs:pers:cor',
 	textos: 'avs:pers:textos',
 	/** O texto do botão que leva para o produto. */
 	botao: 'avs:pers:botao',
@@ -39,4 +37,4 @@ export const ID_AVS = {
 	ultimas: 'avs:ultimas',
 } as const;
 
-export const MODAL_AVS = { chave: 'avs:m:chave', cor: 'avs:m:cor', textos: 'avs:m:textos', botao: 'avs:m:botao' } as const;
+export const MODAL_AVS = { chave: 'avs:m:chave', textos: 'avs:m:textos', botao: 'avs:m:botao' } as const;

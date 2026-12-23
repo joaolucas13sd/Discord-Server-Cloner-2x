@@ -6,6 +6,7 @@ import { ESPERA_CHAMAR, chamarEquipe, ehDaEquipe, estaFechando, mudarTicket } fr
 import { acharOpcao, acharPainel, numeroDoTicket, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
 import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, container, linha, lista, opcao, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { acharCaixa, acharConta, emailsEmUso, nomeDoServico, verEmails, vinculosDaConta, vinculosDoCliente, type Vinculo } from './dados';
+import { linhaDoCodigo } from './esconder';
 import { ID_COD } from './ids';
 import { simples } from './leitor';
 import { lerParaQuemEspera, pegarCodigo, precisaDaEquipe, temCodigo, type CodigoEntregue } from './monitor';
@@ -35,7 +36,7 @@ export const nomeDoPedido = (pedidoId: string) => `#${codigoCurto(pedidoId)}`;
 
 const tela = (itens: ItemDoContainer[], cor?: number) => painel(container(itens, cor ?? corDoTema()));
 const recado = (conteudo: string, ...botoes: Parameters<typeof linha>) => tela(botoes.length ? [texto(conteudo), linha(...botoes)] : [texto(conteudo)], COR_ATENCAO);
-const botaoEquipe = () => botao(ID_COD.equipe, 'Falar com a equipe', { emoji: icone('suporte') });
+export const botaoEquipe = () => botao(ID_COD.equipe, 'Falar com a equipe', { emoji: icone('suporte') });
 const botaoDeNovo = (v: Pick<Vinculo, 'id'>, rotulo = 'Verificar de novo') => botao(`${ID_COD.de}:${v.id}`, rotulo, { estilo: ButtonStyle.Primary, emoji: icone('repetir') });
 
 // ---------- O pedido na loja ----------
@@ -112,7 +113,7 @@ const telaDoCodigo = (servico: string, c: CodigoEntregue, v: Vinculo, some: numb
 	tela([
 		texto(`## ${icone('sucesso')} Código de verificação\n**Serviço:** ${trecho(servico, 40)}\n**Pedido:** ${nomeDoPedido(v.pedidoId)}`),
 		separador(),
-		texto(`# \`${c.codigo}\``),
+		texto(linhaDoCodigo(c.codigo)),
 		texto(
 			[
 				`Utilize o código antes que ele expire.`,
@@ -138,7 +139,7 @@ const telaNaoChegou = (servico: string, v: Vinculo) =>
 
 // ---------- Procurar e entregar ----------
 
-type Quem = { guild: Guild; ticket: Readonly<Ticket>; clienteId: string };
+export type Quem = { guild: Guild; ticket: Readonly<Ticket>; clienteId: string };
 
 const recusou = (q: Quem, v: Vinculo, motivo: string) =>
 	void registrarEvento(q.guild, 'emails.recusado', {
@@ -181,79 +182,120 @@ async function mostrarCodigo(i: Componente, p: Painel, v: Vinculo, some: number)
 	naTela.set(id, relogio);
 }
 
-async function procurar(i: Componente, q: Quem, v: Vinculo) {
+/** O que a busca de um código deu. */
+export type Busca =
+	| { tipo: 'codigo'; codigo: CodigoEntregue }
+	| { tipo: 'sem_conta' | 'pausada' | 'ja_procurando' | 'conta_ocupada' | 'limite' | 'equipe' | 'sem_acesso' | 'nao_chegou' }
+	| { tipo: 'recusado'; motivo: string };
+
+interface OpcoesDaBusca {
+	/** Vou começar a olhar a caixa (daqui para a frente pode demorar). */
+	comecou: () => Promise<unknown>;
+	achou?: () => Promise<unknown>;
+	/** Só o que chegou depois disto. */
+	depoisDe?: number;
+	/** Sem código novo, serve o que este cliente já recebeu e ainda vale. */
+	repetir: boolean;
+}
+
+/**
+ * Procura o código da conta deste vínculo e entrega o mais novo a este cliente. Confere o pedido antes e depois da
+ * espera. Quem chama mostra o resultado.
+ */
+export async function buscarCodigo(q: Quem, v: Vinculo, o: OpcoesDaBusca): Promise<Busca> {
 	const guildId = q.guild.id;
 	const d = verEmails(guildId);
 	const achada = acharConta(d, v.contaId);
-	if (!d || !achada) return mostrarSo(i, recado(`${icone('aviso')} Essa conta não está mais disponível. A equipe pode ajudar você.`, botaoEquipe()));
-	const servico = nomeDoServico(d, achada.conta.servicoId);
+	if (!d || !achada) return { tipo: 'sem_conta' };
 	const { caixa } = achada;
-	if (!d.ativo || !caixa.ativa) return mostrarSo(i, recado(`${icone('pausar')} A busca de códigos do ${trecho(servico, 40)} está pausada agora. A equipe pode ajudar você.`, botaoEquipe()));
-
+	if (!d.ativo || !caixa.ativa) return { tipo: 'pausada' };
 	const daPessoa = `p:${guildId}:${q.clienteId}`;
 	const daConta = `c:${v.contaId}`;
-	if (procurando.has(daPessoa)) return mostrarSo(i, recado(`${icone('ampulheta')} Já estou procurando um código para você. Aguarde essa busca terminar.`));
-	if (procurando.has(daConta)) return mostrarSo(i, recado(`${icone('relogio')} Outro pedido desta conta está sendo atendido agora. Tente de novo em um minuto, antes de pedir o código no serviço.`, botaoDeNovo(v)));
-	if (entreguesNaHora(guildId, q.clienteId) >= d.regras.porHora || passouDasBuscas(daPessoa)) {
-		recusou(q, v, 'passou do limite de códigos por hora');
-		return mostrarSo(i, recado(`${icone('limite')} Você chegou ao limite de códigos por hora. Tente mais tarde ou fale com a equipe.`, botaoEquipe()));
-	}
+	if (procurando.has(daPessoa)) return { tipo: 'ja_procurando' };
+	if (procurando.has(daConta)) return { tipo: 'conta_ocupada' };
+	if (entreguesNaHora(guildId, q.clienteId) >= d.regras.porHora || passouDasBuscas(daPessoa)) return { tipo: 'limite' };
 
 	procurando.add(daPessoa);
 	procurando.add(daConta);
 	try {
 		const pedidoEm = Date.now();
 		const dividida = vinculosDaConta(d, v.contaId).some((x) => x.clienteId !== q.clienteId);
-		// Nunca o que chegou antes de o pedido ser ligado: pode ser de quem usou a conta antes
-		const desde = Math.max(v.criadoEm, pedidoEm - (dividida ? ANTES_SE_DIVIDIDA : ANTES_DO_PEDIDO));
-		await mostrarSo(i, telaProcurando(servico, v));
-		const recusar = async (motivo: string) => {
-			recusou(q, v, motivo);
-			await mostrarSo(i, recado(`${icone('aviso')} Não posso enviar o código: ${motivo}.`, botaoDeNovo(v), botaoEquipe()));
-		};
+		// Nunca o que chegou antes de a conta ser deste cliente: pode ser de quem usou a conta antes
+		const desde = Math.max(v.desde ?? v.criadoEm, o.depoisDe ?? 0, pedidoEm - (dividida ? ANTES_SE_DIVIDIDA : ANTES_DO_PEDIDO));
+		await o.comecou();
 		const antes = await recusaDoPedido(v);
-		if (antes) return await recusar(antes);
+		if (antes) return { tipo: 'recusado', motivo: antes };
 
-		while (!temCodigo(guildId, v.contaId, desde)) {
+		for (;;) {
+			// Olho a caixa mesmo já tendo um código na memória: pode ter chegado um mais novo
 			await lerParaQuemEspera(guildId, caixa.id);
 			if (temCodigo(guildId, v.contaId, desde)) break;
-			if (precisaDaEquipe(guildId, v.contaId, desde)) {
-				return await mostrarSo(i, recado(`${icone('aviso')} Chegou uma mensagem do ${trecho(servico, 40)} que só a equipe pode conferir. Chame a equipe para continuar.`, botaoDeNovo(v), botaoEquipe()));
-			}
-			if (acharCaixa(verEmails(guildId), caixa.id)?.conexao.estado === 'reconectar') {
-				return await mostrarSo(i, recado(`${icone('sem_link')} Estou sem acesso à caixa desta conta agora. A equipe já foi avisada e pode ajudar você.`, botaoEquipe()));
-			}
+			if (precisaDaEquipe(guildId, v.contaId, desde)) return { tipo: 'equipe' };
+			if (acharCaixa(verEmails(guildId), caixa.id)?.conexao.estado === 'reconectar') return { tipo: 'sem_acesso' };
 			if (Date.now() - pedidoEm + esperaDoCodigo.passo > esperaDoCodigo.max) break;
 			await dormir(esperaDoCodigo.passo);
 		}
 
-		const chegou = temCodigo(guildId, v.contaId, desde);
-		if (chegou) {
-			await mostrarSo(i, telaAchou());
+		if (temCodigo(guildId, v.contaId, desde)) {
+			await o.achou?.();
 			// Muita coisa pode ter mudado na espera: o ligamento, o prazo, o ticket e o pedido na loja
 			const agora = await recusaDoPedido(v);
-			if (agora) return await recusar(agora);
+			if (agora) return { tipo: 'recusado', motivo: agora };
 		}
 		const valeAinda = vinculosDoCliente(verEmails(guildId), q.clienteId).some((x) => x.id === v.id && x.contaId === v.contaId) && ticketDoCanal(guildId, q.ticket.canalId)?.donoId === q.clienteId;
-		if (!valeAinda) return await recusar('o seu acesso a esta conta terminou');
-		const c = pegarCodigo(guildId, v.contaId, { id: q.clienteId, pedidoId: v.pedidoId }, desde, { repetir: true });
-		if (!c) return await mostrarSo(i, telaNaoChegou(servico, v));
-		const some = Math.min(c.venceEm, Date.now() + MOSTRAR_POR);
-		await mostrarCodigo(i, telaDoCodigo(servico, c, v, some), v, some);
-		if (!c.repetido) {
+		if (!valeAinda) return { tipo: 'recusado', motivo: 'o seu acesso a esta conta terminou' };
+		const codigo = pegarCodigo(guildId, v.contaId, { id: q.clienteId, pedidoId: v.pedidoId }, desde, { repetir: o.repetir });
+		return codigo ? { tipo: 'codigo', codigo } : { tipo: 'nao_chegou' };
+	} finally {
+		procurando.delete(daPessoa);
+		procurando.delete(daConta);
+	}
+}
+
+/** Até quando o código fica na tela. */
+export const escondeEm = (c: CodigoEntregue) => Math.min(c.venceEm, Date.now() + MOSTRAR_POR);
+
+/** Pelo botão: tudo só na tela de quem clicou. */
+async function procurar(i: Componente, q: Quem, v: Vinculo) {
+	const d = verEmails(q.guild.id);
+	const servico = nomeDoServico(d, acharConta(d, v.contaId)?.conta.servicoId ?? '');
+	const nome = trecho(servico, 40);
+	const r = await buscarCodigo(q, v, { comecou: () => mostrarSo(i, telaProcurando(servico, v)), achou: () => mostrarSo(i, telaAchou()), repetir: true });
+	switch (r.tipo) {
+		case 'sem_conta':
+			return mostrarSo(i, recado(`${icone('aviso')} Essa conta não está mais disponível. A equipe pode ajudar você.`, botaoEquipe()));
+		case 'pausada':
+			return mostrarSo(i, recado(`${icone('pausar')} A busca de códigos do ${nome} está pausada agora. A equipe pode ajudar você.`, botaoEquipe()));
+		case 'ja_procurando':
+			return mostrarSo(i, recado(`${icone('ampulheta')} Já estou procurando um código para você. Aguarde essa busca terminar.`));
+		case 'conta_ocupada':
+			return mostrarSo(i, recado(`${icone('relogio')} Outro pedido desta conta está sendo atendido agora. Tente de novo em um minuto, antes de pedir o código no serviço.`, botaoDeNovo(v)));
+		case 'limite':
+			recusou(q, v, 'passou do limite de códigos por hora');
+			return mostrarSo(i, recado(`${icone('limite')} Você chegou ao limite de códigos por hora. Tente mais tarde ou fale com a equipe.`, botaoEquipe()));
+		case 'recusado':
+			recusou(q, v, r.motivo);
+			return mostrarSo(i, recado(`${icone('aviso')} Não posso enviar o código: ${r.motivo}.`, botaoDeNovo(v), botaoEquipe()));
+		case 'equipe':
+			return mostrarSo(i, recado(`${icone('aviso')} Chegou uma mensagem do ${nome} que só a equipe pode conferir. Chame a equipe para continuar.`, botaoDeNovo(v), botaoEquipe()));
+		case 'sem_acesso':
+			return mostrarSo(i, recado(`${icone('sem_link')} Estou sem acesso à caixa desta conta agora. A equipe já foi avisada e pode ajudar você.`, botaoEquipe()));
+		case 'nao_chegou':
+			return mostrarSo(i, telaNaoChegou(servico, v));
+		case 'codigo': {
+			const some = escondeEm(r.codigo);
+			await mostrarCodigo(i, telaDoCodigo(servico, r.codigo, v, some), v, some);
+			if (r.codigo.repetido) return;
 			void registrarEvento(q.guild, 'emails.entregue', {
 				cor: COR_DO_LOG.bom,
 				pessoa: i.user,
 				linhas: [
-					['Serviço', trecho(servico, 40)],
+					['Serviço', nome],
 					['Pedido', `\`${v.pedidoId}\``],
 					['Ticket', `#${numeroDoTicket(q.ticket.numero)} · <#${q.ticket.canalId}>`],
 				],
 			});
 		}
-	} finally {
-		procurando.delete(daPessoa);
-		procurando.delete(daConta);
 	}
 }
 
@@ -267,26 +309,32 @@ async function chamar(i: Componente, q: Quem) {
 	await chamarEquipe(q.guild, q.ticket.canalId, 'pediu-humano', `<@${q.clienteId}> precisa de ajuda com um código de verificação.`);
 }
 
-/** Os botões do cliente ("cod:"). */
-export async function tratarEntrega(i: Interacao): Promise<boolean> {
-	if (!i.customId.startsWith('cod:')) return false;
-	if (i.isModalSubmit()) return true;
+/** Quem clicou é o dono deste ticket, e ele está aberto? Se não, explica (só para quem clicou) e devolve null. */
+export async function donoDoTicket(i: Componente): Promise<Quem | null> {
 	const ticket = i.channelId ? ticketDoCanal(i.guildId, i.channelId) : undefined;
 	if (!ticket) {
 		await mostrarSo(i, recado(`${icone('ticket')} Este botão só funciona dentro do seu ticket de atendimento.`));
-		return true;
+		return null;
 	}
 	if (i.user.id !== ticket.donoId) {
 		const o = acharOpcao(acharPainel(verTickets(i.guildId) as DadosTickets, ticket.painelId), ticket.opcaoId);
 		const daEquipe = ehDaEquipe(i.member, o);
 		await mostrarSo(i, recado(daEquipe ? `${icone('cadeado')} Só o cliente deste ticket recebe o código. Para ligar o pedido dele a uma conta, use **Painel Staff → Conta e códigos**.` : `${icone('cadeado')} Só quem abriu este ticket pode pedir o código.`));
-		return true;
+		return null;
 	}
 	if (estaFechando(ticket.canalId)) {
 		await mostrarSo(i, recado(`${icone('cadeado')} Este ticket está sendo fechado. Abra outro para pedir o código.`));
-		return true;
+		return null;
 	}
-	const q: Quem = { guild: i.guild, ticket, clienteId: i.user.id };
+	return { guild: i.guild, ticket, clienteId: i.user.id };
+}
+
+/** Os botões do cliente ("cod:"). */
+export async function tratarEntrega(i: Interacao): Promise<boolean> {
+	if (!i.customId.startsWith('cod:')) return false;
+	if (i.isModalSubmit()) return true;
+	const q = await donoDoTicket(i);
+	if (!q) return true;
 	if (i.customId === ID_COD.equipe) {
 		await chamar(i, q);
 		return true;

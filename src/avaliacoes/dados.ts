@@ -21,32 +21,39 @@ export interface TextosDosFeedbacks {
 }
 
 export const PADRAO_TEXTOS_FEEDBACKS: Readonly<TextosDosFeedbacks> = {
-	cabecalho: '## {coracoes}\n### {avaliacao}\n{cliente} comprou na **{loja}** e deixou sua avaliação.',
-	comentario: '{icone_comentario} **O que achou da compra**\n{comentario}',
+	cabecalho: '## {estrelas}\n{cliente} avaliou **{nome_produto}**\n-# {avaliacao} · {data}',
+	comentario: '{comentario}',
 	resposta: '**{icone_loja} Resposta da loja**',
 	rodape: '',
 	extra: '',
 };
-export const PADRAO_BOTAO_DOS_FEEDBACKS = 'Comprar Agora';
+export const PADRAO_BOTAO_DOS_FEEDBACKS = 'VER PRODUTO';
+/** O botão quando o produto não está mais no site: leva para a loja, e o texto diz isso. */
+export const BOTAO_DA_LOJA = 'VER A LOJA';
 
 /** Muda quando os textos de fábrica mudam: quem nunca editou passa para os novos. */
-export const VERSAO_DO_VISUAL = 2;
+export const VERSAO_DO_VISUAL = 3;
 /** Os textos de fábrica de antes, que ficaram guardados quando alguém salvou o Personalizar sem mudar os textos. */
-const TEXTOS_DE_ANTES: Partial<TextosDosFeedbacks> = {
-	cabecalho: '## {coracoes}\n{cliente} avaliou **{loja}**',
-	comentario: '{comentario}',
-	rodape: '{icone_data} {data} | {icone_produto} Produto: {produto}',
+const TEXTOS_DE_ANTES: Partial<Record<keyof TextosDosFeedbacks, readonly string[]>> = {
+	cabecalho: ['## {coracoes}\n{cliente} avaliou **{loja}**', '## {coracoes}\n### {avaliacao}\n{cliente} comprou na **{loja}** e deixou sua avaliação.'],
+	comentario: ['{icone_comentario} **O que achou da compra**\n{comentario}'],
+	rodape: ['{icone_data} {data} | {icone_produto} Produto: {produto}'],
 };
+const BOTAO_DE_ANTES = 'Comprar Agora';
+
+/** O que vai em cima da avaliação. */
+export const TOPOS = ['feedback', 'parado', 'arte', 'produto', 'nenhum'] as const;
+export type TopoDosFeedbacks = (typeof TOPOS)[number];
 
 /** Como a mensagem aparece. */
 export interface VisualDosFeedbacks {
 	/** "caixa" = dentro da embed, com a barra de cor; "simples" = solta no canal, sem a embed. */
 	formato: 'caixa' | 'simples';
-	/** A cor da barra: a principal do banner do produto (null) ou uma fixa. */
-	cor: number | null;
-	/** A arte da loja com a avaliação escrita (no lugar do banner, do cabeçalho e do comentário). */
-	arte: boolean;
-	mostrarBanner: boolean;
+	/**
+	 * O banner "Mais um FEEDBACK" (com o brilho, ou parado), a arte com a avaliação escrita (no lugar do
+	 * cabeçalho e do comentário), o banner do produto ou nada.
+	 */
+	topo: TopoDosFeedbacks;
 	mostrarResposta: boolean;
 	/** As linhas que separam as partes. */
 	divisores: boolean;
@@ -59,9 +66,7 @@ export interface VisualDosFeedbacks {
 
 export const padraoVisual = (): VisualDosFeedbacks => ({
 	formato: 'caixa',
-	cor: null,
-	arte: true,
-	mostrarBanner: true,
+	topo: 'feedback',
 	mostrarResposta: true,
 	divisores: true,
 	textos: { ...PADRAO_TEXTOS_FEEDBACKS },
@@ -69,13 +74,19 @@ export const padraoVisual = (): VisualDosFeedbacks => ({
 	versao: VERSAO_DO_VISUAL,
 });
 
-/** O visual salvo, completo (o que faltar vem do padrão, e um texto de fábrica antigo vira o de agora). */
+/**
+ * O visual salvo, completo (o que faltar vem do padrão). O de antes da versão 3 passa para o banner de
+ * feedback, e o que era de fábrica nele vira o de agora; o que alguém editou continua.
+ */
 export function visualDe(cfg: { visual?: Partial<VisualDosFeedbacks> }): VisualDosFeedbacks {
-	const textos: TextosDosFeedbacks = { ...PADRAO_TEXTOS_FEEDBACKS, ...cfg.visual?.textos };
-	if ((cfg.visual?.versao ?? 1) < VERSAO_DO_VISUAL) {
-		for (const k of Object.keys(TEXTOS_DE_ANTES) as (keyof TextosDosFeedbacks)[]) if (textos[k] === TEXTOS_DE_ANTES[k]) textos[k] = PADRAO_TEXTOS_FEEDBACKS[k];
+	const p = padraoVisual();
+	const { formato = p.formato, topo = p.topo, mostrarResposta = p.mostrarResposta, divisores = p.divisores, botao = p.botao, versao = 1 } = cfg.visual ?? {};
+	const v: VisualDosFeedbacks = { formato, topo: TOPOS.includes(topo) ? topo : p.topo, mostrarResposta, divisores, textos: { ...p.textos, ...cfg.visual?.textos }, botao, versao: VERSAO_DO_VISUAL };
+	if (versao < VERSAO_DO_VISUAL) {
+		for (const k of Object.keys(TEXTOS_DE_ANTES) as (keyof TextosDosFeedbacks)[]) if (TEXTOS_DE_ANTES[k]!.includes(v.textos[k])) v.textos[k] = PADRAO_TEXTOS_FEEDBACKS[k];
+		if (botao === BOTAO_DE_ANTES) v.botao = p.botao;
 	}
-	return { ...padraoVisual(), ...cfg.visual, textos, versao: VERSAO_DO_VISUAL };
+	return v;
 }
 
 export interface ConfigAvaliacoes {
@@ -89,7 +100,7 @@ export interface ConfigAvaliacoes {
 	mostrarFotos: boolean;
 	/** O nome e a foto públicos de quem avaliou (as anônimas nunca mostram). */
 	mostrarCliente: boolean;
-	/** Formato, cor e textos da mensagem (Personalizar). */
+	/** Formato, topo e textos da mensagem (Personalizar). */
 	visual?: Partial<VisualDosFeedbacks>;
 	/** Desde quando (ms) está ligado. */
 	desde: number | null;

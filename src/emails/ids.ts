@@ -10,6 +10,8 @@ export const ID_COD = {
 	/** cod:de:<vínculo> */
 	de: 'cod:de',
 	equipe: 'cod:equipe',
+	/** No código mandado pela conversa do ticket: cod:outro:<vínculo> */
+	outro: 'cod:outro',
 } as const;
 
 export const ID_EML = {
@@ -53,6 +55,8 @@ export const ID_EML = {
 	/** eml:hist:<filtro>:<página> */
 	historico: 'eml:hist',
 	filtro: 'eml:filtro',
+	/** eml:consultas:<página> */
+	consultas: 'eml:consultas',
 	/** eml:aud:<página> */
 	auditoria: 'eml:aud',
 

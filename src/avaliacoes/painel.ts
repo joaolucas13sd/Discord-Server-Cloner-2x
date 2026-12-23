@@ -37,9 +37,10 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { corHex, explicarErro, lerCorHex } from '../util/validacao';
+import { explicarErro } from '../util/validacao';
 import { MAX_ULTIMAS, atualizarPostadas, avaliacoesRecentes, completarAutor, contextoDasAvaliacoes, erroDaLeituraAtual, fonteDosFeedbacks, liberadosDo, ligarAvaliacoes, pendenciasDosFeedbacks, podeAnexarNoCanal, postarUltimas, apressarPendentes } from './canal';
 import {
+	BOTAO_DA_LOJA,
 	PADRAO_BOTAO_DOS_FEEDBACKS,
 	PADRAO_TEXTOS_FEEDBACKS,
 	lerAvaliacoesDoServidor,
@@ -48,6 +49,7 @@ import {
 	visualDe,
 	type ConfigAvaliacoes,
 	type TextosDosFeedbacks,
+	type TopoDosFeedbacks,
 	type VisualDosFeedbacks,
 } from './dados';
 import { enderecoDoWebhook } from './webhook';
@@ -122,7 +124,7 @@ export function painelAvaliacoes(guild: Guild, aviso?: string): Painel {
 	const falta = pendenciasDosFeedbacks(guild, cfg);
 	const topo = [
 		`## ${icone('estrela_cheia')} Feedbacks do site`,
-		'-# Cada avaliação nova aprovada na loja vira uma mensagem no canal escolhido, com a arte do Kiro (quem avaliou, as estrelas, o produto e o comentário), as fotos do cliente e o botão **Comprar Agora**, que leva para o mesmo produto. Em **Personalizar** dá para trocar a arte pela mensagem de texto.',
+		'-# Cada avaliação nova aprovada na loja vira uma mensagem no canal escolhido, com o banner de feedback, as estrelas, quem avaliou (com a foto), o produto, o comentário e o botão **VER PRODUTO**, que abre a página do que a pessoa comprou. As cores são sempre as da marca.',
 	];
 	if (aviso) topo.push(aviso);
 
@@ -199,11 +201,20 @@ export function painelAvaliacoes(guild: Guild, aviso?: string): Painel {
 
 // ---------- Personalizar ----------
 
-/** O painel "Personalizar": formato, partes, cor e textos da mensagem. */
+/** O que dá para escolher para cima da avaliação. */
+const NOMES_DOS_TOPOS: readonly { id: TopoDosFeedbacks; nome: string; descricao: string }[] = [
+	{ id: 'feedback', nome: 'Banner de Feedback com brilho', descricao: 'O banner da loja, com um brilho discreto passando' },
+	{ id: 'parado', nome: 'Banner de Feedback parado', descricao: 'O mesmo banner, sem animação' },
+	{ id: 'arte', nome: 'Arte com a avaliação escrita', descricao: 'O nome, a nota e o comentário dentro da imagem' },
+	{ id: 'produto', nome: 'Banner do produto', descricao: 'A foto do produto na loja' },
+	{ id: 'nenhum', nome: 'Sem imagem', descricao: 'Só a avaliação' },
+];
+
+/** O painel "Personalizar": o que vai em cima, formato, partes e textos da mensagem. */
 export function painelPersonalizar(guild: Guild, aviso?: string): Painel {
 	const cfg = lerAvaliacoesDoServidor(guild.id);
 	const v = visualDe(cfg);
-	const semAnexo = v.arte && !!canalDeTexto(guild, cfg.canalId) && !podeAnexarNoCanal(guild, cfg.canalId);
+	const semAnexo = ['feedback', 'parado', 'arte'].includes(v.topo) && !!canalDeTexto(guild, cfg.canalId) && !podeAnexarNoCanal(guild, cfg.canalId);
 	const topo = [`## ${icone('aparencia')} Personalizar feedbacks`, '-# Vale para as próximas mensagens. Toque em **Prévia** para ver como fica e em **Atualizar** para mudar também as que já estão no canal.'];
 	if (aviso) topo.push(aviso);
 	const editados = (Object.keys(PADRAO_TEXTOS_FEEDBACKS) as (keyof TextosDosFeedbacks)[]).filter((k) => v.textos[k] !== PADRAO_TEXTOS_FEEDBACKS[k]).length;
@@ -213,36 +224,21 @@ export function painelPersonalizar(guild: Guild, aviso?: string): Painel {
 		container([
 			texto(topo.join('\n')),
 			separador(),
+			texto(`${icone('imagem')} **O que vai em cima da avaliação**${semAnexo ? `\n-# ${icone('aviso')} Falta a permissão **Anexar arquivos** no canal: até lá, sai o banner do produto.` : ''}`),
+			linha(lista(ID_AVS.topo, ...NOMES_DOS_TOPOS.map((t) => opcao(t.id, t.nome, { descricao: t.descricao, padrao: v.topo === t.id })))),
 			secao(
-				v.arte
-					? `${icone('estrela_cheia')} **Arte de feedback:** ligada\n-# ${semAnexo ? `${icone('aviso')} Falta a permissão **Anexar arquivos** no canal: até lá, os feedbacks saem sem a arte.` : 'O nome, as estrelas, o produto e o comentário saem na imagem. O que não couber nela vai escrito embaixo.'}`
-					: `${icone('estrela_cheia')} **Arte de feedback:** desligada\n-# Os feedbacks saem em texto, com o banner do produto.`,
-				botao(ID_AVS.arte, v.arte ? 'Desligar' : 'Ligar', { emoji: icone('imagem'), estilo: v.arte ? ButtonStyle.Secondary : ButtonStyle.Success }),
-			),
-			secao(
-				caixa ? `${icone('container')} **Formato:** na embed\n-# A mensagem fica dentro da caixa, com a barra de cor do lado.` : `${icone('container')} **Formato:** sem embed\n-# O banner e os textos ficam soltos no canal, sem a caixa e sem a barra.`,
+				caixa ? `${icone('container')} **Formato:** na embed\n-# A mensagem fica dentro da caixa, com a barra roxa da marca do lado.` : `${icone('container')} **Formato:** sem embed\n-# O banner e os textos ficam soltos no canal, sem a caixa e sem a barra.`,
 				botao(ID_AVS.formato, caixa ? 'Tirar da embed' : 'Colocar na embed', { emoji: icone('embed') }),
 			),
-			secao(
-				!caixa
-					? `${icone('aparencia')} **Cor da barra:** só na embed`
-					: v.cor === null
-						? v.arte
-							? `${icone('aparencia')} **Cor da barra:** o roxo da arte`
-							: `${icone('aparencia')} **Cor da barra:** a principal do banner do produto\n-# Muda sozinha em cada feedback. Se o banner não der para ler, vale a cor do tema.`
-						: `${icone('aparencia')} **Cor da barra:** fixa em ${corHex(v.cor)}`,
-				botao(ID_AVS.cor, 'Mudar cor', { emoji: icone('editar'), desativado: !caixa }),
-			),
-			secao(`${icone('imagem')} **Banner do produto:** ${v.arte ? 'só sem a arte' : v.mostrarBanner ? 'aparece' : 'escondido'}`, botao(ID_AVS.banner, mostrarOuNao(v.mostrarBanner), { emoji: icone(v.mostrarBanner ? 'cadeado' : 'olho'), desativado: v.arte })),
 			secao(`${icone('loja')} **Resposta da loja:** ${v.mostrarResposta ? 'aparece' : 'escondida'}`, botao(ID_AVS.resposta, mostrarOuNao(v.mostrarResposta), { emoji: icone(v.mostrarResposta ? 'cadeado' : 'olho') })),
 			secao(`${icone('texto')} **Linhas entre as partes:** ${v.divisores ? 'aparecem' : 'escondidas'}`, botao(ID_AVS.divisores, mostrarOuNao(v.divisores), { emoji: icone(v.divisores ? 'cadeado' : 'olho') })),
 			separador(),
 			secao(
-				`${icone('editar')} **Textos da mensagem** · ${editados ? plural(editados, 'editado', 'editados') : 'os de fábrica'}\n-# O cabeçalho, o comentário, a resposta, o rodapé e um texto a mais no fim.${v.arte ? ' Com a arte, o cabeçalho e o comentário só aparecem embaixo dela se você editar.' : ''}`,
+				`${icone('editar')} **Textos da mensagem** · ${editados ? plural(editados, 'editado', 'editados') : 'os de fábrica'}\n-# O cabeçalho, o comentário, a resposta, o rodapé e um texto a mais no fim.${v.topo === 'arte' ? ' Com a arte, o cabeçalho e o comentário só aparecem embaixo dela se você editar.' : ''}`,
 				botao(ID_AVS.textos, 'Editar textos', { emoji: icone('editar') }),
 			),
 			secao(
-				`${icone('carrinho')} **Botão do produto:** ${v.botao ? `**${trecho(v.botao, 40)}**` : 'escondido'}\n-# Leva para a página do mesmo produto que o cliente comprou (ou para a loja, se ele saiu do site).`,
+				`${icone('carrinho')} **Botão do produto:** ${v.botao ? `**${trecho(v.botao, 40)}**` : 'escondido'}\n-# Leva para a página do produto que o cliente comprou. Se ele saiu do site, vira **${BOTAO_DA_LOJA}** e leva para a loja.`,
 				botao(ID_AVS.botao, 'Editar botão', { emoji: icone('editar') }),
 			),
 			secao(
@@ -258,15 +254,6 @@ export function painelPersonalizar(guild: Guild, aviso?: string): Painel {
 	);
 }
 
-function modalCor(v: VisualDosFeedbacks) {
-	return new ModalBuilder()
-		.setCustomId(MODAL_AVS.cor)
-		.setTitle('Cor da barra')
-		.addLabelComponents(
-			rotulo('Cor fixa (código hex)', v.arte ? 'Deixe vazio para usar o roxo da arte.' : 'Deixe vazio para usar a cor principal do banner de cada produto.').setTextInputComponent(campo('hex', { dica: '#A855F7', max: 7, valor: v.cor === null ? undefined : corHex(v.cor) })),
-		);
-}
-
 /** Tamanho de cada texto no formulário. */
 const MAX_TEXTO_EDITADO = 400;
 
@@ -277,10 +264,10 @@ function modalTextos(v: VisualDosFeedbacks) {
 		.setTitle('Textos dos feedbacks')
 		.addLabelComponents(
 			// Os nomes das variáveis cabem na descrição de cada campo (até 100 caracteres)
-			rotulo('Cabeçalho', '{coracoes} {estrelas} {nota} {avaliacao} {cliente} {loja} {produto} {data}').setTextInputComponent(c('cabecalho', 'Vazio = sem cabeçalho')),
+			rotulo('Cabeçalho', '{estrelas} {nota} {avaliacao} {cliente} {nome_produto} {data} {loja} {coracoes}').setTextInputComponent(c('cabecalho', 'Vazio = sem cabeçalho')),
 			rotulo('Comentário', '{comentario} é o que o cliente escreveu, em citação. {icone_comentario}').setTextInputComponent(c('comentario', 'Vazio = sem o comentário')),
 			rotulo('Título da resposta da loja', '{icone_loja} {loja}').setTextInputComponent(c('resposta', 'Vazio = só a resposta')),
-			rotulo('Rodapé', '{icone_data} {data} {icone_produto} {produto} {loja} {nota}').setTextInputComponent(c('rodape', 'Vazio = sem rodapé')),
+			rotulo('Rodapé', '{icone_data} {data} {icone_produto} {produto} (com link) {loja} {nota}').setTextInputComponent(c('rodape', 'Vazio = sem rodapé')),
 			rotulo('Texto a mais no fim', 'Aceita as mesmas variáveis. Por exemplo: Obrigado pela preferência!').setTextInputComponent(c('extra', 'Vazio = sem texto a mais')),
 		);
 }
@@ -301,14 +288,6 @@ function mudarVisual(guildId: string, mudar: (v: VisualDosFeedbacks) => void): V
 	c.visual = v;
 	salvarAvaliacoesDoServidor(guildId, c);
 	return v;
-}
-
-function salvarCor(i: ModalSubmitInteraction<'cached'>): string {
-	const escrito = i.fields.getTextInputValue('hex').trim();
-	const cor = escrito ? lerCorHex(escrito) : null;
-	if (escrito && cor === null) return `${icone('aviso')} Não entendi essa cor. Use um código como **#A855F7**.`;
-	const v = mudarVisual(i.guildId, (x) => (x.cor = cor));
-	return cor === null ? `${icone('sucesso')} A barra usa ${v.arte ? 'o roxo da arte' : 'a cor principal do banner de cada produto'}.` : `${icone('sucesso')} A barra fica sempre em ${corHex(cor)}.`;
 }
 
 function salvarTextos(i: ModalSubmitInteraction<'cached'>): string {
@@ -506,21 +485,17 @@ async function tratarPainel(i: Componente) {
 			const v = mudarVisual(i.guildId, (x) => (x.formato = x.formato === 'caixa' ? 'simples' : 'caixa'));
 			return mostrar(i, painelPersonalizar(i.guild, `${icone('sucesso')} ${v.formato === 'caixa' ? 'Os feedbacks saem dentro da embed.' : 'Os feedbacks saem sem a embed.'}`));
 		}
-		case ID_AVS.arte: {
-			const v = mudarVisual(i.guildId, (x) => (x.arte = !x.arte));
-			return mostrar(i, painelPersonalizar(i.guild, `${icone('sucesso')} ${v.arte ? 'Os próximos feedbacks saem com a arte.' : 'Os próximos feedbacks saem em texto, com o banner do produto.'}`));
+		case ID_AVS.topo: {
+			const topo = i.isStringSelectMenu() ? NOMES_DOS_TOPOS.find((t) => t.id === i.values[0]) : undefined;
+			if (topo) mudarVisual(i.guildId, (x) => (x.topo = topo.id));
+			return mostrar(i, painelPersonalizar(i.guild, topo && `${icone('sucesso')} Os próximos feedbacks saem com: **${topo.nome}**.`));
 		}
-		case ID_AVS.banner:
-			mudarVisual(i.guildId, (x) => (x.mostrarBanner = !x.mostrarBanner));
-			return mostrar(i, painelPersonalizar(i.guild));
 		case ID_AVS.resposta:
 			mudarVisual(i.guildId, (x) => (x.mostrarResposta = !x.mostrarResposta));
 			return mostrar(i, painelPersonalizar(i.guild));
 		case ID_AVS.divisores:
 			mudarVisual(i.guildId, (x) => (x.divisores = !x.divisores));
 			return mostrar(i, painelPersonalizar(i.guild));
-		case ID_AVS.cor:
-			return i.showModal(modalCor(visualDe(lerAvaliacoesDoServidor(i.guildId))));
 		case ID_AVS.textos:
 			return i.showModal(modalTextos(visualDe(lerAvaliacoesDoServidor(i.guildId))));
 		case ID_AVS.botao:
@@ -543,7 +518,7 @@ async function tratarPainel(i: Componente) {
 				painelConfirmar({
 					emoji: icone('repetir'),
 					titulo: 'Voltar ao visual de fábrica?',
-					linhas: ['A arte, o formato, a cor, os textos e o botão que você escolheu para os feedbacks são apagados.', '-# Os feedbacks que já estão no canal só mudam se você tocar em **Atualizar** depois.'],
+					linhas: ['A imagem de cima, o formato, os textos e o botão que você escolheu para os feedbacks são apagados.', '-# Os feedbacks que já estão no canal só mudam se você tocar em **Atualizar** depois.'],
 					sim: { id: ID_AVS.restaurarSim, rotulo: 'Restaurar' },
 					nao: { id: ID_AVS.personalizar },
 					emojiVoltar: icone('voltar'),
@@ -614,7 +589,6 @@ async function tratarPainel(i: Componente) {
 
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (!i.isFromMessage()) return;
-	if (i.customId === MODAL_AVS.cor) return mostrar(i, painelPersonalizar(i.guild, salvarCor(i)));
 	if (i.customId === MODAL_AVS.botao) {
 		const escrito = i.fields.getTextInputValue('botao').replace(/\s+/g, ' ').trim();
 		mudarVisual(i.guildId, (v) => (v.botao = escrito));

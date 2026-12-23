@@ -914,6 +914,31 @@ export async function buscarConteudoEntregue(pedidoId: string, itemId: string): 
 	return linha ? objetos(linha.deliveries).flatMap((d) => (typeof d.content === 'string' && d.content.trim() ? [d.content] : [])) : null;
 }
 
+/**
+ * De quais destes serviços a loja entregou, neste pedido pago, a conta com este e-mail? `termos`: por serviço, como ele
+ * pode aparecer (em minúsculas e sem acentos). O conteúdo entregue é só comparado aqui dentro: não sai desta função.
+ */
+export async function servicosEntregues(pedidoId: string, email: string, termos: Readonly<Record<string, readonly string[]>>): Promise<{ servicos: string[]; em: number } | null> {
+	const p = (await pedidoCru(pedidoId)) as { payment_status?: unknown; paid_at?: unknown; line_items?: unknown } | null;
+	if (texto(p?.payment_status) !== 'paid') return null;
+	const inteiro = (t: string) => new RegExp(`(^|[^a-z0-9._%+-])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9_%+-])`);
+	const doEmail = inteiro(email.trim().toLowerCase());
+	const palavra = (t: string) => new RegExp(`(^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`);
+	const servicos = new Set<string>();
+	let em = 0;
+	for (const l of objetos(p?.line_items)) {
+		for (const entrega of objetos(l.deliveries)) {
+			const conteudo = typeof entrega.content === 'string' ? entrega.content : '';
+			if (!doEmail.test(conteudo.toLowerCase())) continue;
+			const tudo = `${texto(l.name) ?? ''}\n${conteudo}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+			const daqui = Object.keys(termos).filter((id) => termos[id].some((t) => palavra(t).test(tudo)));
+			for (const id of daqui) servicos.add(id);
+			if (daqui.length) em = Math.max(em, Date.parse(texto(entrega.created_at) ?? '') || Date.parse(texto(p?.paid_at) ?? '') || 0);
+		}
+	}
+	return servicos.size && em ? { servicos: [...servicos], em } : null;
+}
+
 async function pedidoCru(id: string): Promise<unknown> {
 	if (!/^ord_[A-Za-z0-9]{1,64}$/.test(id)) return null;
 	try {

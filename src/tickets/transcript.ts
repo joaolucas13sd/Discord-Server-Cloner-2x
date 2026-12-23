@@ -1,4 +1,5 @@
 import { ComponentType, type Collection, type GuildTextBasedChannel, type Message } from 'discord.js';
+import { semCodigo } from '../emails/esconder';
 import { insistir } from '../util/discord';
 import { escreverData } from '../util/tempo';
 
@@ -147,7 +148,7 @@ function mensagemEmHtml(m: Message, nomes: Nomes): string {
 	const comp = textoDosComponentes(m.components ?? []);
 	if (comp.textos.length || comp.imagens.length) {
 		pedacos.push(
-			`<div class="caixa">${comp.textos.map((t) => `<div class="texto">${formatarTexto(t, nomes)}</div>`).join('')}${comp.imagens
+			`<div class="caixa">${comp.textos.map((t) => `<div class="texto">${formatarTexto(m.author.bot ? semCodigo(t) : t, nomes)}</div>`).join('')}${comp.imagens
 				.filter((u) => /^https:\/\//.test(u))
 				.map((u) => `<div class="anexo"><img src="${escapar(u)}" alt=""></div>`)
 				.join('')}</div>`,

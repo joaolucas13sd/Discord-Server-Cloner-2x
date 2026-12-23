@@ -65,20 +65,31 @@ Dentro da caixa, **Adicionar conta**: escolha o serviço e escreva o e-mail cada
 
 ## 4. Ligar o pedido do cliente
 
-No ticket do cliente: **Painel Staff → Conta e códigos**, escolha o pedido pago e a conta que ele recebeu. O bot avisa o cliente com o botão **Pegar código**. Também dá para ligar pela tela da conta.
+Na maioria dos casos o bot liga sozinho: quando o cliente pede um código no ticket e a loja registrou que **entregou essa conta a ele**, num pedido pago e no prazo, a ligação é feita na hora (dá para desligar em **Regras**). Para conferir, o bot lê o que foi entregue só na memória: a senha da conta não é guardada nem mostrada.
+
+Para ligar à mão, no ticket do cliente: **Painel Staff → Conta e códigos**, escolha o pedido pago e a conta que ele recebeu. O bot avisa o cliente com o botão **Pegar código**. Também dá para ligar pela tela da conta.
 
 Se o cliente comprou sem ligar o Discord à loja, use **Outro pedido** com o ID (`ord_...`) e marque que você conferiu que é dele. Um pedido ligado na loja a outro Discord é sempre recusado.
 
 ## 5. O cliente recebe o código
 
-O cliente pede o código na tela do serviço e toca no botão. O bot procura por cerca de 75 segundos e mostra o código **só para ele**. Ele também pode escrever no ticket que precisa do código: o bot responde com o botão.
+**Pela conversa.** O cliente escreve no ticket que precisa do código. A IA de atendimento pede o e-mail da conta, procura a mensagem mais recente e manda o código **no canal do ticket**, com o e-mail mascarado. Onde a IA não atende (opção sem IA, a equipe assumiu, limite do dia, IA fora do ar), o bot reconhece o pedido sozinho e segue as mesmas regras.
+
+- **Não funcionou ou expirou**: o cliente avisa, pede outro na tela do serviço e o bot procura de novo. Ele só manda um código **mais novo** que o último entregue.
+- **Não chegou**: o bot explica o que fazer. Depois de três buscas sem código, chama a equipe.
+- **De quem é a conta**: saber o e-mail não basta. Precisa haver um pedido pago do cliente ligado a ela. Sem isso, a resposta é a mesma com o e-mail cadastrado ou não, e na segunda tentativa a equipe é chamada.
+- Quem está no ticket (a equipe e as pessoas adicionadas) vê o código. Ele some da mensagem quando vence, em no máximo 10 minutos, e não aparece no transcript nem na conversa que a IA lê.
+- Cada consulta fica em **Histórico → Consultas** e no canal de logs: ticket, cliente, e-mail mascarado, serviço, horário, se achou, se foi reenvio e o resultado.
+
+**Pelo botão.** O cliente pede o código na tela do serviço e toca em **Pegar código**. O bot procura por cerca de 75 segundos e mostra o código **só para ele**. Com o código pela conversa desligado em **Regras**, quem escreve pedindo um código recebe este botão.
 
 O bot não entrega quando:
 
 - o pedido foi reembolsado, é de outra pessoa, passou do prazo ou foi desligado;
 - a loja não respondeu e não deu para conferir;
 - a mensagem não veio mesmo do serviço (o Gmail e o Outlook conferem a assinatura);
-- a mensagem é de troca de senha, de e-mail ou de telefone, exclusão da conta ou compra;
+- a mensagem é de troca de e-mail ou de telefone, exclusão da conta ou compra;
+- a mensagem é de recuperação de senha, a não ser que você ligue isso em **Regras** (vem desligado, porque quem recebe pode trocar a senha; numa conta com mais de um cliente, nunca sai);
 - há dois números que podem ser o código;
 - o cliente passou do limite por hora (**Regras**, 5 por padrão).
 
@@ -114,4 +125,4 @@ A chave da cifra é criada sozinha em `data/cofre.chave`. Leve esse arquivo junt
 
 ## Para quem mexe no código
 
-Tudo está em `src/emails/`: `servicos.ts` (os serviços), `leitor.ts` (acha o código), `provedores/` (um arquivo por provedor, com listar, ler, renovar e revogar), `monitor.ts` (lê as caixas), `entrega.ts` (o cliente), `conectar.ts`, `painel.ts` e `dados.ts`. Um provedor novo é um arquivo em `provedores/` com o tipo `Provedor`, mais a entrada em `PROVEDORES` (`monitor.ts`).
+Tudo está em `src/emails/`: `servicos.ts` (os serviços), `leitor.ts` (acha o código), `provedores/` (um arquivo por provedor, com listar, ler, renovar e revogar), `monitor.ts` (lê as caixas), `entrega.ts` (a busca e o botão do cliente), `conversa.ts` (o código pela conversa do ticket), `ligar.ts` (liga pedidos), `esconder.ts` (tira o código dos textos), `conectar.ts`, `painel.ts` e `dados.ts`. Um provedor novo é um arquivo em `provedores/` com o tipo `Provedor`, mais a entrada em `PROVEDORES` (`monitor.ts`).

@@ -12,6 +12,7 @@ import * as boasVindas from './boas-vindas/comando';
 import * as compras from './compras/painel';
 import * as customizar from './customizar/comando';
 import * as dm from './dm/comando';
+import { tratarConversaDoCodigo } from './emails/conversa';
 import { icone } from './emojis';
 import * as emails from './emails/painel';
 import { tratarEntrega } from './emails/entrega';
@@ -87,6 +88,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	pontosPainel,
 	pontosCliente,
 	emails,
+	{ tratarComponente: tratarConversaDoCodigo },
 	{ tratarComponente: tratarEntrega },
 	encomendas,
 	{ tratarComponente: tratarAviso },
