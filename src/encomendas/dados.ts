@@ -52,6 +52,8 @@ export interface DadosDasEncomendas {
 	lista: Encomenda[];
 	/** Os ids das que já saíram da lista (para não entrarem de novo). */
 	antigas: string[];
+	/** Avisos no canal que ainda mostram dados de cliente que eu já apaguei daqui: volto neles até conseguir limpar. */
+	porLimpar?: Encomenda[];
 	ultimoErro: { em: number; motivo: string } | null;
 }
 
@@ -91,17 +93,33 @@ export function guardarEncomenda(guildId: string, item: ItemDaFila, cliente: Dad
 	mudarEncomendas(guildId, (d) => {
 		nova = { id: item.id, numero: d.proximo++, recebidaEm: item.em, dados, situacao: 'aguardando', por: null, mudouEm: null, mensagemId: null, canalId: null, avisada: item.avisado };
 		d.lista.push(nova);
-		while (d.lista.length > MAX_ENCOMENDAS) d.antigas.push(d.lista.shift()!.id);
+		while (d.lista.length > MAX_ENCOMENDAS) {
+			const velha = d.lista.shift()!;
+			d.antigas.push(velha.id);
+			limparDepois(d, velha);
+		}
 		d.antigas = d.antigas.slice(-500);
 	});
 	return nova;
 }
 
-/** Passou do prazo: os dados do cliente saem daqui; o número, a data e a situação ficam. */
+/** O aviso no canal ainda tem os dados do cliente: fica na fila da limpeza. */
+function limparDepois(d: DadosDasEncomendas, e: Encomenda) {
+	if (e.mensagemId && e.dados) (d.porLimpar ??= []).push({ ...e, dados: null });
+}
+
+/** Passou do prazo: os dados do cliente saem daqui; o número, a data e a situação ficam. Devolve os avisos que falta limpar no canal. */
 export function apagarDadosVencidos(guildId: string, agora = Date.now()): Encomenda[] {
 	const d = verEncomendas(guildId);
-	const vence = (e: Readonly<Encomenda>) => !!e.dados && agora - e.recebidaEm > (d?.dias ?? 90) * DIA;
-	const vencidas = d?.lista.filter(vence).map((e) => ({ ...e })) ?? [];
-	if (vencidas.length) mudarEncomendas(guildId, (x) => x.lista.filter(vence).forEach((e) => (e.dados = null)));
-	return vencidas;
+	if (!d) return [];
+	const vence = (e: Readonly<Encomenda>) => !!e.dados && agora - e.recebidaEm > d.dias * DIA;
+	if (d.lista.some(vence)) {
+		mudarEncomendas(guildId, (x) => {
+			for (const e of x.lista.filter(vence)) {
+				limparDepois(x, e);
+				e.dados = null;
+			}
+		});
+	}
+	return lerEncomendas(guildId).porLimpar ?? [];
 }

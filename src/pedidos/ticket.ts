@@ -4,6 +4,7 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { abrirTicket } from '../tickets/atendimento';
 import { verTickets } from '../tickets/dados';
 import { sumiu } from '../util/discord';
+import { comTrava } from '../util/trava';
 import { botao, campo, canalDeTexto, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ErroDosPedidos, api } from './api';
@@ -49,8 +50,10 @@ export const cartaoDoPedido = (p: Pedido) => {
 
 const ticketAberto = (guild: Guild, canalId: string) => verTickets(guild.id)?.abertos[canalId];
 
-/** Põe o cartão em dia com esta versão do pedido. */
-export async function atualizarCartao(guild: Guild, p: Pedido): Promise<void> {
+/** Põe o cartão em dia com esta versão do pedido. Um por vez: o clique e o relógio juntos não mandam dois cartões. */
+export const atualizarCartao = (guild: Guild, p: Pedido): Promise<void> => comTrava(`cartao:${p.numero}`, () => atualizar(guild, p));
+
+async function atualizar(guild: Guild, p: Pedido) {
 	const t = lerGuardado(p.numero)?.ticket;
 	const canal = t && canalDeTexto(guild, t.canalId);
 	if (!t || !canal) return;

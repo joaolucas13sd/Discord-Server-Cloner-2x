@@ -4,8 +4,8 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { cargosDeMembro, ehSuporte, podeUsar } from '../permissoes';
 import { receberDaFila } from '../site/fila';
 import { problemaDoCanal } from '../util/canais';
-import { codigoDe, mandar, mensagemExiste, sumiu, servidorPronto } from '../util/discord';
-import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type Interacao, type ItemDoContainer } from '../util/ui';
+import { codigoDe, mandar, mensagemExiste, sumiu, servidorPronto, comVersaoSimples } from '../util/discord';
+import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type Interacao, type ItemDoContainer, maiuscula } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { apagarDadosVencidos, clienteDa, codigoDaEncomenda, ehSituacao, guardarEncomenda, lerDoSite, lerEncomendas, mudarEncomendas, servidoresComEncomendas, verEncomendas, type DadosDoCliente, type Encomenda, type Situacao } from './dados';
 import { ID_AVISO } from './ids';
@@ -105,6 +105,21 @@ function mensagemDaEncomenda(guild: Guild, e: Readonly<Encomenda>) {
 	return { components: [container(itens, corDa(e))], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }
 
+/** O Discord recusou a mensagem completa: a encomenda aparece mesmo assim, com os botões; os dados ficam no painel. */
+const versaoSimples = (e: Readonly<Encomenda>): ReturnType<typeof mensagemDaEncomenda> => ({
+	components: [
+		container(
+			[
+				texto(`## SOLICITAÇÃO SOB ENCOMENDA\n**Pedido:** ${codigoDaEncomenda(e.numero)}\n**Situação:** ${NOME_DA_SITUACAO[e.situacao]}\n-# O Discord não aceitou a mensagem completa. Os dados do cliente estão no painel do bot, em Encomendas.`),
+				linha(...ACOES[e.situacao].map(([para, rotulo, estilo]) => botao(`${ID_AVISO}:${e.numero}:${para}`, rotulo, { estilo }))),
+			],
+			corDa(e),
+		),
+	],
+	flags: MessageFlags.IsComponentsV2,
+	allowedMentions: { parse: [] },
+});
+
 const mensagemDeTeste = (guild: Guild, por: string): MessageCreateOptions => ({
 	components: [
 		container(
@@ -171,7 +186,8 @@ async function postarUma(guild: Guild, e: Readonly<Encomenda>, canalId: string |
 	if (problema) return problema;
 	try {
 		// O código é o mesmo para a mesma encomenda: se eu cair entre mandar e gravar, o Discord não repete
-		const m = await mandar(canalDeTexto(guild, canalId)!, mensagemDaEncomenda(guild, e), { codigo: codigoDe('encomenda', guild.id, e.id, canalId, e.mensagemId) });
+		const canal = canalDeTexto(guild, canalId)!;
+		const m = await comVersaoSimples(mensagemDaEncomenda(guild, e), () => versaoSimples(e), (x) => mandar(canal, x, { codigo: codigoDe('encomenda', guild.id, e.id, canalId, e.mensagemId) }));
 		mudarEncomendas(guild.id, (d) => {
 			const x = d.lista.find((k) => k.id === e.id);
 			if (x) Object.assign(x, { mensagemId: m.id, canalId });
@@ -217,9 +233,10 @@ export function tentarDeNovo(guild: Guild) {
 /** Atualiza o aviso no canal com a situação de agora. Sumiu do canal: tudo bem, a encomenda continua no painel. */
 export async function atualizarAviso(guild: Guild, e: Readonly<Encomenda>): Promise<string | null> {
 	const canal = canalDeTexto(guild, e.canalId);
-	if (!e.mensagemId || !canal) return null;
+	const { mensagemId } = e;
+	if (!mensagemId || !canal) return null;
 	try {
-		await canal.messages.edit(e.mensagemId, mensagemDaEncomenda(guild, e));
+		await comVersaoSimples(mensagemDaEncomenda(guild, e), () => versaoSimples(e), (m) => canal.messages.edit(mensagemId, m));
 		return null;
 	} catch (erro) {
 		return sumiu(erro) ? null : explicarErro(erro);
@@ -230,10 +247,12 @@ export async function atualizarAviso(guild: Guild, e: Readonly<Encomenda>): Prom
 
 export const podeAtender = (member: GuildMember) => podeUsar(member, 'encomendas') || ehSuporte(member);
 
-export async function mudarSituacao(guild: Guild, por: string, numero: number, para: Situacao): Promise<{ encomenda: Encomenda; falha: string | null } | 'sumiu' | 'igual'> {
+export async function mudarSituacao(guild: Guild, por: string, numero: number, para: Situacao): Promise<{ encomenda: Encomenda; falha: string | null } | 'sumiu' | 'igual' | 'mudou'> {
 	const antes = verEncomendas(guild.id)?.lista.find((e) => e.numero === numero);
 	if (!antes) return 'sumiu';
 	if (antes.situacao === para) return 'igual';
+	// O botão pode ser de antes: concluir uma que já foi cancelada, por exemplo, não vale
+	if (!ACOES[antes.situacao].some(([destino]) => destino === para)) return 'mudou';
 	const de = antes.situacao;
 	const nova = mudarEncomendas(guild.id, (d) => {
 		const e = d.lista.find((x) => x.numero === numero)!;
@@ -241,6 +260,12 @@ export async function mudarSituacao(guild: Guild, por: string, numero: number, p
 	}).lista.find((e) => e.numero === numero)!;
 	void registrarEvento(guild, 'encomendas.situacao', { por, linhas: [['Pedido', codigoDaEncomenda(numero)], ['Antes', NOME_DA_SITUACAO[de]], ['Agora', NOME_DA_SITUACAO[para]]] });
 	return { encomenda: nova, falha: await atualizarAviso(guild, nova) };
+}
+
+/** "ela mudou antes do seu clique: agora está Cancelada" */
+export function jaMudou(guild: Guild, numero: number): string {
+	const e = verEncomendas(guild.id)?.lista.find((x) => x.numero === numero);
+	return `ela mudou antes do seu clique${e ? `: agora está **${NOME_DA_SITUACAO[e.situacao]}**` : ''}`;
 }
 
 /** Os botões do aviso, no canal da equipe. */
@@ -259,6 +284,7 @@ export async function tratarAviso(i: Interacao): Promise<boolean> {
 	const avisar = (t: string) => i.followUp({ content: t, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 	if (r === 'sumiu') await avisar(`${icone('aviso')} Essa encomenda não está mais na lista.`);
 	else if (r === 'igual') await avisar(`${icone('info')} Ela já está assim.`);
+	else if (r === 'mudou') await avisar(`${icone('info')} ${maiuscula(jaMudou(i.guild, Number(numero)))}.`);
 	else if (r.falha) await avisar(`${icone('aviso')} Mudei a situação, mas não consegui atualizar esta mensagem: ${r.falha}.`);
 	return true;
 }
@@ -283,11 +309,13 @@ receberDaFila('encomenda', {
 	},
 });
 
-/** Passou do prazo: apaga os dados daqui e do aviso no canal. */
+/** Passou do prazo: apaga os dados daqui e do aviso no canal. O aviso que não deu para limpar volta na próxima hora. */
 export async function limparEncomendas(guild: Guild) {
-	for (const { numero } of apagarDadosVencidos(guild.id)) {
-		const e = verEncomendas(guild.id)?.lista.find((x) => x.numero === numero);
-		if (e) await atualizarAviso(guild, e);
+	for (const velha of apagarDadosVencidos(guild.id)) {
+		// A que ainda está na lista pode ter mudado de situação
+		const falha = await atualizarAviso(guild, verEncomendas(guild.id)?.lista.find((x) => x.id === velha.id) ?? velha);
+		if (falha) console.warn(`Encomendas: não apaguei os dados do aviso ${codigoDaEncomenda(velha.numero)}; tento de novo em uma hora: ${falha}`);
+		else mudarEncomendas(guild.id, (d) => void (d.porLimpar = d.porLimpar?.filter((x) => x.id !== velha.id)));
 	}
 }
 

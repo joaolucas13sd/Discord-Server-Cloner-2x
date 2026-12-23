@@ -166,10 +166,16 @@ function lerItem(bruto: unknown): ItemDaFila | null {
 	return { seq: o.seq, id: o.id, tipo: o.tipo, em, avisado: o.avisado === true, dados: dados as Record<string, unknown> };
 }
 
+/**
+ * Um item que não consegui guardar não se perde nem segura os outros: os seguintes são guardados (repetidos são
+ * reconhecidos pelo id), mas só confirmo até antes dele. Ele continua no Worker, e volta na próxima leitura.
+ */
 async function lerPaginas(guild: Guild, c: Conexao) {
 	let recomecou = false;
+	let lidoAte = ler().seq;
+	let preso: { seq: number; tipo: string } | null = null;
 	for (let n = 0; n < MAX_PAGINAS; n++) {
-		const seq = ler().seq;
+		const seq = lidoAte;
 		const r = await pedir(c, `/v1/bot/fila?depois=${seq}&limite=${POR_PAGINA}`);
 		// Trocaram a conexão enquanto a resposta vinha: ela não é mais daqui
 		const agora = conexaoDoSite();
@@ -180,6 +186,7 @@ async function lerPaginas(guild: Guild, c: Conexao) {
 			recomecou = true;
 			confirmado = 0;
 			mudar((d) => void (d.seq = 0));
+			lidoAte = 0;
 			continue;
 		}
 		const brutos = Array.isArray(r.itens) ? r.itens : [];
@@ -189,23 +196,34 @@ async function lerPaginas(guild: Guild, c: Conexao) {
 			const numero = (bruto as { seq?: unknown } | null)?.seq;
 			if (typeof numero === 'number' && Number.isSafeInteger(numero)) maior = Math.max(maior, numero);
 			const quem = item && recebedores.get(item.tipo);
-			if (quem) quem.guardar(guild, item);
-			else console.warn('📥 Fila do site: chegou um item que não conheço; deixei de lado.');
+			if (!quem) {
+				console.warn('📥 Fila do site: chegou um item que não conheço; deixei de lado.');
+				continue;
+			}
+			try {
+				quem.guardar(guild, item);
+			} catch (e) {
+				console.error(`📥 Fila do site: não consegui guardar o item ${item.seq} (${item.tipo}):`, e instanceof Error ? e.message : String(e));
+				preso ??= item;
+			}
 		}
-		if (maior > seq) {
+		lidoAte = maior;
+		const seguro = preso ? preso.seq - 1 : maior;
+		if (seguro > ler().seq) {
 			mudar((d) => {
-				d.seq = maior;
+				d.seq = seguro;
 				d.ultimoItem = Date.now();
 			});
 		}
 		// Só confirmo (e o Worker só apaga) o que está gravado no disco
-		if (maior > confirmado) salvarPendencias();
-		if (maior > confirmado && !problemaAoSalvar()) {
-			await pedir(c, '/v1/bot/confirmar', { ate_seq: maior });
-			confirmado = maior;
+		if (seguro > confirmado) salvarPendencias();
+		if (seguro > confirmado && !problemaAoSalvar()) {
+			await pedir(c, '/v1/bot/confirmar', { ate_seq: seguro });
+			confirmado = seguro;
 		}
-		if (brutos.length < POR_PAGINA) return;
+		if (brutos.length < POR_PAGINA) break;
 	}
+	if (preso) throw new ErroDaFila(`não consegui guardar um item que chegou (${preso.tipo} ${preso.seq}); ele continua no Worker e os outros seguem normalmente`);
 }
 
 /** Lê a fila agora. Duas leituras nunca andam juntas. */

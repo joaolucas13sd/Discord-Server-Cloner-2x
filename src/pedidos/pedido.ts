@@ -6,6 +6,7 @@ import { podePagar } from '../premios/pagamentos';
 import { assumirTicket, ehDaEquipe } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, verTickets, type DadosTickets } from '../tickets/dados';
 import { botao, campo, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
+import { explicarErro } from '../util/validacao';
 import { api, type ConexaoDaLoja } from './api';
 import { ICONE_DO_CANAL, NOME_DO_CANAL, botoesDeStatus, camposDoPedido, corDoPedido, segundos } from './canal';
 import { conexaoDosPedidos, guardarPedido, lerGuardado, pedidoDoTicket, premiosCuidam, recebeAqui } from './dados';
@@ -128,7 +129,8 @@ async function mudarStatus(i: Interacao, c: ConexaoDaLoja, numero: string, para:
 		if (premiosCuidam(antes.categoria)) return await sussurro(i, ruim('o módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá'));
 		const mostrarPedido = async (p: Pedido, aviso: string) => {
 			guardarPedido(p);
-			await atualizarCartao(i.guild, p);
+			// O pedido já mudou na loja: se só o cartão ficou para trás, ele continua marcado como velho e o relógio tenta de novo
+			await atualizarCartao(i.guild, p).catch((e) => console.warn(`Pedidos da loja: o cartão do pedido ${numero} fica para a próxima volta: ${explicarErro(e)}`));
 			return noTicket ? sussurro(i, aviso) : mostrar(i, painelDoPedido(i.member, p, aviso));
 		};
 		if (!proximosStatus(antes).includes(para)) return await mostrarPedido(antes, `${icone('info')} O pedido já mudou: agora está em “${escrito(antes.statusTexto, 80)}”.`);
@@ -136,7 +138,7 @@ async function mudarStatus(i: Interacao, c: ConexaoDaLoja, numero: string, para:
 		void registrarEvento(i.guild, 'pedidos.status', { por: i.user.id, linhas: [['Pedido', `#${numero}`], ['Antes', escrito(antes.statusTexto, 100)], ['Agora', escrito(depois.statusTexto, 100)], ['Comprovante', o.comprovante ? escrito(o.comprovante, 300) : null]] });
 		if (para === 'em_atendimento') {
 			const canalId = lerGuardado(numero)?.ticket?.canalId;
-			if (canalId) await assumirTicket(i.guild, canalId, i.user.id);
+			if (canalId) await assumirTicket(i.guild, canalId, i.user.id).catch((e) => console.warn(`Pedidos da loja: não assumi o ticket do pedido ${numero}: ${explicarErro(e)}`));
 		}
 		return await mostrarPedido(depois, bom(`${NOME_DO_STATUS[para]}.`));
 	} catch (e) {

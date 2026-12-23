@@ -116,6 +116,20 @@ export async function insistir<T>(fazer: () => Promise<T>, vezes = ESPERAS_CURTA
 	}
 }
 
+/**
+ * Para um aviso que não pode se perder: se o Discord recusar o conteúdo (um ícone que não existe mais, um texto que
+ * passou do tamanho), vai a versão simples no lugar. Assim ele chega e não segura os próximos da fila.
+ */
+export async function comVersaoSimples<M, T>(completa: M, simples: () => M, fazer: (m: M) => Promise<T>): Promise<T> {
+	try {
+		return await fazer(completa);
+	} catch (e) {
+		if (!recusado(e)) throw e;
+		console.warn(`O Discord recusou um aviso, e mandei a versão simples: ${(e as Error).message.replace(/\s+/g, ' ')}`);
+		return fazer(simples());
+	}
+}
+
 /** O Discord aceita códigos de mensagem de até 25 caracteres. */
 const MAX_CODIGO = 25;
 

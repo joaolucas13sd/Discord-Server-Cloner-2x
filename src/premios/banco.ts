@@ -200,7 +200,8 @@ function gravar(e: EstadoDosPremios) {
 	const tmp = `${destino}.tmp`;
 	const fd = fs.openSync(tmp, 'w', 0o600);
 	try {
-		fs.writeSync(fd, JSON.stringify(e));
+		// Num arquivo grande, writeSync pode gravar só um pedaço; writeFileSync vai até o fim
+		fs.writeFileSync(fd, JSON.stringify(e));
 		fs.fsyncSync(fd);
 	} finally {
 		fs.closeSync(fd);

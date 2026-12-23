@@ -458,7 +458,8 @@ function gravar() {
 	const tmp = `${destino}.tmp`;
 	const fd = fs.openSync(tmp, 'w');
 	try {
-		fs.writeSync(fd, conteudo);
+		// Num arquivo grande, writeSync pode gravar só um pedaço; writeFileSync vai até o fim
+		fs.writeFileSync(fd, conteudo);
 		fs.fsyncSync(fd);
 	} finally {
 		fs.closeSync(fd);

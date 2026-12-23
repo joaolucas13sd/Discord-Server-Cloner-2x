@@ -3,11 +3,11 @@ import { corDoTema, icone, type NomeIcone } from '../emojis';
 import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { problemaDoCanal } from '../util/canais';
-import { codigoDe, mandar } from '../util/discord';
+import { codigoDe, comVersaoSimples, mandar } from '../util/discord';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { canalDe, estaLigado, eventoDoAviso, mudarPedidos, verPedidos, type Aviso } from './dados';
-import { CANAIS, NOME_DO_STATUS, ehConclusao, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
+import { NOME_DO_STATUS, ehConclusao, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
 import { ID_PLP } from './ids';
 import { aberturaDaFesta, dadosDaFesta, festaDaEntrega, festaDo, type Festa } from './festas';
 
@@ -120,6 +120,21 @@ export function mensagemDoEvento(e: Evento, vez = 0) {
 	return { components: [container(itens, corDoPedido(p, e.tipo.endsWith('_RESULT_GENERATED')))], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }
 
+/** O Discord recusou a mensagem completa: o pedido aparece mesmo assim, e os dados ficam a um clique. */
+const versaoSimples = (e: Evento): ReturnType<typeof mensagemDoEvento> => ({
+	components: [
+		container(
+			[
+				texto(`## ${e.teste ? 'TESTE · ' : ''}${titulo(e)[1]}\n**PEDIDO**\n#${e.pedido.numero}\n-# O Discord não aceitou a mensagem completa.${e.teste ? '' : ' Abra o pedido para ver os dados.'}`),
+				...(e.teste ? [] : [linha(botao(`${ID_PLP.abrir}:${e.pedido.numero}`, 'Abrir pedido', { estilo: ButtonStyle.Primary }))]),
+			],
+			corDoPedido(e.pedido, e.tipo.endsWith('_RESULT_GENERATED')),
+		),
+	],
+	flags: MessageFlags.IsComponentsV2,
+	allowedMentions: { parse: [] },
+});
+
 /** Os próximos status. `onde`: p = painel só da pessoa, t = o cartão dentro do ticket. */
 export const botoesDeStatus = (p: Pedido, onde: 'p' | 't') =>
 	proximosStatus(p).map((s) =>
@@ -172,7 +187,7 @@ async function postarUm(guild: Guild, a: Readonly<Aviso>): Promise<string | null
 	const vez = (festa && verPedidos().falas?.[festa]) || 0;
 	try {
 		// O código é o mesmo para o mesmo evento: se eu cair entre mandar e gravar, o Discord não repete
-		await mandar(canal, mensagemDoEvento(e, vez), { codigo: codigoDe('pedido-da-loja', a.id, canal.id) });
+		await comVersaoSimples(mensagemDoEvento(e, vez), () => versaoSimples(e), (m) => mandar(canal, m, { codigo: codigoDe('pedido-da-loja', a.id, canal.id) }));
 		if (festa) mudarPedidos((d) => void (d.falas[festa] = vez + 1));
 		if (e.teste) testesPostados.set(a.canal, Date.now());
 		return null;
@@ -193,4 +208,3 @@ export function _zerarAvisos() {
 	erroDosAvisos = null;
 	testesPostados.clear();
 }
-export const canaisComProblema = (guild: Guild) => CANAIS.filter((c) => estaLigado(guild.id, c)).flatMap((c) => problemaDoCanalDePedido(guild, c) ?? []);

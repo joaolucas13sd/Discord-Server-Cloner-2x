@@ -4,7 +4,7 @@ import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { formatarPreco } from '../loja/ereemby';
 import { problemaDoCanal } from '../util/canais';
-import { codigoDe, mandar, sumiu, servidorPronto } from '../util/discord';
+import { codigoDe, mandar, sumiu, servidorPronto, comVersaoSimples } from '../util/discord';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { SEM_MUDANCA, canaisDosPremios, ganhadorDo, premios, transacao, type CanalDosPremios, type Premio, type StatusDoPremio } from './banco';
@@ -98,6 +98,21 @@ function mensagemDoPremio(p: Readonly<Premio>) {
 	};
 }
 
+/** O Discord recusou a mensagem completa: o prêmio aparece mesmo assim, e os dados ficam a um clique. */
+const versaoSimples = (p: Readonly<Premio>): ReturnType<typeof mensagemDoPremio> => ({
+	components: [
+		container(
+			[
+				texto(`## ${NOME_DO_PRODUTO[p.tipo]} · ${numeroDoPremio(p.numero)}\n**${p.tipo === 'pix' ? 'Pagamento do prêmio' : 'Entrega'}:** ${NOME_DO_STATUS[p.tipo][p.status]}\n-# O Discord não aceitou a mensagem completa. Abra para ver os dados.`),
+				linha(botao(`${ID_PRP.ver}:${p.numero}`, p.tipo === 'pix' ? 'Abrir pagamento' : 'Abrir entrega', { estilo: ButtonStyle.Primary })),
+			],
+			corDoTema(),
+		),
+	],
+	flags: MessageFlags.IsComponentsV2,
+	allowedMentions: { parse: [] },
+});
+
 const espera = { vezes: 0, proxima: 0 };
 /** A espera depois da primeira falha (os testes encurtam). */
 export const esperaDosPremios = { base: 15_000, maior: 10 * 60_000 };
@@ -144,7 +159,8 @@ async function postarUm(guild: Guild, p: Readonly<Premio>): Promise<string | nul
 			if (canal) {
 				if (canalPublico(guild, canal)) return problemaDoCanalDePremios(guild, p.tipo) ?? 'o canal do aviso ficou aberto para os clientes';
 				try {
-					await canal.messages.edit(p.mensagemId, mensagemDoPremio(p));
+					const { mensagemId } = p;
+					await comVersaoSimples(mensagemDoPremio(p), () => versaoSimples(p), (m) => canal.messages.edit(mensagemId, m));
 				} catch (e) {
 					// Apagaram o aviso: o prêmio continua no painel
 					if (!sumiu(e)) throw e;
@@ -156,7 +172,7 @@ async function postarUm(guild: Guild, p: Readonly<Premio>): Promise<string | nul
 		const problema = problemaDoCanalDePremios(guild, p.tipo);
 		if (problema) return problema;
 		const canal = canalDeTexto(guild, canaisDosPremios(guild.id)[p.tipo])!;
-		const m = await mandar(canal, mensagemDoPremio(p), { codigo: codigoDe('premio', p.numero, p.compradoEm, canal.id) });
+		const m = await comVersaoSimples(mensagemDoPremio(p), () => versaoSimples(p), (x) => mandar(canal, x, { codigo: codigoDe('premio', p.numero, p.compradoEm, canal.id) }));
 		feito({ mensagemId: m.id, canalId: canal.id });
 		return null;
 	} catch (e) {

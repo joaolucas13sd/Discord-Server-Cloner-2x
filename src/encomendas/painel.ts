@@ -27,7 +27,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { ICONE_DA_SITUACAO, NOME_DA_SITUACAO, botoesDaEncomenda, camposDoPedido, limparEncomendas, mandarTeste, mudarSituacao, problemaParaAvisar, repostar, semAviso, situacaoDa, tentarDeNovo } from './canal';
+import { ICONE_DA_SITUACAO, NOME_DA_SITUACAO, botoesDaEncomenda, camposDoPedido, limparEncomendas, mandarTeste, mudarSituacao, problemaParaAvisar, repostar, semAviso, situacaoDa, tentarDeNovo, jaMudou } from './canal';
 import { SITUACOES, clienteDa, codigoDaEncomenda, ehSituacao, lerEncomendas, mudarEncomendas, verEncomendas, type Encomenda, type Situacao } from './dados';
 import { ID_ENC } from './ids';
 
@@ -270,7 +270,7 @@ async function tratarBotao(i: Componente) {
 			if (!ehSituacao(b ?? '')) return;
 			await i.deferUpdate();
 			const r = await mudarSituacao(guild, i.user.id, Number(a), b as Situacao);
-			const aviso = r === 'sumiu' ? undefined : r === 'igual' ? `${icone('info')} Ela já está assim.` : r.falha ? ruim(`mudei a situação, mas não atualizei o aviso no canal: ${r.falha}`) : bom(`${NOME_DA_SITUACAO[b as Situacao]}.`);
+			const aviso = r === 'sumiu' ? undefined : r === 'igual' ? `${icone('info')} Ela já está assim.` : r === 'mudou' ? ruim(jaMudou(guild, Number(a))) : r.falha ? ruim(`mudei a situação, mas não atualizei o aviso no canal: ${r.falha}`) : bom(`${NOME_DA_SITUACAO[b as Situacao]}.`);
 			return mostrar(i, painelEncomenda(guild, Number(a), aviso));
 		}
 		case 'reenviar': {

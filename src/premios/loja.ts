@@ -127,8 +127,9 @@ export function lerLoja(client: Client<true>): Promise<string | null> {
 /** Pedidos pagos sem o código entregue: a cada leitura na primeira hora, depois de hora em hora. */
 async function olharQuemEspera(client: Client<true>, ids: ReadonlySet<string>) {
 	const agora = Date.now();
-	for (const [id, x] of Object.entries(premios().esperando).slice(0, 50)) {
-		if (agora - x.desde > 60 * 60_000 && agora - x.vistoEm < 60 * 60_000) continue;
+	// Primeiro escolho os que estão na hora e só depois corto: os antigos do começo da lista não tomam a vez dos novos
+	const naHora = Object.entries(premios().esperando).filter(([, x]) => agora - x.desde <= 60 * 60_000 || agora - x.vistoEm >= 60 * 60_000);
+	for (const [id] of naHora.slice(0, 50)) {
 		const p = await buscarPedidoDePremio(id, ids);
 		if (p) registrar(servidorDosPremios(client), tratarPedido(p, produtosDosPremios(), true).acontecimentos);
 		else transacao((e) => void delete e.esperando[id]);

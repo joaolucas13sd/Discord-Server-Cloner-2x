@@ -140,10 +140,10 @@ export const client: any = {
 	options: {},
 };
 
-/** Uma falha combinada no teste: um erro (sempre) ou uma função que decide a cada vez. */
-type Falha = Error | (() => Error | undefined | void) | undefined;
-const talvezFalhar = (f: Falha) => {
-	const erro = typeof f === 'function' ? f() : f;
+/** Uma falha combinada no teste: um erro (sempre) ou uma função que decide a cada vez (ela recebe a mensagem). */
+type Falha = Error | ((p?: any) => Error | undefined | void) | undefined;
+const talvezFalhar = (f: Falha, p?: any) => {
+	const erro = typeof f === 'function' ? f(p) : f;
 	if (erro) throw erro;
 };
 /** Falha nas primeiras `vezes` e depois funciona. */
@@ -393,7 +393,7 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		lastMessageId: null as string | null,
 		send: async (p: any) => {
 			if (c.demorarEnvio) await esperar(c.demorarEnvio);
-			talvezFalhar(c.falharEnvio);
+			talvezFalhar(c.falharEnvio, p);
 			const m: any = mensagemDoBot(c, p);
 			m.delete = async () => c.messages.delete(m.id);
 			m.startThread = async (o: any) => {
@@ -424,7 +424,7 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 				return new Collection(depois.slice(0, q?.limit ?? 50).map((m) => [m.id, m]));
 			},
 			edit: async (mid: string, p: any) => {
-				talvezFalhar(c.falharEdicao);
+				talvezFalhar(c.falharEdicao, p);
 				const m = mensagens.find((x) => x.id === mid);
 				if (!m) throw new DiscordAPIError({ code: 10008, message: 'Unknown Message' }, 10008, 404, 'PATCH', '/x', {});
 				if (c.falharEdicaoSemArquivo && !p.files) {
@@ -719,6 +719,15 @@ export const efemera = (p: any) => !!p && (Number(p.flags) & MessageFlags.Epheme
 
 /** Um erro do Discord, com o código dele. */
 export const erroDoDiscord = (codigo: number, status = 400, url = '/x') => new DiscordAPIError({ code: codigo, message: `erro ${codigo}` }, codigo, status, 'POST', url, {});
+
+/** O Discord recusa o conteúdo das mensagens que têm este texto. */
+export const recusarSeTiver = (trecho: string) => (p: any) => (comoJson(p).includes(trecho) ? erroDoDiscord(50035, 400) : undefined);
+
+/** Só a equipe vê este canal (os avisos com dados de clientes exigem). */
+export const privado = (c: any) => {
+	c.permissionsFor = (quem: any) => new PermissionsBitField(quem?.id === c.guild.id ? 0n : PermissionsBitField.All);
+	return c;
+};
 
 /** O Discord fora do ar. */
 export const foraDoAr = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
