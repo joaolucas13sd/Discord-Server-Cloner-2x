@@ -12,7 +12,7 @@ const DESCRICAO: Record<CanalDePedido, string> = {
 	robux: 'Cada compra de Robux paga no site.',
 	gamepass: 'Cada compra de Gamepass paga no site.',
 	roleta: 'Cada participação na Roleta Robux e o resultado. É o mesmo canal do módulo Prêmios.',
-	raspadinha: 'Cada compra da Raspadinha Pix e o prêmio. É o mesmo canal do módulo Prêmios.',
+	raspadinha: 'Cada compra da Raspadinha Pix e o prêmio, com a chave Pix inteira: deixe só para quem paga. É o mesmo canal do módulo Prêmios.',
 	entregas: 'As mudanças de entrega, os tickets de Gamepass, os cancelamentos e os reembolsos.',
 };
 const NOVO: Partial<Record<CanalDePedido, [nome: string, emoji: string]>> = { robux: ['logs-robux', '🪙'], gamepass: ['logs-gamepass', '🎮'], entregas: ['logs-entregas', '📦'] };

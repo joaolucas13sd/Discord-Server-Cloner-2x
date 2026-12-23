@@ -1,6 +1,7 @@
 /**
  * O que a loja manda (contrato dos pedidos, versão 1): os eventos e os pedidos. Tudo é conferido e
- * cortado aqui. A chave Pix completa (`pix.chave`) nunca passa daqui: quem paga pede por `api.pix`.
+ * cortado aqui. A chave Pix completa (`pix.chave`) fica só no evento, para o aviso no canal da Raspadinha: o
+ * pedido leva só a escondida, e no painel quem paga pede por `api.pix`.
  */
 
 export const CATEGORIAS = ['robux', 'gamepass', 'roleta', 'raspadinha'] as const;
@@ -46,6 +47,8 @@ export interface Evento {
 	teste: boolean;
 	/** O número provisório que este pedido substitui. */
 	substitui: string | null;
+	/** A chave Pix completa. Só o aviso no canal da Raspadinha mostra; nunca vai para registro nem console, e no disco só cifrada. */
+	chavePix: string | null;
 	pedido: Pedido;
 }
 
@@ -115,7 +118,7 @@ export function lerEvento(bruto: unknown): Evento | null {
 	if (typeof id !== 'string' || !/^[\w-]{8,80}$/.test(id) || typeof tipo !== 'string' || !TIPO_DO_EVENTO.test(tipo)) return null;
 	const pedido = lerPedido(o);
 	if (!pedido || CATEGORIA_DO_TIPO[tipo.split('_')[0]] !== pedido.categoria) return null;
-	return { id, tipo, em: data(o.criado_em) ?? Date.now(), teste: o.teste === true, substitui: numeroValido(o.substitui) ? o.substitui : null, pedido };
+	return { id, tipo, em: data(o.criado_em) ?? Date.now(), teste: o.teste === true, substitui: numeroValido(o.substitui) ? o.substitui : null, chavePix: pedido.categoria === 'raspadinha' ? txt(obj(o.pix).chave, 100) : null, pedido };
 }
 
 export const naoLocalizado = (p: Pedido) => p.pagamento === 'nao_localizado';

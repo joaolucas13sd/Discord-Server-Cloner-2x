@@ -23,16 +23,16 @@ As chamadas usam o módulo da loja, `src/pedidos/rdn-loja.mjs`, sem nenhuma muda
 | Robux | Compra paga |
 | Gamepass | Compra paga, com o jogo e o link (só link do Roblox vira link) |
 | Roleta Robux | Participação paga e resultado do giro |
-| Raspadinha Pix | Compra paga e prêmio (chave Pix sempre escondida) |
+| Raspadinha Pix | Compra paga e prêmio, com a chave Pix inteira |
 | Entregas | Mudança de entrega, ticket de Gamepass, cancelamento depois do pagamento e reembolso |
 
 Pedido criado e ainda sem pagamento só fica registrado. **Pedido não localizado** avisa em vermelho: confira o código antes de entregar. Canal desligado continua registrando, sem mensagem. Canal sem escolha ou com problema guarda os avisos até resolver.
 
 O usuário do Roblox sai entre crases, para copiar com um toque.
 
-### Mensagens da Roleta
+### Mensagens da Roleta e da Raspadinha
 
-A participação paga e o resultado do giro têm mensagens festivas. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada momento). Os textos ficam em `src/pedidos/roleta.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). Pedido não localizado, cancelado ou reembolsado sai sem festa, em vermelho.
+A compra paga e o resultado têm mensagens festivas. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada momento). Os textos ficam em `src/pedidos/festas.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). Pedido não localizado, cancelado ou reembolsado sai sem festa, em vermelho.
 
 ## Status
 
@@ -46,8 +46,9 @@ A participação paga e o resultado do giro têm mensagens festivas. O título e
 
 ## Chave Pix e e-mail
 
-- A chave completa só aparece em **Ver chave Pix**, para quem cuida dos pagamentos, numa mensagem que só a pessoa vê. A loja guarda cada consulta no histórico do pedido.
-- O bot joga fora a chave que vem no evento: ela não vai para o disco, os registros nem o console.
+- A chave completa sai no canal da Raspadinha, entre crases, para copiar com um toque. Quem vê o canal vê a chave: deixe só para quem paga. O bot não posta se @everyone ou os cargos de membro enxergam o canal.
+- Nos outros lugares ela sai escondida. **Ver chave Pix**, em **Abrir pedido**, mostra a completa para quem cuida dos pagamentos, numa mensagem que só a pessoa vê. A loja guarda cada consulta no histórico do pedido.
+- Até o aviso sair, a chave espera no disco cifrada, e depois é apagada. Ela não vai para os registros nem para o console.
 - O e-mail que o cliente digita no ticket vai só para a loja conferir. Cinco tentativas erradas pedem uma espera de 10 minutos.
 
 ## Pedidos do site ou Prêmios?

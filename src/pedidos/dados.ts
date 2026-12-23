@@ -52,7 +52,7 @@ interface DadosDosPedidos {
 	vistos: string[];
 	avisos: Aviso[];
 	pedidos: Record<string, PedidoGuardado>;
-	/** Quantas mensagens da Roleta já saíram, por momento: cada uma usa uma frase diferente da anterior. */
+	/** Quantas mensagens festivas já saíram, por tipo (festas.ts): cada uma usa uma frase diferente da anterior. */
 	falas: Record<string, number>;
 }
 const padrao = (): DadosDosPedidos => ({ url: null, segredo: null, guildId: null, ultimoEvento: null, vistos: [], avisos: [], pedidos: {}, falas: {} });

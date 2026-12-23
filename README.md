@@ -85,7 +85,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | E-mails e códigos | Código entregue, código recusado, pedido ligado ou desligado, caixa conectada ou removida, falha numa caixa, contas e serviços (o código nunca aparece) |
 | Prêmios (Raspadinha Pix e Roleta Robux) | Quatro canais: compras da Raspadinha, compras da Roleta, pagamentos e entregas, estoque de chaves e configuração (a chave Pix nunca aparece inteira) |
 | Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
-| Logs de produtos (pedidos do site) | Status de um pedido, consulta de chave Pix, ticket de Gamepass, falha nos pedidos, conexão com a loja (a chave Pix nunca aparece) |
+| Logs de produtos (pedidos do site) | Status de um pedido, consulta de chave Pix, ticket de Gamepass, falha nos pedidos, conexão com a loja (nestes registros a chave Pix nunca aparece) |
 | Sistema de Compras | Compra escolhida, verificação de e-mail, ticket sem compra, pedido consultado pela equipe, produto entregue visto (nunca o conteúdo), falha nas compras, serviço de envio (o e-mail sai escondido, e o código nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
@@ -129,7 +129,7 @@ As compras de **Robux**, **Gamepass**, **Roleta Robux** e **Raspadinha Pix** do 
 
 - **Cinco canais** (Robux, Gamepass, Roleta, Raspadinha e Entregas), cada um com escolher, ligar, desligar e **Enviar teste**.
 - **Abrir pedido**, no aviso, mostra os dados de agora e os botões do próximo status. **Entregue** pede o comprovante, e nada se conclui sozinho.
-- **Chave Pix:** sai sempre escondida. A completa só aparece para quem cuida dos pagamentos, numa mensagem que só a pessoa vê.
+- **Chave Pix:** sai inteira só no canal da Raspadinha, para copiar com um toque: deixe esse canal só para quem paga. No canal das entregas e em **Abrir pedido** ela sai escondida, e **Ver chave Pix** mostra só para quem cuida dos pagamentos.
 - **Ticket de Gamepass:** ligue **Pedido de Gamepass** numa opção dos tickets. O cliente escolhe o pedido (ou confirma com o número e o e-mail da compra), e o ticket abre com o cartão do pedido e os botões **Assumir**, **Aguardando entrega** e **Entregue**.
 - **Prêmios:** a Roleta e a Raspadinha ficam com este módulo ou com o módulo Prêmios, nunca com os dois.
 

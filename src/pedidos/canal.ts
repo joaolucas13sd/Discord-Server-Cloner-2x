@@ -7,9 +7,9 @@ import { codigoDe, mandar } from '../util/discord';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { canalDe, estaLigado, eventoDoAviso, mudarPedidos, verPedidos, type Aviso } from './dados';
-import { CANAIS, NOME_DO_STATUS, ehConclusao, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
+import { CANAIS, NOME_DO_STATUS, ehConclusao, ehPremio, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
 import { ID_PLP } from './ids';
-import { aberturaDaRoleta, dadosDaRoleta, momentoDaRoleta, type MomentoDaRoleta } from './roleta';
+import { aberturaDaFesta, dadosDaFesta, festaDo, type Festa } from './festas';
 
 /** Os avisos nos canais: o que cada um diz, para onde vai e as novas tentativas. */
 
@@ -52,14 +52,14 @@ function linkDaGamepass(link: string | null): string | null {
 	return /^https:\/\/(www\.)?roblox\.com\/[^\s<>()]+$/i.test(link) ? `<${link}>` : `${escrito(link.replace(/^https?:\/\//i, ''), 150)} (link fora do Roblox: não abra)`;
 }
 
-/** Os dados do pedido (rótulo e valor). A chave Pix sai sempre escondida, e nada do que o cliente escreveu vira formatação. */
-function dadosDoPedido(p: Pedido, quando?: number): [string, string][] {
+/** Os dados do pedido (rótulo e valor). A chave Pix só sai inteira se vier em `chavePix`, e nada do que o cliente escreveu vira formatação. */
+function dadosDoPedido(p: Pedido, quando?: number, chavePix: string | null = null): [string, string][] {
 	const { cliente, roblox, gamepass: g, premio, pix } = p;
 	const usuario = roblox.usuario && emCodigo(roblox.usuario, 40);
 	const campos: [string, string | null][] = [
 		['CLIENTE', [cliente.discordId && `<@${cliente.discordId}>`, cliente.nome && escrito(cliente.nome, 80), cliente.email && escrito(cliente.email, 80)].filter(Boolean).join(' · ') || NADA],
 		p.categoria === 'raspadinha'
-			? ['CHAVE PIX', pix?.mascarada ? `${escrito(pix.mascarada, 90)} (${TIPO_DA_PIX[pix.tipo ?? ''] ?? 'Pix'})` : 'Não informada: peça ao cliente no ticket']
+			? ['CHAVE PIX', chavePix ? `${emCodigo(chavePix, 100)} (${TIPO_DA_PIX[pix?.tipo ?? ''] ?? 'Pix'})` : pix?.mascarada ? `${escrito(pix.mascarada, 90)} (${TIPO_DA_PIX[pix.tipo ?? ''] ?? 'Pix'})` : 'Não informada: peça ao cliente no ticket']
 			: ['USUÁRIO ROBLOX', usuario ? `${usuario} (${roblox.id ? `[perfil](https://www.roblox.com/users/${roblox.id}/profile)` : 'não conferido'})` : NADA],
 		...(g
 			? ([
@@ -81,28 +81,33 @@ function dadosDoPedido(p: Pedido, quando?: number): [string, string][] {
 	];
 	return campos.filter((c): c is [string, string] => !!c[1]);
 }
-export const camposDoPedido = (p: Pedido, quando?: number) =>
-	dadosDoPedido(p, quando)
-		.map(([rotulo, valor]) => `**${rotulo}**\n${valor}`)
-		.join('\n');
+const emTexto = (dados: [string, string][]) => dados.map(([rotulo, valor]) => `**${rotulo}**\n${valor}`).join('\n');
+/** Para o painel e o ticket: a chave Pix sai escondida. */
+export const camposDoPedido = (p: Pedido, quando?: number) => emTexto(dadosDoPedido(p, quando));
 
-/** A Roleta tem mensagem festiva, menos quando algo está errado com o pedido. */
-export function momentoFestivo(e: Evento): MomentoDaRoleta | null {
+/** A Roleta e a Raspadinha têm mensagem festiva, menos quando algo está errado com o pedido. */
+export function festaDoEvento(e: Evento): Festa | null {
 	const p = e.pedido;
-	if (p.categoria !== 'roleta' || !/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || naoLocalizado(p) || corDoPedido(p) === COR.vermelho) return null;
-	return momentoDaRoleta(p, e.tipo.endsWith('_RESULT_GENERATED'));
+	if (!ehPremio(p.categoria) || !/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || naoLocalizado(p) || corDoPedido(p) === COR.vermelho) return null;
+	return festaDo(p, e.tipo.endsWith('_RESULT_GENERATED'));
 }
 
-/** `vez`: qual das frases da Roleta usar. */
+/** O teste da loja não traz chave: mostro uma de mentira, para dar para ver como fica. */
+const CHAVE_DE_TESTE = '000.000.000-00';
+
+/** `vez`: qual das frases festivas usar. */
 export function mensagemDoEvento(e: Evento, vez = 0) {
 	const [nome, t] = titulo(e);
 	const p = e.pedido;
 	const entrega = e.tipo.endsWith('_UPDATED') || e.tipo === 'GAMEPASS_TICKET_OPENED';
 	const quando = entrega ? e.em : (p.pagoEm ?? p.criadoEm ?? e.em);
-	const festa = momentoFestivo(e);
+	// Inteira só no canal da Raspadinha, onde a equipe paga; no das entregas sai escondida
+	const chave = !entrega && p.categoria === 'raspadinha' ? (e.chavePix ?? (e.teste ? CHAVE_DE_TESTE : null)) : null;
+	const dados = dadosDoPedido(p, quando, chave);
+	const festa = festaDoEvento(e);
 	const rotulo = `${icone(e.teste ? 'teste' : nome)} ${e.teste ? 'TESTE · ' : ''}${t}`;
 	const itens: ItemDoContainer[] = [
-		...(festa ? [...aberturaDaRoleta(p, festa, vez, rotulo), texto(dadosDaRoleta(dadosDoPedido(p, quando)))] : [texto(`## ${rotulo}`), separador(), texto(camposDoPedido(p, quando))]),
+		...(festa ? [...aberturaDaFesta(p, festa, vez, rotulo), texto(dadosDaFesta(dados))] : [texto(`## ${rotulo}`), separador(), texto(emTexto(dados))]),
 		...(e.substitui ? [texto(`-# ${icone('info')} Substitui o pedido provisório #${e.substitui}.`)] : []),
 		...(e.teste ? [texto(`-# ${icone('info')} Mensagem de teste: nenhum cliente comprou nada.`)] : [linha(botao(`${ID_PLP.abrir}:${p.numero}`, 'Abrir pedido', { estilo: ButtonStyle.Primary, emoji: icone('olho') }))]),
 	];
@@ -157,7 +162,7 @@ async function postarUm(guild: Guild, a: Readonly<Aviso>): Promise<string | null
 	const problema = problemaDoCanalDePedido(guild, a.canal);
 	if (problema) return problema;
 	const canal = canalDeTexto(guild, canalDe(guild.id, a.canal))!;
-	const festa = momentoFestivo(e);
+	const festa = festaDoEvento(e);
 	const vez = (festa && verPedidos().falas?.[festa]) || 0;
 	try {
 		// O código é o mesmo para o mesmo evento: se eu cair entre mandar e gravar, o Discord não repete

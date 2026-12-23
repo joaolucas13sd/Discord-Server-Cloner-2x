@@ -75,7 +75,7 @@ const O_QUE_CHEGA: Record<CanalDePedido, string> = {
 	robux: 'Cada compra de Robux paga, com o usuário do Roblox.',
 	gamepass: 'Cada compra de Gamepass paga, com o jogo e o link.',
 	roleta: 'Cada participação paga na Roleta Robux e o resultado do giro.',
-	raspadinha: 'Cada compra da Raspadinha Pix e o prêmio. A chave Pix sai sempre escondida.',
+	raspadinha: 'Cada compra da Raspadinha Pix e o prêmio. A chave Pix sai inteira: quem vê o canal vê a chave.',
 	entregas: 'As mudanças de entrega, os tickets de Gamepass, os cancelamentos e os reembolsos de todos.',
 };
 
