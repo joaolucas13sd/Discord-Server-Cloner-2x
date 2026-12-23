@@ -12,8 +12,8 @@ Os três ficam em `/painel` → **Configurações**.
 
 ## Ligar
 
-1. No arquivo `.env` do bot (ou nas variáveis da hospedagem), `LOJA_URL` e `BOT_SEGREDO`, o mesmo segredo que está no site.
-2. **Configurações → Pedidos do site**, no servidor que vai receber. Os três sistemas funcionam nesse servidor.
+1. **Configurações → Pedidos do site → Conexão com a loja**, com o mesmo segredo que está no site. Também dá para pôr `BOT_SEGREDO` nas variáveis da hospedagem.
+2. O servidor que recebe os Pedidos do site é onde os três sistemas funcionam.
 3. O restock já começa. O botão **AVISAR QUANDO VOLTAR** aparece no site depois da primeira busca do bot, e some se ele ficar 3 dias sem buscar.
 4. **Configurações → Sistema de Entregas → Ligar.** Compras pagas antes da primeira busca não são enviadas. Se você desligar e ligar de novo, o que ficou esperando no site também sai.
 5. **Configurações → Sistema de Feedback → Ligar.** Precisa das Entregas ligadas: o site só libera a avaliação depois que a DM da entrega chega.
