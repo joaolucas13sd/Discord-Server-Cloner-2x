@@ -1,6 +1,8 @@
 import { MessageFlags, type Client, type Guild, type Message } from 'discord.js';
+import { buscarFicha } from '../clientes/api';
+import { integracaoAqui } from '../clientes/dados';
 import { icone } from '../emojis';
-import { emailCadastrado, lerConfig as lerIdentificacao, naLista, verAndamento, type CompraNaLista } from '../identificacao/dados';
+import { emailCadastrado, lerConfig as lerIdentificacao, naLista, naListaDoSite, verAndamento, type CompraNaLista } from '../identificacao/dados';
 import { envioDeEmail } from '../identificacao/envio';
 import { carregarCompra, type SituacaoDaCompra } from '../identificacao/pedido';
 import type { FalaDoTicket } from '../ia/atendente';
@@ -192,6 +194,11 @@ async function comprasDoCliente(guild: Guild, canalId: string, donoId: string): 
 	const a = verAndamento(guild.id, canalId);
 	if (a?.escolhida) return { compras: [a.escolhida] };
 	if (a?.compras.length) return { compras: a.compras };
+	if (integracaoAqui(guild.id)) {
+		// A conta do site ligada a este Discord; sem ela (ou com a API fora), seguem as outras formas
+		const doSite = await buscarFicha(guild, donoId).then((f) => naListaDoSite(f.pedidos), () => []);
+		if (doSite.length) return { compras: doSite };
+	}
 	const email = emailCadastrado(guild.id, donoId);
 	try {
 		if (email) {
@@ -215,8 +222,9 @@ async function comprasDoCliente(guild: Guild, canalId: string, donoId: string): 
 
 const igual = (t: string) => t.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 /** A compra como está agora na loja, com o item certo. */
-async function abrirCompra(guildId: string, p: CompraNaLista): Promise<SituacaoDaCompra | null> {
-	if (!p.item.startsWith('#')) return carregarCompra(guildId, p.pedido, p.item);
+async function abrirCompra(guild: Guild, p: CompraNaLista, donoId: string): Promise<SituacaoDaCompra | null> {
+	const guildId = guild.id;
+	if (!p.item.startsWith('#')) return carregarCompra(guildId, p.pedido, p.item, { guild, donoId, nome: p.nome });
 	const primeira = await carregarCompra(guildId, p.pedido);
 	const itens = primeira?.compra.itens ?? [];
 	const item = itens.length === 1 ? itens[0] : itens.find((x) => igual(x.nome).slice(0, 150).trim() === igual(p.nome));
@@ -309,7 +317,7 @@ async function analisarCaso(guild: Guild, c: Readonly<Caso>, conversa: FalaDoTic
 	if (!termos) return feito(await paraUmaPessoa(guild, c, 'os termos da loja não estão disponíveis para a consulta'));
 	let s: SituacaoDaCompra | null;
 	try {
-		s = await abrirCompra(guild.id, compra);
+		s = await abrirCompra(guild, compra, c.clienteId);
 	} catch (e) {
 		return feito(await paraUmaPessoa(guild, c, `não consegui abrir o pedido na loja (${e instanceof Error ? e.message : String(e)})`));
 	}

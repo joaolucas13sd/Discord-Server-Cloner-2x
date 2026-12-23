@@ -1,6 +1,7 @@
 import { ButtonStyle, MessageFlags, type Client, type Guild, type Message, type TextChannel, type NewsChannel } from 'discord.js';
 import { lerModulo, mudarModulo, servidoresComModulo } from '../armazenamento';
 import { corDoTema, icone } from '../emojis';
+import { daEreemby } from '../identificacao/pedido';
 import { mascararEmail } from '../identificacao/verificacao';
 import { emailCadastrado, verAndamento } from '../identificacao/dados';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
@@ -103,7 +104,7 @@ const MAX_COMPRAS = 12;
 async function pedidosDele(guildId: string, t: Readonly<Ticket>, desde: number): Promise<[string, boolean][]> {
 	const achados = new Map<string, { em: number; confirmado: boolean }>();
 	for (const c of await buscarComprasDoCliente(t.donoId, 25)) achados.set(c.id, { em: c.pagoEm, confirmado: false });
-	const confirmadas = (verAndamento(guildId, t.canalId)?.compras ?? []).map((c) => ({ id: c.pedido, em: c.em }));
+	const confirmadas = (verAndamento(guildId, t.canalId)?.compras ?? []).filter((c) => daEreemby(c.pedido)).map((c) => ({ id: c.pedido, em: c.em }));
 	const cadastrado = confirmadas.length ? null : emailCadastrado(guildId, t.donoId);
 	if (cadastrado) confirmadas.push(...(await buscarComprasPorEmail(cadastrado, 1)).map((c) => ({ id: c.id, em: c.criadaEm })));
 	for (const c of confirmadas) if (!achados.has(c.id)) achados.set(c.id, { em: c.em, confirmado: true });

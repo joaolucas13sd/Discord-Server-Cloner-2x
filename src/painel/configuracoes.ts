@@ -1,5 +1,7 @@
 import { escapeMarkdown, type GuildMember, type PermissionsBitField } from 'discord.js';
 import { problemaAoSalvar } from '../armazenamento';
+import { ID_RDN } from '../clientes/ids';
+import { resumoDaIntegracao } from '../clientes/painel';
 import { CORES_DO_TEMA, icone, lerTemaDosIcones, type NomeIcone } from '../emojis';
 import { ID_EML } from '../emails/ids';
 import { resumoDosEmails } from '../emails/painel';
@@ -104,6 +106,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 			itens: [
 				{ id: `${ID_PAINEL.ir}:tickets`, emoji: 'ticket', nome: 'Tickets', situacao: () => resumoTickets(guild), pode: libera('tickets') },
 				{ id: ID_IDC.inicio, emoji: 'carrinho', nome: 'Sistema de Compras', situacao: () => resumoDaIdentificacao(guild.id), ajuda: 'No ticket, o cliente confirma o e-mail e escolhe a compra; a equipe vê o pedido e a entrega.', pode: libera('identificacao') },
+				{ id: ID_RDN.inicio, emoji: 'verificado', nome: 'Rei dos Nitros', rotulo: 'Integração com a Rei dos Nitros', situacao: () => resumoDaIntegracao(guild.id), ajuda: 'Reconhece o cliente pelo Discord ligado à conta do site.', pode: libera('identificacao') },
 				{ id: ID_SLC.inicio, emoji: 'escudo', nome: 'Reembolsos e garantias', situacao: () => resumoDasSolicitacoes(guild.id), ajuda: 'A IA confere os termos e a compra no ticket e chama os responsáveis.', pode: libera('solicitacoes') },
 				{ id: ID_EML.inicio, emoji: 'email', nome: 'E-mails', rotulo: 'Gerenciamento de e-mails', situacao: () => resumoDosEmails(guild.id), ajuda: 'As caixas autorizadas e os códigos de verificação dos clientes.', pode: libera('emails') },
 			],

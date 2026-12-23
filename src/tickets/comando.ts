@@ -1,6 +1,5 @@
 import {
 	AttachmentBuilder,
-	ButtonBuilder,
 	ButtonStyle,
 	ChannelType,
 	FileBuilder,
@@ -14,6 +13,7 @@ import {
 	type ModalSubmitInteraction,
 	type StringSelectMenuInteraction,
 } from 'discord.js';
+import { integracaoAqui } from '../clientes/dados';
 import { corDoTema, icone } from '../emojis';
 import { resumirParaAEquipe } from '../ia/atendente';
 import { PROVEDORES, conectar, desconectar, escolherModelo, iaConfigurada, nomeDoModelo, origemDaChave, provedorDaChave, provedorDaIa, temChave, traduzirErro, usarProvedor, type ProvedorDaIa } from '../ia/provedor';
@@ -56,6 +56,7 @@ import {
 	type Interacao,
 	type Painel,
 	valorDoCampo,
+	botaoLink,
 } from '../util/ui';
 import { mandarNaDm } from '../util/membros';
 import { ErroDeUsuario, explicarErro, lerCorHex, lerEmoji } from '../util/validacao';
@@ -197,7 +198,6 @@ const opcaoDoTicket = (guildId: string, t: Pick<Ticket, 'painelId' | 'opcaoId'>)
 };
 
 const linkDoCanal = (guildId: string, canalId: string) => `https://discord.com/channels/${guildId}/${canalId}`;
-const botaoLink = (rotuloDoBotao: string, url: string) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(rotuloDoBotao).setURL(url);
 
 // ---------- Abrir ----------
 
@@ -215,8 +215,11 @@ function respostaDaAbertura(guildId: string, r: ResultadoDaAbertura): Painel {
 	return soParaVoce(sucesso(`Seu ticket foi aberto: ${r.canal}. A equipe responde por lá.`), linha(botaoLink('Ir para o ticket', linkDoCanal(guildId, r.canal.id))));
 }
 
-/** Quem já confirmou o e-mail num ticket anterior não responde de novo: o ticket começa com as compras dele. */
-const pedeEmail = (o: OpcaoDeTicket, guildId: string, userId: string) => identifica(guildId, o) && o.perguntas.length < MAX_PERGUNTAS && !emailCadastrado(guildId, userId);
+/**
+ * Quem já confirmou o e-mail num ticket anterior não responde de novo: o ticket começa com as compras dele. Com a
+ * integração do site, ninguém responde: o bot reconhece a pessoa pelo Discord.
+ */
+const pedeEmail = (o: OpcaoDeTicket, guildId: string, userId: string) => identifica(guildId, o) && !integracaoAqui(guildId) && o.perguntas.length < MAX_PERGUNTAS && !emailCadastrado(guildId, userId);
 
 /** O que o cliente escreveu no formulário que não passou. */
 const aberturas = new Tentativas<Record<string, string>>();
@@ -293,7 +296,7 @@ async function abrirPeloFormulario(i: ModalSubmitInteraction<'cached'>, painelId
 	};
 	const falta = o.perguntas.find((q) => q.obrigatorio && !respostas.some((r) => r.pergunta === q.titulo));
 	if (falta) return corrigir(`responda “${trecho(falta.titulo, 45)}” para abrir o ticket`);
-	const comEmail = !!email || !!emailCadastrado(i.guildId, i.user.id);
+	const comEmail = !!email || !!emailCadastrado(i.guildId, i.user.id) || integracaoAqui(i.guildId);
 	// Antes de abrir: assim a pessoa corrige o e-mail sem gastar um ticket
 	if (email && !lerEmail(email)) return corrigir('esse e-mail não parece certo. Corrija, ou deixe vazio se não for sobre uma compra');
 	await i.deferReply({ flags: MessageFlags.Ephemeral });

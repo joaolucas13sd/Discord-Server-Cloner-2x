@@ -523,6 +523,8 @@ export async function clicar(
 		campos?: Record<string, any>;
 		channelId?: string;
 		commandName?: string;
+		/** As opções do comando, pelo nome (uma pessoa é o membro dela). */
+		opcoes?: Record<string, any>;
 		usuarios?: any[];
 		efemera?: boolean;
 		mensagem?: any;
@@ -544,6 +546,7 @@ export async function clicar(
 	const i: any = {
 		customId,
 		commandName: op.commandName,
+		options: { getString: (n: string) => op.opcoes?.[n] ?? null, getUser: (n: string) => op.opcoes?.[n]?.user ?? null, getInteger: (n: string) => op.opcoes?.[n] ?? null },
 		guild: g,
 		guildId: g.id,
 		channelId: op.channelId ?? null,

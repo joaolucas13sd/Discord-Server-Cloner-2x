@@ -1,9 +1,12 @@
 import { ButtonStyle, ModalBuilder, type Guild, type ModalSubmitInteraction, type TextChannel } from 'discord.js';
+import { painelDoCliente } from '../clientes/consulta';
+import { integracaoAqui, lerIntegracao } from '../clientes/dados';
+import { ErroDoSite, buscarFicha, situacaoDoPedido, type Ficha } from '../clientes/api';
 import { ErroDoEmail } from '../emails/provedores/comum';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { conteudoDaEntrega } from '../entregas/conteudo';
-import { ErroDaLoja, buscarComprasPorEmail, buscarConteudoEntregue, buscarLoja } from '../loja/ereemby';
+import { ErroDaLoja, buscarComprasPorEmail, buscarConteudoEntregue, buscarLoja, lojaConfigurada } from '../loja/ereemby';
 import { compraEscolhida } from '../solicitacoes/caso';
 import { atualizarAbertura, estaFechando, mudarTicket, renomearCanal } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, numeroDoTicket, slug, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
@@ -15,7 +18,7 @@ import { comTrava } from '../util/trava';
 import { FLAGS_PAINEL_NOVO, botao, campo, canalDeTexto, container, encurtar, linha, painel, rotulo, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { blocosDoPedido, montarCartao, preencher, type ParaOCartao } from './cartao';
-import { cadastrarEmail, emailCadastrado, lerConfig, mudarAndamento, naLista, podeConsultar, verAndamento, type Andamento, type CompraNaLista } from './dados';
+import { cadastrarEmail, emailCadastrado, lerConfig, mudarAndamento, naLista, naListaDoSite, podeConsultar, verAndamento, type Andamento, type CompraNaLista } from './dados';
 import { SERVICOS_DE_ENVIO, enviarEmail, envioDeEmail, textoDoCodigo } from './envio';
 import { ID_IDT } from './ids';
 import { carregarCompra, preco, temConteudo, type SituacaoDaCompra } from './pedido';
@@ -38,7 +41,7 @@ export const falhaDaIdentificacao = (guildId: string) => falhas.get(guildId) ?? 
 export const semFalha = (guildId: string) => void falhas.delete(guildId);
 
 export function motivoDaFalha(e: unknown): string {
-	if (e instanceof ErroDaLoja || e instanceof ErroDoEmail) return e.message;
+	if (e instanceof ErroDaLoja || e instanceof ErroDoEmail || e instanceof ErroDoSite) return e.message;
 	console.error('Sistema de Compras: erro inesperado:', e instanceof Error ? e.message : String(e));
 	return 'erro inesperado';
 }
@@ -55,7 +58,10 @@ const opcaoDo = (guildId: string, t: Pick<Ticket, 'painelId' | 'opcaoId'>) => {
 
 // ---------- O cartão ----------
 
-type DoCartao = Omit<ParaOCartao, 'donoId' | 'codigo' | 'cadastrado'>;
+/** Dá para achar as compras pelo e-mail? Precisa da loja, e de como confirmar que o e-mail é da pessoa. */
+const podePeloEmail = (guildId: string) => lojaConfigurada() && (!!envioDeEmail() || lerConfig(guildId).discordVale);
+
+type DoCartao = Omit<ParaOCartao, 'donoId' | 'codigo' | 'cadastrado' | 'paginaDeConexao' | 'peloEmail'>;
 /** Mostra a etapa de agora: no mesmo cartão, ou num novo no fim da conversa. Uma troca por vez em cada ticket. */
 function publicar(guild: Guild, canalId: string, x: DoCartao = {}, novo = false): Promise<void> {
 	return comTrava(`identificacao:${canalId}`, async () => {
@@ -65,7 +71,7 @@ function publicar(guild: Guild, canalId: string, x: DoCartao = {}, novo = false)
 		if (!t || !a || !canal || estaFechando(canalId)) return;
 		const pendente = a.etapa === 'codigo' ? emailPendente(canalId, t.donoId) : null;
 		const cadastrado = emailCadastrado(guild.id, t.donoId);
-		const cartao = montarCartao(a, lerConfig(guild.id), { ...x, donoId: t.donoId, ...(cadastrado ? { cadastrado: mascararEmail(cadastrado) } : {}), ...(pendente ? { codigo: { email: mascararEmail(pendente.email), venceEm: pendente.venceEm } } : {}) }, novo && a.etapa !== 'email');
+		const cartao = montarCartao(a, lerConfig(guild.id), { ...x, donoId: t.donoId, paginaDeConexao: lerIntegracao().paginaDeConexao, peloEmail: podePeloEmail(guild.id), ...(cadastrado ? { cadastrado: mascararEmail(cadastrado) } : {}), ...(pendente ? { codigo: { email: mascararEmail(pendente.email), venceEm: pendente.venceEm } } : {}) }, novo && a.etapa !== 'email' && a.etapa !== 'conectar');
 		if (a.mensagemId && !novo) {
 			try {
 				return void (await canal.messages.edit(a.mensagemId, cartao));
@@ -95,19 +101,74 @@ export async function iniciarIdentificacao(guild: Guild, canalId: string, email:
 		const t = ticketDoCanal(guild.id, canalId);
 		if (!t) return;
 		if (email) await pedirCodigo(guild, canalId, t.donoId, email);
-		else if (email === null) await usarCadastrado(guild, canalId, t.donoId);
+		else if (email === null) await comecar(guild, canalId, t.donoId);
 		else await irPara(guild, canalId, 'fora');
 	} catch (e) {
 		registrarFalha(guild, canalId, 'não consegui começar a identificação da compra', motivoDaFalha(e));
 	}
 }
 
+// ---------- O Discord ligado à conta do site ----------
+
+const registrarIdentificacao = (guild: Guild, evento: 'identificado' | 'sem_vinculo', canalId: string, donoId: string, linhas: [string, string | number][] = []) =>
+	void registrarEvento(guild, `clientes.${evento}`, { cor: evento === 'identificado' ? COR_DO_LOG.bom : COR_DO_LOG.atencao, linhas: [['Cliente', `<@${donoId}> (\`${donoId}\`)`], ['Ticket', `<#${canalId}>`], ...linhas] });
+
+/**
+ * As compras de quem abriu o ticket: primeiro pela conta do site ligada ao Discord, depois pelo e-mail cadastrado. Com a
+ * API do site fora, segue o que a equipe escolheu, sem travar o ticket. `fresco`: a pessoa acabou de conectar.
+ */
+async function comecar(guild: Guild, canalId: string, donoId: string, fresco = false): Promise<void> {
+	if (!integracaoAqui(guild.id)) return usarCadastrado(guild, canalId, donoId);
+	// Quem clicou em "Já conectei" já foi atendido pela IA ao abrir o ticket
+	const seguir = () => (fresco ? undefined : chamarIa(guild, canalId));
+	let f: Ficha;
+	try {
+		f = await buscarFicha(guild, donoId, { fresco });
+	} catch (e) {
+		// A API já contou a falha dela nos registros
+		if (!(e instanceof ErroDoSite)) throw e;
+		if (lerIntegracao().semApi === 'equipe') {
+			await irPara(guild, canalId, 'fora', { aviso: 'não consegui consultar as suas compras no site agora. A equipe ajuda por aqui' });
+			return seguir();
+		}
+		if ((emailCadastrado(guild.id, donoId) && lojaConfigurada()) || podePeloEmail(guild.id)) return usarCadastrado(guild, canalId, donoId, true);
+		await irPara(guild, canalId, 'conectar', { aviso: 'não consegui consultar o site agora. Tente de novo daqui a pouco ou explique o que precisa: a equipe ajuda por aqui' });
+		return seguir();
+	}
+	if (!f.cliente) {
+		registrarIdentificacao(guild, 'sem_vinculo', canalId, donoId);
+		// Quem já confirmou o e-mail num ticket anterior continua sem precisar de mais nada
+		if (!fresco && emailCadastrado(guild.id, donoId) && lojaConfigurada()) return usarCadastrado(guild, canalId, donoId);
+		await irPara(guild, canalId, 'conectar', fresco ? { aviso: 'ainda não achei uma conta do site ligada a este Discord. Confira se entrou no site com a sua conta e conectou este mesmo Discord' } : {});
+		return seguir();
+	}
+	const compras = naListaDoSite(f.pedidos);
+	const pendentes = f.pedidos.filter((p) => situacaoDoPedido(p) === 'pendente').length;
+	registrarIdentificacao(guild, 'identificado', canalId, donoId, [['Pedidos', f.pedidos.length], ['Sem entrega', pendentes], ...(f.velha ? [['Dados', 'de uma consulta anterior: a API não respondeu'] as [string, string]] : [])]);
+	if (!compras.length) {
+		if (podePeloEmail(guild.id)) await irPara(guild, canalId, 'email', { aviso: 'a sua conta do site está conectada, mas não achei compras nela. Se a compra foi com outro e-mail, informe ele aqui' });
+		else await irPara(guild, canalId, 'fora', { aviso: 'a sua conta do site está conectada, mas não achei compras nela' });
+		return seguir();
+	}
+	esquecerCodigo(canalId);
+	mudarAndamento(guild.id, canalId, (a) => {
+		a.compras = compras;
+		a.pagina = 0;
+		a.peloDiscord = true;
+	});
+	await irPara(guild, canalId, 'escolher', f.velha ? { aviso: 'o site não respondeu agora: estas são as compras da última consulta. Ao escolher uma, confiro de novo' } : {});
+}
+
 // ---------- E-mail e código ----------
 
 /** Mostra as compras do e-mail que a pessoa já confirmou, sem perguntar de novo. Sem cadastro, pede o e-mail. */
-async function usarCadastrado(guild: Guild, canalId: string, donoId: string): Promise<void> {
+async function usarCadastrado(guild: Guild, canalId: string, donoId: string, siteFora = false): Promise<void> {
 	const email = emailCadastrado(guild.id, donoId);
-	if (!email) return irPara(guild, canalId, 'email');
+	if (!email) {
+		await irPara(guild, canalId, 'email', siteFora ? { aviso: 'não consegui reconhecer a sua conta do site agora. Informe o e-mail da compra ou explique o que precisa: a equipe ajuda por aqui' } : {});
+		if (integracaoAqui(guild.id)) chamarIa(guild, canalId);
+		return;
+	}
 	let compras: CompraNaLista[];
 	try {
 		compras = naLista(await buscarComprasPorEmail(email));
@@ -187,6 +248,7 @@ async function confirmar(guild: Guild, canalId: string, compras: CompraNaLista[]
 	mudarAndamento(guild.id, canalId, (a) => {
 		a.compras = compras;
 		a.pagina = 0;
+		delete a.peloDiscord;
 	});
 	void registrarEvento(guild, 'identificacao.codigo', { cor: COR_DO_LOG.bom, linhas: [['O que aconteceu', `e-mail confirmado com ${como}`], ['Ticket', `<#${canalId}>`], ['Compras', compras.length]] });
 	await irPara(guild, canalId, 'escolher', {}, novo);
@@ -226,22 +288,22 @@ function chamarIa(guild: Guild, canalId: string) {
 	if (t?.ia.ligada && t.respostas.some((r) => r.pergunta !== RESPOSTA)) agendarRespostaDaIa(guild, canalId, 1500);
 }
 
-async function selecionar(guild: Guild, canalId: string, s: SituacaoDaCompra, por: string) {
+async function selecionar(guild: Guild, canalId: string, s: SituacaoDaCompra, por: string, numero: string | null = s.numero) {
 	const t = ticketDoCanal(guild.id, canalId);
 	if (!t) return;
 	const canal = guild.channels.cache.get(canalId);
 	const c = lerConfig(guild.id);
-	const escolhida: CompraNaLista = { pedido: s.compra.id, item: s.item.id, nome: s.item.nome.replace(/\s+/g, ' ').slice(0, 150), valor: s.valor, em: s.compra.criadaEm };
+	const escolhida: CompraNaLista = { pedido: s.compra.id, item: s.item.id, nome: s.item.nome.replace(/\s+/g, ' ').slice(0, 150), valor: s.valor, em: s.compra.criadaEm, ...(numero ? { numero } : {}) };
 	mudarAndamento(guild.id, canalId, (a) => {
 		a.escolhida = escolhida;
 		a.nomeDoCanal ??= canal?.name ?? null;
 	});
-	anotarNoTicket(guild, canalId, `${escolhida.nome} · ${preco(escolhida.valor)} · pedido ${escolhida.pedido} · ${c.status[s.status]}`);
+	anotarNoTicket(guild, canalId, `${escolhida.nome} · ${preco(escolhida.valor)} · pedido ${numero ? `#${numero} (${escolhida.pedido})` : escolhida.pedido} · ${c.status[s.status]}`);
 	void registrarEvento(guild, 'identificacao.compra', {
 		por,
-		linhas: [['Produto', escrito(escolhida.nome, 150)], ['Pedido', `\`${escolhida.pedido}\``], ['Entrega', escrito(c.status[s.status])], ['Cliente', `<@${t.donoId}>`], ['Ticket', `<#${canalId}>`]],
+		linhas: [['Produto', escrito(escolhida.nome, 150)], ['Pedido', `${numero ? `#${escrito(numero, 30)} · ` : ''}\`${escolhida.pedido}\``], ['Entrega', escrito(c.status[s.status])], ['Cliente', `<@${t.donoId}>`], ['Ticket', `<#${canalId}>`]],
 	});
-	await irPara(guild, canalId, 'pedido', { situacao: s }, true);
+	await irPara(guild, canalId, 'pedido', { situacao: { ...s, numero } }, true);
 	const cliente = guild.members.cache.get(t.donoId)?.user.username ?? 'cliente';
 	void trocarNome(guild, canalId, nomeDoCanal(c.nomeDoCanal, { produto: escolhida.nome, numero: t.numero, cliente }));
 	// Um reembolso ou uma garantia esperando a compra: a IA analisa agora
@@ -285,14 +347,19 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	const equipe = podeConsultar(i.member, opcaoDo(guild.id, t));
 	const nome = i.isModalSubmit() ? a1 : acao;
 	if (nome === 'entregue' && !ehAdminDoBot(i.member)) return void (await dizer(`${icone('cadeado')} Só administradores veem o produto entregue.`)), true;
-	const daEquipe = nome === 'consultar' || nome === 'ligar';
-	const doCliente = nome === 'email' || nome === 'codigo' || nome === 'reenviar' || nome === 'cadastrado';
+	const daEquipe = nome === 'consultar' || nome === 'ligar' || nome === 'porid' || nome === 'usar';
+	const doCliente = nome === 'conectei' || nome === 'email' || nome === 'codigo' || nome === 'reenviar' || nome === 'cadastrado';
 	if (daEquipe && !equipe) return void (await dizer(`${icone('cadeado')} Só a equipe consulta pedidos.`)), true;
-	if (doCliente && !cliente) return void (await dizer(`${icone('cadeado')} Só quem abriu o ticket mexe no e-mail da compra.`)), true;
+	if (doCliente && !cliente) return void (await dizer(`${icone('cadeado')} Só quem abriu o ticket informa a conta ou o e-mail da compra.`)), true;
 	if (!cliente && !equipe) return void (await dizer(`${icone('cadeado')} Só quem abriu o ticket ou a equipe usa estes botões.`)), true;
 
 	// Os que só abrem um formulário
-	if (i.isButton() && (nome === 'email' || nome === 'codigo' || nome === 'consultar')) {
+	if (nome === 'consultar' && i.isButton() && integracaoAqui(guild.id)) {
+		await i.deferReply({ flags: FLAGS_PAINEL_NOVO });
+		await i.editReply(await painelDoCliente(i.member, t.donoId, { canalId }));
+		return true;
+	}
+	if (i.isButton() && (nome === 'email' || nome === 'codigo' || nome === 'consultar' || nome === 'porid')) {
 		await i.showModal(nome === 'email' ? modalEmail(guild.id, !!emailCadastrado(guild.id, t.donoId)) : nome === 'codigo' ? modalCodigo() : modalConsultar());
 		return true;
 	}
@@ -311,9 +378,10 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 type Dizer = (oQue: string | Painel) => Promise<unknown>;
 
 /** Lê a compra na loja; sem resposta, conta para quem clicou e devolve null. */
-async function carregar(i: Interacao, pedido: string, item: string | undefined, dizer: Dizer): Promise<SituacaoDaCompra | null> {
+async function carregar(i: Interacao, pedido: string, item: string | undefined, dizer: Dizer, nome?: string): Promise<SituacaoDaCompra | null> {
 	try {
-		const s = await carregarCompra(i.guildId, pedido, item);
+		const donoId = ticketDoCanal(i.guildId, i.channelId ?? '')?.donoId;
+		const s = await carregarCompra(i.guildId, pedido, item, donoId ? { guild: i.guild, donoId, nome } : undefined);
 		if (!s) await dizer(ruim('esse pedido não existe mais no site. Escolha outra compra ou continue sem ela'));
 		return s;
 	} catch (e) {
@@ -331,12 +399,12 @@ async function mostrarEntregue(i: Interacao, canalId: string, dizer: Dizer): Pro
 	const { guild } = i;
 	const p = verAndamento(guild.id, canalId)?.escolhida;
 	if (!p) return dizer(ruim('este ticket não tem uma compra escolhida'));
-	const s = await carregar(i, p.pedido, p.item, dizer);
+	const s = await carregar(i, p.pedido, p.item, dizer, p.nome);
 	if (!s) return;
 	if (!temConteudo(s)) return dizer(ruim('a loja não tem uma entrega para mostrar nesta compra'));
 	let conteudos: string[] | null;
 	try {
-		conteudos = await buscarConteudoEntregue(p.pedido, p.item);
+		conteudos = await buscarConteudoEntregue(p.pedido, s.item.id);
 	} catch (e) {
 		registrarFalha(guild, canalId, 'não consegui abrir o produto entregue', motivoDaFalha(e));
 		return dizer(ruim('não consegui abrir o produto entregue agora. Tente de novo em **Ver produto entregue**'));
@@ -374,6 +442,8 @@ async function agir(i: Interacao, acao: string, a1: string | undefined, a2: stri
 			const espera = await pedirCodigo(guild, canalId, t.donoId, email);
 			return espera ? dizer(ruim(espera)) : undefined;
 		}
+		case 'conectei':
+			return comecar(guild, canalId, t.donoId, true);
 		case 'cadastrado':
 			return usarCadastrado(guild, canalId, t.donoId);
 		case 'reenviar': {
@@ -401,23 +471,23 @@ async function agir(i: Interacao, acao: string, a1: string | undefined, a2: stri
 		case 'escolher': {
 			const p = i.isStringSelectMenu() ? a?.compras[Number(i.values[0])] : undefined;
 			if (!p) return dizer(ruim('essa compra não está mais na lista'));
-			const s = await carregar(i, p.pedido, p.item, dizer);
+			const s = await carregar(i, p.pedido, p.item, dizer, p.nome);
 			// Sem resposta, o menu volta a ficar sem nada escolhido
 			if (!s) return publicar(guild, canalId);
-			await selecionar(guild, canalId, s, i.user.id);
+			await selecionar(guild, canalId, s, i.user.id, s.numero ?? p.numero ?? null);
 			return dizer(`${icone('check')} Ticket para tratar sobre o produto **${trecho(s.item.nome, 150)}**. Por favor, forneça as informações necessárias e aguarde a equipe.`);
 		}
 		case 'entregue':
 			return mostrarEntregue(i, canalId, dizer);
 		case 'atualizar': {
 			if (!a?.escolhida) return publicar(guild, canalId);
-			const s = await carregar(i, a.escolhida.pedido, a.escolhida.item, dizer);
-			return s ? publicar(guild, canalId, { situacao: s }) : undefined;
+			const s = await carregar(i, a.escolhida.pedido, a.escolhida.item, dizer, a.escolhida.nome);
+			return s ? publicar(guild, canalId, { situacao: { ...s, numero: s.numero ?? a.escolhida.numero ?? null } }) : undefined;
 		}
 		case 'trocar':
 			if (a?.compras.length) return irPara(guild, canalId, 'escolher');
 			// A equipe não abre as compras de um cliente pelo cadastro dele
-			return i.user.id === t.donoId ? usarCadastrado(guild, canalId, t.donoId) : irPara(guild, canalId, 'email');
+			return i.user.id === t.donoId ? comecar(guild, canalId, t.donoId) : irPara(guild, canalId, 'email');
 		case 'fora': {
 			esquecerCodigo(canalId);
 			const antes = a?.nomeDoCanal;
@@ -429,6 +499,19 @@ async function agir(i: Interacao, acao: string, a1: string | undefined, a2: stri
 			void registrarEvento(guild, 'identificacao.fora', { por: i.user.id, linhas: [['Ticket', `<#${canalId}>`]] });
 			if (i.user.id === t.donoId) chamarIa(guild, canalId);
 			return;
+		}
+		case 'usar': {
+			// A posição do item no pedido que o site mostrou agora há pouco
+			const [pedidoId, n] = i.isStringSelectMenu() ? i.values[0].split('|') : [];
+			const f = pedidoId ? await buscarFicha(guild, t.donoId).catch(() => null) : null;
+			const pedido = f?.pedidos.find((x) => x.id === pedidoId);
+			const daLista = pedido?.itens[Number(n)];
+			if (!pedido || !daLista) return dizer(ruim('essa compra não está mais na lista do cliente. Abra a consulta de novo'));
+			const certo = await carregar(i, pedido.id, daLista.id, dizer, daLista.nome);
+			if (!certo) return;
+			esquecerCodigo(canalId);
+			await selecionar(guild, canalId, certo, i.user.id, certo.numero ?? pedido.numero);
+			return dizer(`${icone('sucesso')} Este ticket agora é sobre **${trecho(certo.item.nome, 150)}**.`);
 		}
 		case 'ligar': {
 			const s = a1 ? await carregar(i, a1, undefined, dizer) : null;

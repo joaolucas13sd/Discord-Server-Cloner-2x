@@ -2,6 +2,8 @@
 
 O cliente informa o e-mail da compra ao abrir o ticket, confirma com um código que chega nesse e-mail e escolhe o pedido. A equipe vê o produto, o valor, a data, o pagamento e a entrega registrada na loja.
 
+Com a [Integração com a Rei dos Nitros](integracao-clientes.md) ligada, quem conectou o Discord no site é reconhecido sozinho, e os passos do e-mail e do código viram uma segunda opção.
+
 ## Ligar
 
 1. **Loja:** em **Produtos → Conectar loja**, com uma chave v2 da Ereemby que tenha `orders:read`. O botão **Testar o site** confere.
@@ -46,7 +48,7 @@ Para Robux, Gamepass e prêmios, a Ereemby não sabe quando a equipe entrega. Co
 
 ## Equipe
 
-**Consultar (equipe)**, no cartão, procura um pedido pelo ID e liga ele ao ticket. Pode usar quem atende o ticket ou, se você escolher cargos em **Sistema de Compras → Cargos**, só eles (e quem configura o sistema).
+**Consultar (equipe)**, no cartão, procura um pedido pelo ID e liga ele ao ticket (com a integração do site, abre antes o cadastro e o histórico do cliente). Pode usar quem atende o ticket ou, se você escolher cargos em **Sistema de Compras → Cargos**, só eles (e quem configura o sistema).
 
 ## Segurança
 

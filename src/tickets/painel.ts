@@ -12,6 +12,7 @@ import {
 	UserSelectMenuBuilder,
 	type Guild,
 } from 'discord.js';
+import { integracaoAqui } from '../clientes/dados';
 import { corDoTema, icone } from '../emojis';
 import { estado } from '../estado';
 import { MODELOS, modeloDaIa, type ModeloDaIa } from '../ia/claude';
@@ -405,7 +406,7 @@ export function telaDaOpcao(guild: Guild, painelId: string, opcaoId: string, avi
 }
 
 const descreverCompras = (guildId: string, ligada: boolean) =>
-	!ligada ? 'Não pergunta sobre a compra' : !lojaConfigurada() ? 'Ligada, mas a loja não está conectada: abre como um ticket comum' : !lerConfig(guildId).ativo ? 'Ligada aqui, mas o Sistema de Compras está desligado (Configurações)' : 'O cliente confirma o e-mail e escolhe a compra no ticket';
+	!ligada ? 'Não pergunta sobre a compra' : !lojaConfigurada() && !integracaoAqui(guildId) ? 'Ligada, mas a loja não está conectada: abre como um ticket comum' : !lerConfig(guildId).ativo ? 'Ligada aqui, mas o Sistema de Compras está desligado (Configurações)' : integracaoAqui(guildId) ? 'O bot reconhece o cliente pelo Discord ligado ao site, e ele escolhe a compra no ticket' : 'O cliente confirma o e-mail e escolhe a compra no ticket';
 
 /** Tirar a opção leva junto o formulário, os cargos e os textos dela: pergunto antes. */
 export function telaRemoverOpcao(guild: Guild, painelId: string, opcaoId: string): Painel | null {

@@ -3,8 +3,9 @@ import { corDoTema, icone, type NomeIcone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { escreverData } from '../util/tempo';
 import { segundos } from '../util/texto';
-import { COR_ATENCAO, botao, container, encurtar, linha, lista, maiuscula, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
-import type { Andamento, ConfigDaIdentificacao, StatusDaEntrega } from './dados';
+import { COR_ATENCAO, botao, container, encurtar, linha, lista, maiuscula, opcao, separador, texto, trecho, type ItemDoContainer, botaoLink } from '../util/ui';
+import type { Situacao } from '../clientes/api';
+import type { Andamento, CompraNaLista, ConfigDaIdentificacao, StatusDaEntrega } from './dados';
 import { ID_IDT } from './ids';
 import { nomeDoPagamento, preco, temConteudo, type SituacaoDaCompra } from './pedido';
 
@@ -18,6 +19,7 @@ export const preencher = (t: string, valores: Record<string, string>) => t.repla
 
 const botaoFora = () => botao(ID_IDT.fora, 'Não é sobre um produto adquirido', { emoji: icone('sem_link') });
 const botaoMudarEmail = () => botao(ID_IDT.email, 'Mudar o e-mail cadastrado', { emoji: icone('email') });
+const botaoConectei = () => botao(ID_IDT.conectei, 'Já conectei', { estilo: ButtonStyle.Success, emoji: icone('check') });
 const botaoCadastrado = (rotulo: string) => botao(ID_IDT.cadastrado, rotulo, { estilo: ButtonStyle.Primary, emoji: icone('carrinho') });
 const botaoEquipe = () => botao(ID_IDT.consultar, 'Consultar (equipe)', { emoji: icone('suporte') });
 
@@ -29,6 +31,10 @@ export interface ParaOCartao {
 	codigo?: { email: string; venceEm: number };
 	/** O e-mail que a pessoa já confirmou, escondido. */
 	cadastrado?: string;
+	/** A página do site que liga o Discord à conta. */
+	paginaDeConexao?: string | null;
+	/** Dá para identificar pelo e-mail (há um serviço de envio)? */
+	peloEmail?: boolean;
 	/** O pedido escolhido, como está na loja. */
 	situacao?: SituacaoDaCompra;
 }
@@ -40,6 +46,7 @@ export function blocosDoPedido(s: SituacaoDaCompra, c: Readonly<ConfigDaIdentifi
 		texto(
 			[
 				'**Detalhes**',
+				...(s.numero ? [`${icone('pedido')} **Pedido:** #${trecho(s.numero, 30)}`] : []),
 				`${icone('pacote')} **Produto:** ${trecho(item.nome, 150)}${item.quantidade > 1 ? ` (${item.quantidade} unidades)` : ''}`,
 				`${icone('dinheiro')} **Valor:** ${preco(s.valor)}${compra.itens.length > 1 ? ` (total da compra: ${preco(compra.total)})` : ''}`,
 				`${icone('calendario')} **Data da compra:** <t:${segundos(compra.criadaEm)}:f> (<t:${segundos(compra.criadaEm)}:R>)`,
@@ -60,10 +67,34 @@ export function blocosDoPedido(s: SituacaoDaCompra, c: Readonly<ConfigDaIdentifi
 	];
 }
 
+/** Quantas compras aparecem escritas acima do menu (as outras ficam só nele). */
+const MAX_NO_TEXTO = 5;
+export const NOME_DA_SITUACAO: Record<Situacao, string> = { entregue: 'Entregue', pendente: 'Entrega pendente', cancelado: 'Cancelado ou reembolsado' };
+export const ICONE_DA_SITUACAO: Record<Situacao, NomeIcone> = { entregue: 'sucesso', pendente: 'ampulheta', cancelado: 'proibido' };
+const linhaDaCompra = (p: Readonly<CompraNaLista>) => `${icone(ICONE_DA_SITUACAO[p.situacao ?? 'pendente'])} ${p.numero ? `**#${trecho(p.numero, 30)}** · ` : ''}${trecho(p.nome, 80)}\n-# ${escreverData(p.em)} · ${preco(p.valor)} · ${NOME_DA_SITUACAO[p.situacao ?? 'pendente']}`;
+
 function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: ParaOCartao): { itens: ItemDoContainer[]; cor: number } {
 	const aviso = x.aviso ? [texto(`${icone('aviso')} ${maiuscula(x.aviso)}${/[.!?]$/.test(x.aviso) ? '' : '.'}`)] : [];
 	const cor = x.aviso ? COR_ATENCAO : corDoTema();
 	switch (a.etapa) {
+		case 'conectar':
+			return {
+				cor,
+				itens: [
+					texto(
+						`## ${icone('link')} CONECTE SUA CONTA RDN\nPara localizar suas compras automaticamente, conecte sua conta Discord à Rei Dos Nitros.\n-# ${x.paginaDeConexao ? 'Toque em **Conectar Discord**, entre na sua conta do site e volte aqui em **Já conectei**.' : 'Entre na sua conta no site oficial da loja, conecte o Discord e volte aqui em **Já conectei**.'} O ticket já está aberto: se preferir, explique o que precisa e a equipe responde.`,
+					),
+					...aviso,
+					separador(),
+					linha(
+						...(x.paginaDeConexao ? [botaoLink('Conectar Discord', x.paginaDeConexao, icone('link'))] : []),
+						botaoConectei(),
+						...(x.peloEmail ? [botao(ID_IDT.email, 'Usar o e-mail da compra', { emoji: icone('email') })] : []),
+						botaoFora(),
+						botaoEquipe(),
+					),
+				],
+			};
 		case 'email':
 			return {
 				cor,
@@ -109,18 +140,20 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 			const paginas = Math.max(1, Math.ceil(a.compras.length / c.porPagina));
 			const pagina = Math.min(a.pagina, paginas - 1);
 			const aqui = a.compras.slice(pagina * c.porPagina, (pagina + 1) * c.porPagina);
+			const pendentes = a.compras.filter((p) => p.situacao === 'pendente').length;
 			return {
 				cor,
 				itens: [
 					texto(`## ${icone('carrinho')} ${trecho(c.textos.encontradasTitulo, 100)}\n${preencher(c.textos.encontradasTexto, { quantidade: String(a.compras.length), cliente: `<@${x.donoId}>` })}`.slice(0, 1500)),
+					...(a.peloDiscord ? [separador(), texto(aqui.slice(0, MAX_NO_TEXTO).map(linhaDaCompra).join('\n')), texto(`-# ${icone('verificado')} Identifiquei você pelo Discord ligado à sua conta no site.${pendentes ? ` ${pendentes === 1 ? '1 item ainda não foi entregue' : `${pendentes} itens ainda não foram entregues`}.` : ''}`)] : []),
 					...aviso,
 					separador(),
 					texto('-# Caso o ticket não esteja relacionado a um produto adquirido, toque em **Não é sobre um produto adquirido**.'),
-					...(x.cadastrado ? [texto(`-# ${icone('email')} E-mail cadastrado: **${x.cadastrado}**. A compra foi com outro? Toque em **Mudar o e-mail cadastrado**.`)] : []),
+					...(x.cadastrado && !a.peloDiscord ? [texto(`-# ${icone('email')} E-mail cadastrado: **${x.cadastrado}**. A compra foi com outro? Toque em **Mudar o e-mail cadastrado**.`)] : []),
 					linha(
 						lista(
 							ID_IDT.escolher,
-							...aqui.map((p, n) => opcao(String(pagina * c.porPagina + n), encurtar(p.nome, 100), { emoji: icone('pacote'), descricao: `${preco(p.valor)} · ${escreverData(p.em)} · ${p.pedido}` })),
+							...aqui.map((p, n) => opcao(String(pagina * c.porPagina + n), encurtar(p.nome, 100), { emoji: icone('pacote'), descricao: encurtar([preco(p.valor), escreverData(p.em), p.numero ? `#${p.numero}` : p.pedido, ...(p.situacao ? [NOME_DA_SITUACAO[p.situacao]] : [])].join(' · '), 100) })),
 						).setPlaceholder('➡️ Selecione uma das suas últimas compras'),
 					),
 					...(paginas > 1

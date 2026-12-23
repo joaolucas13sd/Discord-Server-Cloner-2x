@@ -1,4 +1,6 @@
 import { ButtonStyle, ModalBuilder, RoleSelectMenuBuilder, type Guild, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
+import { integracaoAqui } from '../clientes/dados';
+import { resumoDaIntegracao } from '../clientes/painel';
 import { icone } from '../emojis';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { ID_LOG } from '../logs/ids';
@@ -23,6 +25,8 @@ const opcoesQueUsam = (guildId: string) => (verTickets(guildId)?.paineis ?? []).
 
 /** O que impede de funcionar (vazio = tudo pronto). */
 export function oQueFalta(guildId: string): string[] {
+	// Com a API do site, as compras vêm dela: a loja e o e-mail viram uma segunda forma
+	if (integracaoAqui(guildId)) return [];
 	return [
 		...(lojaConfigurada() ? [] : ['conecte a loja em **Produtos → Conectar loja**, com uma chave que tenha a permissão `orders:read`']),
 		...(envioDeEmail() || lerConfig(guildId).discordVale ? [] : ['conecte o serviço que envia o código em **E-mail de verificação**']),
@@ -50,6 +54,7 @@ export function painelIdentificacao(member: GuildMember, aviso?: string): Painel
 					`${icone(c.ativo ? (falta.length ? 'aviso' : 'ligar') : 'pausar')} **Identificação automática** · ${c.ativo ? 'ligada' : 'desligada'}`,
 					...falta.map((f) => `-# ${icone('info')} Falta: ${f}.`),
 					`${icone(lojaConfigurada() ? 'cor_verde' : 'cor_vermelho')} **Integração com o site** · ${lojaConfigurada() ? 'loja conectada' : 'loja não conectada'}`,
+					`${icone(integracaoAqui(guild.id) ? 'cor_verde' : 'cor_cinza')} **Discord ligado ao site** · ${resumoDaIntegracao(guild.id)} · ajuste em Configurações → Rei dos Nitros`,
 					`${icone(envio ? 'cor_verde' : 'cor_vermelho')} **E-mail de verificação** · ${envio ? `pela ${SERVICOS_DE_ENVIO[envio.servico].nome}` : 'não conectado'}${c.discordVale ? ' · o Discord ligado na loja também vale' : ''}`,
 					`${icone('ticket')} **Opções de ticket** · ${usam.length ? trecho(usam.map((o) => o.nome).join(', '), 200) : 'nenhuma: ligue **Identificação da compra** em Tickets → painel → opção'}`,
 					`${icone('usuario')} **E-mails cadastrados** · ${quantosCadastrados(guild.id)}\n-# Quem já confirmou o e-mail num ticket não informa de novo. Cada cliente muda ou apaga o seu no próprio ticket.`,

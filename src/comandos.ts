@@ -18,6 +18,8 @@ import * as emails from './emails/painel';
 import { tratarEntrega } from './emails/entrega';
 import { tratarAviso } from './encomendas/canal';
 import * as encomendas from './encomendas/painel';
+import * as clientesConsulta from './clientes/consulta';
+import * as clientesPainel from './clientes/painel';
 import * as identificacaoFluxo from './identificacao/fluxo';
 import * as identificacaoPainel from './identificacao/painel';
 import { tratarComponente as tratarSolicitacao } from './solicitacoes/cliques';
@@ -54,7 +56,7 @@ import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -98,6 +100,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	premiosPagamentos,
 	identificacaoFluxo,
 	identificacaoPainel,
+	clientesPainel,
+	clientesConsulta,
 	solicitacoes,
 	{ tratarComponente: tratarSolicitacao },
 	pedidosPainel,
@@ -151,6 +155,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	prm: ['premios'],
 	plj: ['pedidos'],
 	idc: ['identificacao'],
+	rdn: ['identificacao'],
 	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',
@@ -175,6 +180,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	plt: 'publico',
 	// Sistema de Compras: o cartão no ticket (confere quem clicou)
 	idt: 'publico',
+	// A consulta de um cliente do site (confere quem clicou e de quem é o ticket)
+	cli: 'publico',
 	slt: 'publico',
 	// /entregar (confere quem o dono do bot liberou)
 	etg: 'publico',

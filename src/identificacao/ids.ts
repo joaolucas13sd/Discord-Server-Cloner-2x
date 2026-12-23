@@ -28,6 +28,8 @@ export const ID_IDT = {
 	/** Mostrar as compras do e-mail que a pessoa já confirmou antes */
 	cadastrado: 'idt:cadastrado',
 	reenviar: 'idt:reenviar',
+	/** O cliente diz que ligou o Discord no site: consulto de novo */
+	conectei: 'idt:conectei',
 	/** Menu das compras (o valor é a posição na lista) */
 	escolher: 'idt:escolher',
 	/** + ":<página>" */
@@ -37,8 +39,12 @@ export const ID_IDT = {
 	atualizar: 'idt:atualizar',
 	/** Só administradores: o que a loja entregou ao cliente */
 	entregue: 'idt:entregue',
-	/** Só da equipe: procurar um pedido pelo ID */
+	/** Só da equipe: o cliente e as compras dele no site (sem a integração, procura um pedido pelo ID) */
 	consultar: 'idt:consultar',
+	/** Só da equipe: procurar um pedido pelo ID */
+	porId: 'idt:porid',
+	/** Só da equipe: usar neste ticket uma compra do cliente (o valor é "<pedido>:<posição do item>") */
+	usar: 'idt:usar',
 	/** + ":<pedido>:<posição do item>" */
 	ligar: 'idt:ligar',
 	/** Formulários: + ":<email|codigo|consultar>" */

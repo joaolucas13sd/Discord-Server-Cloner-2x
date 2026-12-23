@@ -10,6 +10,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensage
 | `/boas_vindas` | Mensagem automática para quem entra |
 | `/dm user:@pessoa` | Envia uma mensagem no privado de alguém do servidor |
 | `/entregar` | Entrega um produto da loja na DM de alguém, tirando do estoque |
+| `/cliente` | Mostra à equipe o cadastro e as compras de um cliente no site, pela pessoa ou pelo Discord ID |
 | `/loja` | A loja de Kiro Points só para você, com o seu saldo |
 | `/extrato` | O extrato dos seus Kiro Points |
 | `/ranking` | Quem tem mais Kiro Points no servidor |
@@ -89,6 +90,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
 | Logs de produtos (pedidos do site) | Status de um pedido, consulta de chave Pix, ticket de Gamepass, falha nos pedidos, conexão com a loja (nestes registros a chave Pix nunca aparece) |
 | Sistema de Compras | Compra escolhida, verificação de e-mail, ticket sem compra, pedido consultado pela equipe, produto entregue visto (nunca o conteúdo), falha nas compras, serviço de envio (o e-mail sai escondido, e o código nunca aparece) |
+| Integração com a Rei dos Nitros | Cliente identificado, cliente sem vinculação, cliente consultado pela equipe, falha na API, erro de autenticação, falha de sincronização, conexão e ajustes, comunicação com a API * (a credencial e o e-mail nunca aparecem) |
 | Reembolsos e garantias | Solicitação analisada (ticket, cliente, produto, resultado, regra e status), solicitação atualizada, chave PIX consultada, termos atualizados (a chave nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
@@ -148,6 +150,16 @@ Nos tickets sobre produtos, o cliente informa o e-mail da compra, confirma com u
 - **Ajustes:** mensagens, status, nome do canal, compras por página, cargos que consultam e registros.
 
 Ligue em cada opção: **Tickets → painel → opção → Identificação da compra**. Passo a passo e falhas: [`docs/identificacao-de-compras.md`](docs/identificacao-de-compras.md).
+
+### Integração com a Rei dos Nitros
+Quem conectou o Discord à conta do site é reconhecido ao abrir o ticket e já vê as compras dele, sem e-mail nem código. Em **Configurações → Rei dos Nitros**:
+
+- **Conexão** (só o dono do bot): a URL da API, a credencial e a página em que o cliente conecta o Discord. De preferência, a URL e a credencial ficam nas variáveis `RDN_API_URL` e `RDN_API_KEY`.
+- **Ligar, Testar e Limpar o cache.**
+- **Cache e espera:** por quanto tempo reaproveitar uma consulta, quanto esperar e quantas vezes tentar.
+- **Com a API fora do ar:** usar a última consulta ou o e-mail da compra, ou seguir direto com a equipe. O ticket abre de qualquer jeito.
+
+A equipe vê o cadastro e o histórico em **Consultar (equipe)**, no ticket, ou com `/cliente`. O formato que a API do site precisa seguir está em [`docs/integracao-clientes.md`](docs/integracao-clientes.md).
 
 ### Reembolsos e garantias
 No ticket, a IA acha a compra do cliente, conta os prazos e confere os **termos oficiais do site**. Em **Configurações → Reembolsos e garantias**:
@@ -891,13 +903,14 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Consultar um pedido e trocar a compra no ticket (Sistema de Compras) | Quem atende o ticket ou, se houver cargos escolhidos, só eles e quem configura o sistema |
 | Ver a chave PIX, assumir, concluir e recusar um reembolso ou uma garantia | Os cargos responsáveis por aquele tipo e quem administra os Reembolsos e garantias |
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
+| `/cliente` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |
 | `/entregar` | O **dono do bot** e quem ele liberar em cada servidor (administradores, ou administradores e suporte) |
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
 | E-mails e códigos (ligar pedidos, histórico) | **Administrador** e quem tiver a função liberada; conectar e remover caixas, contas, serviços e regras, só o dono do servidor e quem tem **Administrador** |
-| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM, a API de vínculos dos Kiro Points, a conexão das encomendas e dos pedidos do site, o serviço que envia o código do Sistema de Compras e os aplicativos do Google e da Microsoft dos e-mails, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM, a API de vínculos dos Kiro Points, a conexão das encomendas, dos pedidos e dos clientes do site, o serviço que envia o código do Sistema de Compras e os aplicativos do Google e da Microsoft dos e-mails, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
 Em **Configurações → Cargos** dá para liberar uma função só para um cargo, sem as permissões da tabela.
 

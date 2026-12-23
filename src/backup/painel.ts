@@ -398,8 +398,9 @@ async function backupsAutomaticos(client: Client<true>) {
 
 export function iniciarBackups(client: Client<true>) {
 	pararBackups();
-	primeira = setTimeout(() => void backupsAutomaticos(client), 5 * 60_000);
-	relogio = setInterval(() => void backupsAutomaticos(client), 30 * 60_000);
+	const fazer = () => void backupsAutomaticos(client).catch((e) => console.warn('Erro nos backups automáticos:', explicarErro(e)));
+	primeira = setTimeout(fazer, 5 * 60_000);
+	relogio = setInterval(fazer, 30 * 60_000);
 }
 
 export function pararBackups() {

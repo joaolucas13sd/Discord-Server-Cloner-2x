@@ -675,7 +675,7 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 		const falas = falasDoTicket(guild, t, o, mensagens);
 		if (falas.some((x) => x.quem === 'equipe')) aprender(guild.id, falas, 'ticket').catch((e) => console.warn('A IA não conseguiu estudar o ticket:', explicarErro(e)));
 
-		setTimeout(() => void apagarCanaisFechados(guild), Math.max(0, apagaEm - Date.now()) + 50).unref();
+		setTimeout(() => void apagarCanaisFechados(guild).catch((e) => console.warn('Erro ao apagar os canais dos tickets fechados:', explicarErro(e))), Math.max(0, apagaEm - Date.now()) + 50).unref();
 		return null;
 	} finally {
 		fechando.delete(canalId);

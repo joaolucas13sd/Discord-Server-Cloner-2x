@@ -1,0 +1,827 @@
+[
+  {
+    "id": "rdn_d8c79eff-9c0c-4e18-bbba-1a4b2e47ffc3",
+    "versao": 1,
+    "tipo": "ROBUX_PURCHASE_CREATED",
+    "categoria": "robux",
+    "criado_em": "2026-12-23T02:06:46.668Z",
+    "teste": false,
+    "pedido": {
+      "numero": "ROBLOX-0004",
+      "id_loja": "ord_queda000000000000000000000000000",
+      "sequencia": 1,
+      "status": "aguardando_pagamento",
+      "status_texto": "Aguardando pagamento",
+      "pagamento": "pendente",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": null,
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "Maria",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "1.000 Robux",
+      "quantidade": 1,
+      "metodo_entrega": "plus"
+    },
+    "valor": {
+      "centavos": 3990,
+      "texto": "R$ 39,90",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": null,
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_ae2ba7db-0f2e-4bfd-b726-88de3b872bf8",
+    "versao": 1,
+    "tipo": "ROBUX_PAYMENT_APPROVED",
+    "categoria": "robux",
+    "criado_em": "2026-12-23T02:06:47.354Z",
+    "teste": true,
+    "pedido": {
+      "numero": "ROBLOX-TESTE",
+      "id_loja": "teste",
+      "sequencia": 1,
+      "status": "aguardando_entrega",
+      "status_texto": "Pagamento aprovado, aguardando entrega",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T02:06:47.000Z",
+      "pago_em": "2026-12-23T02:06:47.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Cliente de teste",
+      "email_mascarado": null,
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "UsuarioDeTeste",
+      "id": null,
+      "verificado": false
+    },
+    "produto": {
+      "nome": "Mensagem de teste",
+      "quantidade": 1,
+      "metodo_entrega": "plus"
+    },
+    "valor": {
+      "centavos": 0,
+      "texto": "R$ 0,00",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": null,
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_b7855e1e-5311-4a7c-a60b-679b5f45a7de",
+    "versao": 1,
+    "tipo": "ROBUX_DELIVERY_UPDATED",
+    "categoria": "robux",
+    "criado_em": "2026-12-23T02:06:48.119Z",
+    "teste": false,
+    "pedido": {
+      "numero": "ROBLOX-0003",
+      "id_loja": "ord_perdido0000000000000000000000000",
+      "sequencia": 3,
+      "status": "em_entrega",
+      "status_texto": "Em entrega",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:06:46.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "Maria",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "1.000 Robux",
+      "quantidade": 1,
+      "metodo_entrega": "plus"
+    },
+    "valor": {
+      "centavos": 3990,
+      "texto": "R$ 39,90",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": null,
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": "987654321098765432",
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_deef6852-52a4-4187-b8a7-af14671ec555",
+    "versao": 1,
+    "tipo": "GAMEPASS_PURCHASE_CREATED",
+    "categoria": "gamepass",
+    "criado_em": "2026-12-23T02:06:41.504Z",
+    "teste": false,
+    "pedido": {
+      "numero": "GAMEPASS-0001",
+      "id_loja": "ord_gp100000000000000000000000000000",
+      "sequencia": 1,
+      "status": "aguardando_pagamento",
+      "status_texto": "Aguardando pagamento",
+      "pagamento": "pendente",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": null,
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "MariaRBX",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "Gamepass Roblox",
+      "quantidade": 1,
+      "metodo_entrega": "manual"
+    },
+    "valor": {
+      "centavos": 1500,
+      "texto": "R$ 15,00",
+      "moeda": "BRL"
+    },
+    "gamepass": {
+      "jogo": "Blox b Fruits /b",
+      "nome": "2x Dinheiro",
+      "link": "https://www.roblox.com/game-pass/123/x",
+      "observacoes": "@everyone oi"
+    },
+    "roleta": null,
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_ad9f9adb-03d6-4b01-997c-d7e4657ca22b",
+    "versao": 1,
+    "tipo": "GAMEPASS_PAYMENT_APPROVED",
+    "categoria": "gamepass",
+    "criado_em": "2026-12-23T02:06:41.508Z",
+    "teste": false,
+    "pedido": {
+      "numero": "GAMEPASS-0001",
+      "id_loja": "ord_gp100000000000000000000000000000",
+      "sequencia": 2,
+      "status": "aguardando_ticket",
+      "status_texto": "Pagamento aprovado, aguardando abertura de ticket",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:00:00.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "MariaRBX",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "Gamepass Roblox",
+      "quantidade": 1,
+      "metodo_entrega": "manual"
+    },
+    "valor": {
+      "centavos": 1500,
+      "texto": "R$ 15,00",
+      "moeda": "BRL"
+    },
+    "gamepass": {
+      "jogo": "Blox b Fruits /b",
+      "nome": "2x Dinheiro",
+      "link": "https://www.roblox.com/game-pass/123/x",
+      "observacoes": "@everyone oi"
+    },
+    "roleta": null,
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_63033ead-fcdb-46f9-a0cf-fdf9d8b3b139",
+    "versao": 1,
+    "tipo": "GAMEPASS_TICKET_OPENED",
+    "categoria": "gamepass",
+    "criado_em": "2026-12-23T02:06:41.950Z",
+    "teste": false,
+    "pedido": {
+      "numero": "GAMEPASS-0001",
+      "id_loja": "ord_gp100000000000000000000000000000",
+      "sequencia": 4,
+      "status": "ticket_aberto",
+      "status_texto": "Ticket aberto",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:00:00.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": "123456789012345678"
+    },
+    "roblox": {
+      "usuario": "MariaRBX",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "Gamepass Roblox",
+      "quantidade": 1,
+      "metodo_entrega": "manual"
+    },
+    "valor": {
+      "centavos": 1500,
+      "texto": "R$ 15,00",
+      "moeda": "BRL"
+    },
+    "gamepass": {
+      "jogo": "Blox b Fruits /b",
+      "nome": "2x Dinheiro",
+      "link": "https://www.roblox.com/game-pass/123/x",
+      "observacoes": "@everyone oi"
+    },
+    "roleta": null,
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": "555",
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_3a95f1ee-5aef-4d2e-b9e0-d33d6e4b862e",
+    "versao": 1,
+    "tipo": "GAMEPASS_DELIVERY_UPDATED",
+    "categoria": "gamepass",
+    "criado_em": "2026-12-23T02:06:42.347Z",
+    "teste": false,
+    "pedido": {
+      "numero": "GAMEPASS-0001",
+      "id_loja": "ord_gp100000000000000000000000000000",
+      "sequencia": 7,
+      "status": "entregue",
+      "status_texto": "Entregue",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:00:00.000Z",
+      "entregue_em": "2026-12-23T02:06:42.000Z"
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": "123456789012345678"
+    },
+    "roblox": {
+      "usuario": "MariaRBX",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "Gamepass Roblox",
+      "quantidade": 1,
+      "metodo_entrega": "manual"
+    },
+    "valor": {
+      "centavos": 1500,
+      "texto": "R$ 15,00",
+      "moeda": "BRL"
+    },
+    "gamepass": {
+      "jogo": "Blox b Fruits /b",
+      "nome": "2x Dinheiro",
+      "link": "https://www.roblox.com/game-pass/123/x",
+      "observacoes": "@everyone oi"
+    },
+    "roleta": null,
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": "555",
+      "atendente_id": "987654321098765432",
+      "atendente_nome": "Atendente",
+      "comprovante": "print no ticket"
+    }
+  },
+  {
+    "id": "rdn_da97dae0-0223-4483-aa7f-353bfccfebaa",
+    "versao": 1,
+    "tipo": "SCRATCHCARD_PURCHASE_CREATED",
+    "categoria": "raspadinha",
+    "criado_em": "2026-12-23T02:06:44.718Z",
+    "teste": false,
+    "pedido": {
+      "numero": "RASPADINHA-0006",
+      "id_loja": "ord_rasp4000000000000000000000000000",
+      "sequencia": 1,
+      "status": "aguardando_pagamento",
+      "status_texto": "Aguardando pagamento",
+      "pagamento": "pendente",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": null,
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": null,
+      "id": null,
+      "verificado": false
+    },
+    "produto": {
+      "nome": "Raspadinha Pix",
+      "quantidade": 1,
+      "metodo_entrega": "pix"
+    },
+    "valor": {
+      "centavos": 599,
+      "texto": "R$ 5,99",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": null,
+    "raspadinha": {
+      "participacao": "RASPADINHA-0006",
+      "codigo_final": null,
+      "codigo_id": null,
+      "premio_centavos": null,
+      "premio_texto": null,
+      "resultado_em": null
+    },
+    "pix": {
+      "chave": null,
+      "mascarada": "***.982.247-**",
+      "tipo": "cpf"
+    },
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_24488733-a3fe-4136-b9c0-b0734c52d141",
+    "versao": 1,
+    "tipo": "SCRATCHCARD_PAYMENT_APPROVED",
+    "categoria": "raspadinha",
+    "criado_em": "2026-12-23T02:06:44.650Z",
+    "teste": false,
+    "pedido": {
+      "numero": "RASPADINHA-0005",
+      "id_loja": "ord_rasp3000000000000000000000000000",
+      "sequencia": 2,
+      "status": "participacao_confirmada",
+      "status_texto": "Compra confirmada, aguardando raspar",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:06:44.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": null,
+      "id": null,
+      "verificado": false
+    },
+    "produto": {
+      "nome": "Raspadinha Pix",
+      "quantidade": 1,
+      "metodo_entrega": "pix"
+    },
+    "valor": {
+      "centavos": 599,
+      "texto": "R$ 5,99",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": null,
+    "raspadinha": {
+      "participacao": "RASPADINHA-0005",
+      "codigo_final": null,
+      "codigo_id": null,
+      "premio_centavos": null,
+      "premio_texto": null,
+      "resultado_em": null
+    },
+    "pix": {
+      "chave": null,
+      "mascarada": null,
+      "tipo": null
+    },
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_fc6da641-67cb-44ef-8c88-28a94c7f3d34",
+    "versao": 1,
+    "tipo": "SCRATCHCARD_RESULT_GENERATED",
+    "categoria": "raspadinha",
+    "criado_em": "2026-12-23T02:06:44.657Z",
+    "teste": false,
+    "pedido": {
+      "numero": "RASPADINHA-0004",
+      "id_loja": "ord_rasp3000000000000000000000000000",
+      "sequencia": 3,
+      "status": "premio_pendente",
+      "status_texto": "Pagamento do prêmio pendente",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:06:44.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": null,
+      "id": null,
+      "verificado": false
+    },
+    "produto": {
+      "nome": "Raspadinha Pix",
+      "quantidade": 1,
+      "metodo_entrega": "pix"
+    },
+    "valor": {
+      "centavos": 599,
+      "texto": "R$ 5,99",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": null,
+    "raspadinha": {
+      "participacao": "RASPADINHA-0004",
+      "codigo_final": "3333",
+      "codigo_id": "8017e828d4a9",
+      "premio_centavos": 500,
+      "premio_texto": "R$ 5,00",
+      "resultado_em": "2026-12-23T02:06:44.000Z"
+    },
+    "pix": {
+      "chave": "maria@exemplo.com",
+      "mascarada": "ma***@exemplo.com",
+      "tipo": "email"
+    },
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    },
+    "substitui": "RASPADINHA-0003"
+  },
+  {
+    "id": "rdn_26d2162e-88fa-43d8-8576-7fc6d580d7dc",
+    "versao": 1,
+    "tipo": "SCRATCHCARD_PRIZE_PAYMENT_UPDATED",
+    "categoria": "raspadinha",
+    "criado_em": "2026-12-23T02:06:44.721Z",
+    "teste": false,
+    "pedido": {
+      "numero": "RASPADINHA-0006",
+      "id_loja": "ord_rasp4000000000000000000000000000",
+      "sequencia": 2,
+      "status": "cancelado",
+      "status_texto": "Cancelado",
+      "pagamento": "expirado",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": null,
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": null,
+      "id": null,
+      "verificado": false
+    },
+    "produto": {
+      "nome": "Raspadinha Pix",
+      "quantidade": 1,
+      "metodo_entrega": "pix"
+    },
+    "valor": {
+      "centavos": 599,
+      "texto": "R$ 5,99",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": null,
+    "raspadinha": {
+      "participacao": "RASPADINHA-0006",
+      "codigo_final": null,
+      "codigo_id": null,
+      "premio_centavos": null,
+      "premio_texto": null,
+      "resultado_em": null
+    },
+    "pix": {
+      "chave": null,
+      "mascarada": "***.982.247-**",
+      "tipo": "cpf"
+    },
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_59f75580-b88d-4f78-aba1-a9d33e73626f",
+    "versao": 1,
+    "tipo": "ROULETTE_PURCHASE_CREATED",
+    "categoria": "roleta",
+    "criado_em": "2026-12-23T02:06:46.120Z",
+    "teste": false,
+    "pedido": {
+      "numero": "ROLETA-0006",
+      "id_loja": "ord_rol30000000000000000000000000000",
+      "sequencia": 1,
+      "status": "aguardando_pagamento",
+      "status_texto": "Aguardando pagamento",
+      "pagamento": "pendente",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": null,
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "MariaRBX",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "Roleta Robux",
+      "quantidade": 1,
+      "metodo_entrega": "plus"
+    },
+    "valor": {
+      "centavos": 599,
+      "texto": "R$ 5,99",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": {
+      "participacao": "ROLETA-0006",
+      "codigo_final": null,
+      "codigo_id": null,
+      "resultado_robux": null,
+      "resultado_em": null
+    },
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_dfc8de70-e6e5-4bc1-8b6f-147c66bad846",
+    "versao": 1,
+    "tipo": "ROULETTE_PAYMENT_APPROVED",
+    "categoria": "roleta",
+    "criado_em": "2026-12-23T02:06:46.123Z",
+    "teste": false,
+    "pedido": {
+      "numero": "ROLETA-0006",
+      "id_loja": "ord_rol30000000000000000000000000000",
+      "sequencia": 2,
+      "status": "participacao_confirmada",
+      "status_texto": "Participação confirmada, aguardando resultado",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:06:46.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "MariaRBX",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "Roleta Robux",
+      "quantidade": 1,
+      "metodo_entrega": "plus"
+    },
+    "valor": {
+      "centavos": 599,
+      "texto": "R$ 5,99",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": {
+      "participacao": "ROLETA-0006",
+      "codigo_final": null,
+      "codigo_id": null,
+      "resultado_robux": null,
+      "resultado_em": null
+    },
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  },
+  {
+    "id": "rdn_a6aeb6eb-52cc-4be3-a8c7-3dd3baef19a6",
+    "versao": 1,
+    "tipo": "ROULETTE_RESULT_GENERATED",
+    "categoria": "roleta",
+    "criado_em": "2026-12-23T02:06:46.085Z",
+    "teste": false,
+    "pedido": {
+      "numero": "ROLETA-0005",
+      "id_loja": "ord_rol20000000000000000000000000000",
+      "sequencia": 3,
+      "status": "premio_pendente",
+      "status_texto": "Prêmio pendente",
+      "pagamento": "pago",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:06:46.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "Maria",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "Roleta Robux",
+      "quantidade": 1,
+      "metodo_entrega": "plus"
+    },
+    "valor": {
+      "centavos": 599,
+      "texto": "R$ 5,99",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": {
+      "participacao": "ROLETA-0005",
+      "codigo_final": "3333",
+      "codigo_id": "bd4407087284",
+      "resultado_robux": 10000,
+      "resultado_em": "2026-12-23T02:06:45.000Z"
+    },
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    },
+    "substitui": "ROLETA-0004"
+  },
+  {
+    "id": "rdn_802e3278-5a78-47c2-bbb7-a3ee42725268",
+    "versao": 1,
+    "tipo": "ROULETTE_PRIZE_DELIVERY_UPDATED",
+    "categoria": "roleta",
+    "criado_em": "2026-12-23T02:06:46.148Z",
+    "teste": false,
+    "pedido": {
+      "numero": "ROLETA-0006",
+      "id_loja": "ord_rol30000000000000000000000000000",
+      "sequencia": 4,
+      "status": "reembolsado",
+      "status_texto": "Reembolsado",
+      "pagamento": "reembolsado",
+      "criado_em": "2026-12-23T01:00:00.000Z",
+      "pago_em": "2026-12-23T02:06:46.000Z",
+      "entregue_em": null
+    },
+    "cliente": {
+      "nome": "Maria",
+      "email_mascarado": "ma***@exemplo.com",
+      "discord_id": null
+    },
+    "roblox": {
+      "usuario": "MariaRBX",
+      "id": "12345",
+      "verificado": true
+    },
+    "produto": {
+      "nome": "Roleta Robux",
+      "quantidade": 1,
+      "metodo_entrega": "plus"
+    },
+    "valor": {
+      "centavos": 599,
+      "texto": "R$ 5,99",
+      "moeda": "BRL"
+    },
+    "gamepass": null,
+    "roleta": {
+      "participacao": "ROLETA-0006",
+      "codigo_final": "6666",
+      "codigo_id": "c2617754f2a4",
+      "resultado_robux": null,
+      "resultado_em": null
+    },
+    "raspadinha": null,
+    "pix": null,
+    "atendimento": {
+      "ticket_id": null,
+      "atendente_id": null,
+      "atendente_nome": null,
+      "comprovante": null
+    }
+  }
+]

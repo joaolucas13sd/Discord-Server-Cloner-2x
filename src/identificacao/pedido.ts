@@ -1,4 +1,7 @@
-import { buscarCompraDetalhada, formatarPreco, type CompraDetalhada, type ItemDaCompra } from '../loja/ereemby';
+import type { Guild } from 'discord.js';
+import { buscarFicha, type PedidoDoSite } from '../clientes/api';
+import { integracaoAqui } from '../clientes/dados';
+import { buscarCompraDetalhada, formatarPreco, lojaConfigurada, type CompraDetalhada, type ItemDaCompra } from '../loja/ereemby';
 import { api } from '../pedidos/api';
 import { conexaoDosPedidos, recebeAqui } from '../pedidos/dados';
 import { ehConclusao, ehFinal } from '../pedidos/evento';
@@ -20,6 +23,10 @@ export interface SituacaoDaCompra {
 	entregueEm: number | null;
 	/** Cobrado por este item (o total, quando a compra só tem ele). */
 	valor: number;
+	/** O número que o cliente vê no site, quando a API dele informou. */
+	numero: string | null;
+	/** De onde veio: a loja (Ereemby) ou a API do site. Só a loja mostra o conteúdo entregue. */
+	fonte: 'loja' | 'site';
 }
 
 const NOME_DO_PAGAMENTO: Record<string, string> = {
@@ -60,17 +67,72 @@ async function noServicoDePedidos(guildId: string, c: CompraDetalhada, item: Ite
 	return { status: ehConclusao(p.status) ? 'entregue' : 'cancelado', detalhe };
 }
 
-/** A compra como está agora na loja; null se ela (ou o item) não existe mais. Lança quando a loja não respondeu. */
-export async function carregarCompra(guildId: string, pedidoId: string, itemId?: string): Promise<SituacaoDaCompra | null> {
-	const compra = await buscarCompraDetalhada(pedidoId);
-	const item = itemId === undefined ? compra?.itens[0] : compra?.itens.find((x) => x.id === itemId);
-	if (!compra || !item) return null;
+export const daEreemby = (pedidoId: string) => /^ord_[A-Za-z0-9]{1,64}$/.test(pedidoId);
+
+/** O pedido da API do site, no mesmo formato da loja. */
+function comoDaLoja(p: PedidoDoSite, discordId: string): CompraDetalhada {
+	return {
+		id: p.id,
+		pagamento: p.pagamento,
+		entrega: p.entrega,
+		criadaEm: p.criadoEm,
+		total: p.total,
+		itens: p.itens.map((i) => ({ id: i.id, produtoId: i.produtoId, nome: i.nome, valor: i.valor, quantidade: i.quantidade, entregas: i.entrega === 'fulfilled' ? 1 : 0, entregueEm: i.entregueEm })),
+		discordId,
+	};
+}
+
+/** De quem é a compra, quando ela veio da API do site: o nome do item acha ele na loja, onde o número é outro. */
+export interface DoCliente {
+	guild: Guild;
+	donoId: string;
+	nome?: string;
+}
+
+const igual = (t: string) => t.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 150);
+function acharItem(c: CompraDetalhada, itemId: string | undefined, nome?: string): ItemDaCompra | undefined {
+	if (itemId === undefined) return c.itens[0];
+	return c.itens.find((x) => x.id === itemId) ?? (nome === undefined ? undefined : c.itens.length === 1 ? c.itens[0] : c.itens.find((x) => igual(x.nome) === igual(nome)));
+}
+
+async function procurar(pedidoId: string, de: DoCliente | undefined): Promise<{ compra: CompraDetalhada; numero: string | null; fonte: 'loja' | 'site' } | null> {
+	const noSite = de && integracaoAqui(de.guild.id) ? de : null;
+	let falhaDaLoja: unknown = null;
+	if (!noSite || (lojaConfigurada() && daEreemby(pedidoId))) {
+		try {
+			const compra = await buscarCompraDetalhada(pedidoId);
+			if (compra) return { compra, numero: null, fonte: 'loja' };
+		} catch (e) {
+			// A loja está fora, mas o site ainda pode saber deste pedido
+			if (!noSite) throw e;
+			falhaDaLoja = e;
+		}
+	}
+	if (!noSite) return null;
+	try {
+		// O status decide o atendimento: nunca uso o que estava na memória
+		const p = (await buscarFicha(noSite.guild, noSite.donoId, { fresco: true })).pedidos.find((x) => x.id === pedidoId);
+		return p ? { compra: comoDaLoja(p, noSite.donoId), numero: p.numero, fonte: 'site' } : null;
+	} catch (e) {
+		throw falhaDaLoja ?? e;
+	}
+}
+
+/**
+ * A compra como está agora; null se ela (ou o item) não existe mais. Lança quando ninguém respondeu. Com `de`, vale
+ * também a API do site: para os pedidos que a loja não conhece e para quando ela está fora.
+ */
+export async function carregarCompra(guildId: string, pedidoId: string, itemId?: string, de?: DoCliente): Promise<SituacaoDaCompra | null> {
+	const achada = await procurar(pedidoId, de);
+	const compra = achada?.compra;
+	const item = compra && acharItem(compra, itemId, de?.nome);
+	if (!achada || !compra || !item) return null;
 	const daLoja = situacaoDaEntrega(compra, item);
 	const doServico = await noServicoDePedidos(guildId, compra, item).catch(() => null);
-	return { compra, item, valor: compra.itens.length === 1 ? compra.total : item.valor, ...daLoja, ...doServico, ...(doServico && doServico.status !== 'entregue' ? { entregueEm: null } : {}) };
+	return { compra, item, numero: achada.numero, fonte: achada.fonte, valor: compra.itens.length === 1 ? compra.total : item.valor, ...daLoja, ...doServico, ...(doServico && doServico.status !== 'entregue' ? { entregueEm: null } : {}) };
 }
 
 /** Há algo que a loja entregou para mostrar aos administradores? (vale também depois de um reembolso) */
-export const temConteudo = (s: SituacaoDaCompra) => s.item.entregas > 0;
+export const temConteudo = (s: SituacaoDaCompra) => s.fonte === 'loja' && s.item.entregas > 0;
 
 export const preco = (centavos: number) => formatarPreco(centavos);

@@ -44,7 +44,7 @@ function rodar(nome) {
 			const resumo = linhas.findLast((l) => /\d+ conferências/.test(l));
 			// Sem o resumo, ela parou no meio: não vale como certa, mesmo que o código diga que sim
 			const certo = codigo === 0 && !!resumo;
-			console.log(`${certo ? '✅' : '❌'} ${resumo ?? `${nome}: parou no meio`} (${((Date.now() - inicio) / 1000).toFixed(1)} s)`);
+			console.log(`${certo ? '✅' : '❌'} ${resumo ? (/^\p{L}/u.test(resumo) ? resumo : `${nome}: ${resumo.trim().replace(/^\((.*)\)$/, '$1')}`) : `${nome}: parou no meio`} (${((Date.now() - inicio) / 1000).toFixed(1)} s)`);
 			if (!certo) {
 				// As falhas, cada uma com a linha que explica
 				linhas.forEach((l, k) => {

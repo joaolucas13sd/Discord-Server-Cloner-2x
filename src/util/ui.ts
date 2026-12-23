@@ -53,6 +53,12 @@ export function botao(
 	return b;
 }
 
+export function botaoLink(rotulo: string, url: string, emoji?: string) {
+	const b = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(rotulo).setURL(url);
+	if (emoji) b.setEmoji(emoji);
+	return b;
+}
+
 export const linha = (...componentes: MessageActionRowComponentBuilder[]) =>
 	new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(componentes);
 

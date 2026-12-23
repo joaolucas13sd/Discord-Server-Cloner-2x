@@ -1,5 +1,7 @@
 import type { GuildMember } from 'discord.js';
+import { situacaoDoPedido, type PedidoDoSite, type Situacao } from '../clientes/api';
 import { lerModulo, mudarModulo, verModulo } from '../armazenamento';
+import { integracaoAqui } from '../clientes/dados';
 import { lojaConfigurada, type CompraDetalhada } from '../loja/ereemby';
 import { podeUsar } from '../permissoes';
 import { cifrar, decifrar } from '../util/cofre';
@@ -47,8 +49,8 @@ const padrao = (): ConfigDaIdentificacao => ({ ativo: false, porPagina: 10, disc
 export const lerConfig = (guildId: string): Readonly<ConfigDaIdentificacao> => lerModulo(guildId, MODULO_IDENTIFICACAO, padrao);
 export const mudarConfig = (guildId: string, mudar: (c: ConfigDaIdentificacao) => void) => mudarModulo(guildId, MODULO_IDENTIFICACAO, padrao, mudar);
 
-/** Esta opção de ticket pede a compra agora? Sem a loja conectada, o ticket abre como sempre. */
-export const identifica = (guildId: string, o: Pick<OpcaoDeTicket, 'compras'>) => !!o.compras && lojaConfigurada() && lerConfig(guildId).ativo;
+/** Esta opção de ticket pede a compra agora? Sem a loja nem a API do site, o ticket abre como sempre. */
+export const identifica = (guildId: string, o: Pick<OpcaoDeTicket, 'compras'>) => !!o.compras && (lojaConfigurada() || integracaoAqui(guildId)) && lerConfig(guildId).ativo;
 
 export function podeConsultar(member: GuildMember, o: Pick<OpcaoDeTicket, 'cargos'> | undefined): boolean {
 	const { cargos } = lerConfig(member.guild.id);
@@ -86,13 +88,19 @@ export interface CompraNaLista {
 	/** Centavos. */
 	valor: number;
 	em: number;
+	/** Só nas que vieram da API do site: o número que o cliente vê e a entrega na hora da consulta. */
+	numero?: string | null;
+	situacao?: Situacao;
 }
 export interface Andamento {
-	etapa: 'email' | 'codigo' | 'escolher' | 'pedido' | 'fora';
+	/** 'conectar': o Discord da pessoa não está ligado à conta do site. */
+	etapa: 'conectar' | 'email' | 'codigo' | 'escolher' | 'pedido' | 'fora';
 	mensagemId: string | null;
 	/** As compras do e-mail confirmado (vazio = ainda não confirmou). */
 	compras: CompraNaLista[];
 	pagina: number;
+	/** As compras vieram da conta do site ligada a este Discord (sem isto, do e-mail). */
+	peloDiscord?: boolean;
 	escolhida: CompraNaLista | null;
 	/** O nome do canal antes da troca, para voltar se não for sobre um produto. */
 	nomeDoCanal: string | null;
@@ -102,6 +110,15 @@ type Andamentos = Record<string, Andamento>;
 export const MAX_COMPRAS = 100;
 export const naLista = (compras: CompraDetalhada[]): CompraNaLista[] =>
 	compras.flatMap((c) => c.itens.map((i) => ({ pedido: c.id, item: i.id, nome: i.nome.replace(/\s+/g, ' ').slice(0, 150), valor: c.itens.length === 1 ? c.total : i.valor, em: c.criadaEm }))).slice(0, MAX_COMPRAS);
+
+/** As compras da API do site. O item ganha o número certo quando a compra é aberta (pedido.ts). */
+export const naListaDoSite = (pedidos: PedidoDoSite[]): CompraNaLista[] =>
+	pedidos
+		.flatMap((p) => {
+			const situacao = situacaoDoPedido(p);
+			return p.itens.map((i): CompraNaLista => ({ pedido: p.id, item: i.id, nome: i.nome, valor: p.itens.length === 1 ? p.total : i.valor, em: p.criadoEm, numero: p.numero, situacao: situacao === 'cancelado' ? 'cancelado' : i.entrega === 'fulfilled' ? 'entregue' : 'pendente' }));
+		})
+		.slice(0, MAX_COMPRAS);
 
 export const verAndamento = (guildId: string, canalId: string): Readonly<Andamento> | undefined => verModulo<Andamentos>(guildId, MODULO_ANDAMENTO)?.[canalId];
 export function mudarAndamento(guildId: string, canalId: string, mudar: (a: Andamento) => void): Andamento {
