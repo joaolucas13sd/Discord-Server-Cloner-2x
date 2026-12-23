@@ -21,11 +21,20 @@ export const ID_TKT = {
 	assumir: 'tkt:assumir',
 	/** O cliente chama alguém da equipe (a IA para). */
 	chamar: 'tkt:chamar',
-	/** O painel da equipe (só ela vê). */
+	/** O cliente chama a equipe; a equipe avisa o cliente na DM. */
+	notificar: 'tkt:notificar',
+	/** O menu do começo do ticket: o painel da equipe ou o do cliente (valores em OPCOES_DO_TICKET). */
+	opcoes: 'tkt:opcoes',
+	/** O painel da equipe, nos tickets abertos antes do menu. */
 	gerenciar: 'tkt:ger',
 	/** As ações do painel da equipe: tkt:g:<ação>[:<valor>] */
 	acao: 'tkt:g',
 } as const;
+
+export const OPCOES_DO_TICKET = { equipe: 'equipe', cliente: 'cliente' } as const;
+
+/** De onde vem a imagem do começo do ticket. */
+export const IMAGEM_DO_TICKET = { painel: 'painel', propria: 'propria', nenhuma: 'nenhuma' } as const;
 
 /** As ações do painel da equipe. */
 export const ACAO = {

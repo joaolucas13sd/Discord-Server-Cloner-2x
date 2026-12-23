@@ -12,14 +12,15 @@ import { sumiu } from '../util/discord';
 import { FLAGS_PAINEL_NOVO, botao, campo, canalDeTexto, container, encurtar, linha, maiuscula, painel, rotulo, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { blocosDoPedido, montarCartao, preencher, type ParaOCartao } from './cartao';
-import { lerConfig, mudarAndamento, naLista, podeConsultar, verAndamento, type Andamento, type CompraNaLista } from './dados';
+import { cadastrarEmail, emailCadastrado, lerConfig, mudarAndamento, naLista, podeConsultar, verAndamento, type Andamento, type CompraNaLista } from './dados';
 import { SERVICOS_DE_ENVIO, enviarEmail, envioDeEmail, textoDoCodigo } from './envio';
 import { ID_IDT } from './ids';
 import { carregarCompra, preco, temConteudo, type SituacaoDaCompra } from './pedido';
 import { VALE_POR, conferirCodigo, criarCodigo, emailPendente, esquecerCodigo, lerEmail, mascararEmail, problemaParaPedir } from './verificacao';
 
 /**
- * O caminho do cliente no ticket: informar o e-mail → digitar o código → escolher a compra. Só mostro as compras
+ * O caminho do cliente no ticket: informar o e-mail → digitar o código → escolher a compra. O e-mail confirmado fica
+ * cadastrado, e nos próximos tickets ele já começa escolhendo a compra. Só mostro as compras
  * depois do código (ou do Discord ligado na loja, se a equipe deixar), e não digo se um e-mail tem compras
  * antes disso. Nada aqui fecha ou trava o ticket: em qualquer passo dá para tentar de novo ou seguir sem a compra.
  */
@@ -52,16 +53,18 @@ const opcaoDo = (guildId: string, t: Pick<Ticket, 'painelId' | 'opcaoId'>) => {
 
 // ---------- O cartão ----------
 
+type DoCartao = Omit<ParaOCartao, 'donoId' | 'codigo' | 'cadastrado'>;
 const filas = new Map<string, Promise<void>>();
 /** Mostra a etapa de agora: no mesmo cartão, ou num novo no fim da conversa. Uma troca por vez em cada ticket. */
-function publicar(guild: Guild, canalId: string, x: Omit<ParaOCartao, 'donoId' | 'codigo'> = {}, novo = false): Promise<void> {
+function publicar(guild: Guild, canalId: string, x: DoCartao = {}, novo = false): Promise<void> {
 	const vez = (filas.get(canalId) ?? Promise.resolve()).then(async () => {
 		const t = ticketDoCanal(guild.id, canalId);
 		const a = verAndamento(guild.id, canalId);
 		const canal = canalDeTexto(guild, canalId);
 		if (!t || !a || !canal || estaFechando(canalId)) return;
 		const pendente = a.etapa === 'codigo' ? emailPendente(canalId, t.donoId) : null;
-		const cartao = montarCartao(a, lerConfig(guild.id), { ...x, donoId: t.donoId, ...(pendente ? { codigo: { email: mascararEmail(pendente.email), venceEm: pendente.venceEm } } : {}) }, novo && a.etapa !== 'email');
+		const cadastrado = emailCadastrado(guild.id, t.donoId);
+		const cartao = montarCartao(a, lerConfig(guild.id), { ...x, donoId: t.donoId, ...(cadastrado ? { cadastrado: mascararEmail(cadastrado) } : {}), ...(pendente ? { codigo: { email: mascararEmail(pendente.email), venceEm: pendente.venceEm } } : {}) }, novo && a.etapa !== 'email');
 		if (a.mensagemId && !novo) {
 			try {
 				return void (await canal.messages.edit(a.mensagemId, cartao));
@@ -81,27 +84,45 @@ function publicar(guild: Guild, canalId: string, x: Omit<ParaOCartao, 'donoId' |
 	return segura;
 }
 
-const irPara = (guild: Guild, canalId: string, etapa: Andamento['etapa'], x: Omit<ParaOCartao, 'donoId' | 'codigo'> = {}, novo = false) => {
+const irPara = (guild: Guild, canalId: string, etapa: Andamento['etapa'], x: DoCartao = {}, novo = false) => {
 	mudarAndamento(guild.id, canalId, (a) => void (a.etapa = etapa));
 	return publicar(guild, canalId, x, novo);
 };
 
 /**
  * Põe o cartão no ticket que acabou de abrir. `email`: o que a pessoa escreveu no formulário ('' = não é sobre
- * uma compra; null = o formulário não perguntou). Nunca lança: o ticket já está aberto e funciona sem isto.
+ * uma compra; null = o formulário não perguntou: uso o cadastrado, se houver). Nunca lança: o ticket já está aberto e funciona sem isto.
  */
 export async function iniciarIdentificacao(guild: Guild, canalId: string, email: string | null): Promise<void> {
 	try {
 		const t = ticketDoCanal(guild.id, canalId);
 		if (!t) return;
 		if (email) await pedirCodigo(guild, canalId, t.donoId, email);
-		else await irPara(guild, canalId, email === null ? 'email' : 'fora');
+		else if (email === null) await usarCadastrado(guild, canalId, t.donoId);
+		else await irPara(guild, canalId, 'fora');
 	} catch (e) {
 		registrarFalha(guild, canalId, 'não consegui começar a identificação da compra', motivoDaFalha(e));
 	}
 }
 
 // ---------- E-mail e código ----------
+
+/** Mostra as compras do e-mail que a pessoa já confirmou, sem perguntar de novo. Sem cadastro, pede o e-mail. */
+async function usarCadastrado(guild: Guild, canalId: string, donoId: string): Promise<void> {
+	const email = emailCadastrado(guild.id, donoId);
+	if (!email) return irPara(guild, canalId, 'email');
+	let compras: CompraNaLista[];
+	try {
+		compras = naLista(await buscarComprasPorEmail(email));
+	} catch (e) {
+		registrarFalha(guild, canalId, 'não consegui consultar as compras no site', motivoDaFalha(e));
+		return irPara(guild, canalId, 'email', { aviso: 'não consegui consultar o site agora. Tente de novo daqui a pouco ou continue sem a compra: a equipe ajuda por aqui' });
+	}
+	falhas.delete(guild.id);
+	esquecerCodigo(canalId);
+	if (!compras.length) return irPara(guild, canalId, 'email', { aviso: 'não achei compras nesse e-mail. Mude o e-mail cadastrado ou continue sem a compra: a equipe ajuda por aqui' });
+	return confirmar(guild, canalId, compras, 'o cadastro de um ticket anterior', false);
+}
 
 async function mandarCodigo(guild: Guild, canalId: string, email: string, codigo: string) {
 	const envio = envioDeEmail();
@@ -149,6 +170,7 @@ async function pedirCodigo(guild: Guild, canalId: string, donoId: string, email:
 	falhas.delete(guild.id);
 	const compras = naLista(achadas);
 	if (discordVale && achadas.some((c) => c.discordId === donoId)) {
+		cadastrarEmail(guild.id, donoId, email);
 		await confirmar(guild, canalId, compras, 'o Discord ligado à conta na loja');
 		return null;
 	}
@@ -164,13 +186,13 @@ async function pedirCodigo(guild: Guild, canalId: string, donoId: string, email:
 	return null;
 }
 
-async function confirmar(guild: Guild, canalId: string, compras: CompraNaLista[], como: string) {
+async function confirmar(guild: Guild, canalId: string, compras: CompraNaLista[], como: string, novo = true) {
 	mudarAndamento(guild.id, canalId, (a) => {
 		a.compras = compras;
 		a.pagina = 0;
 	});
 	void registrarEvento(guild, 'identificacao.codigo', { cor: COR_DO_LOG.bom, linhas: [['O que aconteceu', `e-mail confirmado com ${como}`], ['Ticket', `<#${canalId}>`], ['Compras', compras.length]] });
-	await irPara(guild, canalId, 'escolher', {}, true);
+	await irPara(guild, canalId, 'escolher', {}, novo);
 }
 
 // ---------- A compra ----------
@@ -230,11 +252,11 @@ async function selecionar(guild: Guild, canalId: string, s: SituacaoDaCompra, po
 
 // ---------- Cliques ----------
 
-const modalEmail = (guildId: string) =>
+const modalEmail = (guildId: string, cadastrado: boolean) =>
 	new ModalBuilder()
 		.setCustomId(`${ID_IDT.modal}:email`)
-		.setTitle('Identificar a compra')
-		.addLabelComponents(rotulo(lerConfig(guildId).textos.pergunta.slice(0, 45), 'Mando um código para ele. O e-mail não aparece no ticket.').setTextInputComponent(campo('email', { obrigatorio: true, max: 200, dica: 'voce@exemplo.com' })));
+		.setTitle(cadastrado ? 'Mudar o e-mail cadastrado' : 'Identificar a compra')
+		.addLabelComponents(rotulo(lerConfig(guildId).textos.pergunta.slice(0, 45), cadastrado ? 'Mando um código para confirmar o novo. Deixe vazio para apagar o cadastrado.' : 'Mando um código para ele. O e-mail não aparece no ticket.').setTextInputComponent(campo('email', { obrigatorio: !cadastrado, max: 200, dica: 'voce@exemplo.com' })));
 const modalCodigo = () =>
 	new ModalBuilder()
 		.setCustomId(`${ID_IDT.modal}:codigo`)
@@ -265,14 +287,14 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	const nome = i.isModalSubmit() ? a1 : acao;
 	if (nome === 'entregue' && !ehAdminDoBot(i.member)) return void (await dizer(`${icone('cadeado')} Só administradores veem o produto entregue.`)), true;
 	const daEquipe = nome === 'consultar' || nome === 'ligar';
-	const doCliente = nome === 'email' || nome === 'codigo' || nome === 'reenviar';
+	const doCliente = nome === 'email' || nome === 'codigo' || nome === 'reenviar' || nome === 'cadastrado';
 	if (daEquipe && !equipe) return void (await dizer(`${icone('cadeado')} Só a equipe consulta pedidos.`)), true;
-	if (doCliente && !cliente) return void (await dizer(`${icone('cadeado')} Só quem abriu o ticket confirma o e-mail da compra.`)), true;
+	if (doCliente && !cliente) return void (await dizer(`${icone('cadeado')} Só quem abriu o ticket mexe no e-mail da compra.`)), true;
 	if (!cliente && !equipe) return void (await dizer(`${icone('cadeado')} Só quem abriu o ticket ou a equipe usa estes botões.`)), true;
 
 	// Os que só abrem um formulário
 	if (i.isButton() && (nome === 'email' || nome === 'codigo' || nome === 'consultar')) {
-		await i.showModal(nome === 'email' ? modalEmail(guild.id) : nome === 'codigo' ? modalCodigo() : modalConsultar());
+		await i.showModal(nome === 'email' ? modalEmail(guild.id, !!emailCadastrado(guild.id, t.donoId)) : nome === 'codigo' ? modalCodigo() : modalConsultar());
 		return true;
 	}
 	if (nome === 'consultar' && i.isModalSubmit()) return void (await consultar(i, dizer)), true;
@@ -326,17 +348,35 @@ async function mostrarEntregue(i: Interacao, canalId: string, dizer: Dizer): Pro
 	return dizer({ ...painel(container([texto(`## ${icone('entrega')} Produto entregue\n**${trecho(p.nome, 150)}**\n-# Só você vê esta mensagem. Não mande estes dados no ticket.`), ...itens])), files } as Painel);
 }
 
+async function apagarCadastro(guild: Guild, canalId: string, donoId: string, dizer: Dizer): Promise<unknown> {
+	cadastrarEmail(guild.id, donoId, null);
+	esquecerCodigo(canalId);
+	void registrarEvento(guild, 'identificacao.codigo', { por: donoId, linhas: [['O que aconteceu', 'o cliente apagou o e-mail cadastrado'], ['Ticket', `<#${canalId}>`]] });
+	// Com o pedido já escolhido, o cartão dele continua
+	if (verAndamento(guild.id, canalId)?.etapa !== 'pedido') {
+		mudarAndamento(guild.id, canalId, (x) => void (x.compras = []));
+		await irPara(guild, canalId, 'email');
+	}
+	return dizer(`${icone('sucesso')} Apaguei o seu e-mail cadastrado. Na próxima compra, pergunto de novo.`);
+}
+
 async function agir(i: Interacao, acao: string, a1: string | undefined, a2: string | undefined, t: Readonly<Ticket>, dizer: Dizer): Promise<unknown> {
 	const { guild } = i;
 	const { canalId } = t;
 	const a = verAndamento(guild.id, canalId);
 	switch (acao) {
 		case 'email': {
-			const email = i.isModalSubmit() ? lerEmail(i.fields.getTextInputValue('email')) : null;
+			const digitado = i.isModalSubmit() ? i.fields.getTextInputValue('email') : '';
+			const atual = emailCadastrado(guild.id, t.donoId);
+			if (!digitado.trim() && atual) return apagarCadastro(guild, canalId, t.donoId, dizer);
+			const email = lerEmail(digitado);
+			if (email && email === atual) return usarCadastrado(guild, canalId, t.donoId);
 			if (!email) return dizer(ruim('esse e-mail não parece certo. Ele é assim: voce@exemplo.com'));
 			const espera = await pedirCodigo(guild, canalId, t.donoId, email);
 			return espera ? dizer(ruim(espera)) : undefined;
 		}
+		case 'cadastrado':
+			return usarCadastrado(guild, canalId, t.donoId);
 		case 'reenviar': {
 			const email = emailPendente(canalId, t.donoId)?.email;
 			if (!email) return irPara(guild, canalId, 'email', { aviso: 'o código venceu. Informe o e-mail de novo para receber outro' });
@@ -346,7 +386,12 @@ async function agir(i: Interacao, acao: string, a1: string | undefined, a2: stri
 		case 'codigo': {
 			if (!i.isModalSubmit()) return;
 			const r = conferirCodigo(canalId, t.donoId, i.fields.getTextInputValue('codigo'));
-			if (r.certo) return confirmar(guild, canalId, r.compras, 'o código');
+			if (r.certo) {
+				const primeiro = emailCadastrado(guild.id, t.donoId) !== r.email;
+				cadastrarEmail(guild.id, t.donoId, r.email);
+				await confirmar(guild, canalId, r.compras, 'o código');
+				return primeiro ? dizer(`${icone('sucesso')} E-mail **${mascararEmail(r.email)}** cadastrado. Nos próximos tickets, não preciso perguntar de novo.`) : undefined;
+			}
 			if (!r.acabou) return dizer(ruim(r.motivo));
 			void registrarEvento(guild, 'identificacao.codigo', { cor: COR_DO_LOG.atencao, linhas: [['O que aconteceu', 'o e-mail não foi confirmado (código vencido ou errado demais)'], ['Ticket', `<#${canalId}>`]] });
 			return irPara(guild, canalId, 'email', { aviso: r.motivo });
@@ -371,7 +416,9 @@ async function agir(i: Interacao, acao: string, a1: string | undefined, a2: stri
 			return s ? publicar(guild, canalId, { situacao: s }) : undefined;
 		}
 		case 'trocar':
-			return irPara(guild, canalId, a?.compras.length ? 'escolher' : 'email');
+			if (a?.compras.length) return irPara(guild, canalId, 'escolher');
+			// A equipe não abre as compras de um cliente pelo cadastro dele
+			return i.user.id === t.donoId ? usarCadastrado(guild, canalId, t.donoId) : irPara(guild, canalId, 'email');
 		case 'fora': {
 			esquecerCodigo(canalId);
 			const antes = a?.nomeDoCanal;

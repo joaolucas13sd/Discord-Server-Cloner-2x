@@ -25,7 +25,7 @@ declararModulo({
 	],
 	logs: [
 		{ id: 'compra', nome: 'Compra escolhida', descricao: 'O pedido ligado ao ticket: produto, ID e entrega.', emoji: 'carrinho' },
-		{ id: 'codigo', nome: 'Verificação de e-mail', descricao: 'Código enviado, e-mail confirmado ou recusado. O e-mail sai escondido, e o código nunca aparece.', emoji: 'email' },
+		{ id: 'codigo', nome: 'Verificação de e-mail', descricao: 'Código enviado, e-mail confirmado, reconhecido, apagado ou recusado. O e-mail sai escondido, e o código nunca aparece.', emoji: 'email' },
 		{ id: 'fora', nome: 'Ticket sem compra', descricao: 'O cliente ou a equipe disse que não é sobre um produto comprado.', emoji: 'ticket' },
 		{ id: 'conteudo', nome: 'Produto entregue visto', descricao: 'Quem abriu o conteúdo entregue, de qual pedido e em qual ticket. O conteúdo nunca aparece.', emoji: 'olho' },
 		{ id: 'consulta', nome: 'Pedido consultado pela equipe', descricao: 'Quem procurou um pedido pelo ID, e em qual ticket.', emoji: 'olho' },

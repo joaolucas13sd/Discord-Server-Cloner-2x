@@ -1,4 +1,4 @@
-import { MessageFlags, type Client, type DMChannel, type Guild, type Message, type NonThreadGuildBasedChannel } from 'discord.js';
+import { type Client, type DMChannel, type Guild, type Message, type NonThreadGuildBasedChannel } from 'discord.js';
 import { responderPedidoDeCodigo } from '../emails/entrega';
 import { icone } from '../emojis';
 import { anonimizar } from '../ia/anonimizar';
@@ -21,7 +21,7 @@ import {
 	type OpcaoDeTicket,
 	type Ticket,
 } from './dados';
-import { avisoNoTicket } from './mensagens';
+import { avisoNoTicket, ehFalaDaIa } from './mensagens';
 
 /**
  * As mensagens nos tickets e nos canais de dúvidas:
@@ -196,8 +196,7 @@ export function conversaDoTicket(guild: Guild, t: Readonly<Ticket>, o: OpcaoDeTi
 	for (const m of mensagens) {
 		if (m.system) continue;
 		if (m.author.id === meuId) {
-			// As respostas da IA são texto; os avisos do bot (painéis) ficam de fora
-			if (m.flags.has(MessageFlags.IsComponentsV2) || !m.content.trim()) continue;
+			if (!ehFalaDaIa(m) || !m.content.trim()) continue;
 			falas.push({ papel: 'atendimento', texto: semRodape(m.content).slice(0, MAX_POR_MENSAGEM), em: m.createdTimestamp });
 			continue;
 		}

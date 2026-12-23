@@ -8,7 +8,7 @@ import { ehDonoDoBot, podeUsar } from '../permissoes';
 import { verTickets } from '../tickets/dados';
 import { COR_ATENCAO, botao, campo, container, lerInteiro, linha, lista, maiuscula, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
 import { ICONE_DO_STATUS } from './cartao';
-import { NOME_PADRAO, STATUS, STATUS_PADRAO, TEXTOS_PADRAO, lerConfig, mudarConfig, type TextoDoSistema } from './dados';
+import { NOME_PADRAO, STATUS, STATUS_PADRAO, TEXTOS_PADRAO, lerConfig, mudarConfig, quantosCadastrados, type TextoDoSistema } from './dados';
 import { SERVICOS_DE_ENVIO, conferirEnvio, ehServico, enviarEmail, envioDeEmail, salvarEnvio, textoDoCodigo, type ServicoDeEnvio } from './envio';
 import { falhaDaIdentificacao, motivoDaFalha, nomeDoCanal, semFalha } from './fluxo';
 import { ID_IDC } from './ids';
@@ -55,6 +55,7 @@ export function painelIdentificacao(member: GuildMember, aviso?: string): Painel
 					`${icone(lojaConfigurada() ? 'cor_verde' : 'cor_vermelho')} **Integração com o site** · ${lojaConfigurada() ? 'loja conectada' : 'loja não conectada'}`,
 					`${icone(envio ? 'cor_verde' : 'cor_vermelho')} **E-mail de verificação** · ${envio ? `pela ${SERVICOS_DE_ENVIO[envio.servico].nome}` : 'não conectado'}${c.discordVale ? ' · o Discord ligado na loja também vale' : ''}`,
 					`${icone('ticket')} **Opções de ticket** · ${usam.length ? trecho(usam.map((o) => o.nome).join(', '), 200) : 'nenhuma: ligue **Identificação da compra** em Tickets → painel → opção'}`,
+					`${icone('usuario')} **E-mails cadastrados** · ${quantosCadastrados(guild.id)}\n-# Quem já confirmou o e-mail num ticket não informa de novo. Cada cliente muda ou apaga o seu no próprio ticket.`,
 					...(falha ? [`${icone('aviso')} **Última falha** <t:${segundos(falha.em)}:R> · ${trecho(falha.motivo, 250)}`] : []),
 				].join('\n'),
 			),

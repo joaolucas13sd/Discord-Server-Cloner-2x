@@ -148,7 +148,7 @@ export function painelEmails(member: GuildMember, aviso?: string): Painel {
 					`${icone('seta')} O dono do bot configura o Google ou a Microsoft em **Aplicativos** (uma vez só).`,
 					`${icone('seta')} Em **Conectar caixa**, o dono da caixa autoriza na página oficial. Eu nunca peço a senha.`,
 					`${icone('seta')} Na caixa, cadastre as contas (Disney+, Netflix...) e o e-mail de cada uma.`,
-					`${icone('seta')} No ticket do cliente, use **Gerenciar → Conta e códigos** para ligar o pedido dele à conta.`,
+					`${icone('seta')} No ticket do cliente, use **Painel Staff → Conta e códigos** para ligar o pedido dele à conta.`,
 				].join('\n'),
 			),
 		);
@@ -429,7 +429,7 @@ function telaPedidos(guild: Guild, qual: unknown, aviso?: string): Painel {
 		texto(
 			[
 				`## ${icone('link')} Pedidos ligados`,
-				`-# Só quem está aqui recebe os códigos da conta ligada ao pedido. Para ligar outro, abra o ticket do cliente (**Gerenciar → Conta e códigos**) ou a conta.`,
+				`-# Só quem está aqui recebe os códigos da conta ligada ao pedido. Para ligar outro, abra o ticket do cliente (**Painel Staff → Conta e códigos**) ou a conta.`,
 				...(aviso ? [aviso] : []),
 			].join('\n'),
 		),

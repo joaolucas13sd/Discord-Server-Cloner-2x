@@ -59,6 +59,7 @@ import {
 	hora,
 	notaMedia,
 	numeroDoTicket,
+	textoDoTicket,
 	padraoTickets,
 	verTickets,
 	type DadosTickets,
@@ -66,7 +67,7 @@ import {
 	type PainelDeTicket,
 	type PerguntaDoFormulario,
 } from './dados';
-import { ID_IAC, ID_TKC } from './ids';
+import { ID_IAC, ID_TKC, IMAGEM_DO_TICKET } from './ids';
 import { emojiDaOpcao } from './mensagens';
 import { faltaNoCanal } from './paineis';
 
@@ -185,9 +186,9 @@ function descreverEstilo(p: PainelDeTicket): string {
 	return p.opcoes.length > MAX_BOTOES ? `Botões, mas com mais de ${MAX_BOTOES} opções o painel usa o menu` : 'Um botão para cada opção';
 }
 
-function descreverImagem(p: PainelDeTicket): string {
-	if (!p.imagem) return 'nenhuma';
-	return 'url' in p.imagem ? `[link](${p.imagem.url})` : `\`${trecho(p.imagem.nome, 40)}\``;
+function descreverImagem({ imagem }: Pick<PainelDeTicket, 'imagem'>): string {
+	if (!imagem) return 'nenhuma';
+	return 'url' in imagem ? `[link](${imagem.url})` : `\`${trecho(imagem.nome, 40)}\``;
 }
 
 export function telaDoPainel(guild: Guild, id: string, avisoNoTopo?: string): Painel {
@@ -354,6 +355,10 @@ export function telaDaOpcao(guild: Guild, painelId: string, opcaoId: string, avi
 			`${icone('regras')} **Formulário de abertura** (${o.perguntas.length}/${MAX_PERGUNTAS})\n-# ${descreverPerguntas(o)}`,
 			botao(idO('pergunta', painelId, opcaoId), 'Adicionar pergunta', { emoji: icone('mais'), desativado: o.perguntas.length >= MAX_PERGUNTAS }),
 		),
+		secao(
+			`${icone('imagem')} **Imagem no ticket**\n-# ${o.imagem === undefined ? `a mesma do painel (${descreverImagem(p)})` : descreverImagem({ imagem: o.imagem })}`,
+			botao(idO('imagem', painelId, opcaoId), 'Imagem', { emoji: icone('imagem') }),
+		),
 	];
 	if (o.perguntas.length) {
 		itens.push(
@@ -435,7 +440,33 @@ export function modalTextosDaOpcao(painelId: string, o: OpcaoDeTicket) {
 			rotulo('Emoji', 'Um ícone do bot (:loja:), um emoji do servidor ou um emoji comum. Vazio = 🎫.').setTextInputComponent(
 				campo('emoji', { max: 60, dica: ':suporte:', valor: o.emoji ?? '' }),
 			),
-			rotulo('Mensagem de boas-vindas', 'O começo do ticket, depois de “Olá, @cliente!”.').setTextInputComponent(campo('boasvindas', { longo: true, max: 1500, obrigatorio: true, valor: o.boasVindas })),
+			rotulo('Mensagem de boas-vindas', 'O texto da primeira mensagem do ticket, embaixo do nome da opção.').setTextInputComponent(campo('boasvindas', { longo: true, max: 1500, obrigatorio: true, valor: textoDoTicket(o) })),
+		);
+}
+
+export function modalImagemDaOpcao(painelId: string, o: OpcaoDeTicket) {
+	const atual = o.imagem === undefined ? IMAGEM_DO_TICKET.painel : o.imagem ? IMAGEM_DO_TICKET.propria : IMAGEM_DO_TICKET.nenhuma;
+	const opcoes = [
+		[IMAGEM_DO_TICKET.painel, 'A mesma do painel'],
+		[IMAGEM_DO_TICKET.propria, 'Uma só desta opção'],
+		[IMAGEM_DO_TICKET.nenhuma, 'Nenhuma'],
+	];
+	return new ModalBuilder()
+		.setCustomId(`${ID_TKC.modal}:imagemdoticket:${painelId}:${o.id}`)
+		.setTitle('Imagem no ticket')
+		.addLabelComponents(
+			rotulo('Qual imagem usar', 'Aparece na primeira mensagem de cada ticket novo.').setStringSelectMenuComponent(
+				new StringSelectMenuBuilder()
+					.setCustomId('qual')
+					.setRequired(true)
+					.addOptions(opcoes.map(([valor, nome]) => opcao(valor, nome).setDefault(valor === atual))),
+			),
+			rotulo('Link da imagem', 'Um link direto que termine em .png, .jpg, .gif ou .webp.').setTextInputComponent(
+				campo('link', { dica: 'https://...', max: 500, valor: o.imagem && 'url' in o.imagem ? o.imagem.url : undefined }),
+			),
+			rotulo('Ou envie do seu aparelho', `Opcional. Até ${LIMITE_IMAGEM_MB} MB. Se enviar um arquivo, o link é ignorado.`).setFileUploadComponent(
+				new FileUploadBuilder().setCustomId('arquivo').setRequired(false).setMaxValues(1),
+			),
 		);
 }
 

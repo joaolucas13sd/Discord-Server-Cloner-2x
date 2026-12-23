@@ -1,5 +1,6 @@
 import {
 	ButtonStyle,
+	EmbedBuilder,
 	FileBuilder,
 	MediaGalleryBuilder,
 	MessageFlags,
@@ -7,6 +8,7 @@ import {
 	escapeMarkdown,
 	type AttachmentPayload,
 	type Guild,
+	type Message,
 	type MessageActionRowComponentBuilder,
 } from 'discord.js';
 import { caminhoImagem, imagemExiste } from '../armazenamento';
@@ -18,14 +20,16 @@ import {
 	MAX_BOTOES,
 	descreverHorario,
 	numeroDoTicket,
+	textoDoTicket,
 	type HorarioDeAtendimento,
+	type ImagemDoPainel,
 	type MotivoDaIaParar,
 	type OpcaoDeTicket,
 	type PainelDeTicket,
 	type Ticket,
 	type TicketFechado,
 } from './dados';
-import { ACAO, ID_TKT, ID_TKTDM } from './ids';
+import { ACAO, ID_TKT, ID_TKTDM, OPCOES_DO_TICKET } from './ids';
 
 /** As mensagens dos tickets: o painel no canal, o começo do ticket, o fechamento, a DM e os registros. */
 
@@ -54,13 +58,13 @@ export function duracao(ms: number): string {
 const extensao = (arquivo: string) => arquivo.split('.').pop() ?? 'png';
 export const nomeDaImagemDoPainel = (p: PainelDeTicket) => (p.imagem && 'arquivo' in p.imagem ? `painel-${p.id}.${extensao(p.imagem.arquivo)}` : null);
 
-/** A imagem do painel (null se não tem ou se o arquivo sumiu). */
-function imagemDoPainel(p: PainelDeTicket): { url: string; arquivo?: AttachmentPayload } | null {
-	if (!p.imagem) return null;
-	if ('url' in p.imagem) return { url: p.imagem.url };
-	if (!imagemExiste(p.imagem.arquivo)) return null;
-	const nome = nomeDaImagemDoPainel(p)!;
-	return { url: `attachment://${nome}`, arquivo: { attachment: caminhoImagem(p.imagem.arquivo), name: nome } };
+/** Uma imagem guardada, pronta para a mensagem (null se não tem ou se o arquivo sumiu). */
+function prepararImagem(imagem: ImagemDoPainel, nomeSemExtensao: string): { url: string; arquivo?: AttachmentPayload } | null {
+	if (!imagem) return null;
+	if ('url' in imagem) return { url: imagem.url };
+	if (!imagemExiste(imagem.arquivo)) return null;
+	const nome = `${nomeSemExtensao}.${extensao(imagem.arquivo)}`;
+	return { url: `attachment://${nome}`, arquivo: { attachment: caminhoImagem(imagem.arquivo), name: nome } };
 }
 
 /** O emoji da opção (os ícones do bot ficam guardados como :nome:), ou o do ticket. */
@@ -71,7 +75,7 @@ export const emojiDaOpcao = (o: Pick<OpcaoDeTicket, 'emoji'>, guild?: Guild) => 
 /** O painel que fica no canal: o texto, a imagem e um botão (ou o menu) para cada opção. */
 export function mensagemDoPainel(p: PainelDeTicket, horario: HorarioDeAtendimento, iaAtende: boolean, guild?: Guild): MensagemComArquivos {
 	const itens: ItemDoContainer[] = [];
-	const imagem = imagemDoPainel(p);
+	const imagem = prepararImagem(p.imagem, `painel-${p.id}`);
 	if (imagem) itens.push(new MediaGalleryBuilder().addItems((m) => m.setURL(imagem.url).setDescription(trecho(p.titulo, 200))));
 	itens.push(texto(`## ${p.titulo}\n${p.descricao}`.slice(0, 3800)));
 	if (horario.ligado) {
@@ -116,42 +120,102 @@ export interface SituacaoDoTicket {
 	marcarEquipe: boolean;
 	/** Há contas com código de verificação: mostra o botão "Código". */
 	codigos?: boolean;
+	/** O painel de onde o ticket veio (a cor e a imagem). */
+	painel?: PainelDeTicket;
+	/** Quem abriu, para o topo do embed. */
+	dono?: { nome: string; avatar: string } | null;
+	servidor: { nome: string; icone: string | null };
 }
 
-/** A primeira mensagem do ticket: boas-vindas, as respostas do formulário e os botões. */
-export function mensagemDeAbertura(t: Ticket, o: OpcaoDeTicket, s: SituacaoDoTicket) {
-	const itens: ItemDoContainer[] = [
-		texto(`## ${icone('ticket')} Ticket #${numeroDoTicket(t.numero)} · ${trecho(o.nome, 80)}`),
-		texto(`Olá, <@${t.donoId}>! ${o.boasVindas}`.slice(0, 2000)),
+/** Os botões do começo do ticket. */
+function controlesDoTicket(t: Ticket, s: SituacaoDoTicket) {
+	const menu = new StringSelectMenuBuilder()
+		.setCustomId(ID_TKT.opcoes)
+		.setPlaceholder('Selecione um painel de opções')
+		.addOptions(
+			opcao(OPCOES_DO_TICKET.equipe, 'Painel Staff', { emoji: icone('coroa'), descricao: 'Ferramentas exclusivas para a equipe' }),
+			opcao(OPCOES_DO_TICKET.cliente, 'Painel Membro', { emoji: icone('usuario'), descricao: 'Opções disponíveis para você' }),
+		);
+	return [
+		linha(menu),
+		linha(
+			botao(ID_TKT.notificar, 'Notificar', { estilo: ButtonStyle.Primary, emoji: icone('notificar') }),
+			botao(ID_TKT.assumir, t.assumidoPor ? 'Assumido' : 'Assumir Ticket', { emoji: icone('ticket'), desativado: !!t.assumidoPor }),
+			...(s.codigos ? [botao(ID_COD.pedir, 'Código', { emoji: icone('chave') })] : []),
+			botao(ID_TKT.fechar, 'Deletar e Salvar', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
+		),
 	];
-	if (t.respostas.length) {
-		itens.push(texto(t.respostas.map((r) => `**${escapeMarkdown(r.pergunta)}**\n${r.resposta.split('\n').map((l) => `> ${l}`).join('\n')}`).join('\n').slice(0, 3000)));
-	}
+}
+
+/** O que muda durante o atendimento: quem atende, a IA e o horário. */
+function notasDoTicket(t: Ticket, s: SituacaoDoTicket): string {
 	const notas: string[] = [];
 	if (t.assumidoPor) notas.push(`${icone('suporte')} Atendido por <@${t.assumidoPor}>`);
-	else if (s.iaAtende) notas.push(`${icone('robo')} O assistente virtual responde primeiro. Para falar com uma pessoa, toque em **Chamar atendente**.`);
+	else if (s.iaAtende) notas.push(`${icone('robo')} O assistente virtual responde primeiro. Para falar com uma pessoa, toque em **Notificar**.`);
 	if (s.foraDoHorario) notas.push(`${icone('relogio')} A equipe atende ${descreverHorario(s.foraDoHorario)} e responde aqui assim que voltar.`);
-	if (s.marcarEquipe && s.equipe.length && !s.iaAtende) notas.push(s.equipe.map((id) => `<@&${id}>`).join(' '));
-	if (notas.length) itens.push(texto(notas.map((n) => `-# ${n}`).join('\n')));
-	itens.push(separador());
-	itens.push(
-		linha(
-			botao(ID_TKT.chamar, 'Chamar atendente', { estilo: ButtonStyle.Primary, emoji: icone('suporte') }),
-			t.assumidoPor
-				? botao(ID_TKT.assumir, 'Assumido', { estilo: ButtonStyle.Success, emoji: icone('check'), desativado: true })
-				: botao(ID_TKT.assumir, 'Assumir', { estilo: ButtonStyle.Success, emoji: icone('check') }),
-			...(s.codigos ? [botao(ID_COD.pedir, 'Código', { emoji: icone('chave') })] : []),
-			botao(ID_TKT.gerenciar, 'Gerenciar', { emoji: icone('configuracoes') }),
-			botao(ID_TKT.fechar, 'Fechar', { estilo: ButtonStyle.Danger, emoji: icone('cadeado') }),
-		),
-	);
+	return notas.map((n) => `-# ${n}`).join('\n');
+}
+
+/** Como o trecho(), mas mantém as quebras de linha. */
+const cortar = (t: string, max: number) => (t.trim().length > max ? `${t.trim().slice(0, max - 1)}…` : t.trim());
+
+/** As respostas do formulário cabem todas: o embed inteiro tem até 6000 letras. */
+const camposDasRespostas = (t: Ticket) => {
+	const cada = Math.min(1024, Math.floor(3000 / Math.max(1, t.respostas.length)));
+	return t.respostas.slice(0, 25).map((r) => ({ name: trecho(escapeMarkdown(r.pergunta), 100) || 'Pergunta', value: cortar(r.resposta, cada) || '-' }));
+};
+
+/**
+ * A primeira mensagem do ticket: quem abriu, o assunto, o texto da opção, as respostas do formulário, a imagem e
+ * os botões. É um embed; os tickets abertos antes dele continuam no formato antigo.
+ */
+export function mensagemDeAbertura(t: Ticket, o: OpcaoDeTicket, s: SituacaoDoTicket) {
+	const marca = s.marcarEquipe && !s.iaAtende ? s.equipe : [];
+	const topo = [[`<@${t.donoId}>`, ...marca.map((id) => `<@&${id}>`)].join(' '), notasDoTicket(t, s)].filter(Boolean).join('\n');
+	const cor = s.painel?.cor ?? corDoTema();
+	const allowedMentions = { parse: [] as [], users: [t.donoId], roles: marca };
+	const controles = controlesDoTicket(t, s);
+	if (!t.embed) {
+		const respostas = camposDasRespostas(t).map((c) => `**${c.name}**\n${c.value}`);
+		const conteudo = [`## ${icone('ticket')} ${trecho(o.nome, 80)}`, topo, textoDoTicket(o).slice(0, 1500), ...respostas].join('\n').slice(0, 3900);
+		return { components: [container([texto(conteudo), separador(), ...controles], cor)], files: [], flags: MessageFlags.IsComponentsV2 as const, allowedMentions };
+	}
+	const guardada = o.imagem === undefined ? s.painel?.imagem : o.imagem;
+	const imagem = guardada ? prepararImagem(guardada, `ticket-${o.id}`) : null;
+	const embed = new EmbedBuilder()
+		.setColor(cor)
+		.setTitle(trecho(o.nome, 200) || 'Atendimento')
+		.setDescription(textoDoTicket(o).slice(0, 1500) || null)
+		.addFields(camposDasRespostas(t))
+		.setFooter({ text: `${trecho(s.servidor.nome, 100)} • Ticket #${numeroDoTicket(t.numero)}`, ...(s.servidor.icone ? { iconURL: s.servidor.icone } : {}) })
+		.setTimestamp(t.abertoEm);
+	if (s.dono) embed.setAuthor({ name: trecho(s.dono.nome, 200) || 'Cliente', iconURL: s.dono.avatar });
+	if (imagem) embed.setImage(imagem.url);
+	return { content: topo, embeds: [embed], components: controles, files: imagem?.arquivo ? [imagem.arquivo] : [], allowedMentions };
+}
+
+/** O painel do cliente (só quem clicou vê). */
+export function painelDoCliente(t: Ticket, o: OpcaoDeTicket | undefined, s: Pick<SituacaoDoTicket, 'iaAtende' | 'codigos'>) {
+	const linhas = [
+		`## ${icone('usuario')} Ticket #${numeroDoTicket(t.numero)}${o ? ` · ${trecho(o.nome, 60)}` : ''}`,
+		`${icone('calendario')} **Aberto:** <t:${segundos(t.abertoEm)}:R>`,
+		`${icone('suporte')} **Quem atende:** ${t.assumidoPor ? `<@${t.assumidoPor}>` : s.iaAtende ? 'o assistente virtual, até você chamar a equipe' : 'ninguém ainda'}`,
+	];
 	return {
-		components: [container(itens, corDoTema())],
-		flags: MessageFlags.IsComponentsV2 as const,
-		// Só quem abriu e, quando a opção pede (sem a IA na frente), a equipe são marcados
-		allowedMentions: { parse: [] as [], users: [t.donoId], roles: s.marcarEquipe && !s.iaAtende ? s.equipe : [] },
+		components: [
+			container([texto(linhas.join('\n'))], corDoTema()),
+			linha(
+				botao(ID_TKT.chamar, 'Chamar atendente', { estilo: ButtonStyle.Primary, emoji: icone('suporte') }),
+				...(s.codigos ? [botao(ID_COD.pedir, 'Pegar código', { emoji: icone('chave') })] : []),
+				botao(ID_TKT.fechar, 'Fechar ticket', { estilo: ButtonStyle.Danger, emoji: icone('cadeado') }),
+			),
+		] as (ReturnType<typeof container> | ReturnType<typeof linha>)[],
+		allowedMentions: { parse: [] as [] },
 	};
 }
+
+/** Das mensagens do bot no ticket, só as respostas da IA são texto puro: o começo do ticket e os avisos têm componentes. */
+export const ehFalaDaIa = (m: Pick<Message, 'flags' | 'components'>) => !m.flags.has(MessageFlags.IsComponentsV2) && !m.components.length;
 
 /** Uma mensagem curta do bot no ticket (aviso, mudança), com quem pode ser marcado. */
 export function avisoNoTicket(conteudo: string, marcar: { users?: string[]; roles?: string[] } = {}) {

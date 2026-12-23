@@ -2,12 +2,14 @@ import type { GuildMember } from 'discord.js';
 import { lerModulo, mudarModulo, verModulo } from '../armazenamento';
 import { lojaConfigurada, type CompraDetalhada } from '../loja/ereemby';
 import { podeUsar } from '../permissoes';
+import { cifrar, decifrar } from '../util/cofre';
 import { ehDaEquipe } from '../tickets/atendimento';
 import { verTickets, type OpcaoDeTicket } from '../tickets/dados';
 
 /**
  * O que o Sistema de Compras guarda: a configuração e, por ticket aberto, a lista de compras já confirmada
- * (nome, valor, data e ID). O e-mail e os códigos nunca vêm para cá: ficam só na memória (verificacao.ts).
+ * (nome, valor, data e ID). Os códigos ficam só na memória (verificacao.ts). O e-mail só vem para cá
+ * depois de confirmado, cifrado, para a pessoa não precisar informar de novo.
  */
 
 export const MODULO_IDENTIFICACAO = 'identificacao';
@@ -52,6 +54,27 @@ export function podeConsultar(member: GuildMember, o: Pick<OpcaoDeTicket, 'cargo
 	const { cargos } = lerConfig(member.guild.id);
 	return podeUsar(member, 'identificacao') || (cargos.length ? cargos.some((id) => member.roles.cache.has(id)) : ehDaEquipe(member, o));
 }
+
+// ---------- O e-mail cadastrado ----------
+
+/** De cada cliente, o último e-mail que ele confirmou. Não vai para outro servidor no backup. */
+export const MODULO_CADASTROS = 'identificacao_emails';
+type Cadastros = Record<string, { email: string; em: number }>;
+/** O cifrado só abre para a mesma pessoa, no mesmo servidor. */
+const usoDoCadastro = (guildId: string, userId: string) => `identificacao:email:${guildId}:${userId}`;
+
+export function emailCadastrado(guildId: string, userId: string): string | null {
+	const c = verModulo<Cadastros>(guildId, MODULO_CADASTROS)?.[userId];
+	return c ? decifrar(c.email, usoDoCadastro(guildId, userId)) : null;
+}
+/** Só chame com um e-mail confirmado: com ele, as compras aparecem sem código nos próximos tickets. null = apagar. */
+export function cadastrarEmail(guildId: string, userId: string, email: string | null) {
+	mudarModulo<Cadastros>(guildId, MODULO_CADASTROS, () => ({}), (d) => {
+		if (email) d[userId] = { email: cifrar(email, usoDoCadastro(guildId, userId)), em: Date.now() };
+		else delete d[userId];
+	});
+}
+export const quantosCadastrados = (guildId: string) => Object.keys(verModulo<Cadastros>(guildId, MODULO_CADASTROS) ?? {}).length;
 
 // ---------- O andamento de cada ticket ----------
 

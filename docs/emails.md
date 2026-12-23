@@ -55,7 +55,7 @@ Dentro da caixa, **Adicionar conta**: escolha o serviço e escreva o e-mail cada
 
 ## 4. Ligar o pedido do cliente
 
-No ticket do cliente: **Gerenciar → Conta e códigos**, escolha o pedido pago e a conta que ele recebeu. O bot avisa o cliente com o botão **Pegar código**. Também dá para ligar pela tela da conta.
+No ticket do cliente: **Painel Staff → Conta e códigos**, escolha o pedido pago e a conta que ele recebeu. O bot avisa o cliente com o botão **Pegar código**. Também dá para ligar pela tela da conta.
 
 Se o cliente comprou sem ligar o Discord à loja, use **Outro pedido** com o ID (`ord_...`) e marque que você conferiu que é dele. Um pedido ligado na loja a outro Discord é sempre recusado.
 

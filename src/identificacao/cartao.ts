@@ -17,6 +17,8 @@ export const dataCurta = (ms: number) => new Intl.DateTimeFormat('pt-BR', { time
 export const preencher = (t: string, valores: Record<string, string>) => t.replace(/\{(\w+)\}/g, (tudo, nome: string) => valores[nome.toLowerCase()] ?? tudo);
 
 const botaoFora = () => botao(ID_IDT.fora, 'Não é sobre um produto adquirido', { emoji: icone('sem_link') });
+const botaoMudarEmail = () => botao(ID_IDT.email, 'Mudar o e-mail cadastrado', { emoji: icone('email') });
+const botaoCadastrado = (rotulo: string) => botao(ID_IDT.cadastrado, rotulo, { estilo: ButtonStyle.Primary, emoji: icone('carrinho') });
 const botaoEquipe = () => botao(ID_IDT.consultar, 'Consultar (equipe)', { emoji: icone('suporte') });
 
 export interface ParaOCartao {
@@ -25,6 +27,8 @@ export interface ParaOCartao {
 	aviso?: string;
 	/** O e-mail que recebeu o código (já escondido) e até quando ele vale. */
 	codigo?: { email: string; venceEm: number };
+	/** O e-mail que a pessoa já confirmou, escondido. */
+	cadastrado?: string;
 	/** O pedido escolhido, como está na loja. */
 	situacao?: SituacaoDaCompra;
 }
@@ -64,10 +68,18 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 			return {
 				cor,
 				itens: [
-					texto(`## ${icone('carrinho')} Identificação da compra\nInforme o e-mail usado na compra para eu mostrar os seus pedidos aqui. Mando um código para ele, para confirmar que é seu.\n-# O e-mail não aparece no ticket nem fica guardado.`),
+					texto(
+						x.cadastrado
+							? `## ${icone('carrinho')} Identificação da compra\nO seu e-mail cadastrado é **${x.cadastrado}**.`
+							: `## ${icone('carrinho')} Identificação da compra\nInforme o e-mail usado na compra para eu mostrar os seus pedidos aqui. Mando um código para ele, para confirmar que é seu.\n-# O e-mail não aparece no ticket. Depois de confirmado, fica cadastrado para os próximos: dá para mudar ou apagar.`,
+					),
 					...aviso,
 					separador(),
-					linha(botao(ID_IDT.email, x.aviso ? 'Tentar de novo' : 'Informar o e-mail', { estilo: ButtonStyle.Primary, emoji: icone('email') }), botaoFora(), botaoEquipe()),
+					linha(
+						...(x.cadastrado ? [botaoCadastrado('Ver as minhas compras'), botaoMudarEmail()] : [botao(ID_IDT.email, x.aviso ? 'Tentar de novo' : 'Informar o e-mail', { estilo: ButtonStyle.Primary, emoji: icone('email') })]),
+						botaoFora(),
+						botaoEquipe(),
+					),
 				],
 			};
 		case 'codigo':
@@ -90,6 +102,7 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 						botaoFora(),
 						botaoEquipe(),
 					),
+					...(x.cadastrado ? [linha(botao(ID_IDT.cadastrado, 'Continuar com o e-mail cadastrado', { emoji: icone('voltar') }))] : []),
 				],
 			};
 		case 'escolher': {
@@ -103,6 +116,7 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 					...aviso,
 					separador(),
 					texto('-# Caso o ticket não esteja relacionado a um produto adquirido, toque em **Não é sobre um produto adquirido**.'),
+					...(x.cadastrado ? [texto(`-# ${icone('email')} E-mail cadastrado: **${x.cadastrado}**. A compra foi com outro? Toque em **Mudar o e-mail cadastrado**.`)] : []),
 					linha(
 						lista(
 							ID_IDT.escolher,
@@ -118,7 +132,7 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 								),
 							]
 						: []),
-					linha(botaoFora(), botao(ID_IDT.email, 'Usar outro e-mail', { emoji: icone('email') }), botaoEquipe()),
+					linha(botaoFora(), x.cadastrado ? botaoMudarEmail() : botao(ID_IDT.email, 'Usar outro e-mail', { emoji: icone('email') }), botaoEquipe()),
 				],
 			};
 		}
@@ -136,10 +150,12 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 					texto(preencher(c.textos.selecionadoTexto, { cliente: `<@${x.donoId}>`, produto: nome, pedido: `\`${a.escolhida?.pedido ?? ''}\`` }).slice(0, 1000)),
 					linha(
 						...(s && temConteudo(s) ? [botao(ID_IDT.entregue, 'Ver produto entregue', { estilo: ButtonStyle.Primary, emoji: icone('olho') })] : []),
-						botao(ID_IDT.atualizar, 'Atualizar', { emoji: icone('repetir') }), botao(ID_IDT.trocar, 'Escolhi a compra errada', { emoji: icone('voltar') }),
+						botao(ID_IDT.atualizar, 'Atualizar', { emoji: icone('repetir') }),
+						botao(ID_IDT.trocar, 'Escolhi a compra errada', { emoji: icone('voltar') }),
 						botaoFora(),
 						botaoEquipe(),
 					),
+					...(x.cadastrado ? [linha(botaoMudarEmail())] : []),
 				],
 			};
 		}
@@ -150,7 +166,7 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 					texto(`## ${icone('ticket')} Atendimento sem uma compra\n<@${x.donoId}>, explique abaixo do que você precisa. A equipe continua por aqui.`),
 					...aviso,
 					separador(),
-					linha(botao(ID_IDT.trocar, 'Informar a minha compra', { emoji: icone('carrinho') }), botaoEquipe()),
+					linha(botao(ID_IDT.trocar, 'Informar a minha compra', { emoji: icone('carrinho') }), ...(x.cadastrado ? [botaoMudarEmail()] : []), botaoEquipe()),
 				],
 			};
 	}

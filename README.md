@@ -107,7 +107,7 @@ Mostra o que impede cada módulo de funcionar: um canal ou cargo apagado, uma pe
 O **Gerenciamento de e-mails** acompanha caixas do Gmail e do Outlook, reconhece os códigos de verificação (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os serviços que você adicionar) e entrega o código ao cliente, só para ele, dentro do ticket.
 
 - O dono da caixa autoriza na página oficial (OAuth 2.0), só para leitura. O bot nunca pede a senha.
-- A equipe liga o pedido pago do cliente à conta que ele recebeu, em **Gerenciar → Conta e códigos** no ticket. O cliente toca em **Pegar código** ou escreve que precisa do código.
+- A equipe liga o pedido pago do cliente à conta que ele recebeu, em **Painel Staff → Conta e códigos** no ticket. O cliente toca em **Pegar código** ou escreve que precisa do código.
 - Antes de entregar, o bot confere de novo o ticket, o prazo e o pedido na loja. Cada código vai para uma pessoa só.
 - O código nunca vai para o disco nem para os registros. O histórico mostra o serviço, a caixa, a data, o pedido e quem recebeu.
 
@@ -138,7 +138,7 @@ Como conectar e o que acontece em cada falha: [`docs/pedidos-da-loja.md`](docs/p
 ### Sistema de Compras
 Nos tickets sobre produtos, o cliente informa o e-mail da compra, confirma com um código e escolhe o pedido numa lista. Em **Configurações → Sistema de Compras**:
 
-- **Verificação:** o código vai para o e-mail da compra, pela Brevo ou pela Resend. Sem ele, ninguém vê compras, nem digitando o e-mail de outra pessoa.
+- **Verificação:** o código vai para o e-mail da compra, pela Brevo ou pela Resend. Sem ele, ninguém vê compras, nem digitando o e-mail de outra pessoa. Depois de confirmado, o e-mail fica cadastrado (cifrado), e os próximos tickets já abrem com as compras. O cliente troca ou apaga em **Mudar o e-mail cadastrado**, no ticket.
 - **Pedido escolhido:** o canal ganha o nome do produto, e o cartão mostra valor, data, pagamento, entrega e ID do pedido.
 - **Entrega:** vale o que a loja registrou. Pago não quer dizer entregue.
 - **Ver produto entregue:** mostra aos administradores a conta, a chave ou o código que a loja entregou. Só quem clicou vê, e nada fica no canal.
@@ -290,6 +290,7 @@ Dá para ter até 10 painéis (por exemplo, um de atendimento e outro de finance
 Cada **opção** (o assunto) tem:
 
 - **Textos**: o nome, a descrição, o emoji (um emoji comum ou do servidor) e a mensagem de boas-vindas do ticket.
+- **Imagem no ticket**: o banner da primeira mensagem do ticket. Pode ser a mesma do painel (padrão), uma só dessa opção ou nenhuma.
 - **Quem atende**: os cargos dessa opção. Sem cargos, atende o **Cargo de Suporte** (de [Configurações → Cargos](#cargos)). Só quem atende vê os tickets da opção.
 - **Categoria dos tickets**: onde os canais são criados.
 - **Formulário de abertura**: até 5 perguntas (curtas ou longas, obrigatórias ou não) que o cliente responde ao abrir. As respostas aparecem no começo do ticket e a IA já começa a responder por elas.
@@ -299,12 +300,15 @@ Cada **opção** (o assunto) tem:
 
 ### O ticket
 
-O canal se chama `🎫・assunto-0001` e começa com as boas-vindas, as respostas do formulário e quatro botões:
+O canal se chama `🎫・assunto-0001` e começa com um embed: quem abriu, o assunto, as boas-vindas, as respostas do formulário, a imagem, o servidor e a hora. A cor é a do painel. Embaixo ficam o menu **Selecione um painel de opções** (**Painel Staff** e **Painel Membro**, que só quem escolheu vê) e os botões:
 
-- **Chamar atendente**: o cliente chama a equipe (uma vez a cada 10 minutos). A IA para de responder.
-- **Assumir**: alguém da equipe pega o ticket; a mensagem passa a mostrar quem atende. Com **Assumir ao responder** (ligado por padrão), quem da equipe responder primeiro assume sozinho.
-- **Gerenciar** (só a equipe): **Largar** o ticket, **Passar para outro**, **Avisar cliente** (uma DM com o link do ticket), **Renomear**, **Adicionar pessoa** e **Tirar pessoa**, **Mudar assunto** (passa para outra opção, com os cargos e a categoria dela), **Criar call** (uma call privada do ticket), **Entregar produto**, **Conta e códigos** (liga o pedido do cliente à conta que ele recebeu, veja [E-mails](#e-mails)), **Resumo da IA**, **Ligar IA**/**Desligar IA**, **Transcript** e **Fechar ticket**.
-- **Fechar**: o cliente confirma; a equipe escreve o motivo.
+- **Notificar**: para o cliente, chama a equipe (uma vez a cada 10 minutos), e a IA para de responder. Para a equipe, avisa o cliente na DM, com o link do ticket.
+- **Assumir Ticket**: alguém da equipe pega o ticket; a mensagem passa a mostrar quem atende. Com **Assumir ao responder** (ligado por padrão), quem da equipe responder primeiro assume sozinho.
+- **Painel Staff** (só a equipe): **Largar** o ticket, **Passar para outro**, **Avisar cliente** (uma DM com o link do ticket), **Renomear**, **Adicionar pessoa** e **Tirar pessoa**, **Mudar assunto** (passa para outra opção, com os cargos e a categoria dela), **Criar call** (uma call privada do ticket), **Entregar produto**, **Conta e códigos** (liga o pedido do cliente à conta que ele recebeu, veja [E-mails](#e-mails)), **Resumo da IA**, **Ligar IA**/**Desligar IA**, **Transcript** e **Fechar ticket**.
+- **Painel Membro**: quem atende, **Chamar atendente**, **Pegar código** (se houver contas com código) e **Fechar ticket**.
+- **Deletar e Salvar**: fecha o ticket, salva a conversa (transcript na DM e nos registros, conforme a configuração) e apaga o canal. O cliente confirma antes; a equipe escreve o motivo.
+
+Os tickets abertos antes dessa versão continuam sem o embed (o Discord não deixa trocar o formato de uma mensagem), mas ganham o menu e os botões novos.
 
 **Entregar produto** manda na DM do cliente o produto, o conteúdo (login, senha, código, link...) e uma observação. O conteúdo vai só para o cliente: não aparece no ticket, no transcript, nos registros e não fica guardado no bot. No ticket fica só o aviso de que o produto foi entregue.
 
@@ -331,7 +335,7 @@ Em **/painel → Tickets → IA de atendimento**, o botão de **Atender neste se
 
 - Ela responde o cliente em poucos segundos (se ele escrever várias mensagens seguidas, ela espera e responde tudo junto) e lê as imagens que ele mandar, como prints de erro, no ticket e no canal de dúvidas. Com o Groq, quem lê as imagens é o **Qwen 3.8 27B** (o modelo do Groq que vê imagens): o bot passa para ele sozinho só quando chega imagem nova, com as mais recentes (até 3 por pedido, quantas couberem no limite por minuto da conta; cada imagem conta uns 2 mil tokens), e a conversa depois segue no modelo escolhido. Se a chave não tiver um modelo que vê imagens, ou se ele não responder (limite do dia, fora do ar), a IA responde sem ver a imagem e chama a equipe quando o print importa. As respostas saem como mensagens normais do bot, sem rodapé.
 - Quando não sabe, quando o caso precisa da equipe (reembolso, problema na entrega...) ou quando o cliente pede uma pessoa, ela marca quem atende e **para de responder**. Também para quando chega ao limite de respostas do ticket ou se a API ficar fora do ar.
-- Quando alguém da equipe escreve no ticket, ela para na hora (se estava pensando numa resposta, a resposta não sai). A equipe pode ligar a IA de novo em **Gerenciar → Ligar IA**: ela responde o que o cliente escrever depois.
+- Quando alguém da equipe escreve no ticket, ela para na hora (se estava pensando numa resposta, a resposta não sai). A equipe pode ligar a IA de novo em **Painel Staff → Ligar IA**: ela responde o que o cliente escrever depois.
 - Ela nunca inventa preço, prazo ou estoque que não esteja no que sabe, nunca pede senha e nunca promete reembolso.
 - **Resumo da IA** (em Gerenciar) resume o ticket para quem vai assumir.
 

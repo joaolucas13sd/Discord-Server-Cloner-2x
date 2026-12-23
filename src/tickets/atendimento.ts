@@ -10,6 +10,7 @@ import {
 	type GuildMember,
 	type Message,
 	type OverwriteResolvable,
+	type GuildTextBasedChannel,
 	type TextChannel,
 	type VoiceChannel,
 } from 'discord.js';
@@ -51,6 +52,7 @@ import {
 import {
 	avisoNoTicket,
 	dmDoFechamento,
+	ehFalaDaIa,
 	mensagemDeAbertura,
 	mensagemFechando,
 	pedidoDeAvaliacao,
@@ -58,6 +60,7 @@ import {
 	registroDoFechamento,
 	situacaoDaIa,
 	type InfoDoFechamento,
+	type SituacaoDoTicket,
 } from './mensagens';
 import { lerConversa, montarTranscript, type Nomes } from './transcript';
 
@@ -238,11 +241,12 @@ export async function abrirTicket(member: GuildMember, painelId: string, opcaoId
 		ultimaAbertura.set(chave, agora);
 		if (ultimaAbertura.size > 5000) ultimaAbertura.clear();
 
-		const fora = atual.config.horario.ligado && !dentroDoHorario(atual.config.horario, agora) ? atual.config.horario : null;
 		try {
-			const msg = await canal.send(mensagemDeAbertura(t, o, { iaAtende, foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: o.marcarEquipe, codigos: emailsEmUso(guild.id) }));
+			t.embed = mostraEmbed(canal);
+			const msg = await canal.send(mensagemDeAbertura(t, o, await situacaoDoTicket(guild, t, o, o.marcarEquipe)));
 			mudarTicket(guild.id, canal.id, (x) => {
 				x.mensagemId = msg.id;
+				x.embed = t.embed;
 			});
 			t.mensagemId = msg.id;
 		} catch (e) {
@@ -304,17 +308,40 @@ export async function chamarEquipe(guild: Guild, canalId: string, motivo: Motivo
 	return true;
 }
 
-/** Atualiza a primeira mensagem do ticket (quem atende, os botões). */
-export async function atualizarAbertura(guild: Guild, canalId: string) {
+/** Sem a permissão de inserir links, o Discord esconde os embeds: aí a mensagem vai no outro formato. */
+const mostraEmbed = (canal: GuildTextBasedChannel) => canal.permissionsFor(canal.guild.members.me!)?.has(P.EmbedLinks) ?? false;
+
+/** O que o começo do ticket mostra além do que está guardado nele. */
+async function situacaoDoTicket(guild: Guild, t: Ticket, o: OpcaoDeTicket, marcarEquipe: boolean): Promise<SituacaoDoTicket> {
+	const d = verTickets(guild.id) as DadosTickets;
+	const h = d.config.horario;
+	const dono = await guild.members.fetch(t.donoId).catch(() => null);
+	return {
+		iaAtende: t.ia.ligada && iaDisponivel(guild.id),
+		foraDoHorario: h.ligado && !dentroDoHorario(h) ? h : null,
+		equipe: cargosQueAtendem(guild, o),
+		marcarEquipe,
+		codigos: emailsEmUso(guild.id),
+		painel: acharPainel(d, t.painelId),
+		dono: dono && { nome: dono.displayName, avatar: dono.displayAvatarURL({ size: 128 }) },
+		servidor: { nome: guild.name, icone: guild.iconURL({ size: 128 }) },
+	};
+}
+
+/**
+ * Atualiza a primeira mensagem do ticket (quem atende, os botões). O embed só muda junto com o assunto: refazer
+ * ele pede para mandar a imagem de novo.
+ */
+export async function atualizarAbertura(guild: Guild, canalId: string, { assunto = false } = {}) {
 	const d = verTickets(guild.id);
 	const t = d?.abertos[canalId];
 	if (!d || !t?.mensagemId) return;
 	const canal = canalDeTexto(guild, canalId);
 	const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId);
 	if (!canal || !o) return;
-	const fora = d.config.horario.ligado && !dentroDoHorario(d.config.horario) ? d.config.horario : null;
-	const msg = mensagemDeAbertura(t, o, { iaAtende: t.ia.ligada && iaDisponivel(guild.id), foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: false, codigos: emailsEmUso(guild.id) });
-	await canal.messages.edit(t.mensagemId, { components: msg.components, allowedMentions: { parse: [] } }).catch(() => {});
+	const msg = mensagemDeAbertura(t as Ticket, o, await situacaoDoTicket(guild, t as Ticket, o, false));
+	const muda = 'embeds' in msg ? { content: msg.content, components: msg.components, ...(assunto ? { embeds: msg.embeds, files: msg.files, attachments: [] } : {}) } : { components: msg.components };
+	await canal.messages.edit(t.mensagemId, { ...muda, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
 /**
@@ -428,7 +455,7 @@ export async function mudarAssunto(guild: Guild, canalId: string, painelId: stri
 		x.opcaoId = nova.id;
 	});
 	if (!mudou) return null;
-	await atualizarAbertura(guild, canalId);
+	await atualizarAbertura(guild, canalId, { assunto: true });
 	return nova;
 }
 
@@ -496,7 +523,7 @@ export function falasDoTicket(guild: Guild, t: Ticket, o: OpcaoDeTicket | undefi
 		if (!m.content.trim()) continue;
 		if (m.author.id === meuId) {
 			// As mensagens de texto do bot no ticket são as respostas da IA (os avisos são painéis)
-			if (!m.flags.has('IsComponentsV2')) falas.push({ quem: 'ia', texto: m.content.replace(/\n-# .*$/s, '') });
+			if (ehFalaDaIa(m)) falas.push({ quem: 'ia', texto: m.content.replace(/\n-# .*$/s, '') });
 			continue;
 		}
 		if (m.author.bot) continue;
@@ -731,13 +758,13 @@ export async function refazerTicketsRestaurados(guild: Guild): Promise<number> {
 		}
 		if (t.mensagemId && (await mensagemExiste(canal, t.mensagemId))) continue;
 		const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId) ?? { ...opcaoPadrao('Ticket'), boasVindas: 'Este ticket foi restaurado do backup.' };
-		const fora = d.config.horario.ligado && !dentroDoHorario(d.config.horario) ? d.config.horario : null;
-		const msg = await canal
-			.send(mensagemDeAbertura(t as Ticket, o, { iaAtende: t.ia.ligada && iaDisponivel(guild.id), foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: false, codigos: emailsEmUso(guild.id) }))
-			.catch(() => null);
+		const embed = mostraEmbed(canal);
+		const novo = { ...(t as Ticket), embed };
+		const msg = await canal.send(mensagemDeAbertura(novo, o, await situacaoDoTicket(guild, novo, o, false))).catch(() => null);
 		if (!msg) continue;
 		mudarTicket(guild.id, t.canalId, (x) => {
 			x.mensagemId = msg.id;
+			x.embed = embed;
 		});
 		refeitos++;
 	}

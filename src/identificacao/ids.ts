@@ -25,6 +25,8 @@ export const ID_IDC = {
 export const ID_IDT = {
 	email: 'idt:email',
 	codigo: 'idt:codigo',
+	/** Mostrar as compras do e-mail que a pessoa já confirmou antes */
+	cadastrado: 'idt:cadastrado',
 	reenviar: 'idt:reenviar',
 	/** Menu das compras (o valor é a posição na lista) */
 	escolher: 'idt:escolher',

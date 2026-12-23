@@ -72,7 +72,7 @@ export const emailPendente = (canalId: string, userId?: string): Readonly<Pick<P
 	return p && (userId === undefined || p.userId === userId) ? p : null;
 };
 
-export type Conferencia = { certo: true; compras: CompraNaLista[] } | { certo: false; acabou: boolean; motivo: string };
+export type Conferencia = { certo: true; email: string; compras: CompraNaLista[] } | { certo: false; acabou: boolean; motivo: string };
 /** Confere o código. Ele serve uma vez, e depois de 5 erros não vale mais. */
 export function conferirCodigo(canalId: string, userId: string, digitado: string, agora = Date.now()): Conferencia {
 	const p = pendentes.get(canalId);
@@ -83,7 +83,7 @@ export function conferirCodigo(canalId: string, userId: string, digitado: string
 	const limpo = digitado.replace(/\D/g, '');
 	if (p.codigo && limpo.length === 6 && timingSafeEqual(p.codigo, resumo(`${canalId}:${limpo}`))) {
 		pendentes.delete(canalId);
-		return { certo: true, compras: p.compras };
+		return { certo: true, email: p.email, compras: p.compras };
 	}
 	p.erros++;
 	if (p.erros < MAX_ERROS) return { certo: false, acabou: false, motivo: `o código não confere. ${MAX_ERROS - p.erros === 1 ? 'Resta 1 tentativa' : `Restam ${MAX_ERROS - p.erros} tentativas`}` };

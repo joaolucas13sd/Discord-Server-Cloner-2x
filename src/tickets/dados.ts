@@ -46,6 +46,8 @@ export interface OpcaoDeTicket {
 	ia: boolean;
 	/** O texto do começo do ticket. */
 	boasVindas: string;
+	/** A imagem do começo do ticket (sem valor = a mesma do painel; null = nenhuma). */
+	imagem?: ImagemDoPainel;
 	/** Marcar os cargos que atendem quando o ticket abre (com a IA ligada, só quando ela chamar). */
 	marcarEquipe: boolean;
 	/** O cliente escolhe o pedido de Gamepass do site antes de abrir (src/pedidos/ticket.ts). */
@@ -131,6 +133,8 @@ export interface Ticket {
 	respostas: { pergunta: string; resposta: string }[];
 	/** A mensagem do começo do ticket (com os botões). */
 	mensagemId: string | null;
+	/** Ela é um embed (as antigas são do outro formato, e o Discord não deixa trocar). */
+	embed?: boolean;
 	assumidoPor: string | null;
 	/** Pessoas adicionadas pela equipe. */
 	adicionados: string[];
@@ -184,6 +188,12 @@ export interface CanalParaApagar {
 
 export const novoIdCurto = () => randomBytes(3).toString('hex');
 
+/** O texto que vinha pronto antes de o ticket reconhecer a compra: quem não mudou passa a ver o novo. */
+const BOAS_VINDAS_ANTIGAS = 'Conte com detalhes o que aconteceu. Se for sobre um pedido, mande o número do pedido ou o e-mail da compra.';
+const BOAS_VINDAS =
+	'Obrigado por abrir um atendimento. Conte com detalhes o que você precisa e aguarde: alguém da equipe responde por aqui.\n\nO atendimento é privado: só você e a nossa equipe veem este canal. A equipe não fica online 24 horas por dia, mas responde assim que estiver disponível.';
+export const textoDoTicket = (o: Pick<OpcaoDeTicket, 'boasVindas'>) => (o.boasVindas === BOAS_VINDAS_ANTIGAS ? BOAS_VINDAS : o.boasVindas);
+
 export const opcaoPadrao = (nome = 'Suporte'): OpcaoDeTicket => ({
 	id: novoIdCurto(),
 	nome,
@@ -193,7 +203,7 @@ export const opcaoPadrao = (nome = 'Suporte'): OpcaoDeTicket => ({
 	cargos: [],
 	perguntas: [],
 	ia: true,
-	boasVindas: 'Conte com detalhes o que aconteceu. Se for sobre um pedido, mande o número do pedido ou o e-mail da compra.',
+	boasVindas: BOAS_VINDAS,
 	marcarEquipe: true,
 });
 

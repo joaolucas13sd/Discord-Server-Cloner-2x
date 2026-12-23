@@ -21,6 +21,12 @@ A caixa conectada em **E-mails** não serve para enviar: ela só tem permissão 
 3. Com o código certo, aparecem as compras, das mais novas para as mais antigas, com páginas.
 4. Ao escolher, o canal muda de nome (`🔥・3-meses-de-nitrox`), e o cartão do pedido aparece no fim da conversa.
 
+### E-mail cadastrado
+
+Depois do código certo, o e-mail fica cadastrado para aquele Discord. Nos próximos tickets, o bot não pergunta de novo nem manda código: já mostra as compras. Se a opção não tem outras perguntas, o ticket abre direto, sem formulário.
+
+**Mudar o e-mail cadastrado**, no cartão do ticket, troca o e-mail: o novo só vale depois do código que chega nele, e até lá continua o antigo. Deixar o campo vazio apaga o cadastro. Só quem abriu o ticket mexe nisso.
+
 Em qualquer passo há **Não é sobre um produto adquirido**, **Usar outro e-mail** ou **Escolhi a compra errada**. O ticket nunca fecha nem trava por causa disso.
 
 ## Status da entrega
@@ -45,7 +51,7 @@ Para Robux, Gamepass e prêmios, a Ereemby não sabe quando a equipe entrega. Co
 ## Segurança
 
 - O código vale 10 minutos, serve uma vez e para depois de 5 erros. Há 1 minuto entre os envios, até 5 pedidos por hora de cada pessoa e 4 para cada e-mail.
-- O e-mail e o código ficam só na memória. No ticket e nos registros, o e-mail aparece escondido (`la•••@g•••.com`), e o código nunca aparece.
+- O código fica só na memória. O e-mail só é guardado depois de confirmado, cifrado, e não vai para outro servidor no backup. No ticket e nos registros, o e-mail aparece escondido (`la•••@g•••.com`), e o código nunca aparece.
 - O bot só lê a loja: não muda pedidos.
 - **Aceitar o Discord** (desligado): se o cliente ligou este Discord à conta dele no site, as compras aparecem sem o código. Precisa de `customers:read` na chave da loja.
 

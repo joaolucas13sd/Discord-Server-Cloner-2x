@@ -259,7 +259,7 @@ export async function tratarEntrega(i: Interacao): Promise<boolean> {
 	if (i.user.id !== ticket.donoId) {
 		const o = acharOpcao(acharPainel(verTickets(i.guildId) as DadosTickets, ticket.painelId), ticket.opcaoId);
 		const daEquipe = ehDaEquipe(i.member, o);
-		await mostrarSo(i, recado(daEquipe ? `${icone('cadeado')} Só o cliente deste ticket recebe o código. Para ligar o pedido dele a uma conta, use **Gerenciar → Conta e códigos**.` : `${icone('cadeado')} Só quem abriu este ticket pode pedir o código.`));
+		await mostrarSo(i, recado(daEquipe ? `${icone('cadeado')} Só o cliente deste ticket recebe o código. Para ligar o pedido dele a uma conta, use **Painel Staff → Conta e códigos**.` : `${icone('cadeado')} Só quem abriu este ticket pode pedir o código.`));
 		return true;
 	}
 	if (estaFechando(ticket.canalId)) {
