@@ -28,8 +28,8 @@ O app não precisa passar pela verificação do Google para poucas caixas (até 
 
 ### Microsoft (Outlook, Hotmail e Microsoft 365)
 
-1. Entre em [portal.azure.com](https://portal.azure.com/) → **Microsoft Entra ID → Registros de aplicativo → Novo registro**.
-2. Em **Tipos de conta com suporte**, escolha a opção que inclui **contas pessoais da Microsoft**. Não precisa de URI de redirecionamento.
+1. Entre em [portal.azure.com](https://portal.azure.com/) com uma conta do Azure (a gratuita serve) → **Microsoft Entra ID → Registros de aplicativo → Novo registro**.
+2. Em **Tipos de conta com suporte**, escolha a opção que junta **qualquer locatário do Entra ID e contas pessoais da Microsoft**. Não precisa de URI de redirecionamento.
 3. Em **Autenticação → Configurações avançadas**, coloque **Permitir fluxos de clientes públicos** em **Sim** e salve.
 4. Em **Permissões de API**, adicione do Microsoft Graph, tipo **Delegada**: `Mail.Read` e `offline_access`.
 5. Copie o **ID do aplicativo (cliente)** da página **Visão geral** e cole em **E-mails → Aplicativos → Microsoft**. Não há chave secreta.
@@ -37,6 +37,10 @@ O app não precisa passar pela verificação do Google para poucas caixas (até 
 ### E-mail de outro provedor
 
 O bot só lê caixas do Google e da Microsoft. Se a conta usa outro provedor (um domínio próprio, por exemplo), configure nele o **encaminhamento automático** para um Gmail ou Outlook e conecte esse. Cadastre a conta com o e-mail original: o bot usa o endereço para o qual o serviço escreveu.
+
+### Caixa que você abre pelo link de outro site
+
+Alguns fornecedores dão só um link para ver a caixa no site deles. O bot não lê por esse link: ele precisa que o dono da caixa autorize na página do Google ou da Microsoft, com o e-mail e a senha dela. Se você não tem esses dados, peça ao fornecedor.
 
 ## 2. Conectar uma caixa
 

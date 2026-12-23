@@ -30,9 +30,9 @@ Pedido criado e ainda sem pagamento só fica registrado. **Pedido não localizad
 
 O usuário do Roblox sai entre crases, para copiar com um toque.
 
-### Mensagens da Roleta e da Raspadinha
+### Mensagens festivas
 
-A compra paga e o resultado têm mensagens festivas. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada momento). Os textos ficam em `src/pedidos/festas.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). Pedido não localizado, cancelado ou reembolsado sai sem festa, em vermelho.
+A compra paga (Robux, Gamepass, Roleta e Raspadinha) e o resultado da Roleta e da Raspadinha têm mensagens festivas. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada momento). Os textos ficam em `src/pedidos/festas.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). Pedido não localizado, cancelado ou reembolsado sai sem festa, em vermelho.
 
 ## Status
 

@@ -575,7 +575,7 @@ async function telaApps(i: Interacao, aviso?: string): Promise<Painel> {
 			texto(
 				[
 					`## ${icone('chave')} Aplicativos`,
-					'-# O registro que deixa as pessoas autorizarem a leitura das caixas. É feito uma vez e vale para o bot inteiro. O passo a passo está em `docs/emails.md`.',
+					'-# O registro que deixa as pessoas autorizarem a leitura das caixas. É feito uma vez e vale para o bot inteiro. Configure só o da empresa que cuida da caixa.',
 					...(aviso ? [aviso] : []),
 				].join('\n'),
 			),
@@ -583,9 +583,22 @@ async function telaApps(i: Interacao, aviso?: string): Promise<Painel> {
 			texto(
 				[
 					`**Google** · ${estado(!!g)}`,
-					`-# [Google Cloud](https://console.cloud.google.com/): ative a Gmail API, crie um cliente OAuth do tipo **App para computador** e publique o app (em teste, a autorização vence em 7 dias).`,
+					'-# Para Gmail e Google Workspace.',
+					'1. No [Google Cloud](https://console.cloud.google.com/), crie um projeto e ative a **Gmail API**.',
+					'2. Na tela de permissão OAuth, escolha **Externo** e **publique o app** (em teste, a autorização vence em 7 dias).',
+					'3. Em **Clientes**, crie um do tipo **App para computador**.',
+					'4. Toque em **Google**, aqui embaixo, e cole o ID e a chave secreta.',
+				].join('\n'),
+			),
+			separador(),
+			texto(
+				[
 					`**Microsoft** · ${estado(!!m)}`,
-					`-# [Portal do Azure](https://portal.azure.com/): registre um aplicativo que aceite contas pessoais, com **Permitir fluxos de clientes públicos** em Sim.`,
+					'-# Para Outlook, Hotmail, Live e Microsoft 365.',
+					'1. No [Portal do Azure](https://portal.azure.com/), abra **Microsoft Entra ID → Registros de aplicativo → Novo registro**.',
+					'2. Nos tipos de conta, escolha a opção que junta **qualquer locatário e contas pessoais**.',
+					'3. Em **Autenticação**, ligue **Permitir fluxos de clientes públicos** e salve.',
+					'4. Copie o **ID do aplicativo (cliente)** da **Visão geral**, toque em **Microsoft**, aqui embaixo, e cole.',
 				].join('\n'),
 			),
 			...(dono ? [] : [texto(`-# ${SO_DONO()}`)]),

@@ -7,7 +7,7 @@ import { codigoDe, mandar } from '../util/discord';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { canalDe, estaLigado, eventoDoAviso, mudarPedidos, verPedidos, type Aviso } from './dados';
-import { CANAIS, NOME_DO_STATUS, ehConclusao, ehPremio, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
+import { CANAIS, NOME_DO_STATUS, ehConclusao, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
 import { ID_PLP } from './ids';
 import { aberturaDaFesta, dadosDaFesta, festaDo, type Festa } from './festas';
 
@@ -64,7 +64,8 @@ function dadosDoPedido(p: Pedido, quando?: number, chavePix: string | null = nul
 		...(g
 			? ([
 					['JOGO', g.jogo ? escrito(g.jogo, 200) : NADA],
-					['GAMEPASS', [g.nome && escrito(g.nome, 200), linkDaGamepass(g.link)].filter(Boolean).join('\n') || NADA],
+					['GAMEPASS', g.nome ? escrito(g.nome, 200) : NADA],
+					['LINK', linkDaGamepass(g.link)],
 					['OBSERVAÇÕES', g.observacoes && escrito(g.observacoes, 500)],
 				] as [string, string | null][])
 			: []),
@@ -85,10 +86,10 @@ const emTexto = (dados: [string, string][]) => dados.map(([rotulo, valor]) => `*
 /** Para o painel e o ticket: a chave Pix sai escondida. */
 export const camposDoPedido = (p: Pedido, quando?: number) => emTexto(dadosDoPedido(p, quando));
 
-/** A Roleta e a Raspadinha têm mensagem festiva, menos quando algo está errado com o pedido. */
+/** A compra paga e o resultado têm mensagem festiva, menos quando algo está errado com o pedido. */
 export function festaDoEvento(e: Evento): Festa | null {
 	const p = e.pedido;
-	if (!ehPremio(p.categoria) || !/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || naoLocalizado(p) || corDoPedido(p) === COR.vermelho) return null;
+	if (!/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || naoLocalizado(p) || corDoPedido(p) === COR.vermelho) return null;
 	return festaDo(p, e.tipo.endsWith('_RESULT_GENERATED'));
 }
 
