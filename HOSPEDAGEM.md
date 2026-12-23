@@ -33,6 +33,10 @@ Se preferir, coloque a chave em `EREEMBY_API_KEY`, nas variáveis da hospedagem 
 
 O bot conversa com o serviço de pedidos da loja com um segredo que os dois conhecem. Coloque em `BOT_SEGREDO`, nas variáveis da hospedagem ou no `.env`, o mesmo valor gravado no serviço de pedidos, e reinicie o bot. Ou, com o bot ligado, cole no Discord: `/painel` → **Configurações** → **Pedidos do site** → **Conexão com a loja** → **Conectar** (só o dono do bot). Nunca mande esse segredo por chat. Detalhes em [`docs/pedidos-da-loja.md`](docs/pedidos-da-loja.md).
 
+### E-mail de verificação (Sistema de Compras)
+
+Para o cliente provar que o e-mail da compra é dele, o bot manda um código pela **Brevo** ou pela **Resend**. Com o bot ligado, conecte no Discord: `/painel` → **Configurações** → **Sistema de Compras** → **E-mail de verificação** (só o dono do bot). A chave da loja precisa de `orders:read`. Passo a passo em [`docs/identificacao-de-compras.md`](docs/identificacao-de-compras.md).
+
 ### Chave pública da loja (Feedbacks do site)
 
 Os Feedbacks do site leem as avaliações pela parte pública da loja, com a **chave pública** (começa com `pk_`), não com a chave secreta. A documentação da Ereemby não diz em que tela ela fica: procure na página de API do painel da loja e, se não achar, peça ao suporte da Ereemby. Com o bot ligado, cole no Discord: `/painel` → **Produtos** → **Feedbacks do site** → **Colocar chave** (só o dono do bot). Ou coloque a chave em `EREEMBY_PUBLIC_KEY`, nas variáveis da hospedagem ou no `.env`, e reinicie o bot. Nunca coloque a chave secreta (`sk_...`) aqui: o bot recusa. A loja também precisa estar conectada (a chave da seção anterior), para o bot conferir os produtos avaliados.

@@ -17,6 +17,8 @@ import * as emails from './emails/painel';
 import { tratarEntrega } from './emails/entrega';
 import { tratarAviso } from './encomendas/canal';
 import * as encomendas from './encomendas/painel';
+import * as identificacaoFluxo from './identificacao/fluxo';
+import * as identificacaoPainel from './identificacao/painel';
 import * as pedidosPainel from './pedidos/painel';
 import * as pedidosPedido from './pedidos/pedido';
 import * as pedidosTicket from './pedidos/ticket';
@@ -89,6 +91,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	{ tratarComponente: tratarAviso },
 	premios,
 	premiosPagamentos,
+	identificacaoFluxo,
+	identificacaoPainel,
 	pedidosPainel,
 	pedidosPedido,
 	pedidosTicket,
@@ -142,6 +146,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	prm: ['premios'],
 	// Pedidos do site: "plp" (os pedidos, no canal e no ticket) confere sozinho o cargo, e "plt" é do cliente
 	plj: ['pedidos'],
+	// Sistema de Compras: "idt" (o cartão no ticket) confere sozinho quem clicou
+	idc: ['identificacao'],
 };
 
 /** A função que falta para usar esse customId, ou null se a pessoa pode usar. */

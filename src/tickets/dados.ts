@@ -50,6 +50,8 @@ export interface OpcaoDeTicket {
 	marcarEquipe: boolean;
 	/** O cliente escolhe o pedido de Gamepass do site antes de abrir (src/pedidos/ticket.ts). */
 	gamepass?: boolean;
+	/** O cliente informa o e-mail da compra e escolhe o pedido no ticket (src/identificacao). */
+	compras?: boolean;
 }
 
 export type ImagemDoPainel = { url: string } | { arquivo: string; nome: string } | null;

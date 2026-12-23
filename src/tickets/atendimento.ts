@@ -317,6 +317,20 @@ export async function atualizarAbertura(guild: Guild, canalId: string) {
 	await canal.messages.edit(t.mensagemId, { components: msg.components, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
+/**
+ * Troca o nome do canal. O Discord só deixa 2 vezes a cada 10 minutos: não espero a vez ('demorou' = muda
+ * assim que liberar). Qualquer outro texto é o motivo de não ter dado.
+ */
+export function renomearCanal(canal: { setName(nome: string, motivo?: string): Promise<unknown> }, nome: string, motivo: string, espera = 6000): Promise<'ok' | 'demorou' | string> {
+	return Promise.race([
+		canal.setName(nome, motivo).then(
+			() => 'ok' as const,
+			(e) => explicarErro(e),
+		),
+		new Promise<'demorou'>((r) => setTimeout(() => r('demorou'), espera).unref()),
+	]);
+}
+
 /** Alguém da equipe assume o ticket (a IA para). */
 export async function assumirTicket(guild: Guild, canalId: string, quem: string): Promise<boolean> {
 	const t = mudarTicket(guild.id, canalId, (x) => {

@@ -6,6 +6,8 @@ import { ID_EML } from '../emails/ids';
 import { resumoDosEmails } from '../emails/painel';
 import { ID_ENC } from '../encomendas/ids';
 import { resumoDasEncomendas } from '../encomendas/painel';
+import { ID_IDC } from '../identificacao/ids';
+import { resumoDaIdentificacao } from '../identificacao/painel';
 import { ID_PLJ } from '../pedidos/ids';
 import { resumoDosPedidos } from '../pedidos/painel';
 import { ID_PRM } from '../premios/ids';
@@ -77,6 +79,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		`${icone('email')} **Gerenciamento de e-mails** · ${resumoDosEmails(guild.id)}\n-# As caixas autorizadas e os códigos de verificação dos clientes.`,
 		`${icone('pedido')} **Encomendas do site** · ${resumoDasEncomendas(guild.id)}\n-# Os pedidos do formulário Sob encomenda, avisados no canal da equipe.`,
 		`${icone('loja')} **Pedidos do site** · ${resumoDosPedidos(guild.id)}\n-# Robux, Gamepass, Roleta e Raspadinha: os avisos nos canais, os status e os tickets.`,
+		`${icone('carrinho')} **Sistema de Compras** · ${resumoDaIdentificacao(guild.id)}\n-# Nos tickets, o cliente confirma o e-mail e escolhe a compra; a equipe vê o pedido e a entrega.`,
 		`${icone('presente')} **Prêmios** · ${resumoDosPremios(guild.id)}\n-# Raspadinha Pix e Roleta Robux: estoque de chaves premiadas, pagamentos e entregas.`,
 		`${icone('aparencia')} **Tema da loja** · cor dos ícones: ${CORES_DO_TEMA[lerTemaDosIcones().cor].nome}`,
 		`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`,
@@ -96,8 +99,9 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 			botao(ID_ENC.inicio, 'Encomendas', { emoji: icone('pedido'), desativado: !podeUsar(member, 'encomendas', permissoes) }),
 			botao(ID_PLJ.inicio, 'Pedidos do site', { emoji: icone('loja'), desativado: !podeUsar(member, 'pedidos', permissoes) }),
 			botao(ID_PRM.inicio, 'Prêmios', { emoji: icone('presente'), desativado: !podeUsar(member, 'premios', permissoes) }),
-			botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') }),
+			botao(ID_IDC.inicio, 'Sistema de Compras', { emoji: icone('carrinho'), desativado: !podeUsar(member, 'identificacao', permissoes) }),
 		),
+		linha(botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
 	);
 }
 

@@ -86,6 +86,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Prêmios (Raspadinha Pix e Roleta Robux) | Quatro canais: compras da Raspadinha, compras da Roleta, pagamentos e entregas, estoque de chaves e configuração (a chave Pix nunca aparece inteira) |
 | Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
 | Logs de produtos (pedidos do site) | Status de um pedido, consulta de chave Pix, ticket de Gamepass, falha nos pedidos, conexão com a loja (a chave Pix nunca aparece) |
+| Sistema de Compras | Compra escolhida, verificação de e-mail, ticket sem compra, pedido consultado pela equipe, falha nas compras, serviço de envio (o e-mail sai escondido, e o código nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -133,6 +134,16 @@ As compras de **Robux**, **Gamepass**, **Roleta Robux** e **Raspadinha Pix** do 
 - **Prêmios:** a Roleta e a Raspadinha ficam com este módulo ou com o módulo Prêmios, nunca com os dois.
 
 Como conectar e o que acontece em cada falha: [`docs/pedidos-da-loja.md`](docs/pedidos-da-loja.md).
+
+### Sistema de Compras
+Nos tickets sobre produtos, o cliente informa o e-mail da compra, confirma com um código e escolhe o pedido numa lista. Em **Configurações → Sistema de Compras**:
+
+- **Verificação:** o código vai para o e-mail da compra, pela Brevo ou pela Resend. Sem ele, ninguém vê compras, nem digitando o e-mail de outra pessoa.
+- **Pedido escolhido:** o canal ganha o nome do produto, e o cartão mostra valor, data, pagamento, entrega e ID do pedido.
+- **Entrega:** vale o que a loja registrou. Pago não quer dizer entregue.
+- **Ajustes:** mensagens, status, nome do canal, compras por página, cargos que consultam e registros.
+
+Ligue em cada opção: **Tickets → painel → opção → Identificação da compra**. Passo a passo e falhas: [`docs/identificacao-de-compras.md`](docs/identificacao-de-compras.md).
 
 ### Encomendas do site
 Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).
@@ -842,11 +853,12 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Função | Quem pode |
 |---|---|
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
-| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call), Encomendas do site, Pedidos do site e Configurações | **Gerenciar servidor** |
+| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call), Encomendas do site, Pedidos do site, Sistema de Compras e Configurações | **Gerenciar servidor** |
 | Prêmios: estoque de chaves, produtos, canais e falhas | **Administrador**, ou os cargos com a função **gestão de prêmios** |
 | Pagamentos e entregas dos prêmios, e ver a chave Pix inteira | **Administrador**, ou os cargos com a função **gestão de prêmios** ou **pagamentos e entregas de prêmios** |
 | Mudar o status dos pedidos de Robux e Gamepass | O **Cargo de Suporte** e quem tem **Gerenciar servidor**; no ticket de Gamepass, também os cargos da opção |
 | Mudar o status e ver a chave Pix dos prêmios dos pedidos do site | Os mesmos dos pagamentos e entregas dos prêmios |
+| Consultar um pedido e trocar a compra no ticket (Sistema de Compras) | Quem atende o ticket ou, se houver cargos escolhidos, só eles e quem configura o sistema |
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |
@@ -854,7 +866,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
 | E-mails e códigos (ligar pedidos, histórico) | **Administrador** e quem tiver a função liberada; conectar e remover caixas, contas, serviços e regras, só o dono do servidor e quem tem **Administrador** |
-| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM, a API de vínculos dos Kiro Points, a conexão das encomendas e dos pedidos do site e os aplicativos do Google e da Microsoft dos e-mails, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM, a API de vínculos dos Kiro Points, a conexão das encomendas e dos pedidos do site, o serviço que envia o código do Sistema de Compras e os aplicativos do Google e da Microsoft dos e-mails, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
 Em **Configurações → Cargos** dá para liberar uma função só para um cargo, sem as permissões da tabela.
 

@@ -21,6 +21,8 @@ import { baseAtualizando, baseDoSite } from '../ia/conhecimento';
 import { CAMPOS_DA_MEMORIA, MAX_PERMANENTE, MAX_VERSOES, lerMemoria, textoPermanente, type CampoDaMemoria } from '../ia/memoria';
 import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, respondeTodas, usoDeHoje, verIa, type Licao } from '../ia/dados';
 import { ID_PAINEL } from '../painel/ids';
+import { lerConfig } from '../identificacao/dados';
+import { lojaConfigurada } from '../loja/ereemby';
 import { recebeAqui } from '../pedidos/dados';
 import { cargosDeSuporte } from '../permissoes';
 import { ENVIAR, avisoDoCanal } from '../util/canais';
@@ -381,6 +383,10 @@ export function telaDaOpcao(guild: Guild, painelId: string, opcaoId: string, avi
 					),
 				]
 			: []),
+		secao(
+			`${icone('carrinho')} **Identificação da compra**\n-# ${descreverCompras(guild.id, !!o.compras)}`,
+			alternar(idO('compras', painelId, opcaoId), !!o.compras),
+		),
 	);
 	return painel(
 		container(itens, cor()),
@@ -392,6 +398,9 @@ export function telaDaOpcao(guild: Guild, painelId: string, opcaoId: string, avi
 		),
 	);
 }
+
+const descreverCompras = (guildId: string, ligada: boolean) =>
+	!ligada ? 'Não pergunta sobre a compra' : !lojaConfigurada() ? 'Ligada, mas a loja não está conectada: abre como um ticket comum' : !lerConfig(guildId).ativo ? 'Ligada aqui, mas o Sistema de Compras está desligado (Configurações)' : 'O cliente confirma o e-mail e escolhe a compra no ticket';
 
 /** Tirar a opção leva junto o formulário, os cargos e os textos dela: pergunto antes. */
 export function telaRemoverOpcao(guild: Guild, painelId: string, opcaoId: string): Painel | null {

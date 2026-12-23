@@ -21,6 +21,10 @@ import { atualizarBase, baseDoSite } from '../ia/conhecimento';
 import { CAMPOS_DA_MEMORIA, mudarMemoria, restaurarMemoria, textoPermanente } from '../ia/memoria';
 import { MAX_EXEMPLO, MAX_EXEMPLOS, MAX_LICOES, MAX_ESTILO, MAX_INFORMACAO, contarPedido, dentroDoLimiteDiario, lerIa, novoIdDeLicao, salvarIa, verIa } from '../ia/dados';
 import { registrarEvento, type Registro } from '../logs/registrar';
+import { identifica, lerConfig } from '../identificacao/dados';
+import { iniciarIdentificacao } from '../identificacao/fluxo';
+import { CAMPO_DO_EMAIL } from '../identificacao/ids';
+import { lerEmail } from '../identificacao/verificacao';
 import { recebeAqui } from '../pedidos/dados';
 import { telaDosPedidos } from '../pedidos/ticket';
 import { ehDonoDoBot } from '../permissoes';
@@ -68,6 +72,7 @@ import {
 	nomesPara,
 	pararIa,
 	problemaParaAbrir,
+	renomearCanal,
 	registrarComentario,
 	registrarNota,
 	tirarPessoa,
@@ -212,9 +217,17 @@ function respostaDaAbertura(guildId: string, r: ResultadoDaAbertura): Painel {
 	return soParaVoce(sucesso(`Seu ticket foi aberto: ${r.canal}. A equipe responde por lá.`), linha(botaoLink('Ir para o ticket', linkDoCanal(guildId, r.canal.id))));
 }
 
-function modalDeAbertura(p: PainelDeTicket, o: OpcaoDeTicket) {
+const pedeEmail = (o: OpcaoDeTicket, guildId: string) => identifica(guildId, o) && o.perguntas.length < MAX_PERGUNTAS;
+
+function modalDeAbertura(p: PainelDeTicket, o: OpcaoDeTicket, guildId: string) {
 	const titulo = o.nome.replace(/\s+/g, ' ').trim();
 	const m = new ModalBuilder().setCustomId(`${ID_TKT.form}:${p.id}:${o.id}`).setTitle(titulo.length > 45 ? `${titulo.slice(0, 44)}…` : titulo || 'Abrir ticket');
+	// O e-mail da compra entra no formulário quando sobra lugar (sem lugar, o cartão no ticket pede)
+	if (pedeEmail(o, guildId)) {
+		m.addLabelComponents(
+			rotulo(lerConfig(guildId).textos.pergunta.slice(0, 45), 'Só para achar o seu pedido. Deixe vazio se não for sobre uma compra.').setTextInputComponent(campo(CAMPO_DO_EMAIL, { max: 200, dica: 'voce@exemplo.com' })),
+		);
+	}
 	for (const q of o.perguntas.slice(0, MAX_PERGUNTAS)) {
 		m.addLabelComponents(rotulo(q.titulo.slice(0, 45)).setTextInputComponent(campo(q.id, { longo: q.longo, dica: q.dica || undefined, max: q.longo ? 1000 : 200, obrigatorio: q.obrigatorio })));
 	}
@@ -246,7 +259,7 @@ async function pedirAbertura(i: ButtonInteraction<'cached'> | StringSelectMenuIn
 		await i.deferReply({ flags: MessageFlags.Ephemeral });
 		return i.editReply({ ...(await telaDosPedidos(i.member, p.id, o.id)), flags: FLAGS_PAINEL });
 	}
-	if (o.perguntas.length) return i.showModal(modalDeAbertura(p, o));
+	if (o.perguntas.length || pedeEmail(o, i.guildId)) return i.showModal(modalDeAbertura(p, o, i.guildId));
 	if (pelaLista) {
 		await i.update(painelSemEscolha(i.guild, p));
 		const r = await abrirTicket(i.member, p.id, o.id, []);
@@ -267,12 +280,18 @@ async function abrirPeloFormulario(i: ModalSubmitInteraction<'cached'>, painelId
 		.filter((r) => r.resposta);
 	const falta = o.perguntas.find((q) => q.obrigatorio && !respostas.some((r) => r.pergunta === q.titulo));
 	if (falta) return responder(i, soParaVoce(aviso(`responda “${trecho(falta.titulo, 45)}” para abrir o ticket`)));
+	const email = pedeEmail(o, i.guildId) ? valorDoCampo(i, CAMPO_DO_EMAIL).trim() : '';
+	// Antes de abrir: assim a pessoa corrige o e-mail sem gastar um ticket
+	if (email && !lerEmail(email)) return responder(i, soParaVoce(aviso('esse e-mail não parece certo. Confira e abra o ticket de novo, ou deixe vazio se não for sobre uma compra')));
 	await i.deferReply({ flags: MessageFlags.Ephemeral });
 	// O menu do painel volta a ficar sem nada escolhido
 	if (usaMenu(p) && i.isFromMessage()) void i.message.edit(painelSemEscolha(i.guild, p)).catch(() => {});
 	const r = await abrirTicket(i.member, p.id, o.id, respostas);
-	// Com o formulário respondido, a IA já começa o atendimento
-	if ('canal' in r && r.ticket.ia.ligada && respostas.length) agendarRespostaDaIa(i.guild, r.canal.id, 1500);
+	const comCompra = 'canal' in r && identifica(i.guildId, o);
+	// O cartão das compras chega no ticket sozinho: a loja pode demorar, e a resposta não espera
+	if (comCompra) void iniciarIdentificacao(i.guild, r.canal.id, pedeEmail(o, i.guildId) ? email : null);
+	// Com o formulário respondido, a IA já começa o atendimento (com a compra, ela espera a escolha)
+	if (!(comCompra && email) && 'canal' in r && r.ticket.ia.ligada && respostas.length) agendarRespostaDaIa(i.guild, r.canal.id, 1500);
 	return i.editReply({ ...respostaDaAbertura(i.guildId, r), flags: FLAGS_PAINEL });
 }
 
@@ -458,7 +477,7 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 
 		case ACAO.renomear:
 			if (!i.isButton()) return;
-			return i.showModal(modalRenomear((canal?.name ?? '').replace(/^🎫・/, '')));
+			return i.showModal(modalRenomear((canal?.name ?? '').replace(/^[^・]*・/, '')));
 
 		case ACAO.adicionar:
 			return i.update({
@@ -655,14 +674,7 @@ async function tratarModalDoTicket(i: ModalSubmitInteraction<'cached'>) {
 			const nome = `🎫・${slug(valorDoCampo(i, 'nome'), 40)}`;
 			if (i.isFromMessage() && i.message.flags.has('Ephemeral')) await i.deferUpdate();
 			else await i.deferReply({ flags: MessageFlags.Ephemeral });
-			// O Discord deixa renomear um canal só 2 vezes a cada 10 minutos: não espero a vez
-			const resultado = await Promise.race([
-				canal.setName(nome, `Renomeado por ${i.user.username}`).then(
-					() => 'ok' as const,
-					(e) => explicarErro(e),
-				),
-				new Promise<'demorou'>((r) => setTimeout(() => r('demorou'), 6000).unref()),
-			]);
+			const resultado = await renomearCanal(canal, nome, `Renomeado por ${i.user.username}`);
 			if (resultado === 'ok' || resultado === 'demorou') registrarNoTicket(i.guild, 'mudou', t, i.user.id, 'Ticket renomeado', [['Nome', trecho(nome, 60)]]);
 			if (resultado === 'ok') return voltar(sucesso(`Canal renomeado para **${trecho(nome, 50)}**.`));
 			if (resultado === 'demorou') return voltar(`${icone('relogio')} O Discord só deixa renomear um canal 2 vezes a cada 10 minutos: o nome muda assim que liberar.`);
@@ -935,9 +947,16 @@ async function tratarOpcao(i: Componente, acao: string, painelId: string, opcaoI
 			return mudar((x) => {
 				x.marcarEquipe = !x.marcarEquipe;
 			});
+		// Uma opção ou pede o pedido de Gamepass, ou identifica a compra: os dois perguntariam a mesma coisa
 		case 'gamepass':
 			return mudar((x) => {
 				x.gamepass = !x.gamepass;
+				if (x.gamepass) x.compras = false;
+			});
+		case 'compras':
+			return mudar((x) => {
+				x.compras = !x.compras;
+				if (x.compras) x.gamepass = false;
 			});
 		case 'subir':
 		case 'descer':

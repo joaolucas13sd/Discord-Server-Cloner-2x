@@ -820,6 +820,94 @@ export async function pedidosDoDiscord(discordId: string, max = 50): Promise<Ped
 	return (pagina.items ?? []).map(lerPedidoParaPontos).filter((x): x is PedidoParaPontos => !!x && x.status === 'paid');
 }
 
+// ---------- Sistema de Compras (identificação nos tickets) ----------
+
+/** Um item comprado, com a situação da entrega que a loja registrou. O conteúdo entregue nunca é lido para cá. */
+export interface ItemDaCompra {
+	id: string;
+	nome: string;
+	/** Preço de todas as unidades, em centavos. */
+	valor: number;
+	quantidade: number;
+	/** Quantas entregas a loja registrou neste item, e quando foi a última (ms). */
+	entregas: number;
+	entregueEm: number | null;
+}
+export interface CompraDetalhada {
+	id: string;
+	/** payment_status da Ereemby (paid, refunded, canceled_paid...). */
+	pagamento: string;
+	/** fulfillment_status da Ereemby (fulfilled, partially_fulfilled, awaiting_stock, unfulfilled). */
+	entrega: string;
+	criadaEm: number;
+	/** Total cobrado, em centavos. */
+	total: number;
+	itens: ItemDaCompra[];
+	/** O Discord que o comprador ligou à conta na loja (só com customers:read). */
+	discordId: string | null;
+}
+
+export function lerCompraDetalhada(bruto: unknown): CompraDetalhada | null {
+	if (!bruto || typeof bruto !== 'object') return null;
+	const p = bruto as Record<string, unknown>;
+	const id = texto(p.id);
+	const pagamento = texto(p.payment_status);
+	const criadaEm = Date.parse(texto(p.paid_at) ?? texto(p.created_at) ?? '');
+	if (!id || !pagamento || !Number.isFinite(criadaEm)) return null;
+	const itens = objetos(p.line_items).flatMap((l, n): ItemDaCompra[] => {
+		const quantidade = Math.max(1, inteiro(l.quantity) ?? 1);
+		const datas = objetos(l.deliveries).map((d) => Date.parse(texto(d.created_at) ?? ''));
+		const certas = datas.filter(Number.isFinite);
+		return [{ id: texto(l.id) ?? String(n), nome: texto(l.name) ?? 'Produto', valor: Math.max(0, inteiro(l.unit_amount) ?? 0) * quantidade, quantidade, entregas: datas.length, entregueEm: certas.length ? Math.max(...certas) : null }];
+	});
+	const total = Math.max(0, inteiro(p.amount_total) ?? 0);
+	const discordId = texto((p.customer as Record<string, unknown> | null | undefined)?.discord_id);
+	return {
+		id,
+		pagamento,
+		entrega: texto(p.fulfillment_status) ?? 'unfulfilled',
+		criadaEm,
+		total,
+		// Pedidos anteriores à API v2 podem vir sem os itens
+		itens: itens.length ? itens : [{ id: '0', nome: 'Compra no site', valor: total, quantidade: 1, entregas: 0, entregueEm: null }],
+		discordId: discordId && ID_DO_DISCORD.test(discordId) ? discordId : null,
+	};
+}
+
+/**
+ * As compras feitas com este e-mail, da mais nova para a mais antiga (pagas, devolvidas e as pagas depois do
+ * cancelamento). A busca da loja também olha nomes e cupons: só fica o que tem exatamente este e-mail.
+ * Só leitura (orders:read). Quem chama só mostra o resultado depois de confirmar que o e-mail é da pessoa.
+ */
+export async function buscarComprasPorEmail(email: string, maxPaginas = 3): Promise<CompraDetalhada[]> {
+	const alvo = email.trim().toLowerCase();
+	const compras: CompraDetalhada[] = [];
+	let cursor: string | null = null;
+	for (let n = 0; n < maxPaginas; n++) {
+		const params: Record<string, string | number> = { search: alvo.slice(0, 100), payment_status: 'paid,refunded,partially_refunded,canceled_paid', page_size: 100, ...(cursor ? { cursor } : {}) };
+		const pagina: { items?: unknown[]; next_cursor?: string | null } = await pedir('/orders', params, chaveDaLoja(), 'orders:read');
+		for (const bruto of pagina.items ?? []) {
+			const dono = texto((bruto as { customer?: { email?: unknown } } | null)?.customer?.email);
+			const c = dono?.toLowerCase() === alvo ? lerCompraDetalhada(bruto) : null;
+			if (c) compras.push(c);
+		}
+		cursor = pagina.next_cursor ?? null;
+		if (!cursor || !pagina.items?.length) break;
+	}
+	return compras.sort((a, b) => b.criadaEm - a.criadaEm);
+}
+
+/** Uma compra pelo id (ord_...), como está agora; null se a loja não tem. Só leitura (orders:read). */
+export async function buscarCompraDetalhada(id: string): Promise<CompraDetalhada | null> {
+	if (!/^ord_[A-Za-z0-9]{1,64}$/.test(id)) return null;
+	try {
+		return lerCompraDetalhada(await pedir<unknown>(`/orders/${id}`, {}, chaveDaLoja(), 'orders:read'));
+	} catch (e) {
+		if (e instanceof ErroDaLoja && (e.extras.status === 404 || e.extras.status === 400)) return null;
+		throw e;
+	}
+}
+
 // ---------- Prêmios (Roleta Robux e Raspadinha Pix) ----------
 
 /** Um pedido com algum dos produtos de prêmio. O que foi entregue e preenchido só vem deles, nunca dos outros itens. */
