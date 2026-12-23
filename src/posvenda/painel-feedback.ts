@@ -2,23 +2,22 @@ import { ButtonStyle, MessageFlags, ModalBuilder, type Guild, type GuildMember, 
 import { webhookConfigurado } from '../avaliacoes/webhook';
 import { icone } from '../emojis';
 import { ID_LOG } from '../logs/ids';
-import { lojaConfigurada } from '../loja/ereemby';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { podeUsar } from '../permissoes';
+import { faltaDoSite } from '../pedidos/site';
 import { comVersaoSimples } from '../util/discord';
 import { naoRecebeDm } from '../util/membros';
 import { bom, plural, ruim, segundos, voltarPara } from '../util/texto';
-import { FLAGS_PAINEL_NOVO, botao, campo, container, lerInteiro, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
+import { FLAGS_PAINEL_NOVO, botao, campo, container, emCodigo, lerInteiro, linha, mostrar, painel, painelConfirmar, rotulo, separador, texto, trecho, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { dadosDaLoja } from '../vendas/catalogo';
-import { LIMITES_DO_FEEDBACK as LIMITES, PADRAO_DO_FEEDBACK, feedbackAberto, lerFeedback, listarPedidos, mudarFeedback, servidorDoFeedback, type PedidoGuardado, type StatusDoFeedback } from './dados';
-import { reagendar, sabeQuemAvaliou } from './feedback';
+import { LIMITES_DO_FEEDBACK as LIMITES, PADRAO_DO_FEEDBACK, lerFeedback, listarCiclos, mudarFeedback, servidorDasEntregas, servidorDoFeedback, type CicloDeFeedback, type StatusDoFeedback } from './dados';
+import { avisoDoSite, reagendar } from './feedback';
 import { ID_FBK } from './ids';
-import { VARIAVEIS, dmDoFeedback, linkDaAvaliacao } from './mensagens';
-import { NO_SITE, quando } from './painel-entregas';
-import { avisarFeedback } from './pedidos';
+import { VARIAVEIS, dmDoFeedback, linkDoPedido } from './mensagens';
+import { quando } from './painel-entregas';
+import { avisarFeedback } from './registros';
 import { comecarDeAgora, falhaDaPosVenda, rodadaDaPosVenda } from './rodada';
-import { situacaoDoSite } from './site';
 
 /** Sistema de Feedback (/painel → Configurações → Pedir avaliação). Os canais só servem para os registros da equipe. */
 
@@ -26,38 +25,32 @@ const POR_PAGINA = 10;
 const STATUS: Record<StatusDoFeedback, { nome: string; emoji: 'ampulheta' | 'sucesso' | 'fechar' | 'aviso' }> = {
 	pendente: { nome: 'Pendente', emoji: 'ampulheta' },
 	concluido: { nome: 'Avaliado', emoji: 'sucesso' },
-	cancelado: { nome: 'Cancelado', emoji: 'fechar' },
-	erro: { nome: 'Erro', emoji: 'aviso' },
+	cancelado: { nome: 'Encerrado', emoji: 'fechar' },
+	erro: { nome: 'Sem DM', emoji: 'aviso' },
 };
 const FILTROS = {
 	pendentes: { nome: 'Pendentes', status: ['pendente'] },
 	avaliados: { nome: 'Avaliados', status: ['concluido'] },
-	parados: { nome: 'Cancelados e erros', status: ['cancelado', 'erro'] },
+	parados: { nome: 'Encerrados', status: ['cancelado', 'erro'] },
 } as const satisfies Record<string, { nome: string; status: readonly StatusDoFeedback[] }>;
 type Filtro = keyof typeof FILTROS;
 
-export function oQueFaltaNoFeedback(guild: Guild): string[] {
-	const la = servidorDoFeedback();
-	return [
-		...(lojaConfigurada() ? [] : ['conectar a loja da Ereemby']),
-		...(sabeQuemAvaliou(guild.id) ? [] : ['receber as avaliações do site, em **Automações** → **Feedbacks do site** (sem isso eu não saberia quando parar os lembretes)']),
-		...(la && la !== guild.id ? ['desligar o Sistema de Feedback no outro servidor (só um servidor pede avaliação)'] : []),
-	];
-}
+export const oQueFaltaNoFeedback = (guild: Guild): string[] => [
+	...faltaDoSite(guild.id),
+	...(servidorDasEntregas() === guild.id ? [] : ['ligar o **Sistema de Entregas** (o site só libera a avaliação depois que a DM da entrega chega)']),
+];
 export function resumoDoFeedback(guild: Guild): string {
 	const cfg = lerFeedback(guild.id);
 	if (!cfg.ativo) return 'desligado';
 	if (oQueFaltaNoFeedback(guild).length) return 'ligado, mas falta configurar';
-	return falhaDaPosVenda('loja', 'avaliacoes') ? 'ligado, mas com problema' : `ligado · a cada ${plural(cfg.intervalo, 'hora', 'horas')}`;
+	return falhaDaPosVenda('avaliacoes') ? 'ligado, mas com problema' : `ligado · a cada ${plural(cfg.intervalo, 'hora', 'horas')}`;
 }
 
 const contar = () => {
-	const n = { pendente: 0, concluido: 0, cancelado: 0, erro: 0, fechadas: 0, enviados: 0 };
-	for (const { feedback: f } of listarPedidos()) {
-		if (!f) continue;
-		n[f.status]++;
-		n.enviados += f.enviados;
-		if (f.status === 'pendente' && f.dmFechada) n.fechadas++;
+	const n = { pendente: 0, concluido: 0, cancelado: 0, erro: 0, enviados: 0 };
+	for (const c of listarCiclos()) {
+		n[c.status]++;
+		n.enviados += c.enviados;
 	}
 	return n;
 };
@@ -66,7 +59,7 @@ export function painelFeedback(member: GuildMember, aviso?: string): Painel {
 	const { guild } = member;
 	const cfg = lerFeedback(guild.id);
 	const falta = oQueFaltaNoFeedback(guild);
-	const falha = cfg.ativo ? falhaDaPosVenda('loja', 'avaliacoes', 'site') : null;
+	const falha = cfg.ativo ? falhaDaPosVenda('avaliacoes') : null;
 	const n = contar();
 	return painel(
 		container([
@@ -74,36 +67,27 @@ export function painelFeedback(member: GuildMember, aviso?: string): Painel {
 			separador(),
 			texto(
 				[
-					`${icone(!cfg.ativo ? 'pausar' : falta.length || falha ? 'aviso' : 'ligar')} **Pedidos de avaliação** · ${cfg.ativo ? 'ligados' : 'desligados'}${cfg.ativo && cfg.desde ? ` (compras pagas depois de <t:${segundos(cfg.desde)}:f>)` : ''}`,
+					`${icone(!cfg.ativo ? 'pausar' : falta.length || falha ? 'aviso' : 'ligar')} **Pedidos de avaliação** · ${cfg.ativo ? 'ligados' : 'desligados'}${cfg.ativo && cfg.desde ? ` (entregas depois de <t:${segundos(cfg.desde)}:f>)` : ''}`,
 					...falta.map((f) => `-# ${icone('info')} Falta ${f}.`),
 					...(falha ? [`-# ${icone('aviso')} ${trecho(falha.motivo, 250)} · ${quando(falha.em)}`] : []),
 					`${icone('cronometro')} **Lembretes** · a cada ${plural(cfg.intervalo, 'hora', 'horas')}, ${cfg.maximo ? `no máximo ${plural(cfg.maximo, 'mensagem', 'mensagens')} por pedido` : 'sem limite enquanto não avaliar'}`,
-					`${icone('email')} **Primeira mensagem** · ${cfg.primeira ? 'assim que a entrega for confirmada' : `depois de ${plural(cfg.intervalo, 'hora', 'horas')}`}`,
-					`${icone('link')} **O botão leva para** · ${cfg.destino === 'produto' ? 'a página do produto' : 'o pedido em Minhas compras'}`,
+					`${icone('email')} **Primeira mensagem** · ${cfg.primeira ? 'assim que a DM da entrega chegar' : `depois de ${plural(cfg.intervalo, 'hora', 'horas')}`}`,
 					`${icone('sem_sino')} **Botão para parar os lembretes** · ${cfg.parar ? 'aparece na mensagem' : 'não aparece'}`,
-					`${icone('sucesso')} **Como sei que avaliou** · ${webhookConfigurado() ? 'aviso da loja, na hora' : situacaoDoSite(guild.id) === 'ok' ? 'pergunto ao site' : 'não sei ainda'}`,
-					`${icone('globo')} **Site** · ${NO_SITE[situacaoDoSite(guild.id)]}`,
+					`${icone('sucesso')} **Avaliações repassadas ao site** · ${webhookConfigurado() ? 'sim, as que a loja manda para o bot' : 'não: o site precisa receber direto da loja'}`,
+					...(cfg.ativo && avisoDoSite() ? [`-# ${icone('aviso')} O site avisa: ${trecho(avisoDoSite()!, 250)}`] : []),
 				].join('\n'),
 			),
-			...(cfg.destino === 'produto' ? [texto(`-# ${icone('info')} A página do produto precisa ter a seção de avaliações. Hoje o site só recebe avaliações em Minhas compras.`)] : []),
 			...(!cfg.maximo && !cfg.parar ? [texto(`-# ${icone('info')} O Discord pode limitar um bot que manda muitas DMs repetidas. Um máximo ou o botão para parar reduz esse risco.`)] : []),
 			separador(),
 			texto(
 				[
-					`${icone('ampulheta')} **Esperando avaliação** · ${n.pendente.toLocaleString('pt-BR')}${n.fechadas ? ` (${n.fechadas} com a DM fechada)` : ''}`,
+					`${icone('ampulheta')} **Esperando avaliação** · ${n.pendente.toLocaleString('pt-BR')}`,
 					`${icone('estrela')} **Avaliados** · ${n.concluido.toLocaleString('pt-BR')}`,
 					`${icone('enviar')} **Mensagens enviadas** · ${n.enviados.toLocaleString('pt-BR')}`,
-					`${icone('fechar')} **Cancelados** · ${n.cancelado.toLocaleString('pt-BR')} · **com erro** · ${n.erro.toLocaleString('pt-BR')}`,
+					`${icone('fechar')} **Encerrados** · ${n.cancelado.toLocaleString('pt-BR')} · **sem DM** · ${n.erro.toLocaleString('pt-BR')}`,
 				].join('\n'),
 			),
 		]),
-		linha(
-			lista(
-				ID_FBK.destino,
-				opcao('compras', 'O botão abre o pedido em Minhas compras', { descricao: 'Onde o site recebe as avaliações hoje', padrao: cfg.destino === 'compras' }),
-				opcao('produto', 'O botão abre a página do produto', { descricao: 'Só use se a página tiver a seção de avaliações', padrao: cfg.destino === 'produto' }),
-			),
-		),
 		linha(
 			botao(ID_FBK.ligar, cfg.ativo ? 'Desligar' : 'Ligar', { estilo: cfg.ativo ? ButtonStyle.Danger : ButtonStyle.Success, emoji: icone(cfg.ativo ? 'pausar' : 'ligar') }),
 			botao(ID_FBK.lembretes, 'Lembretes', { estilo: ButtonStyle.Primary, emoji: icone('cronometro') }),
@@ -125,15 +109,14 @@ const ehFiltro = (v: string): v is Filtro => Object.hasOwn(FILTROS, v);
 
 function painelLista(filtro: Filtro, pagina: number): Painel {
 	const { nome, status } = FILTROS[filtro];
-	const todos = listarPedidos()
-		.filter((p) => p.feedback && (status as readonly string[]).includes(p.feedback.status))
-		.sort((a, b) => (b.feedback!.terminouEm ?? b.feedback!.abertoEm) - (a.feedback!.terminouEm ?? a.feedback!.abertoEm));
+	const todos = listarCiclos()
+		.filter((c) => (status as readonly string[]).includes(c.status))
+		.sort((a, b) => (b.terminouEm ?? b.abertoEm) - (a.terminouEm ?? a.abertoEm));
 	const paginas = Math.max(1, Math.ceil(todos.length / POR_PAGINA));
 	const aqui = Math.min(Math.max(0, pagina), paginas - 1);
-	const deUm = (p: Readonly<PedidoGuardado>) => {
-		const f = p.feedback!;
-		const partes = [plural(f.enviados, 'mensagem', 'mensagens'), f.ultimoEm && `última ${quando(f.ultimoEm)}`, f.dmFechada && f.status === 'pendente' ? 'DM fechada' : f.proximoEm && `próxima ${quando(f.proximoEm)}`, f.motivo && !f.dmFechada && trecho(f.motivo, 80)].filter(Boolean);
-		return `${icone(STATUS[f.status].emoji)} **${trecho(p.itens[0]?.nome ?? 'Compra', 60)}**${p.pessoa ? ` · <@${p.pessoa}>` : ''}\n-# \`${p.id}\` · ${partes.join(' · ')}`;
+	const deUm = (c: Readonly<CicloDeFeedback>) => {
+		const partes = [plural(c.enviados, 'mensagem', 'mensagens'), c.ultimoEm && `última ${quando(c.ultimoEm)}`, c.proximoEm && `próxima ${quando(c.proximoEm)}`, c.motivo && trecho(c.motivo, 80)].filter(Boolean);
+		return `${icone(STATUS[c.status].emoji)} **${trecho(c.produto, 60)}** · <@${c.pessoa}>\n-# ${emCodigo(c.numero, 40)} · ${partes.join(' · ')}`;
 	};
 	return painel(
 		container([texto(`## ${icone('estrela')} Avaliações · ${nome}\n-# ${plural(todos.length, 'pedido', 'pedidos')}`), separador(), texto(todos.slice(aqui * POR_PAGINA, (aqui + 1) * POR_PAGINA).map(deUm).join('\n') || 'Nada por aqui.')]),
@@ -152,9 +135,9 @@ async function testar(i: Componente) {
 	await i.deferReply({ flags: MessageFlags.Ephemeral });
 	const cfg = lerFeedback(i.guildId);
 	const loja = await dadosDaLoja();
-	const link = await linkDaAvaliacao(loja.site, 'ord_EXEMPLO', null, 'compras');
+	const link = linkDoPedido(loja.site, 'ord_EXEMPLO');
 	if (!link) return i.editReply({ content: ruim('não consegui ler o endereço da loja agora. Tente de novo daqui a pouco') });
-	const dm = dmDoFeedback(cfg, { pedido: 'ord_EXEMPLO', produto: 'Produto de exemplo', usuario: i.user, loja, link }, { teste: true });
+	const dm = dmDoFeedback(cfg, { id: 'fbk_exemplo', pedido: 'EXEMPLO-0001', produto: 'Produto de exemplo', usuario: i.user, loja, link }, { teste: true });
 	try {
 		await comVersaoSimples(dm.completa, dm.simples, (x) => i.user.send(x));
 		return i.editReply({ content: bom('Mandei o exemplo na sua DM.') });
@@ -180,14 +163,14 @@ export async function tratarFeedback(i: Componente) {
 			const falta = oQueFaltaNoFeedback(guild);
 			if (falta.length) return mostrar(i, painelFeedback(i.member, ruim(`antes de ligar, falta ${falta[0]}`)));
 			if (a !== 'sim') {
-				const pendentes = listarPedidos().filter(feedbackAberto).length;
+				const pendentes = listarCiclos().filter((c) => c.status === 'pendente').length;
 				return mostrar(
 					i,
 					painelConfirmar({
 						titulo: 'Ligar os pedidos de avaliação?',
 						emoji: icone('feedback'),
 						linhas: [
-							`Quem comprar **a partir de agora** e receber o produto ganha uma DM pedindo a avaliação, e um lembrete a cada ${plural(cfg.intervalo, 'hora', 'horas')} até avaliar${cfg.maximo ? ` (no máximo ${cfg.maximo})` : ''}.`,
+							`Quem receber uma entrega na DM **a partir de agora** ganha outra pedindo a avaliação, e um lembrete a cada ${plural(cfg.intervalo, 'hora', 'horas')} até avaliar${cfg.maximo ? ` (no máximo ${cfg.maximo})` : ''}.`,
 							...(pendentes ? [`${plural(pendentes, 'pedido que já esperava a avaliação continua', 'pedidos que já esperavam a avaliação continuam')} recebendo lembretes.`] : []),
 						],
 						sim: { id: `${ID_FBK.ligar}:sim`, rotulo: 'Ligar', emoji: icone('ligar'), estilo: ButtonStyle.Success },
@@ -209,12 +192,6 @@ export async function tratarFeedback(i: Componente) {
 			mudarFeedback(guild.id, (c) => void (c.parar = !c.parar));
 			anotar(cfg.parar ? 'Tirou o botão de parar os lembretes' : 'Pôs o botão de parar os lembretes');
 			return mostrar(i, painelFeedback(i.member));
-		case ID_FBK.destino: {
-			const v = i.isStringSelectMenu() && i.values[0] === 'produto' ? 'produto' : 'compras';
-			mudarFeedback(guild.id, (c) => void (c.destino = v));
-			anotar(`O botão de avaliar abre ${v === 'produto' ? 'a página do produto' : 'Minhas compras'}`);
-			return mostrar(i, painelFeedback(i.member));
-		}
 		case ID_FBK.lembretes:
 			return i.showModal(
 				new ModalBuilder()

@@ -1,5 +1,4 @@
 import { MessageFlags, type ButtonInteraction } from 'discord.js';
-import { ID_VALIDO } from '../clientes/api';
 import { corDoTema, icone } from '../emojis';
 import { nomeDoPagamento, situacaoDaEntrega } from '../identificacao/pedido';
 import { buscarCompraDetalhada, formatarPreco } from '../loja/ereemby';
@@ -8,10 +7,11 @@ import { buscarMembro } from '../util/membros';
 import { caber, ruim, segundos } from '../util/texto';
 import { botaoLink, container, linha, painel, texto, type Painel, FLAGS_PAINEL } from '../util/ui';
 import { dadosDaLojaJa, nomeSeguro } from '../vendas/catalogo';
-import { servidorDasEntregas, servidorDoFeedback, verPedido, feedbackAberto } from './dados';
+import { servidorDosPedidos } from '../pedidos/dados';
+import { verCiclo, verEntrega } from './dados';
 import { pararCiclo } from './feedback';
 import { ID_PVDM } from './ids';
-import { linkDaAvaliacao } from './mensagens';
+import { linkDoPedido } from './mensagens';
 import { abrirAtendimento } from './ticket';
 
 /** Os botões das DMs do cliente. Só valem para quem o pedido pertence, e nunca mostram o que foi entregue. */
@@ -26,7 +26,7 @@ async function meuPedido(id: string): Promise<Painel> {
 		return `• **${nomeSeguro(i.nome, 100)}**${i.quantidade > 1 ? ` (${i.quantidade})` : ''}\n-# ${s.entregueEm ? `Entregue <t:${segundos(s.entregueEm)}:f>` : s.detalhe}`;
 	});
 	const loja = await dadosDaLojaJa();
-	const link = await linkDaAvaliacao(loja.site, id, null, 'compras');
+	const link = linkDoPedido(loja.site, id);
 	return painel(
 		container(
 			[
@@ -43,25 +43,32 @@ export async function tratarDm(i: ButtonInteraction): Promise<void> {
 	const [prefixo, acao, id = ''] = i.customId.split(':');
 	await i.deferReply({ flags: MessageFlags.Ephemeral });
 	const responder = (p: Painel) => i.editReply({ ...p, flags: FLAGS_PAINEL });
-	const p = verPedido(id);
-	// A mensagem pode ter sido encaminhada: quem manda é o registro do pedido, e não quem tem o botão
-	if (!p || p.pessoa !== i.user.id || !ID_VALIDO.test(i.user.id)) return void (await responder(so(ruim('esse botão é só de quem fez a compra, ou o pedido já saiu dos meus registros'))));
+	const guild = servidorPronto(i.client, servidorDosPedidos());
+	const parar = acao === 'parar';
+	const ciclo = parar ? verCiclo(id) : undefined;
+	const entrega = parar ? undefined : verEntrega(id);
+	const dono = (ciclo ?? entrega)?.pessoa;
+	// A mensagem pode ter sido encaminhada: quem manda é o registro, e não quem tem o botão
+	if (!dono || dono !== i.user.id) return void (await responder(so(ruim('esse botão é só de quem fez a compra, ou o pedido já saiu dos meus registros'))));
 	switch (`${prefixo}:${acao}`) {
 		case ID_PVDM.pedido:
+			if (!entrega?.pedidoId) return void (await responder(so(ruim('não sei mais qual é este pedido na loja'))));
 			try {
-				return void (await responder(await meuPedido(id)));
+				return void (await responder(await meuPedido(entrega.pedidoId)));
 			} catch {
 				return void (await responder(so(ruim('a loja não respondeu agora. Tente de novo daqui a pouco'))));
 			}
 		case ID_PVDM.ticket: {
-			const guild = servidorPronto(i.client, servidorDasEntregas());
 			const membro = guild && (await buscarMembro(guild, i.user.id));
 			if (!membro) return void (await responder(so(ruim(guild ? 'você precisa estar no nosso servidor para abrir um atendimento' : 'o atendimento não está disponível agora'))));
-			const r = await abrirAtendimento(membro, { id, nome: p.itens[0]?.nome ?? 'Compra no site' });
-			return void (await responder('erro' in r ? so(ruim(r.erro)) : painel(container([texto(`## 🎫 Atendimento aberto\nNossa equipe já recebeu o seu pedido \`${id}\`.`), linha(botaoLink('Ir para o atendimento', r.link))], corDoTema()))));
+			const r = await abrirAtendimento(membro, { id: entrega!.pedidoId ?? entrega!.numero, nome: entrega!.produto });
+			return void (await responder('erro' in r ? so(ruim(r.erro)) : painel(container([texto(`## 🎫 Atendimento aberto\nNossa equipe já recebeu o seu pedido \`${entrega!.numero}\`.`), linha(botaoLink('Ir para o atendimento', r.link))], corDoTema()))));
 		}
 		case ID_PVDM.parar:
-			if (feedbackAberto(p)) pararCiclo(servidorPronto(i.client, servidorDoFeedback()), p);
-			return void (await responder(so(`${icone('sucesso')} Pronto: não mando mais lembretes deste pedido. Se quiser avaliar, o botão da mensagem continua funcionando.`)));
+			if (ciclo!.status === 'pendente') {
+				if (!guild) return void (await responder(so(ruim('não consegui agora. Tente de novo daqui a pouco'))));
+				await pararCiclo(guild, ciclo!);
+			}
+			return void (await responder(so(`${icone('sucesso')} Pronto: não mando mais lembretes desta compra. Se quiser avaliar, o botão da mensagem continua funcionando.`)));
 	}
 }

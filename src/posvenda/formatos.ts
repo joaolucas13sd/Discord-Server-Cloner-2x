@@ -50,6 +50,8 @@ export const FORMATOS = {
 		instrucoes: 'Siga o que está escrito acima para usar a sua assinatura. Se ela já foi ativada na sua conta, é só entrar no serviço.',
 		parece: (p) => /\b(assinaturas?|mensal|anual|trimestral|premium|nitro|streaming)\b/.test(p.nome),
 	},
+	/** Robux, Gamepass e o que a equipe entrega na conta do cliente: não há nada para copiar. */
+	confirmacao: { nome: 'Só a confirmação', icone: 'sucesso', instrucoes: 'A entrega foi feita na sua conta. Se não aparecer, fale com o nosso atendimento.' },
 	outro: { nome: 'Outro produto', icone: 'pacote', instrucoes: '' },
 } as const satisfies Record<string, Formato>;
 
@@ -59,10 +61,13 @@ export const ehFormato = (v: unknown): v is FormatoId => typeof v === 'string' &
 
 export const semAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** O formato de um item: o que a equipe escolheu para o produto ou o que o nome, a categoria e a entrega mostram. */
-export function formatoDe(o: { produtoId: string | null; nome: string; categoria: string | null; conteudos: readonly string[] }, escolhidos: Readonly<Record<string, FormatoId>>): FormatoId {
-	const escolhido = o.produtoId && Object.hasOwn(escolhidos, o.produtoId) ? escolhidos[o.produtoId] : null;
-	if (ehFormato(escolhido)) return escolhido;
+/** Os formatos do site que aqui têm outro nome. Um que eu não conheço é reconhecido pelo conteúdo, como o "auto". */
+const DO_SITE: Readonly<Record<string, FormatoId>> = { link: 'arquivo', instrucoes: 'outro' };
+
+/** O formato de uma entrega: o que o site escolheu ou o que o nome, a categoria e o conteúdo mostram. */
+export function formatoDe(o: { nome: string; categoria: string | null; conteudos: readonly string[] }, doSite: string | null): FormatoId {
+	if (ehFormato(doSite)) return doSite;
+	if (doSite && Object.hasOwn(DO_SITE, doSite)) return DO_SITE[doSite];
 	const pista: Pista = { nome: semAcentos(`${o.nome} ${o.categoria ?? ''}`), conteudos: o.conteudos };
 	return IDS_DOS_FORMATOS.find((id) => (FORMATOS[id] as Formato).parece?.(pista)) ?? 'outro';
 }

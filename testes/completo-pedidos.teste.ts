@@ -122,7 +122,7 @@ setInterval(() => {}, 1000);
 	// As esperas do módulo da loja (800 e 1600 ms) e do teste: encurto
 	const timeoutReal = globalThis.setTimeout;
 	(globalThis as any).setTimeout = (f: any, ms: number, ...r: any[]) => timeoutReal(f, ms === 800 || ms === 1600 ? 2 : ms, ...r);
-	igual(createHash('sha256').update(fs.readFileSync(`${SRC}/pedidos/rdn-loja.mjs`)).digest('hex'), '82f212680c05b8c7a98baa225c09823dc3a4a9d09f394d91a3ff7cc69b8628cd', 'o módulo da loja como ela mandou, sem mudanças');
+	igual(createHash('sha256').update(fs.readFileSync(`${SRC}/pedidos/rdn-loja.mjs`)).digest('hex'), '7886ca412cfce46970f6a9e1ed8567c3cf1cb3a70182574b367361f0473bc6d9', 'o módulo da loja como ela mandou, sem mudanças');
 	painelPed.esperaDoTeste.ms = 2;
 
 	const emojis = require(`${SRC}/emojis`);

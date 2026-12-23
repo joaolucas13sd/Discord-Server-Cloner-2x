@@ -4,6 +4,7 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot, podeUsar } from '../permissoes';
 import { enderecoValido } from '../site/fila';
+import { saudeDoRestock, saudeEmTexto } from '../restock/saude';
 import { plural, bom, ruim, voltarPara, segundos } from '../util/texto';
 import { COR_ATENCAO, botao, campo, canalDeTexto, container, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
 import { api } from './api';
@@ -51,6 +52,7 @@ export function painelPedidos(member: GuildMember, aviso?: string): Painel {
 	const [cor, loja] = situacao(guild);
 	const esperando = recebeAqui(guild.id) ? porAvisar() : 0;
 	const erro = ultimoErroDosAvisos();
+	const saude = saudeDoRestock();
 	return painel(
 		container([
 			texto([`## ${icone('loja')} Logs de produtos`, '-# Os pedidos de Robux, Gamepass, Roleta e Raspadinha do site: eu aviso no canal de cada um e a equipe cuida da entrega.', ...(aviso ? [aviso] : [])].join('\n')),
@@ -58,6 +60,7 @@ export function painelPedidos(member: GuildMember, aviso?: string): Painel {
 			texto([`${icone(cor)} **Loja** · ${loja}`, ...(esperando ? [`-# ${icone('info')} ${plural(esperando, 'aviso ainda não saiu', 'avisos ainda não saíram')}${erro ? `: ${trecho(erro.motivo, 250)}` : '; tento sozinho em instantes'}.`] : [])].join('\n')),
 			separador(),
 			texto(CANAIS.map((q) => linhaDoCanal(guild, q)).join('\n')),
+			...(recebeAqui(guild.id) && saude ? [separador(), texto(`${icone('reestoque')} **Avisos de restock** · ${saudeEmTexto(saude)}\n-# Contado pelo site <t:${segundos(saude.em)}:R>`)] : []),
 		]),
 		linha(lista(ID_PLJ.canais, ...CANAIS.map((q) => opcao(q, NOME_DO_CANAL[q], { emoji: icone(ICONE_DO_CANAL[q]), descricao: dosPremios(q) ? 'Com o módulo Prêmios' : estaLigado(guild.id, q) ? 'Ligado' : 'Desligado' }))).setPlaceholder('Escolher, desligar ou testar um canal')),
 		linha(

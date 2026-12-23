@@ -34,9 +34,10 @@ export async function buscarUsuario(client: Client, userId: string): Promise<Use
 	}
 }
 
-/** A pessoa não recebe DMs do bot (fechou a DM, bloqueou ou a conta não existe): não adianta tentar de novo. */
+const SEM_DM = new Set<number | string>([RESTJSONErrorCodes.CannotSendMessagesToThisUser, RESTJSONErrorCodes.CannotSendMessagesToThisUserDueToHavingNoMutualGuilds, RESTJSONErrorCodes.UnknownUser]);
+/** A pessoa não recebe DMs do bot (fechou a DM, bloqueou, saiu do servidor ou a conta não existe): não adianta tentar de novo. */
 export const naoRecebeDm = (e: unknown): boolean =>
-	e instanceof DiscordAPIError && (e.code === RESTJSONErrorCodes.CannotSendMessagesToThisUser || e.code === RESTJSONErrorCodes.UnknownUser);
+	e instanceof DiscordAPIError && SEM_DM.has(e.code);
 
 /**
  * Manda uma mensagem na DM de alguém:

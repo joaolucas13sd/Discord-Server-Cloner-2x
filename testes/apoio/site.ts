@@ -1,0 +1,278 @@
+/* O site de mentira das entregas, avaliações e restock (CONTRATO-BOT): confere a assinatura, reserva, recusa confirmação errada e guarda tudo o que o bot disse. */
+import crypto from 'node:crypto';
+import { ChannelType, Collection, PermissionsBitField } from 'discord.js';
+import { BOT_ID, clicar, client, comoJson, dms, erroDoDiscord, foraDoAr, membro, novoId, usuario, usuarios } from './discord';
+
+export const LOJA = 'https://loja.exemplo.com';
+const SEGREDO = 's'.repeat(40);
+Object.assign(process.env, { EREEMBY_API_KEY: 'chave-de-teste', KIRO_API_URL: 'https://kiro.exemplo.workers.dev', KIRO_API_SEGREDO: 'k'.repeat(40), LOJA_URL: 'https://pedidos.exemplo.workers.dev', BOT_SEGREDO: SEGREDO });
+for (const v of ['RDN_API_URL', 'RDN_API_KEY', 'LOJA_SEGREDO']) delete process.env[v];
+
+// ---------- O relógio ----------
+let desvio = 0;
+const relogioDeVerdade = Date.now;
+Date.now = () => relogioDeVerdade() + desvio;
+export const MINUTO = 60_000, HORA = 60 * MINUTO, DIA = 24 * HORA;
+export const andar = (ms: number) => void (desvio += ms);
+export const iso = (ms = Date.now()) => new Date(ms).toISOString();
+// As esperas do rdn-loja.mjs entre uma tentativa e outra
+const esperarDeVerdade = globalThis.setTimeout;
+globalThis.setTimeout = ((f: any, ms: number, ...a: any[]) => esperarDeVerdade(f, ms === 800 || ms === 1600 ? 1 : ms, ...a)) as any;
+
+// ---------- O site ----------
+type Reg = Record<string, any>;
+export const site = {
+	fora: false,
+	/** Rotas que respondem erro: 'entrega/resultado' → 500 */
+	quebradas: new Set<string>(),
+	/** A resposta se perde depois que o site processou */
+	perde: new Set<string>(),
+	pedidas: [] as { rota: string; dados: any }[],
+	assinaturaRuim: 0,
+	entregas: new Map<string, Reg>(),
+	feedbacks: new Map<string, Reg>(),
+	eventosDeFeedback: [] as Reg[],
+	aviso: null as string | null,
+	avaliacoes: [] as Reg[],
+	reposicoes: [] as Reg[],
+	avisos: new Map<string, Reg>(),
+	formatos: [] as Reg[],
+};
+export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
+const hex = () => crypto.randomBytes(16).toString('hex');
+const RESERVA = 3 * MINUTO;
+let n = 0;
+
+/** Uma entrega pronta. `conteudos` vazio com o formato 'confirmacao' = Robux e Gamepass. */
+export function entregaNova(pessoa: string | null, conteudos: string[], mais: Reg = {}) {
+	const id = `ent_${hex()}`;
+	const numero = `PEDIDO-${String(++n).padStart(4, '0')}`;
+	const { entrega, produto, pedido, ...resto } = mais;
+	site.entregas.set(id, {
+		id, discord_id: pessoa, estado: 'pronto_para_entrega', tentativa: 0, ate: 0, volta: 0, historico: [{ status: 'pronto_para_entrega', em: iso() }],
+		pedido: { id: `ord_T${n}`, numero, comprado_em: iso(), itens_acompanhados: [], ...pedido },
+		produto: { id: 'prod_nitro', opcao_id: 'var_1', nome: 'Nitro Gaming', categoria: 'Discord', quantidade: 1, ...produto },
+		entrega: { formato: 'auto', conteudos, instrucoes: null, link: null, ...entrega }, ...resto,
+	});
+	return id;
+}
+export const daEntrega = (id: string) => site.entregas.get(id)!;
+const semConteudo = (e: Reg) => ({ id: e.id, status: e.estado, discord_id: e.discord_id, pedido: e.pedido, produto: e.produto, motivo: e.motivo ?? null, criado_em: e.historico[0].em, entregue_em: e.entregue_em ?? null });
+
+/** Como a loja: a avaliação só é liberada quando a DM da entrega chega. */
+function liberarFeedback(e: Reg) {
+	const id = `fbk_${hex()}`;
+	const f = { id, discord_id: e.discord_id, pedido: e.pedido, produto: e.produto, status: 'pendente', link: `${LOJA}/products/nitro?avaliar=${e.pedido.id}#avaliacoes`, liberado_em: iso() };
+	site.feedbacks.set(id, f);
+	e.feedback = id;
+	novidade('FEEDBACK_LIBERADO', f);
+}
+export const novidade = (tipo: string, feedback: Reg) => void site.eventosDeFeedback.push({ id: `fev_${hex()}`, tipo, feedback });
+export const feedbackDe = (ent: string) => site.feedbacks.get(daEntrega(ent).feedback)!;
+export function avaliou(f: Reg) {
+	f.status = 'concluido';
+	novidade('FEEDBACK_CONCLUIDO', f);
+}
+
+/** Uma reposição com quem espera por ela. */
+export function reposicao(pessoas: string[], mais: Reg = {}) {
+	const id = `rst_${hex()}`;
+	const avisos = pessoas.map((discord_id) => ({ id: `avs_${hex()}`, discord_id, link: `${LOJA}/products/nitro?variant=var_1`, estado: 'fila', ate: 0, tentativa: 0 }));
+	for (const a of avisos) site.avisos.set(a.id, a);
+	const { produto, ...resto } = mais;
+	site.reposicoes.push({ id, produto: { id: 'prod_nitro', nome: 'Nitro Gaming', opcao: '1 mês', imagem: `${LOJA}/nitro.png`, link: `${LOJA}/products/nitro`, ...produto }, estoque: 7, reposto_em: iso(), avisos, ...resto });
+	return avisos.map((a) => a.id);
+}
+
+const falha = (status: number, erro: string, mensagem: string) => Object.assign(new Error(mensagem), { status, erro });
+const vistos = new Map<string, any>();
+const rotas: Record<string, (d: any) => any> = {
+	'entrega/pegar'({ limite }) {
+		const agora = Date.now();
+		const lista = [...site.entregas.values()].filter((e) => (e.estado === 'pronto_para_entrega' && e.volta <= agora) || (e.estado === 'enviando_por_discord' && e.ate <= agora)).slice(0, Math.min(4, limite ?? 4));
+		for (const e of lista) Object.assign(e, { estado: 'enviando_por_discord', ate: agora + RESERVA, tentativa: e.tentativa + 1 });
+		return { entregas: lista.map((e) => ({ id: e.id, tipo: 'ORDER_DELIVERY', versao: 1, tentativa: e.tentativa, discord_id: e.discord_id, pedido: e.pedido, cliente: { nome: 'x' }, produto: e.produto, status: 'enviando_por_discord', entrega: e.entrega, reservada_ate: iso(e.ate) })) };
+	},
+	'entrega/resultado'({ resultados }) {
+		if (resultados.length > 5) throw falha(400, 'limite', 'até 5 por vez');
+		const recusados: any[] = [];
+		let registrados = 0;
+		for (const r of resultados) {
+			const e = site.entregas.get(r.id);
+			if (!e || (r.ok && (!r.mensagem_id || r.discord_id !== e.discord_id)) || (!r.ok && !['dm_fechada', 'fora_do_servidor', 'usuario_inexistente', 'temporario'].includes(r.motivo))) {
+				recusados.push({ id: r.id, motivo: 'resultado inválido' });
+				continue;
+			}
+			registrados++;
+			if (e.estado === 'entregue_por_dm') continue;
+			if (r.ok) {
+				Object.assign(e, { estado: 'entregue_por_dm', mensagem_id: r.mensagem_id, canal_id: r.canal_id, entregue_em: iso(), confirmacoes: (e.confirmacoes ?? 0) + 1 });
+				liberarFeedback(e);
+			} else if (r.motivo === 'temporario' && e.tentativa < 12) Object.assign(e, { estado: 'pronto_para_entrega', volta: Date.now() + MINUTO, motivo: r.motivo });
+			else Object.assign(e, { estado: 'falha_no_envio', motivo: r.motivo, codigo: r.codigo });
+		}
+		return { registrados, recusados };
+	},
+	'entrega/lista': ({ status, pedido, intervencao, limite }) => ({
+		entregas: [...site.entregas.values()].filter((e) => (!status || e.estado === status) && (!pedido || [e.pedido.numero, e.pedido.id].includes(pedido)) && (!intervencao || ['aguardando_preparacao', 'falha_no_envio'].includes(e.estado))).slice(0, Number(limite ?? 20)).map(semConteudo),
+	}),
+	'entrega/detalhe'({ id }) {
+		const e = site.entregas.get(id);
+		if (!e) throw falha(404, 'nao_encontrado', 'Entrega não encontrada.');
+		return { entrega: semConteudo(e), historico: e.historico };
+	},
+	'entrega/liberar'({ id, atendente, conteudo, instrucoes }) {
+		const e = site.entregas.get(id)!;
+		if (e.estado !== 'aguardando_preparacao') throw falha(409, 'estado', 'Esta entrega não está esperando preparação.');
+		Object.assign(e, { estado: 'pronto_para_entrega', liberada_por: atendente, entrega: { ...e.entrega, conteudos: conteudo ? [conteudo] : e.entrega.conteudos, instrucoes: instrucoes ?? null } });
+		return { entrega: semConteudo(e) };
+	},
+	'entrega/reenviar'({ id, atendente }) {
+		const e = site.entregas.get(id)!;
+		if (e.estado !== 'falha_no_envio') throw falha(409, 'estado', 'Só dá para reenviar depois de uma falha.');
+		Object.assign(e, { estado: 'pronto_para_entrega', volta: 0, reenviada_por: atendente });
+		return { entrega: semConteudo(e) };
+	},
+	'entrega/cancelar': ({ id, atendente, nota }) => ({ entrega: semConteudo(Object.assign(site.entregas.get(id)!, { estado: 'cancelado', cancelada_por: atendente, nota })) }),
+	'entrega/formatos': () => ({ opcoes: ['auto', 'codigo', 'conta', 'link', 'instrucoes', 'confirmacao', 'assinatura'], regras: site.formatos }),
+	'entrega/formato': (d) => (site.formatos.push(d), { ok: true }),
+	'entrega/saude'() {
+		const por: Reg = {};
+		for (const e of site.entregas.values()) por[e.estado] = (por[e.estado] ?? 0) + 1;
+		return { por_status: por, intervencao: (por.aguardando_preparacao ?? 0) + (por.falha_no_envio ?? 0) };
+	},
+	'feedback/pegar': ({ limite }) => ({ eventos: site.eventosDeFeedback.slice(0, limite), ...(site.aviso ? { aviso: site.aviso } : {}) }),
+	'feedback/confirmar': ({ ids }) => ((site.eventosDeFeedback = site.eventosDeFeedback.filter((e) => !ids.includes(e.id))), { ok: true }),
+	'feedback/lembrete'({ id }) {
+		const f = site.feedbacks.get(id);
+		if (!f) throw falha(404, 'nao_encontrado', 'Não encontrado.');
+		if (f.status !== 'pendente') return { pode: false, porque: f.status === 'concluido' ? 'avaliado' : f.status, feedback: f };
+		if (f.lembrado && Date.now() - f.lembrado < HORA) return { pode: false, porque: 'recente', feedback: f };
+		f.lembrado = Date.now();
+		return { pode: true, feedback: f };
+	},
+	'feedback/encerrar': ({ id, motivo }) => (Object.assign(site.feedbacks.get(id) ?? {}, { status: 'encerrado', motivo }), { ok: true }),
+	'feedback/avaliacoes'({ avaliacoes }) {
+		if (avaliacoes.length > 5) throw falha(400, 'limite', 'até 5 por vez');
+		for (const a of avaliacoes) {
+			site.avaliacoes.push(a);
+			for (const f of site.feedbacks.values()) if (f.pedido.id === a.pedido_id && f.status === 'pendente') avaliou(f);
+		}
+		return { ok: true };
+	},
+	'feedback/saude': () => ({ pendentes: 0 }),
+	'restock/pegar'({ limite }) {
+		const agora = Date.now();
+		let falta = limite;
+		const eventos = site.reposicoes.flatMap((r) => {
+			const avisos = r.avisos.filter((a: Reg) => ((a.estado === 'fila' && a.ate <= agora) || (a.estado === 'reservado' && a.ate <= agora)) && falta-- > 0);
+			for (const a of avisos) Object.assign(a, { estado: 'reservado', ate: agora + RESERVA, tentativa: a.tentativa + 1 });
+			return avisos.length ? [{ ...r, avisos: avisos.map(({ id, discord_id, link, tentativa }: Reg) => ({ id, discord_id, link, tentativa })) }] : [];
+		});
+		return { eventos };
+	},
+	'restock/resultado'({ resultados }) {
+		for (const r of resultados) {
+			const a = site.avisos.get(r.id);
+			if (a) Object.assign(a, r.ok ? { estado: 'enviado' } : r.motivo === 'temporario' ? { estado: 'fila', ate: Date.now() + 3 * MINUTO } : { estado: 'falha', motivo: r.motivo });
+		}
+		return { ok: true };
+	},
+	'restock/saude'() {
+		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
+		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha') };
+	},
+};
+
+const json = (o: any, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+async function noSite(url: URL, init: any) {
+	if (site.fora) throw foraDoAr();
+	const caminho = url.pathname + url.search;
+	const metodo = init.method ?? 'GET';
+	const h = init.headers;
+	const certa = `v1,${crypto.createHmac('sha256', SEGREDO).update(`${h['webhook-id']}.${h['webhook-timestamp']}.${metodo} ${caminho}\n${init.body ?? ''}`).digest('base64')}`;
+	if (h['webhook-signature'] !== certa) return site.assinaturaRuim++, json({ erro: 'assinatura', mensagem: 'assinatura inválida' }, 401);
+	const rota = url.pathname.replace('/v1/bot/', '');
+	const f = rotas[rota];
+	if (!f) return json({ eventos: [], pedidos: [] });
+	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
+	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta
+	if (vistos.has(h['webhook-id'])) return json(vistos.get(h['webhook-id']));
+	const dados = metodo === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(init.body);
+	site.pedidas.push({ rota, dados });
+	try {
+		const r = structuredClone(f(dados));
+		vistos.set(h['webhook-id'], r);
+		if (site.perde.has(rota)) throw foraDoAr();
+		return json(r);
+	} catch (e: any) {
+		if (e.status) return json({ erro: e.erro, mensagem: e.message }, e.status);
+		throw e;
+	}
+}
+
+// ---------- A loja e a API do Kiro ----------
+export const loja = { fora: false, pedidos: new Map<string, any>() };
+export const kiro = { fora: false, fila: [] as any[] };
+/** A Ereemby manda a avaliação para a API do Kiro. */
+export const avaliarNaLoja = (pedido_id: string) => kiro.fila.push({ seq: (kiro.fila.at(-1)?.seq ?? 0) + 1, id: `av_${kiro.fila.length}`, nota: 5, criada_em: iso(), aprovada: false, pedido_id, produto_id: 'prod_nitro', variante_id: 'var_1' });
+
+globalThis.fetch = (async (u: any, init: any = {}) => {
+	const url = new URL(String(u));
+	if (url.hostname === 'pedidos.exemplo.workers.dev') return noSite(url, init);
+	if (url.hostname === 'kiro.exemplo.workers.dev') {
+		if (kiro.fora) throw foraDoAr();
+		const ultimo_seq = kiro.fila.at(-1)?.seq ?? 0;
+		if (url.searchParams.has('ultimas')) return json({ itens: kiro.fila.slice(-1), ultimo_seq });
+		return json({ itens: kiro.fila.filter((x) => x.seq > Number(url.searchParams.get('depois'))).slice(0, Number(url.searchParams.get('limite'))), ultimo_seq });
+	}
+	if (url.hostname !== 'api.ereemby.app') return new Response('', { status: 404 });
+	if (loja.fora) throw foraDoAr();
+	const p = url.pathname.replace('/api/v2', '');
+	const um = /^\/orders\/([^/]+)$/.exec(p);
+	if (um) return loja.pedidos.has(um[1]) ? json(loja.pedidos.get(um[1])) : json({ detail: 'x' }, 404);
+	if (p === '/shop' || p === '/store') return json({ id: 'loja_1', name: 'Rei Dos Nitros', url: LOJA, icon: `${LOJA}/icone.png`, banner_url: null });
+	if (p.includes('products')) return json({ items: [{ id: 'prod_nitro', name: 'Nitro Gaming', active: true, url: `${LOJA}/products/nitro`, category_id: null, has_variants: false, unit_amount: 1000, images: [], currency: 'BRL' }], next_cursor: null });
+	return json({ items: [], next_cursor: null });
+}) as any;
+
+// ---------- Os clientes ----------
+/** Quem está com a DM fechada, sem servidor em comum, sem conta ou com o Discord fora do ar (antes ou depois de a mensagem chegar). */
+export const est = { fechada: new Set<string>(), semServidor: new Set<string>(), some: new Set<string>(), foraAntes: new Set<string>(), foraDepois: new Set<string>(), aoMandar: null as ((id: string) => void) | null };
+/** Um cliente com a DM de verdade: guarda o que chegou, para o bot poder procurar. */
+export function cliente(nome: string, guild: any = null) {
+	const id = novoId();
+	const chegou: any[] = [];
+	const u = usuario(id, nome, {
+		chegou,
+		send: async (p: any) => {
+			est.aoMandar?.(id);
+			if (est.semServidor.has(id)) throw erroDoDiscord(50278, 403);
+			if (est.fechada.has(id)) throw erroDoDiscord(50007, 403);
+			if (est.foraAntes.has(id)) throw foraDoAr();
+			const m = { id: novoId(), channelId: `9${id.slice(1)}`, author: { id: BOT_ID }, createdTimestamp: Date.now(), components: p.components, p };
+			chegou.unshift(m);
+			dms.push({ para: id, p });
+			// O Discord entregou, mas a resposta não chegou
+			if (est.foraDepois.delete(id)) throw foraDoAr();
+			return m;
+		},
+		createDM: async () => ({ messages: { fetch: async () => new Collection(chegou.map((m) => [m.id, m])) } }),
+	});
+	if (guild) membro(guild, id, []);
+	return u;
+}
+client.users.fetch = async (id: string) => {
+	if (est.some.has(id) || !usuarios.has(id)) throw erroDoDiscord(10013, 404);
+	return usuarios.get(id);
+};
+/** Quem clica numa DM: sem permissão nenhuma. */
+export const naDm = (u: any) => ({ user: u, id: u.id, permissions: new PermissionsBitField(0n) });
+export const podeTudo = (c: any) => ((c.permissionsFor = (x: any) => new PermissionsBitField(x?.id === BOT_ID ? PermissionsBitField.All : 0n)), c);
+/** Como o clicar, com tudo o que a pessoa leu, também as respostas só de texto. */
+export const cl = async (...a: any[]) => {
+	const r = await (clicar as any)(...a);
+	r.texto = [r.texto, ...[...r.respostas, ...r.followUps, ...r.edicoes].map((p: any) => (typeof p?.content === 'string' ? p.content : comoJson(p)))].join('\n');
+	return r;
+};
+export { ChannelType };

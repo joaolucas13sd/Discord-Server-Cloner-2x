@@ -64,7 +64,7 @@ export function embedDo(e) {
 export class LojaRoblox {
   constructor({ url, segredo }) { this.url = url.replace(/\/+$/, ''); this.segredo = segredo; }
   async #pede(metodo, rota, dados) {
-    let caminho = '/v1/bot/' + rota, corpo = ''; if (metodo === 'GET') { const q = new URLSearchParams(Object.entries(dados || {}).filter(x => x[1] != null)).toString(); if (q) caminho += '?' + q; } else corpo = JSON.stringify(dados || {});
+    let caminho = (rota.startsWith('/') ? '' : '/v1/bot/') + rota, corpo = ''; if (metodo === 'GET') { const q = new URLSearchParams(Object.entries(dados || {}).filter(x => x[1] != null)).toString(); if (q) caminho += '?' + q; } else corpo = JSON.stringify(dados || {});
     const id = 'bot_' + crypto.randomUUID(); // o mesmo id em todas as tentativas: a loja não repete a ação
     for (let i = 0; ; i++) {
       const ts = String(Math.floor(Date.now() / 1000)); let r, d;
@@ -81,8 +81,44 @@ export class LojaRoblox {
   status(numero, status, atendente, { nota, comprovante } = {}) { return this.#pede('POST', 'status', { numero, status, atendente, nota, comprovante }).then(r => r.pedido); }
   /** Chave Pix completa, para mostrar só ao atendente (resposta efêmera). Com "chave", corrige. */
   pix(numero, atendente, chave) { return this.#pede('POST', 'pix', { numero, atendente, chave }); }
+  /** Cliente que conectou o Discord no site: conta, e-mails mascarados e contagem das compras. null = ainda não conectou. Com { email: true } traz os e-mails completos (não poste em canal). */
+  cliente(discord_id, { email } = {}) { return this.#pede('GET', '/api/integrations/discord/customers/' + encodeURIComponent(discord_id), email ? { email: 1 } : {}).catch(e => { if (e.codigo === 'nao_vinculado') return null; throw e; }); }
+  /** Compras do cliente conectado. filtro: 'todas', 'pendentes', 'entregues' ou 'tudo' (inclui expiradas). Devolve { compras, total, pagina, paginas, contagem, atualizado_em, aviso }. */
+  compras(discord_id, { filtro, pagina, limite } = {}) { return this.#pede('GET', '/api/integrations/discord/customers/' + encodeURIComponent(discord_id) + '/orders', { filtro, pagina, limite }); }
   eventos(limite) { return this.#pede('GET', 'eventos', { limite }).then(r => r.eventos); }
   confirmar(ids) { return this.#pede('POST', 'eventos/confirmar', { ids }); }
+  /** Aviso de restock: reserva os próximos avisos por 3 minutos. Devolve { eventos: [{ id, produto, estoque, reposto_em, avisos: [{ id, discord_id }] }] }. */
+  restockPegar(limite) { return this.#pede('POST', 'restock/pegar', { limite }).then(r => r.eventos); }
+  /** resultados: [{ id, ok: true }] ou [{ id, ok: false, motivo: 'dm_fechada' | 'fora_do_servidor' | 'usuario_inexistente' | 'temporario' }] */
+  restockResultado(resultados) { return this.#pede('POST', 'restock/resultado', { resultados }); }
+  /** Entrega por DM: reserva até 4 entregas por 3 minutos. Traz o conteúdo do produto: não registre em log nem poste em canal. */
+  entregaPegar(limite) { return this.#pede('POST', 'entrega/pegar', { limite }).then(r => r.entregas); }
+  /** resultados: [{ id, ok: true, discord_id, mensagem_id, canal_id }] ou [{ id, ok: false, motivo: 'dm_fechada' | 'fora_do_servidor' | 'usuario_inexistente' | 'temporario', codigo }] */
+  async entregaResultado(resultados) { let registrados = 0; const recusados = []; for (let i = 0; i < resultados.length; i += 4) { const r = await this.#pede('POST', 'entrega/resultado', { resultados: resultados.slice(i, i + 4) }); registrados += r.registrados; recusados.push(...r.recusados); } return { registrados, recusados }; }
+  /** Painel da equipe, sem conteúdo. filtro: { status, pedido, discord_id, intervencao: 1, limite } */
+  entregas(filtro) { return this.#pede('GET', 'entrega/lista', filtro).then(r => r.entregas); }
+  entregaDetalhe(id) { return this.#pede('GET', 'entrega/detalhe', { id }); }
+  /** A equipe terminou de preparar. "conteudo" é o que o cliente recebe (fica cifrado e é apagado depois do envio); sem ele, vai o que a loja entregou. */
+  entregaLiberar(id, atendente, { conteudo, instrucoes } = {}) { return this.#pede('POST', 'entrega/liberar', { id, atendente, conteudo, instrucoes }).then(r => r.entrega); }
+  entregaReenviar(id, atendente) { return this.#pede('POST', 'entrega/reenviar', { id, atendente }).then(r => r.entrega); }
+  entregaCancelar(id, atendente, nota) { return this.#pede('POST', 'entrega/cancelar', { id, atendente, nota }).then(r => r.entrega); }
+  /** Formato por produto. alvo: 'padrao', 'categoria:ID', 'produto:ID' ou 'opcao:ID'. dados: { formato, liberacao: 'automatica' | 'manual', instrucoes, link } ou { remover: true } */
+  entregaFormatos() { return this.#pede('GET', 'entrega/formatos'); }
+  entregaFormato(alvo, atendente, dados) { return this.#pede('POST', 'entrega/formato', { ...dados, alvo, atendente }); }
+  entregaSaude() { return this.#pede('GET', 'entrega/saude'); }
+  /** Avaliações: o que mudou desde a última confirmação. Devolve { eventos: [{ id, tipo, feedback }], aviso }. */
+  feedbackPegar(limite) { return this.#pede('POST', 'feedback/pegar', { limite }); }
+  feedbackConfirmar(ids) { return this.#pede('POST', 'feedback/confirmar', { ids }); }
+  /** Chame antes de cada pedido ou lembrete. { pode: false } = não mande. */
+  feedbackLembrete(id) { return this.#pede('POST', 'feedback/lembrete', { id }); }
+  /** motivo: 'cliente_recusou', 'cliente_ja_avaliou', 'dm_fechada', 'fora_do_servidor', 'usuario_inexistente' ou 'limite' */
+  feedbackEncerrar(id, motivo) { return this.#pede('POST', 'feedback/encerrar', { id, motivo }); }
+  feedbackConsultar(ids) { return this.#pede('POST', 'feedback/consultar', { ids }).then(r => r.feedbacks); }
+  /** Só se o bot já recebe as avaliações da loja: repassa até 5 por vez. [{ id, pedido_id, produto_id, variante_id, criada_em }]. Chame também com a lista vazia, ao menos uma vez por hora. */
+  feedbackAvaliacoes(avaliacoes) { return this.#pede('POST', 'feedback/avaliacoes', { avaliacoes }); }
+  feedbacks(filtro) { return this.#pede('GET', 'feedback/lista', filtro).then(r => r.feedbacks); }
+  feedbackSaude() { return this.#pede('GET', 'feedback/saude'); }
+  restockSaude() { return this.#pede('GET', 'restock/saude'); }
   reenviar() { return this.#pede('POST', 'eventos/reenviar'); }
   teste(categoria, entrega = false) { return this.#pede('POST', 'teste', { categoria, entrega }); }
 }

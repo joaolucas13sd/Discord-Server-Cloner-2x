@@ -7,35 +7,28 @@
  *   POST /                         o formulário da loja (as mesmas respostas de sempre: { ok } ou { erro })
  *   POST /resgate                  a página da raspadinha ou da roleta: o código e para onde vai o prêmio
  *   POST /v1/site/premio           uma compra confirmada, assinada pelo servidor do site com SEGREDO_SITE
- *   /restock/...                   o "Avise-me" do site: inscrever, cancelar e ver os avisos (restock.js)
- *   POST /v1/site/restock          um produto reposto, assinado pelo servidor do site com SEGREDO_SITE
- *   /admin/lista-de-espera         o painel da equipe, aberto por um link de uso único que o bot cria
- *   /v1/bot/restock/...            o estoque, os interessados e os resultados das DMs (só o bot)
  *   GET  /v1/saude                 diz se o Worker está pronto para o bot
  *   GET  /v1/bot/fila?depois=&limite=   só o bot (Authorization: Bearer SEGREDO_BOT)
  *   POST /v1/bot/confirmar         { "ate_seq": n }: apaga os dados do que o bot já guardou
  *
  * Segredos (tipo "Secret", nunca no código nem no wrangler.toml):
  *   SEGREDO_BOT       32 caracteres ou mais; o mesmo que você cola no painel do bot
- *   SEGREDO_SITE      opcional, 32 caracteres ou mais e diferente do SEGREDO_BOT: só para /v1/site/premio e /v1/site/restock
+ *   SEGREDO_SITE      opcional, 32 caracteres ou mais e diferente do SEGREDO_BOT: só para /v1/site/premio
  *   DISCORD_WEBHOOK   opcional: a webhook usada enquanto o bot não está lendo a fila
  * Variáveis opcionais (tipo "Text"):
  *   ALLOWED_ORIGINS   sites que podem enviar, separados por vírgula. Padrão: https://blast.erbystores.com
  *   LOJA              nome que aparece na webhook. Padrão: Rei dos Nitros
- *   CONTA_API         o serviço da Minha Conta RDN. Padrão: https://pedidos-loja.reidosnitros.workers.dev
- * Ligação opcional (Bindings, "Service binding"):
- *   CONTA             o Worker da Minha Conta RDN (pedidos-loja): é por ele que sei de quem é o Discord
  *
  * Sem o banco ou sem SEGREDO_BOT, o Worker funciona como antes: manda direto para a webhook.
  */
 
-import { DIA, HORA, MAX_CORPO, MINUTO, codificador, corta, iguais, json, lerCorpo, resumir, umaLinha } from './comum.js';
-import { painelDaListaDeEspera } from './espera.js';
-import { ESQUEMA_RESTOCK, avisosDoCliente, limparRestock, reposicaoDoSite, restockDoBot } from './restock.js';
-
-const VERSAO = 4;
+const VERSAO = 3;
 const JOGOS = ['Fortnite', 'Steam', 'Epic Games', 'Ubisoft', 'Rockstar / GTA', 'EA', 'Minecraft', 'Valorant', 'Roblox', 'Outro'];
 const ORCAMENTOS = ['Prefiro não dizer', 'Até R$ 50', 'R$ 50 a R$ 100', 'R$ 100 a R$ 200', 'R$ 200 a R$ 500', 'Acima de R$ 500'];
+const MAX_CORPO = 5000;
+const MINUTO = 60_000;
+const HORA = 60 * MINUTO;
+const DIA = 24 * HORA;
 /** Por endereço IP. */
 const POR_MINUTO = 3;
 const POR_HORA = 10;
@@ -65,7 +58,6 @@ export const ESQUEMA = [
 	)`,
 	'CREATE INDEX IF NOT EXISTS fila_em ON fila (em)',
 	'CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor INTEGER NOT NULL)',
-	...ESQUEMA_RESTOCK,
 ];
 
 export default {
@@ -79,7 +71,7 @@ export default {
 		}
 	},
 	async scheduled(_evento, env, ctx) {
-		if (temFila(env)) ctx.waitUntil(prepararEsquema(env).then(() => Promise.all([limpar(env), limparRestock(env)])));
+		if (temFila(env)) ctx.waitUntil(prepararEsquema(env).then(() => limpar(env)));
 	},
 };
 
@@ -90,25 +82,8 @@ async function atender(request, env, ctx) {
 	const rota = url.pathname.replace(/\/+$/, '');
 	if (rota.startsWith('/v1/')) return rotaDoBot(request, env, ctx, url, rota);
 
-	if (rota.startsWith('/admin')) {
-		if (!temFila(env)) return json({ erro: 'Falta o banco ou o segredo do bot.' }, 503);
-		try {
-			await prepararEsquema(env);
-			return await painelDaListaDeEspera(request, env, url, rota);
-		} catch (e) {
-			console.error('worker-pedidos: o painel falhou:', e instanceof Error ? e.message : String(e));
-			return json({ erro: 'Não consegui ler o banco agora. Tente de novo em instantes.' }, 500);
-		}
-	}
-
 	const { h, origin, permitido } = corsDe(request, env);
 	if (request.method === 'OPTIONS') return new Response(null, { status: permitido ? 204 : 403, headers: h });
-	if (rota.startsWith('/restock/')) {
-		if (!permitido) return json({ erro: 'Origem não permitida.' }, 403, h);
-		if (!temFila(env)) return json({ erro: 'Os avisos ainda não foram configurados.' }, 503, h);
-		await prepararEsquema(env);
-		return avisosDoCliente(request, env, rota, h);
-	}
 	if (request.method !== 'POST') return json({ erro: 'Use POST.' }, 405, h);
 	if (!permitido) return json({ erro: 'Origem não permitida.' }, 403, h);
 	if (rota === '/resgate') return resgate(request, env, h);
@@ -148,9 +123,35 @@ function corsDe(request, env) {
 	const lista = (env.ALLOWED_ORIGINS || 'https://blast.erbystores.com').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
 	const permitido = lista.includes(origin);
 	const h = permitido
-		? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }
+		? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }
 		: { Vary: 'Origin' };
 	return { h, origin, permitido };
+}
+
+function json(corpo, status = 200, headers = {}) {
+	return new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
+}
+
+async function lerCorpo(request) {
+	if (Number(request.headers.get('Content-Length') || 0) > MAX_CORPO * 4) return { erro: 'Pedido grande demais.', status: 413 };
+	const txt = await request.text();
+	if (txt.length > MAX_CORPO) return { erro: 'Pedido grande demais.', status: 413 };
+	try {
+		const dados = JSON.parse(txt);
+		if (dados && typeof dados === 'object' && !Array.isArray(dados)) return { dados };
+	} catch {}
+	return { erro: 'Formato inválido.', status: 400 };
+}
+
+/** Texto do cliente: sem caracteres de controle e no tamanho certo. */
+function corta(v, n) {
+	const s = (typeof v === 'string' || typeof v === 'number' ? String(v) : '')
+		.replace(/\r\n?/g, '\n')
+		.replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+		.replace(/[ ]+\n/g, '\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+	return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 
 function validar(d, origin) {
@@ -193,6 +194,14 @@ function prepararEsquema(env) {
 		esquemas.set(env.DB, pronto);
 	}
 	return pronto;
+}
+
+const codificador = new TextEncoder();
+/** Um resumo que não dá para desfazer sem o segredo: nem o IP nem o telefone ficam escritos na fila. */
+async function resumir(env, ...partes) {
+	const chave = await crypto.subtle.importKey('raw', codificador.encode(env.SEGREDO_BOT), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+	const r = await crypto.subtle.sign('HMAC', chave, codificador.encode(JSON.stringify(partes)));
+	return [...new Uint8Array(r)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
 }
 
 /** Guarda o item uma vez só (`mesmo`: o que faz dois envios serem o mesmo). Devolve o id, 'repetido' ou 'demais'. */
@@ -240,6 +249,7 @@ async function limpar(env) {
 
 // ---------- Os prêmios ----------
 
+const umaLinha = (v, n) => corta(v, n).replace(/\n/g, ' ') || null;
 const codigoDe = (v) => {
 	const c = typeof v === 'string' ? v.trim().toUpperCase() : '';
 	return /^[A-Z0-9][A-Z0-9_-]{4,38}[A-Z0-9]$/.test(c) ? c : null;
@@ -279,35 +289,29 @@ async function resgate(request, env, h) {
 const segredoDoSite = (env) => (typeof env.SEGREDO_SITE === 'string' && env.SEGREDO_SITE.length >= 32 && env.SEGREDO_SITE !== env.SEGREDO_BOT ? env.SEGREDO_SITE : null);
 
 /**
- * O que o servidor do site manda assinado (uma compra confirmada, um produto reposto). A mensagem assinada é:
- *   timestamp \n POST \n <a rota, como /v1/site/premio> \n corpo
+ * Uma compra confirmada, de servidor para servidor. A mensagem assinada é:
+ *   timestamp \n POST \n /v1/site/premio \n corpo
  * X-Kiro-Timestamp: horário Unix em segundos · X-Kiro-Assinatura: sha256=<hex do HMAC-SHA256 com SEGREDO_SITE>
  * O campo "evento" é único: o mesmo evento, mandado de novo, conta uma vez só.
  */
-async function lerAssinado(request, env, rota) {
+async function compraDoSite(request, env, rota) {
 	const segredo = segredoDoSite(env);
-	if (!segredo || !temFila(env)) return { recusa: json({ erro: 'Falta o segredo SEGREDO_SITE (32 caracteres ou mais, diferente do SEGREDO_BOT) ou o banco.' }, 503) };
-	if (Number(request.headers.get('Content-Length') || 0) > MAX_CORPO * 4) return { recusa: json({ erro: 'Evento grande demais.' }, 413) };
+	if (!segredo || !temFila(env)) return json({ erro: 'Falta o segredo SEGREDO_SITE (32 caracteres ou mais, diferente do SEGREDO_BOT) ou o banco.' }, 503);
+	if (Number(request.headers.get('Content-Length') || 0) > MAX_CORPO * 4) return json({ erro: 'Evento grande demais.' }, 413);
 	const corpo = await request.text();
-	if (corpo.length > MAX_CORPO) return { recusa: json({ erro: 'Evento grande demais.' }, 413) };
+	if (corpo.length > MAX_CORPO) return json({ erro: 'Evento grande demais.' }, 413);
 	const ts = request.headers.get('X-Kiro-Timestamp') || '';
-	if (!/^\d{9,11}$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > JANELA_DO_RELOGIO) return { recusa: json({ erro: 'X-Kiro-Timestamp ausente ou fora da janela de 5 minutos.' }, 401) };
+	if (!/^\d{9,11}$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > JANELA_DO_RELOGIO) return json({ erro: 'X-Kiro-Timestamp ausente ou fora da janela de 5 minutos.' }, 401);
 	const m = /^sha256=([0-9a-f]{64})$/i.exec(request.headers.get('X-Kiro-Assinatura') || '');
 	const chave = await crypto.subtle.importKey('raw', codificador.encode(segredo), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
 	const bytes = m && new Uint8Array(m[1].match(/../g).map((x) => parseInt(x, 16)));
-	if (!bytes || !(await crypto.subtle.verify('HMAC', chave, bytes, codificador.encode(`${ts}\nPOST\n${rota}\n${corpo}`)))) return { recusa: json({ erro: 'A assinatura não confere.' }, 401) };
+	if (!bytes || !(await crypto.subtle.verify('HMAC', chave, bytes, codificador.encode(`${ts}\nPOST\n${rota}\n${corpo}`)))) return json({ erro: 'A assinatura não confere.' }, 401);
 
 	let d;
 	try {
 		d = JSON.parse(corpo);
 	} catch {}
-	if (!d || typeof d !== 'object' || Array.isArray(d)) return { recusa: json({ erro: 'Formato inválido.' }, 400) };
-	return { d };
-}
-
-async function compraDoSite(request, env, rota) {
-	const { d, recusa } = await lerAssinado(request, env, rota);
-	if (recusa) return recusa;
+	if (!d || typeof d !== 'object' || Array.isArray(d)) return json({ erro: 'Formato inválido.' }, 400);
 	const produto = Object.hasOwn(PRODUTOS, d.produto) ? PRODUTOS[d.produto] : null;
 	const invalidos = [];
 	if (typeof d.evento !== 'string' || !/^[\w-]{8,100}$/.test(d.evento)) invalidos.push('evento');
@@ -361,26 +365,26 @@ async function mandarNaWebhook(env, p) {
 
 // ---------- O bot ----------
 
+/** Compara dois segredos sem vazar, pelo tempo, onde eles diferem. */
+async function iguais(a, b) {
+	const [x, y] = await Promise.all([a, b].map((s) => crypto.subtle.digest('SHA-256', codificador.encode(s))));
+	const [bx, by] = [new Uint8Array(x), new Uint8Array(y)];
+	let diferenca = 0;
+	for (let i = 0; i < bx.length; i++) diferenca |= bx[i] ^ by[i];
+	return diferenca === 0;
+}
+
 async function rotaDoBot(request, env, ctx, url, rota) {
 	const metodo = request.method;
 	if (rota === '/v1/saude') return metodo === 'GET' ? json({ ok: true, servico: 'pedidos', versao: VERSAO, pronto: temFila(env), compras_assinadas: temFila(env) && !!segredoDoSite(env) }) : json({ erro: 'Use GET.' }, 405);
 	if (rota === '/v1/site/premio') return metodo === 'POST' ? compraDoSite(request, env, rota) : json({ erro: 'Use POST.' }, 405, { Allow: 'POST' });
-	if (rota === '/v1/site/restock') {
-		if (metodo !== 'POST') return json({ erro: 'Use POST.' }, 405, { Allow: 'POST' });
-		const { d, recusa } = await lerAssinado(request, env, rota);
-		if (recusa) return recusa;
-		await prepararEsquema(env);
-		return reposicaoDoSite(env, d);
-	}
-	const doRestock = rota.startsWith('/v1/bot/restock/');
-	const certo = doRestock ? metodo : { '/v1/bot/fila': 'GET', '/v1/bot/confirmar': 'POST' }[rota];
+	const certo = { '/v1/bot/fila': 'GET', '/v1/bot/confirmar': 'POST' }[rota];
 	if (!certo) return json({ erro: 'Rota não encontrada.' }, 404);
 	if (metodo !== certo) return json({ erro: `Use ${certo}.` }, 405, { Allow: certo });
 	if (!temFila(env)) return json({ erro: 'Falta o banco D1 (DB) ou o segredo SEGREDO_BOT com 32 caracteres ou mais.' }, 503);
 	const m = /^Bearer\s+(\S+)\s*$/i.exec(request.headers.get('Authorization') || '');
 	if (!m || !(await iguais(m[1], env.SEGREDO_BOT))) return json({ erro: 'Segredo do bot ausente ou errado.' }, 401);
 	await prepararEsquema(env);
-	if (doRestock) return restockDoBot(request, env, url, rota.slice('/v1/bot/restock/'.length));
 
 	if (rota === '/v1/bot/confirmar') {
 		const lido = await lerCorpo(request);

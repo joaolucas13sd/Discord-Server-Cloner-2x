@@ -1,11 +1,10 @@
 import { AttachmentBuilder, ButtonStyle, FileBuilder, MessageFlags, escapeMarkdown, type MessageCreateOptions, type User } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
-import { buscarCatalogo } from '../loja/ereemby';
 import { segundos } from '../util/texto';
-import { botao, botaoLink, container, encurtar, linha, separador, texto, type ItemDoContainer } from '../util/ui';
+import { botao, botaoLink, container, emCodigo, encurtar, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { linkValido, nomeSeguro, type DadosDaLoja } from '../vendas/catalogo';
 import { comImagem } from '../vendas/mensagens';
-import type { ConfigEntregas, ConfigFeedback, DestinoDaAvaliacao } from './dados';
+import type { ConfigEntregas, ConfigFeedback } from './dados';
 import { FORMATOS, linkDaEntrega, type FormatoId } from './formatos';
 import { ID_PVDM } from './ids';
 
@@ -28,39 +27,34 @@ function preencher(t: string, v: Valores, max: number, titulo = false): string {
 
 const pronta = (itens: ItemDoContainer[], files: AttachmentBuilder[] = []) => ({ components: [container(itens, corDoTema())], files, flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } }) satisfies MessageCreateOptions;
 
-/** O texto que só a DM deste pedido tem: é por ele que acho a mensagem se o bot cair no meio do envio. */
-export const marcaDaEntrega = (pedido: string) => `Entrega do pedido ${pedido}`;
-export const marcaDoFeedback = (pedido: string) => `Avaliação do pedido ${pedido}`;
+/** O texto que só esta DM tem (um pedido pode ter mais de uma): é por ele que acho a mensagem se o bot cair no meio do envio. */
+const curto = (id: string) => id.replace(/^[a-z]+_/, '').slice(0, 12);
+export const marcaDaEntrega = (id: string) => `Entrega ${curto(id)}`;
+export const marcaDoFeedback = (id: string) => `Avaliação ${curto(id)}`;
 
-/** Onde o cliente avalia: o pedido em Minhas compras ou a página do produto. Os dois levam o ID do pedido. */
-export async function linkDaAvaliacao(site: string | null, pedido: string, produtoId: string | null, destino: DestinoDaAvaliacao): Promise<string | null> {
-	if (!site) return null;
-	const comPedido = (endereco: string, ancora = '') => {
-		const u = new URL(endereco);
-		u.searchParams.set('pedido', pedido);
-		u.hash = ancora;
-		return u.href.length <= 512 ? u.href : null;
-	};
-	if (destino === 'produto' && produtoId) {
-		const url = (await buscarCatalogo()).produtos.find((p) => p.id === produtoId)?.url;
-		// O produto pode ter saído da loja: aí o pedido em Minhas compras continua valendo
-		if (linkValido(url)) return comPedido(url, 'avaliacoes');
-	}
-	return comPedido(new URL('/account/my_purchases', site).href);
+/** O pedido em Minhas compras. */
+export function linkDoPedido(site: string | null, pedidoId: string | null): string | null {
+	if (!site || !pedidoId) return null;
+	const u = new URL('/account/my_purchases', site);
+	u.searchParams.set('pedido', pedidoId);
+	return linkValido(u.href) ? u.href : null;
 }
 
 // ---------- A entrega ----------
 
-export interface ItemEntregue {
+export interface ParaEntregar {
+	/** ent_... */
+	id: string;
+	/** O número que o cliente vê. */
+	pedido: string;
+	compradoEm: number | null;
 	nome: string;
 	quantidade: number;
 	formato: FormatoId;
 	conteudos: string[];
-}
-export interface ParaEntregar {
-	pedido: string;
-	pagoEm: number;
-	itens: ItemEntregue[];
+	/** As instruções e o link que o site mandou para esta entrega. */
+	instrucoes: string | null;
+	link: string | null;
 	usuario: Pick<User, 'displayName'>;
 	loja: DadosDaLoja;
 	avaliar: string | null;
@@ -72,38 +66,36 @@ const MAX_CONTEUDO = 1500;
 const MAX_LINKS = 5;
 
 /** O produto na mensagem: em blocos quando cabe; senão, num arquivo. Os links também viram botões. */
-function produtoEntregue(itens: ItemEntregue[]): { itens: ItemDoContainer[]; files: AttachmentBuilder[] } {
-	const varios = itens.length > 1;
-	const titulo = (i: ItemEntregue) => `${icone(FORMATOS[i.formato].icone)} **${nomeSeguro(i.nome, 100)}**${i.quantidade > 1 ? ` · ${i.quantidade} unidades` : ''}`;
-	const tudo = itens.flatMap((i) => i.conteudos);
-	const blocos = itens.map((i) => [...(varios ? [titulo(i)] : []), ...i.conteudos.map((c) => `\`\`\`\n${c.trim()}\n\`\`\``)].join('\n')).join('\n');
-	const cabe = blocos.length <= MAX_CONTEUDO && !tudo.some((c) => c.includes('```'));
-	const links = [...new Set(tudo.flatMap((c) => linkDaEntrega(c) ?? []))].slice(0, MAX_LINKS);
+function produtoEntregue(e: ParaEntregar): { itens: ItemDoContainer[]; files: AttachmentBuilder[] } {
+	const links = [...new Set([e.link, ...e.conteudos].flatMap((c) => (c && linkDaEntrega(c)) || []))].slice(0, MAX_LINKS);
 	const botoes = links.length ? [linha(...links.map((l, n) => botaoLink(links.length > 1 ? `Abrir o link ${n + 1}` : 'Abrir o link', l)))] : [];
-	if (cabe) return { itens: [texto(blocos), ...botoes], files: [] };
-	const escrito = itens.map((i) => `${varios ? `${i.nome}\n${'-'.repeat(20)}\n` : ''}${i.conteudos.join('\n')}`).join('\n\n');
-	return { itens: [texto('Seu produto está no arquivo abaixo.'), new FileBuilder().setURL('attachment://entrega.txt'), ...botoes], files: [new AttachmentBuilder(Buffer.from(escrito, 'utf8'), { name: 'entrega.txt' })] };
+	if (!e.conteudos.length) return { itens: [texto(`${icone('sucesso')} **Entrega concluída.**`), ...botoes], files: [] };
+	const blocos = e.conteudos.map((c) => `\`\`\`\n${c.trim()}\n\`\`\``).join('\n');
+	if (blocos.length <= MAX_CONTEUDO && !e.conteudos.some((c) => c.includes('```'))) return { itens: [texto(blocos), ...botoes], files: [] };
+	return { itens: [texto('Seu produto está no arquivo abaixo.'), new FileBuilder().setURL('attachment://entrega.txt'), ...botoes], files: [new AttachmentBuilder(Buffer.from(e.conteudos.join('\n\n'), 'utf8'), { name: 'entrega.txt' })] };
 }
 
-/** As instruções de cada formato desta entrega, uma vez cada. */
 export const instrucoesDe = (cfg: Pick<ConfigEntregas, 'instrucoes'>, f: FormatoId) => cfg.instrucoes[f] ?? FORMATOS[f].instrucoes;
 
 export function dmDaEntrega(cfg: ConfigEntregas, e: ParaEntregar, { teste = false } = {}) {
-	const principal = e.itens[0]?.nome ?? 'Produto';
-	const v: Valores = { usuario: e.usuario.displayName, produto: principal, pedido: e.pedido, loja: e.loja.loja };
-	const nomes = e.itens.slice(0, 3).map((i) => `${i.quantidade > 1 ? `${i.quantidade}× ` : ''}${nomeSeguro(i.nome, 80)}`);
-	if (e.itens.length > 3) nomes.push(`e mais ${e.itens.length - 3}`);
-	const dados = ['### INFORMAÇÕES DO PEDIDO', `📦 **Produto:** ${nomes.join(', ')}`, `🧾 **Pedido:** \`${e.pedido}\``, `📅 **Data:** <t:${segundos(e.pagoEm)}:f>`].join('\n');
-	const instrucoes = encurtarLinhas([...new Set(e.itens.map((i) => instrucoesDe(cfg, i.formato)))].filter(Boolean).map((t) => preencher(t, v, 700)), 750);
+	const v: Valores = { usuario: e.usuario.displayName, produto: e.nome, pedido: e.pedido, loja: e.loja.loja };
+	const dados = [
+		'### INFORMAÇÕES DO PEDIDO',
+		`📦 **Produto:** ${e.quantidade > 1 ? `${e.quantidade}× ` : ''}${nomeSeguro(e.nome, 100)}`,
+		`🧾 **Pedido:** ${emCodigo(e.pedido, 90)}`,
+		...(e.compradoEm ? [`📅 **Data:** <t:${segundos(e.compradoEm)}:f>`] : []),
+	].join('\n');
+	// As do site são desta entrega; as do painel, do formato
+	const instrucoes = e.instrucoes ? encurtar(e.instrucoes, 900) : preencher(instrucoesDe(cfg, e.formato), v, 700);
 	const { botoes: b } = cfg;
 	const acoes = [
 		...(b.avaliar.ligado && e.avaliar ? [botaoLink(b.avaliar.texto, e.avaliar)] : []),
-		...(b.ticket.ligado && e.atende ? [botao(`${ID_PVDM.ticket}:${e.pedido}`, b.ticket.texto, { desativado: teste })] : []),
-		...(b.pedido.ligado ? [botao(`${ID_PVDM.pedido}:${e.pedido}`, b.pedido.texto, { desativado: teste })] : []),
+		...(b.ticket.ligado && e.atende ? [botao(`${ID_PVDM.ticket}:${e.id}`, b.ticket.texto, { desativado: teste })] : []),
+		...(b.pedido.ligado ? [botao(`${ID_PVDM.pedido}:${e.id}`, b.pedido.texto, { desativado: teste })] : []),
 	];
 	const montar = (rico: boolean) => {
 		const topo = `## ${preencher(cfg.titulo, v, 200, true)}\n${preencher(cfg.abertura, v, 500)}`;
-		const produto = produtoEntregue(e.itens);
+		const produto = produtoEntregue(e);
 		return pronta(
 			[
 				rico ? comImagem(topo, e.loja.icone) : texto(topo),
@@ -116,7 +108,7 @@ export function dmDaEntrega(cfg: ConfigEntregas, e: ParaEntregar, { teste = fals
 				separador(),
 				...(cfg.agradecimento ? [texto(preencher(cfg.agradecimento, v, 400))] : []),
 				...(acoes.length ? [linha(...acoes)] : []),
-				texto(teste ? '-# Isto é só um teste do painel, com dados de exemplo: nenhum cliente recebeu.' : `-# ${marcaDaEntrega(e.pedido)} · Não passe estes dados para ninguém.`),
+				texto(teste ? '-# Isto é só um teste do painel, com dados de exemplo: nenhum cliente recebeu.' : `-# ${marcaDaEntrega(e.id)}${e.conteudos.length ? ' · Não passe estes dados para ninguém.' : ''}`),
 			],
 			produto.files,
 		);
@@ -124,16 +116,11 @@ export function dmDaEntrega(cfg: ConfigEntregas, e: ParaEntregar, { teste = fals
 	return { completa: montar(true), simples: () => montar(false) };
 }
 
-/** Junta as linhas que cabem inteiras. */
-function encurtarLinhas(linhas: string[], max: number): string {
-	let t = '';
-	for (const l of linhas) if (t.length + l.length + 1 <= max) t += `${t ? '\n' : ''}${l}`;
-	return t;
-}
-
 // ---------- O feedback ----------
 
 export interface ParaAvaliar {
+	/** fbk_... */
+	id: string;
 	pedido: string;
 	produto: string;
 	usuario: Pick<User, 'displayName'>;
@@ -147,9 +134,9 @@ export function dmDoFeedback(cfg: ConfigFeedback, e: ParaAvaliar, { teste = fals
 		return pronta([
 			rico ? comImagem(corpo, e.loja.icone) : texto(corpo),
 			separador(),
-			texto(`📦 **Produto:** ${nomeSeguro(e.produto, 120)}`),
-			linha(botaoLink(cfg.botao, e.link), ...(cfg.parar ? [botao(`${ID_PVDM.parar}:${e.pedido}`, 'Parar os lembretes', { estilo: ButtonStyle.Secondary, desativado: teste })] : [])),
-			texto(teste ? '-# Isto é só um teste do painel: nenhum cliente recebeu.' : `-# ${marcaDoFeedback(e.pedido)}`),
+			texto(`📦 **Produto:** ${nomeSeguro(e.produto, 120)}\n🧾 **Pedido:** ${emCodigo(e.pedido, 90)}`),
+			linha(botaoLink(cfg.botao, e.link), ...(cfg.parar ? [botao(`${ID_PVDM.parar}:${e.id}`, 'Parar os lembretes', { estilo: ButtonStyle.Secondary, desativado: teste })] : [])),
+			texto(teste ? '-# Isto é só um teste do painel: nenhum cliente recebeu.' : `-# ${marcaDoFeedback(e.id)}`),
 		]);
 	};
 	return { completa: montar(true), simples: () => montar(false) };

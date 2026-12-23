@@ -93,8 +93,9 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Sistema de Compras | Compra escolhida, verificação de e-mail, ticket sem compra, pedido consultado pela equipe, produto entregue visto (nunca o conteúdo), falha nas compras, serviço de envio (o e-mail sai escondido, e o código nunca aparece) |
 | Integração com a Rei dos Nitros | Cliente identificado, cliente sem vinculação, cliente consultado pela equipe, falha na API, erro de autenticação, falha de sincronização, conexão e ajustes, comunicação com a API * (a credencial e o e-mail nunca aparecem) |
 | Reembolsos e garantias | Solicitação analisada (ticket, cliente, produto, resultado, regra e status), solicitação atualizada, chave PIX consultada, termos atualizados (a chave nunca aparece) |
-| Sistema de Entregas | Entrega na DM (nunca o conteúdo), entrega que falhou, cliente sem Discord ligado, entrega cancelada, reenvio da equipe, problema com a loja ou o site, ajustes |
-| Sistema de Feedback | Pedido de avaliação enviado, cliente avaliou, pedido que falhou, lembretes encerrados, problema com a loja ou o site, ajustes |
+| Sistema de Entregas | Entrega na DM (nunca o conteúdo), entrega que falhou, ação da equipe (liberar, reenviar, cancelar, formato), problema com o site, ajustes |
+| Sistema de Feedback | Pedido de avaliação enviado, cliente avaliou, pedido que falhou, lembretes encerrados, problema com o site, ajustes |
+| Notificações de restock | Quantos avisos saíram e falharam em cada reposição (nunca quem pediu), problema com o site, ajustes |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -175,14 +176,17 @@ No ticket, a IA acha a compra do cliente, conta os prazos e confere os **termos 
 
 Passo a passo e falhas: [`docs/reembolsos-e-garantias.md`](docs/reembolsos-e-garantias.md).
 
-### Sistema de Entregas e Sistema de Feedback
-Depois da compra, tudo na **DM do cliente** e em nenhum outro lugar. Em **Configurações**:
+### Restock, entregas e avaliações por DM
 
-- **Sistema de Entregas:** quando a loja entrega uma compra paga, o comprador recebe o produto na DM, com os botões de avaliar, de atendimento (abre um ticket com o pedido) e do pedido. Só vai para o Discord ligado à conta da loja. DM fechada vira uma falha para a equipe reenviar.
-- **Sistema de Feedback:** pede a avaliação depois da entrega e lembra a cada 5 horas até o cliente avaliar. Intervalo, máximo, primeira mensagem, texto e botão para parar são ajustáveis.
-- Os dois continuam de onde pararam depois de um reinício, sem repetir mensagem. O conteúdo entregue nunca fica no banco nem nos registros.
+Em `/painel` → **Configurações**. Os três seguem o contrato do site e só mandam mensagem na DM do cliente:
 
-Passo a passo: [`docs/entregas-e-feedback.md`](docs/entregas-e-feedback.md). O que o site precisa ter: [`docs/pedido-para-o-site.md`](docs/pedido-para-o-site.md).
+- **Notificações de restock:** avisa quem tocou em **AVISAR QUANDO VOLTAR** no site. Começa sozinho quando os **Pedidos do site** estão conectados; o botão aparece no site depois da primeira busca do bot.
+- **Sistema de Entregas:** manda o produto comprado, com os botões de avaliar, de atendimento (abre um ticket com o pedido) e do pedido. A equipe libera, reenvia, cancela e escolhe o formato de cada produto. Vem desligado.
+- **Sistema de Feedback:** pede a avaliação depois da DM da entrega e lembra a cada 5 horas até o cliente avaliar. Intervalo, máximo, primeira mensagem, texto e botão para parar são ajustáveis. Vem desligado e precisa das Entregas ligadas.
+
+O conteúdo entregue nunca fica no banco, nos registros nem nas telas da equipe. Um reinício no meio de um envio não gera uma segunda DM.
+
+Passo a passo: [`docs/entregas-e-feedback.md`](docs/entregas-e-feedback.md).
 
 ### Encomendas do site
 Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).

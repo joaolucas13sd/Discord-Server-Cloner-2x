@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lerPedido, type Pedido } from './evento';
@@ -21,22 +20,48 @@ export class ErroDosPedidos extends Error {
 	}
 }
 
+/** O que aconteceu com uma DM. `ok` só depois que o Discord devolveu a mensagem. */
+interface ResultadoDoEnvio {
+	id: string;
+	ok: boolean;
+	motivo?: string;
+	codigo?: number | string;
+}
 /** O que uso do módulo da loja (rdn-loja.mjs, copiado sem mudar nada: ele assina, tenta de novo e lê os erros). */
+export interface Loja {
+	saude(): Promise<unknown>;
+	pedidos(filtro: Record<string, unknown>): Promise<unknown>;
+	pedido(numero: string): Promise<unknown>;
+	vincular(numero: string, email: string, discordId: string): Promise<unknown>;
+	ticket(numero: string, ticketId: string, discordId: string): Promise<unknown>;
+	status(numero: string, status: string, atendente: Atendente, o: { nota?: string; comprovante?: string }): Promise<unknown>;
+	pix(numero: string, atendente: { id: string }, chave?: string): Promise<unknown>;
+	eventos(limite: number): Promise<unknown>;
+	confirmar(ids: string[]): Promise<unknown>;
+	reenviar(): Promise<unknown>;
+	teste(categoria: string, entrega: boolean): Promise<unknown>;
+	restockPegar(limite: number): Promise<unknown>;
+	restockResultado(resultados: ResultadoDoEnvio[]): Promise<unknown>;
+	restockSaude(): Promise<unknown>;
+	entregaPegar(limite: number): Promise<unknown>;
+	entregaResultado(resultados: (ResultadoDoEnvio & { discord_id?: string; mensagem_id?: string; canal_id?: string })[]): Promise<{ registrados: number; recusados: unknown[] }>;
+	entregas(filtro: Record<string, unknown>): Promise<unknown>;
+	entregaDetalhe(id: string): Promise<unknown>;
+	entregaLiberar(id: string, atendente: Atendente, o: { conteudo?: string; instrucoes?: string }): Promise<unknown>;
+	entregaReenviar(id: string, atendente: Atendente): Promise<unknown>;
+	entregaCancelar(id: string, atendente: Atendente, nota?: string): Promise<unknown>;
+	entregaFormatos(): Promise<unknown>;
+	entregaFormato(alvo: string, atendente: Atendente, dados: { formato: string; liberacao: 'automatica' | 'manual'; instrucoes?: string; link?: string } | { remover: true }): Promise<unknown>;
+	entregaSaude(): Promise<unknown>;
+	feedbackPegar(limite: number): Promise<unknown>;
+	feedbackConfirmar(ids: string[]): Promise<unknown>;
+	feedbackLembrete(id: string): Promise<unknown>;
+	feedbackEncerrar(id: string, motivo: string): Promise<unknown>;
+	feedbackAvaliacoes(avaliacoes: { id: string; pedido_id: string; produto_id: string | null; variante_id: string | null; criada_em: string }[]): Promise<unknown>;
+	feedbackSaude(): Promise<unknown>;
+}
 interface ModuloDaLoja {
-	assinar(segredo: string, id: string, momento: string, conteudo: string): string;
-	LojaRoblox: new (c: ConexaoDaLoja) => {
-		saude(): Promise<unknown>;
-		pedidos(filtro: Record<string, unknown>): Promise<unknown>;
-		pedido(numero: string): Promise<unknown>;
-		vincular(numero: string, email: string, discordId: string): Promise<unknown>;
-		ticket(numero: string, ticketId: string, discordId: string): Promise<unknown>;
-		status(numero: string, status: string, atendente: Atendente, o: { nota?: string; comprovante?: string }): Promise<unknown>;
-		pix(numero: string, atendente: { id: string }, chave?: string): Promise<unknown>;
-		eventos(limite: number): Promise<unknown>;
-		confirmar(ids: string[]): Promise<unknown>;
-		reenviar(): Promise<unknown>;
-		teste(categoria: string, entrega: boolean): Promise<unknown>;
-	};
+	LojaRoblox: new (c: ConexaoDaLoja) => Loja;
 }
 // O tsc troca import() por require() neste projeto, e o módulo da loja é ESM: assim o import() chega inteiro ao Node
 const importar = new Function('url', 'return import(url)') as (url: string) => Promise<ModuloDaLoja>;
@@ -44,7 +69,7 @@ let modulo: Promise<ModuloDaLoja> | null = null;
 const carregar = () => (modulo ??= importar(pathToFileURL(path.join(__dirname, 'rdn-loja.mjs')).href));
 
 /** Uma chamada pelo módulo da loja, com o erro num texto que a pessoa entende. */
-async function chamar<T>(c: ConexaoDaLoja, pedir: (loja: InstanceType<ModuloDaLoja['LojaRoblox']>) => Promise<T>): Promise<T> {
+export async function chamar<T>(c: ConexaoDaLoja, pedir: (loja: Loja) => Promise<T>): Promise<T> {
 	const { LojaRoblox } = await carregar();
 	try {
 		return await pedir(new LojaRoblox(c));
@@ -55,36 +80,8 @@ async function chamar<T>(c: ConexaoDaLoja, pedir: (loja: InstanceType<ModuloDaLo
 		if (status >= 500) throw new ErroDosPedidos(`a loja está com problema (erro ${status})`, 'rede');
 		if (status === 401) throw new ErroDosPedidos('a loja recusou o segredo: confira se é o mesmo BOT_SEGREDO do serviço de pedidos', 'assinatura');
 		const texto = typeof message === 'string' && message.trim() && message !== `Erro ${status}` ? message.trim().slice(0, 300) : status === 404 ? 'a loja não encontrou isso' : `a loja respondeu com o erro ${status}`;
-		throw new ErroDosPedidos(texto, typeof codigo === 'string' ? codigo.slice(0, 60) : `http_${status}`);
+		throw new ErroDosPedidos(texto, typeof codigo === 'string' ? codigo.slice(0, 60) : `http_${status}`, status);
 	}
-}
-
-/** Um POST em /v1/bot/<rota> com a mesma assinatura, para as rotas que o módulo da loja não tem. Uma tentativa só. */
-export async function chamarAssinado(c: ConexaoDaLoja, rota: string, dados: unknown): Promise<unknown> {
-	const { assinar } = await carregar();
-	const caminho = `/v1/bot/${rota}`;
-	const corpo = JSON.stringify(dados);
-	const id = `bot_${randomUUID()}`;
-	const momento = String(Math.floor(Date.now() / 1000));
-	let r: Response;
-	let resposta: { mensagem?: unknown; erro?: unknown } | null;
-	try {
-		r = await fetch(c.url + caminho, {
-			method: 'POST',
-			body: corpo,
-			headers: { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': momento, 'webhook-signature': assinar(c.segredo, id, momento, `POST ${caminho}\n${corpo}`) },
-			// Nunca sigo um redirecionamento: a assinatura iria junto
-			redirect: 'error',
-			signal: AbortSignal.timeout(10_000),
-		});
-		resposta = (await r.json().catch(() => null)) as typeof resposta;
-	} catch {
-		throw new ErroDosPedidos('o site não respondeu', 'rede');
-	}
-	if (r.ok && resposta) return resposta;
-	if (r.ok) throw new ErroDosPedidos('o site mandou uma resposta que não entendi', 'resposta', r.status);
-	const motivo = r.status === 401 ? 'o site recusou o segredo: confira se é o mesmo BOT_SEGREDO do serviço de pedidos' : typeof resposta?.mensagem === 'string' ? resposta.mensagem.trim().slice(0, 300) : `o site respondeu com o erro ${r.status}`;
-	throw new ErroDosPedidos(motivo, typeof resposta?.erro === 'string' ? resposta.erro.slice(0, 60) : `http_${r.status}`, r.status);
 }
 
 const varios = (v: unknown): Pedido[] => (Array.isArray(v) ? v : v ? [v] : []).flatMap((x) => lerPedido(x) ?? []);

@@ -1,62 +1,69 @@
-# Sistema de Entregas e Sistema de Feedback
+# Restock, entregas e avaliações por DM
 
-Dois sistemas que trabalham juntos depois da compra. Tudo o que o cliente recebe vai **só para a DM dele**: nunca para um canal, um ticket ou um e-mail.
+Três sistemas que seguem o contrato do site (`CONTRATO-BOT.md`). O site decide **o que** sai e **para quem**; o bot manda a DM e conta o resultado. Tudo vai **só para a DM do cliente**: nunca para um canal, um ticket ou um e-mail.
 
-- **Sistema de Entregas:** quando a loja registra a entrega de uma compra paga, o cliente recebe o produto na DM.
-- **Sistema de Feedback:** depois da entrega, o cliente recebe um pedido de avaliação e lembretes até avaliar.
+| Sistema | O que faz | Vem ligado? |
+|---|---|---|
+| **Notificações de restock** | Avisa quem tocou em **AVISAR QUANDO VOLTAR** no site | Sim: começa quando os Pedidos do site estão conectados |
+| **Sistema de Entregas** | Manda o produto comprado | Não |
+| **Sistema de Feedback** | Pede a avaliação depois da entrega e lembra até o cliente avaliar | Não |
 
-Os dois ficam em `/painel` → **Configurações** e vêm **desligados**.
+Os três ficam em `/painel` → **Configurações**.
 
 ## Ligar
 
-1. **Loja da Ereemby conectada**, com a chave que tem `orders:read` e `customers:read`. Sem `customers:read` a loja não informa o Discord do cliente, e todas as compras ficam em **Clientes sem Discord ligado**.
-2. **Configurações → Sistema de Entregas → Ligar.** Valem as compras pagas a partir desse momento. As antigas nunca são enviadas.
-3. **Configurações → Sistema de Feedback → Ligar.** Ele precisa saber quem já avaliou: usa o mesmo aviso dos **Feedbacks do site** (Automações). Sem isso, ele não liga.
-4. Escolha o **Canal de registros** de cada um. Deixe visível só para a equipe.
-
-Só um servidor por vez pode ligar cada sistema, porque a loja é uma só.
-
-## Para quem vai a entrega
-
-O bot usa o Discord que o cliente **ligou à conta da loja**. Nome de usuário, e-mail ou um ID digitado nunca valem. Com **Conferir no site** ligado e a integração Rei dos Nitros ativa, o pedido também precisa estar na conta daquele Discord no site.
-
-| Situação | O que acontece |
-|---|---|
-| Sem Discord ligado | Não envia. Avisa a equipe e confere de novo por 60 dias: se o cliente ligar, recebe |
-| A loja e o site mostram contas diferentes | Não envia para nenhuma |
-| DM fechada | Marca como **falha**, avisa a equipe e não insiste. Depois que o cliente abrir a DM, use **Reenviar** |
-| Discord, loja ou site fora do ar | Espera e tenta de novo |
-| Pedido devolvido ou cancelado | Cancela a entrega e os lembretes |
-| Um item ainda sem entrega | Espera a compra inteira |
+1. No arquivo `.env` do bot (ou nas variáveis da hospedagem), `LOJA_URL` e `BOT_SEGREDO`, o mesmo segredo que está no site.
+2. **Configurações → Pedidos do site**, no servidor que vai receber. Os três sistemas funcionam nesse servidor.
+3. O restock já começa. O botão **AVISAR QUANDO VOLTAR** aparece no site depois da primeira busca do bot, e some se ele ficar 3 dias sem buscar.
+4. **Configurações → Sistema de Entregas → Ligar.** Compras pagas antes da primeira busca não são enviadas. Se você desligar e ligar de novo, o que ficou esperando no site também sai.
+5. **Configurações → Sistema de Feedback → Ligar.** Precisa das Entregas ligadas: o site só libera a avaliação depois que a DM da entrega chega.
+6. Escolha o **Canal de registros** de cada um e deixe visível só para a equipe.
 
 ## Sem repetir
 
-Existe um registro por pedido no banco do bot. Antes de cada envio ele anota que começou. Se o bot cair no meio, procura a mensagem na DM do cliente antes de mandar outra. Só uma pessoa da equipe consegue mandar a mesma entrega duas vezes, com confirmação.
+Cada aviso, entrega ou pedido de avaliação tem um ID do site. O bot anota no disco que começou, manda e anota o resultado. Se cair no meio, procura a mensagem na DM antes de mandar outra. Se o site não recebeu a confirmação, o bot confirma de novo sem mandar nada. Os IDs saem depois de 90 dias.
 
-## O conteúdo entregue
+| Situação | O que acontece |
+|---|---|
+| DM fechada, cliente fora do servidor ou conta que não existe | Conta o motivo ao site e não insiste |
+| Discord fora do ar | Conta como `temporario`: o site devolve depois |
+| Site fora do ar | Nada sai. O bot tenta de novo e avisa nos registros na terceira falha seguida |
+| Link que não é da loja | Não manda, e a falha aparece no painel |
 
-A conta, a chave ou o link ficam **só na loja**. O bot lê na hora de mandar e não guarda no banco, nos registros nem na confirmação ao site. Nenhuma tela da equipe mostra o conteúdo.
+## Restock
 
-## Formatos
+A cada 30 segundos o bot reserva os avisos prontos e manda um de cada vez. Em **Envio** você muda a pausa entre as DMs e os outros sites aceitos nos links. Em **Mensagem**, o texto, o botão e as imagens.
 
-O bot reconhece **código ou key**, **conta**, **assinatura**, **arquivo digital** e **outro produto** pelo nome, pela categoria e pelo que foi entregue. Cada formato tem suas instruções, que você muda em **Mensagem**. Para escolher o formato de um produto, abra um pedido dele em **Ver entregas**.
+O painel mostra quantos esperam, quantos estão na fila, os enviados e as falhas, contados pelo site. Os mesmos números aparecem em **Pedidos do site**. Os registros mostram só quantidades: quem pediu o aviso nunca aparece junto do produto.
 
-Uma entrega grande vai num arquivo `entrega.txt`. Um link `https://` também vira botão. Para criar um formato novo, basta uma linha em `src/posvenda/formatos.ts`.
+## Entregas
 
-**Entrega manual:** o produto sai quando alguém registra a entrega na loja. Se o site tiver a rota descrita abaixo, ele também pode segurar um pedido com `liberado: false`.
+Só recebe quem ligou o Discord à conta do site, com o e-mail do Discord confirmado. Os outros continuam recebendo o produto no site.
 
-## Lembretes
+Em **Ver entregas** a equipe procura um pedido e pode:
 
-- A primeira mensagem sai depois da entrega; os lembretes, a cada **5 horas** (de 1 a 720).
-- O máximo por pedido é **sem limite** enquanto o cliente não avaliar. Você pode pôr um número.
-- Antes de cada lembrete o bot confere a avaliação, o pagamento e o Discord. Se não conseguir conferir, não manda.
-- **Botão para parar os lembretes:** opcional. O cliente encerra os lembretes daquele pedido.
-- **O botão de avaliar** abre o pedido em **Minhas compras**, onde o site recebe as avaliações hoje. A opção **página do produto** só serve quando essa página tiver a seção de avaliações.
+- **Liberar** uma entrega que espera preparação, com o conteúdo e as instruções. Robux e Gamepass não: a confirmação sai sozinha quando o pedido fica **entregue** em **Pedidos do site**.
+- **Reenviar** uma que falhou, depois que o cliente abrir a DM ou entrar no servidor.
+- **Cancelar** a entrega por DM. O pagamento não muda.
+- Escolher o **Formato do produto**, se ele sai sozinho ou só com a liberação da equipe, e as instruções.
 
-O Discord limita bots que mandam muitas DMs repetidas e pode bloquear a abertura de novas conversas. O bot manda devagar, mas um máximo de lembretes e o botão para parar diminuem bastante esse risco.
+**O conteúdo entregue** (a conta, a chave, o link) vem do site na hora e vai direto para a DM. O bot não guarda no banco, nos registros nem em nenhuma tela. Uma entrega grande vai num arquivo `entrega.txt`.
 
-## O que o site precisa ter
+## Avaliações
 
-Sem nada disto os dois sistemas já funcionam com a loja da Ereemby. As rotas servem para o site segurar entregas, confirmar avaliações e receber o resultado de cada envio. Enquanto elas não existem, o bot guarda os resultados por 30 dias e manda quando elas aparecerem. Depois que o site responde pela primeira vez, uma falha dele segura os envios. Para o bot procurar as rotas de novo, desligue e ligue o sistema.
+- A primeira mensagem sai depois da DM da entrega; os lembretes, a cada **5 horas** (de 1 a 720).
+- Antes de cada um o bot pergunta ao site se ainda pode. Avaliou, cancelou ou devolveu: para.
+- O bot repassa ao site as avaliações que a loja manda para ele. Se faltar algo, o aviso do site aparece no painel.
+- O máximo por pedido é **sem limite** enquanto o cliente não avaliar. O Discord limita bots que mandam muitas DMs repetidas: um máximo de 3 a 5 e o **botão para parar** diminuem bastante esse risco.
 
-O pedido pronto para o site, com os formatos e um exemplo de assinatura, está em [`pedido-para-o-site.md`](pedido-para-o-site.md).
+## Rotas usadas
+
+Todas em `LOJA_URL`, assinadas com o `BOT_SEGREDO` pelo `src/pedidos/rdn-loja.mjs`.
+
+| Sistema | Rotas (`/v1/bot/...`) |
+|---|---|
+| Restock | `restock/pegar`, `restock/resultado`, `restock/saude` |
+| Entregas | `entrega/pegar`, `resultado`, `lista`, `detalhe`, `liberar`, `reenviar`, `cancelar`, `formatos`, `formato`, `saude` |
+| Feedback | `feedback/pegar`, `confirmar`, `lembrete`, `encerrar`, `avaliacoes`, `saude` |
+
+O contrato não descreve os campos das respostas de `lista`, `detalhe`, `formatos` e `saude`. O painel lê os nomes mais prováveis, e um número que ele não reconhece aparece como "o site não informou".

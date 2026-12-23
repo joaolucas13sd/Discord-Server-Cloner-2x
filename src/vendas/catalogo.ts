@@ -179,3 +179,18 @@ export async function dadosDaLojaJa(): Promise<DadosDaLoja> {
 	if (guardado) return paraMostrar(guardado);
 	return paraMostrar(await Promise.race([buscando, new Promise<undefined>((r) => setTimeout(() => r(undefined), ESPERA_CURTA).unref?.())]));
 }
+
+/** O link é https:// e leva para a loja (ou para um destes outros sites)? Lança quando não sei o endereço da loja agora. */
+export async function linkDaLoja(link: string, outros: readonly string[] = []): Promise<boolean> {
+	let u: URL;
+	try {
+		u = new URL(link);
+	} catch {
+		return false;
+	}
+	if (u.protocol !== 'https:' || u.username || u.password || !linkValido(u.href)) return false;
+	const { site } = await dadosDaLoja();
+	if ([...(site ? [new URL(site).hostname] : []), ...outros].some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`))) return true;
+	if (!site) throw new Error('não consegui conferir o endereço da loja');
+	return false;
+}

@@ -95,15 +95,7 @@ export function receberNesteServidor(guildId: string) {
 	esquecer();
 }
 
-export class ErroDaFila extends Error {
-	/** `codigo`: o que o Worker disse, quando ele respondeu com um motivo que o módulo entende. */
-	constructor(
-		mensagem: string,
-		readonly codigo: string | null = null,
-	) {
-		super(mensagem);
-	}
-}
+export class ErroDaFila extends Error {}
 
 async function pedir(c: Conexao, rota: string, corpo?: unknown): Promise<Record<string, unknown>> {
 	let r: Response;
@@ -121,17 +113,10 @@ async function pedir(c: Conexao, rota: string, corpo?: unknown): Promise<Record<
 	if (r.status === 401 || r.status === 403) throw new ErroDaFila('o Worker recusou o segredo: confira se é o mesmo SEGREDO_BOT gravado na Cloudflare');
 	if (r.status === 404 || r.status === 405) throw new ErroDaFila('esse Worker ainda é o antigo: publique o worker.js novo (tools/worker-pedidos)');
 	if (r.status === 503) throw new ErroDaFila('falta o banco D1 ou o SEGREDO_BOT (32 caracteres ou mais) no Worker');
+	if (!r.ok) throw new ErroDaFila(`o Worker do site respondeu com o erro ${r.status}`);
 	const j = await r.json().catch(() => null);
-	if (!r.ok) throw new ErroDaFila(`o Worker do site respondeu com o erro ${r.status}`, typeof j?.codigo === 'string' ? j.codigo : null);
 	if (!j || typeof j !== 'object') throw new ErroDaFila('o Worker do site mandou uma resposta que não entendi');
 	return j as Record<string, unknown>;
-}
-
-/** Um pedido ao Worker, para os módulos que têm rotas próprias nele (corpo = POST). */
-export async function pedirAoSite(rota: string, corpo?: unknown): Promise<Record<string, unknown>> {
-	const c = conexaoDoSite();
-	if (!c) throw new ErroDaFila('falta conectar o site (Encomendas → Conexão com o site)');
-	return pedir(c, rota, corpo);
 }
 
 /** Confere o endereço e o segredo sem marcar nada como lido (null = tudo certo). */

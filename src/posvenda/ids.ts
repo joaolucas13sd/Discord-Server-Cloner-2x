@@ -2,15 +2,16 @@
 export const ID_EDM = {
 	inicio: 'pve:inicio',
 	ligar: 'pve:ligar',
-	conferir: 'pve:conferir',
-	/** + ":<filtro>:<página>" */
+	/** + ":<filtro>" */
 	lista: 'pve:lista',
-	/** O menu da lista abre um pedido */
+	procurar: 'pve:procurar',
+	/** O menu da lista abre uma entrega */
 	abrir: 'pve:abrir',
-	/** + ":<pedido>" */
+	/** + ":<entrega>" */
 	pedido: 'pve:pedido',
 	reenviar: 'pve:reenviar',
-	reenviarSim: 'pve:reenviarsim',
+	liberar: 'pve:liberar',
+	cancelar: 'pve:cancelar',
 	formato: 'pve:formato',
 	mensagem: 'pve:mensagem',
 	editar: 'pve:editar',
@@ -22,7 +23,7 @@ export const ID_EDM = {
 	alternarBotao: 'pve:alternar',
 	nomesDosBotoes: 'pve:nomes',
 	opcaoDoTicket: 'pve:opcao',
-	/** Formulários: + ":<mensagem|botoes|instrucoes>[:<formato>]" */
+	/** Formulários: + ":<qual>[:<formato|entrega>]" */
 	modal: 'pve:m',
 } as const;
 
@@ -31,7 +32,6 @@ export const ID_FBK = {
 	ligar: 'pvf:ligar',
 	lembretes: 'pvf:lembretes',
 	primeira: 'pvf:primeira',
-	destino: 'pvf:destino',
 	parar: 'pvf:parar',
 	mensagem: 'pvf:mensagem',
 	testar: 'pvf:testar',
@@ -41,7 +41,7 @@ export const ID_FBK = {
 	modal: 'pvf:m',
 } as const;
 
-/** Os botões das DMs do cliente: + ":<pedido>". Conferem se quem clicou é o dono do pedido. */
+/** Os botões das DMs do cliente: + ":<entrega>" (ou o pedido de avaliação). Conferem se quem clicou é o dono. */
 export const ID_PVDM = {
 	ticket: 'pvdm:ticket',
 	pedido: 'pvdm:pedido',

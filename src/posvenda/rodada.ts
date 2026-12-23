@@ -1,72 +1,69 @@
 import type { Client, Guild } from 'discord.js';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
-import { ErroDaLoja } from '../loja/ereemby';
+import { conexaoDosPedidos, servidorDosPedidos } from '../pedidos/dados';
 import { servidorPronto } from '../util/discord';
 import { explicarErro } from '../util/validacao';
-import { limparFila, mudarFila, servidorDasEntregas, servidorDoFeedback } from './dados';
-import { mandarEntregas, ritmo } from './entregas';
-import { abrirCiclos, consultarPendentes, lerAvaliacoes, mandarLembretes, pararQuemAvaliou } from './feedback';
-import { avisarEntregas, avisarFeedback, lerLoja, olharPedidos } from './pedidos';
-import { esquecerSite, mandarResultados } from './site';
+import { limparMemoria, listarCiclos, servidorDasEntregas, servidorDoFeedback, verMemoria } from './dados';
+import { contarEntregas, mandarEntregas, ritmo } from './entregas';
+import { contarEncerrados, esquecerSinal, lerNovidades, mandarLembretes, repassarAvaliacoes } from './feedback';
+import { avisarEntregas, avisarFeedback } from './registros';
 
-/**
- * O relógio do depois da compra. Uma rodada de cada vez, com passos que falham cada um por si: a loja fora do ar não
- * impede de contar os resultados ao site, e um lembrete com problema não segura uma entrega.
- */
+/** O relógio do depois da compra. Uma rodada de cada vez; um lembrete com problema não segura uma entrega. */
 
-export type Passo = 'loja' | 'entregas' | 'avaliacoes' | 'site';
-const NOME: Record<Passo, string> = { loja: 'A leitura da loja', entregas: 'O envio das entregas', avaliacoes: 'O envio dos pedidos de avaliação', site: 'A conversa com o site' };
+export type Passo = 'entregas' | 'avaliacoes';
+const NOME: Record<Passo, string> = { entregas: 'O envio das entregas', avaliacoes: 'O envio dos pedidos de avaliação' };
 const falhas = new Map<Passo, { vezes: number; em: number; motivo: string }>();
-export const falhaDaPosVenda = (...passos: Passo[]) => passos.map((p) => falhas.get(p)).find((f) => !!f) ?? null;
+export const falhaDaPosVenda = (p: Passo) => falhas.get(p) ?? null;
 
 let cliente: Client<true> | null = null;
 let relogio: NodeJS.Timeout | undefined;
 /** Muda quando o serviço para: a rodada antiga percebe e não manda mais nada. */
 let geracao = 0;
 let andando: Promise<void> | null = null;
+let proximoFeedback = 0;
 
-async function passo(qual: Passo, avisar: ((titulo: string, cor: number, motivo?: string) => void)[], fazer: () => Promise<void>) {
+async function passo(guild: Guild, qual: Passo, fazer: () => Promise<void>) {
+	const avisar = qual === 'entregas' ? avisarEntregas : avisarFeedback;
 	const antes = falhas.get(qual)?.vezes ?? 0;
 	try {
 		await fazer();
 		falhas.delete(qual);
-		if (antes >= 3) for (const f of avisar) f(`${NOME[qual]} voltou ao normal`, COR_DO_LOG.bom);
+		if (antes >= 3) avisar(guild, 'integracao', { titulo: `${NOME[qual]} voltou ao normal`, cor: COR_DO_LOG.bom });
 	} catch (e) {
-		const motivo = e instanceof ErroDaLoja ? e.message : explicarErro(e);
+		const motivo = explicarErro(e);
 		falhas.set(qual, { vezes: antes + 1, em: Date.now(), motivo });
 		// Uma falha passageira não vira registro: só na terceira seguida
-		if (antes === 2) for (const f of avisar) f(`${NOME[qual]} está com problema`, COR_DO_LOG.ruim, motivo);
+		if (antes === 2) avisar(guild, 'integracao', { titulo: `${NOME[qual]} está com problema`, cor: COR_DO_LOG.ruim, linhas: [['Motivo', escrito(motivo)], ['O que acontece', 'Continuo tentando: nada se perde.']] });
 	}
 }
 
 async function rodar(client: Client<true>): Promise<void> {
-	const daEntrega = servidorPronto(client, servidorDasEntregas());
-	const doFeedback = servidorPronto(client, servidorDoFeedback());
-	const guild = daEntrega ?? doFeedback;
+	const guild = conexaoDosPedidos() ? servidorPronto(client, servidorDosPedidos()) : undefined;
 	if (!guild) return;
 	const vez = geracao;
 	const continua = () => vez === geracao;
-	const para = (g: Guild | undefined, f: typeof avisarEntregas) => (g ? [(titulo: string, cor: number, motivo?: string) => f(g, 'integracao', { titulo, cor, linhas: motivo ? [['Motivo', escrito(motivo)], ['O que acontece', 'Continuo tentando: nada se perde.']] : [] })] : []);
-	const [a, b] = [para(daEntrega, avisarEntregas), para(doFeedback, avisarFeedback)];
-	await passo('loja', a.length ? a : b, async () => {
-		await lerLoja();
-		await olharPedidos(guild);
-	});
-	if (daEntrega && continua()) await passo('entregas', a, () => mandarEntregas(client, daEntrega, continua));
-	if (doFeedback && continua())
-		await passo('avaliacoes', b, async () => {
-			// Sem saber quem já avaliou, nenhuma DM sai: um erro aqui para o passo inteiro
-			await lerAvaliacoes(doFeedback);
-			pararQuemAvaliou(doFeedback);
-			await consultarPendentes(doFeedback);
-			abrirCiclos(doFeedback);
-			await mandarLembretes(client, doFeedback, continua);
+	// Mesmo desligado, o que já saiu precisa ser contado: senão o site acha que não chegou
+	if (servidorDasEntregas() || Object.values(verMemoria().entregas).some((e) => e.contar))
+		await passo(guild, 'entregas', async () => {
+			await contarEntregas(guild);
+			if (servidorDasEntregas()) await mandarEntregas(client, guild, continua);
 		});
-	if (continua()) await passo('site', a.length ? a : b, () => mandarResultados(guild.id));
-	limparFila();
+	if (!continua() || Date.now() < proximoFeedback) return;
+	proximoFeedback = Date.now() + ritmo.feedback;
+	if (servidorDoFeedback() || listarCiclos().some((c) => c.encerrar))
+		await passo(guild, 'avaliacoes', async () => {
+			await contarEncerrados();
+			if (!servidorDoFeedback()) return;
+			// Primeiro o site fica sabendo de quem já avaliou; um erro aqui para o passo inteiro, e nenhuma DM sai
+			await repassarAvaliacoes();
+			await lerNovidades(guild);
+			await mandarLembretes(client, guild, continua);
+			await contarEncerrados();
+		});
+	limparMemoria();
 }
 
-/** Duas rodadas nunca andam juntas: é o que impede dois envios do mesmo pedido. */
+/** Duas rodadas nunca andam juntas: é o que impede dois envios da mesma entrega. */
 export function rodadaDaPosVenda(client = cliente): Promise<void> {
 	if (!client) return Promise.resolve();
 	return (andando ??= rodar(client)
@@ -74,18 +71,16 @@ export function rodadaDaPosVenda(client = cliente): Promise<void> {
 		.finally(() => void (andando = null)));
 }
 
-/** Chamado antes de ligar um dos dois: procuro as rotas do site de novo e, se nenhum estava ligado, a leitura da loja começa agora. */
+/** Ligaram um dos dois: o que falhou antes não conta mais, e as avaliações rodam já. */
 export function comecarDeAgora() {
 	falhas.clear();
-	esquecerSite();
-	mudarFila((d) => void (d.siteResponde = false));
-	if (servidorDasEntregas() || servidorDoFeedback()) return;
-	// As avaliações eu continuo de onde parei: quem avaliou enquanto estava desligado não recebe lembrete
-	mudarFila((d) => void (d.marca = new Date(Date.now()).toISOString()));
+	esquecerSinal();
+	proximoFeedback = 0;
 }
 
 export function iniciarPosVenda(client: Client<true>) {
 	pararPosVenda();
+	comecarDeAgora();
 	cliente = client;
 	relogio = setInterval(() => void rodadaDaPosVenda(), ritmo.rodada);
 	relogio.unref();
