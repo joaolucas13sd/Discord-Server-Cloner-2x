@@ -48,6 +48,8 @@ export interface OpcaoDeTicket {
 	boasVindas: string;
 	/** Marcar os cargos que atendem quando o ticket abre (com a IA ligada, só quando ela chamar). */
 	marcarEquipe: boolean;
+	/** O cliente escolhe o pedido de Gamepass do site antes de abrir (src/pedidos/ticket.ts). */
+	gamepass?: boolean;
 }
 
 export type ImagemDoPainel = { url: string } | { arquivo: string; nome: string } | null;

@@ -19,6 +19,7 @@ import { iniciarAlteracoes, pararAlteracoes } from './logs/alteracoes';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
+import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
 import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { iniciarPremios, pararPremios } from './premios/loja';
 import { iniciarFila, pararFila } from './site/fila';
@@ -68,6 +69,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'E-mails e códigos', iniciar: iniciarEmails, parar: pararEmails },
 	{ nome: 'Encomendas do site', iniciar: iniciarEncomendas, parar: pararEncomendas },
 	{ nome: 'Prêmios', iniciar: iniciarPremios, parar: pararPremios },
+	{ nome: 'Pedidos do site', iniciar: iniciarPedidos, parar: pararPedidos },
 	// Depois de quem recebe: busca no Worker o que o site mandou
 	{ nome: 'Fila do site', iniciar: iniciarFila, parar: pararFila },
 	// Com o token do segundo bot no .env, confiro ele em segundo plano; e retomo as DMs que faltaram

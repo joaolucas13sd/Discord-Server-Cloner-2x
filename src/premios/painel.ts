@@ -4,6 +4,7 @@ import { icone } from '../emojis';
 import { escrito } from '../logs/registrar';
 import { ErroDaLoja, buscarCatalogo, formatarPreco, lojaConfigurada } from '../loja/ereemby';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
+import { estaLigado, recebeAqui } from '../pedidos/dados';
 import { ehDonoDoBot, podeUsar } from '../permissoes';
 import { COR_ATENCAO, botao, campo, canalDeTexto, container, encurtar, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { ErroDoPremio, SEM_MUDANCA, canaisDosPremios, daqui, definirCanal, premios, transacao, type CanalDosPremios, type Chave, type StatusDaChave } from './banco';
@@ -40,6 +41,8 @@ function oQueFalta(guild: Guild): string[] {
 		...(lojaConfigurada() ? [] : ['conectar a loja em Produtos → Conectar loja']),
 		...(usados.length ? [] : ['escolher o produto da loja de pelo menos um dos dois']),
 		...usados.flatMap((t) => problemaDoCanalDePremios(guild, t) ?? []),
+		// A loja já manda essas compras e guarda o status: com os dois ligados, o mesmo prêmio seria pago duas vezes
+		...usados.filter((t) => recebeAqui(guild.id) && estaLigado(guild.id, t === 'pix' ? 'raspadinha' : 'roleta')).map((t) => `desligar os avisos de ${NOME_DO_PRODUTO[t]} em Pedidos do site: a loja já cuida desses prêmios por lá`),
 	];
 }
 

@@ -21,6 +21,7 @@ import { baseAtualizando, baseDoSite } from '../ia/conhecimento';
 import { CAMPOS_DA_MEMORIA, MAX_PERMANENTE, MAX_VERSOES, lerMemoria, textoPermanente, type CampoDaMemoria } from '../ia/memoria';
 import { MAX_CANAIS_DUVIDAS, MAX_ESTILO, MAX_EXEMPLO, MAX_INFORMACAO, MAX_PROBLEMA, MAX_SOLUCAO, respondeTodas, usoDeHoje, verIa, type Licao } from '../ia/dados';
 import { ID_PAINEL } from '../painel/ids';
+import { recebeAqui } from '../pedidos/dados';
 import { cargosDeSuporte } from '../permissoes';
 import { ENVIAR, avisoDoCanal } from '../util/canais';
 import {
@@ -371,6 +372,15 @@ export function telaDaOpcao(guild: Guild, painelId: string, opcaoId: string, avi
 			`${icone('notificar')} **Marcar a equipe**\n-# ${o.marcarEquipe ? (o.ia ? 'Marca quem atende quando a IA chama a equipe' : 'Marca quem atende quando o ticket abre') : 'Não marca ninguém (a equipe vê pelo canal)'}`,
 			alternar(idO('marcar', painelId, opcaoId), o.marcarEquipe),
 		),
+		// Só aparece para quem conectou o serviço de pedidos (ou já tinha ligado)
+		...(recebeAqui(guild.id) || o.gamepass
+			? [
+					secao(
+						`${icone('jogo')} **Pedido de Gamepass**\n-# ${o.gamepass ? `O cliente escolhe o pedido do site antes de abrir, no lugar do formulário${recebeAqui(guild.id) ? '' : ' (a loja não está conectada: abre como um ticket comum)'}` : 'Abre como um ticket comum'}`,
+						alternar(idO('gamepass', painelId, opcaoId), !!o.gamepass),
+					),
+				]
+			: []),
 	);
 	return painel(
 		container(itens, cor()),

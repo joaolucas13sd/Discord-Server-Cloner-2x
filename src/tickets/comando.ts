@@ -21,6 +21,8 @@ import { atualizarBase, baseDoSite } from '../ia/conhecimento';
 import { CAMPOS_DA_MEMORIA, mudarMemoria, restaurarMemoria, textoPermanente } from '../ia/memoria';
 import { MAX_EXEMPLO, MAX_EXEMPLOS, MAX_LICOES, MAX_ESTILO, MAX_INFORMACAO, contarPedido, dentroDoLimiteDiario, lerIa, novoIdDeLicao, salvarIa, verIa } from '../ia/dados';
 import { registrarEvento, type Registro } from '../logs/registrar';
+import { recebeAqui } from '../pedidos/dados';
+import { telaDosPedidos } from '../pedidos/ticket';
 import { ehDonoDoBot } from '../permissoes';
 import {
 	FLAGS_PAINEL,
@@ -235,6 +237,15 @@ async function pedirAbertura(i: ButtonInteraction<'cached'> | StringSelectMenuIn
 	if (!p || !o) return avisar(soParaVoce(aviso('essa opção não existe mais: avise a equipe')));
 	const problema = problemaParaAbrir(i.guild, i.user.id);
 	if (problema) return avisar(soParaVoce(aviso(`não dá para abrir um ticket: ${problema}`)));
+	if (o.gamepass && recebeAqui(i.guildId)) {
+		// Primeiro o pedido: a loja pode demorar, então respondo antes de perguntar a ela
+		if (pelaLista) {
+			await i.update(painelSemEscolha(i.guild, p));
+			return i.followUp({ ...(await telaDosPedidos(i.member, p.id, o.id)), flags: FLAGS_PAINEL_NOVO });
+		}
+		await i.deferReply({ flags: MessageFlags.Ephemeral });
+		return i.editReply({ ...(await telaDosPedidos(i.member, p.id, o.id)), flags: FLAGS_PAINEL });
+	}
 	if (o.perguntas.length) return i.showModal(modalDeAbertura(p, o));
 	if (pelaLista) {
 		await i.update(painelSemEscolha(i.guild, p));
@@ -923,6 +934,10 @@ async function tratarOpcao(i: Componente, acao: string, painelId: string, opcaoI
 		case 'marcar':
 			return mudar((x) => {
 				x.marcarEquipe = !x.marcarEquipe;
+			});
+		case 'gamepass':
+			return mudar((x) => {
+				x.gamepass = !x.gamepass;
 			});
 		case 'subir':
 		case 'descer':

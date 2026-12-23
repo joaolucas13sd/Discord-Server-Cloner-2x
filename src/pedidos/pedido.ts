@@ -1,0 +1,260 @@
+import { MessageFlags, ModalBuilder, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
+import { icone } from '../emojis';
+import { escrito, registrarEvento } from '../logs/registrar';
+import { ehSuporte, podeUsar } from '../permissoes';
+import { podePagar } from '../premios/pagamentos';
+import { assumirTicket, ehDaEquipe } from '../tickets/atendimento';
+import { acharOpcao, acharPainel, verTickets, type DadosTickets } from '../tickets/dados';
+import { botao, campo, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
+import { api, type ConexaoDaLoja } from './api';
+import { ICONE_DO_CANAL, NOME_DO_CANAL, botoesDeStatus, camposDoPedido, corDoPedido, segundos } from './canal';
+import { conexaoDosPedidos, guardarPedido, lerGuardado, pedidoDoTicket, premiosCuidam, recebeAqui } from './dados';
+import { CATEGORIAS, NOME_DO_STATUS, categoriaDoNumero, ehCategoria, ehConclusao, ehPremio, numeroValido, proximosStatus, type Categoria, type Pedido } from './evento';
+import { ID_PLJ, ID_PLP } from './ids';
+import { atualizarCartao, textoDoErro } from './ticket';
+
+/**
+ * Um pedido nas mãos da equipe: ver, mudar o status e consultar a chave Pix. A loja confia em quem o bot
+ * diz que é o atendente, então o cargo é conferido aqui antes de cada chamada. Nada se conclui sozinho.
+ */
+
+const bom = (t: string) => `${icone('sucesso')} ${t}`;
+const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.test(t) ? '' : '.'}`;
+const SEM_CARGO = () => `${icone('cadeado')} Você não tem o cargo para mexer nesse pedido.`;
+
+/** Robux e Gamepass são da equipe; prêmio em dinheiro ou Robux, só de quem cuida dos pagamentos. */
+function podeMexer(member: GuildMember, categoria: Categoria, canalId: string | null): boolean {
+	if (ehPremio(categoria)) return podePagar(member);
+	if (podeUsar(member, 'pedidos') || ehSuporte(member)) return true;
+	if (categoria !== 'gamepass' || !canalId || !pedidoDoTicket(canalId)) return false;
+	const d = verTickets(member.guild.id) as DadosTickets | undefined;
+	const t = d?.abertos[canalId];
+	return !!t && ehDaEquipe(member, acharOpcao(acharPainel(d!, t.painelId), t.opcaoId));
+}
+const podeVer = (member: GuildMember, categoria: Categoria) => podeUsar(member, 'pedidos') || podeMexer(member, categoria, null);
+export const podeVerAlgum = (member: GuildMember) => CATEGORIAS.some((c) => podeVer(member, c));
+
+const daLoja = async (c: ConexaoDaLoja, numero: string): Promise<Pedido | null> => (await api.pedido(c, numero)).find((p) => p.numero === numero || p.idLoja === numero) ?? null;
+
+function painelDoPedido(member: GuildMember, p: Pedido, aviso?: string): Painel {
+	const mexe = podeMexer(member, p.categoria, null);
+	const outro = premiosCuidam(p.categoria);
+	const botoes = mexe && !outro ? botoesDeStatus(p, 'p') : [];
+	const ticket = lerGuardado(p.numero)?.ticket;
+	return painel(
+		container(
+			[
+				texto([`## ${icone(ICONE_DO_CANAL[p.categoria])} ${NOME_DO_CANAL[p.categoria]} · #${p.numero}`, ...(aviso ? [aviso] : [])].join('\n')),
+				separador(),
+				texto(camposDoPedido(p, p.pagoEm ?? p.criadoEm ?? undefined)),
+				...(ticket ? [texto(`${icone('ticket')} **Ticket:** <#${ticket.canalId}>`)] : []),
+				...(outro ? [texto(`-# ${icone('info')} O módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá, para ninguém pagar duas vezes.`)] : []),
+				...(p.categoria === 'gamepass' && p.status === 'aguardando_ticket' ? [texto(`-# ${icone('info')} Esperando o cliente abrir o ticket de Gamepass.`)] : []),
+			],
+			corDoPedido(p),
+		),
+		...(botoes.length ? [linha(...botoes)] : []),
+		linha(
+			...(p.categoria === 'raspadinha' && mexe ? [botao(`${ID_PLP.pix}:${p.numero}`, 'Ver chave Pix', { emoji: icone('chave') }), botao(`${ID_PLP.corrigir}:${p.numero}`, 'Corrigir chave', { emoji: icone('editar') })] : []),
+			botao(`${ID_PLP.ver}:${p.numero}`, 'Atualizar', { emoji: icone('repetir') }),
+			botao(`${ID_PLP.lista}:todas`, 'Todos os pedidos', { emoji: icone('pedido') }),
+		),
+	);
+}
+
+async function painelLista(member: GuildMember, filtro: Categoria | 'todas', aviso?: string): Promise<Painel> {
+	const visiveis = CATEGORIAS.filter((c) => podeVer(member, c));
+	const c = conexaoDosPedidos();
+	let pedidos: Pedido[] = [];
+	let falha: string | null = c ? null : 'a loja não está conectada';
+	if (c) {
+		try {
+			pedidos = (await api.pedidos(c, { ...(filtro === 'todas' ? {} : { categoria: filtro }), abertos: 1 })).filter((p) => visiveis.includes(p.categoria) && p.status !== 'aguardando_pagamento');
+		} catch (e) {
+			falha = textoDoErro(e);
+		}
+	}
+	pedidos.sort((a, b) => (a.pagoEm ?? a.criadoEm ?? 0) - (b.pagoEm ?? b.criadoEm ?? 0));
+	const aqui = pedidos.slice(0, 25);
+	const nome = (p: Pedido) => p.gamepass?.nome ?? p.produto.nome ?? NOME_DO_CANAL[p.categoria];
+	const quando = (p: Pedido) => p.pagoEm ?? p.criadoEm;
+	return painel(
+		container([
+			texto([`## ${icone('pedido')} Pedidos em aberto`, `-# ${filtro === 'todas' ? 'Todos' : NOME_DO_CANAL[filtro]}: ${pedidos.length}. Os que esperam há mais tempo primeiro.${pedidos.length > 25 ? ' Mostro os 25 primeiros.' : ''}`, ...(aviso ? [aviso] : [])].join('\n')),
+			separador(),
+			texto(falha ? ruim(`não consegui ler os pedidos: ${falha}`) : aqui.length ? aqui.map((p) => `${icone(ICONE_DO_CANAL[p.categoria])} **#${p.numero}** · ${escrito(p.statusTexto, 60)}${quando(p) ? ` · <t:${segundos(quando(p)!)}:R>` : ''}`).join('\n') : `${icone('info')} Nenhum pedido em aberto.`),
+		]),
+		...(aqui.length ? [linha(lista(ID_PLP.escolher, ...aqui.map((p) => opcao(p.numero, `#${p.numero}`, { descricao: `${nome(p)} · ${p.statusTexto}`, emoji: icone(ICONE_DO_CANAL[p.categoria]) }))).setPlaceholder('Abrir um pedido'))] : []),
+		linha(lista(ID_PLP.filtro, opcao('todas', 'Todas as categorias', { emoji: icone('pedido'), padrao: filtro === 'todas' }), ...visiveis.map((x) => opcao(x, NOME_DO_CANAL[x], { emoji: icone(ICONE_DO_CANAL[x]), padrao: filtro === x })))),
+		linha(
+			botao(ID_PLP.buscar, 'Buscar pelo número', { emoji: icone('olho') }),
+			...(podeUsar(member, 'pedidos') ? [botao(ID_PLJ.inicio, 'Voltar', { emoji: icone('voltar') })] : []),
+		),
+	);
+}
+
+const modalBuscar = () => new ModalBuilder().setCustomId(`${ID_PLP.modal}:buscar`).setTitle('Buscar pedido').addLabelComponents(rotulo('Número do pedido', 'O número (ROBLOX-0001) ou o ID da loja (ord_...).').setTextInputComponent(campo('numero', { obrigatorio: true, max: 80 })));
+const modalConcluir = (numero: string, status: string, onde: string) =>
+	new ModalBuilder()
+		.setCustomId(`${ID_PLP.modal}:concluir:${numero}:${status}:${onde}`)
+		.setTitle(status === 'entregue' ? 'Confirmar a entrega' : 'Confirmar o prêmio')
+		.addLabelComponents(
+			rotulo('Comprovante', 'Link ou número. Eu não entrego nem pago: só confirme depois de fazer.').setTextInputComponent(campo('comprovante', { obrigatorio: true, max: 300, dica: 'Ex: link do print, ID da transação' })),
+			rotulo('Observação', 'Opcional. Fica no histórico do pedido.').setTextInputComponent(campo('nota', { max: 200 })),
+		);
+const modalCorrigir = (numero: string) =>
+	new ModalBuilder()
+		.setCustomId(`${ID_PLP.modal}:corrigir:${numero}`)
+		.setTitle('Corrigir a chave Pix')
+		.addLabelComponents(rotulo('Chave Pix certa', 'Confirme com o cliente. A troca fica no histórico do pedido.').setTextInputComponent(campo('chave', { obrigatorio: true, max: 100 })));
+
+const sussurro = (i: Interacao, t: string) => {
+	const m = { content: t, flags: MessageFlags.Ephemeral as const, allowedMentions: { parse: [] as [] } };
+	return i.deferred || i.replied ? i.followUp(m) : i.reply(m);
+};
+
+/** Dois cliques juntos no mesmo pedido: só o primeiro vale. */
+const mudando = new Set<string>();
+
+/** Muda o status na loja. A interação já foi adiada. `noTicket`: o clique veio do cartão do ticket. */
+async function mudarStatus(i: Interacao, c: ConexaoDaLoja, numero: string, para: string, noTicket: boolean, o: { comprovante?: string; nota?: string } = {}) {
+	if (mudando.has(numero)) return sussurro(i, `${icone('ampulheta')} Alguém está mudando esse pedido agora mesmo.`);
+	mudando.add(numero);
+	try {
+		// A categoria e o status vêm da loja, na hora: o botão pode ser velho
+		const antes = await daLoja(c, numero);
+		if (!antes) return await sussurro(i, ruim('a loja não encontrou esse pedido'));
+		if (!podeMexer(i.member, antes.categoria, i.channelId)) return await sussurro(i, SEM_CARGO());
+		if (premiosCuidam(antes.categoria)) return await sussurro(i, ruim('o módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá'));
+		const mostrarPedido = async (p: Pedido, aviso: string) => {
+			guardarPedido(p);
+			await atualizarCartao(i.guild, p);
+			return noTicket ? sussurro(i, aviso) : mostrar(i, painelDoPedido(i.member, p, aviso));
+		};
+		if (!proximosStatus(antes).includes(para)) return await mostrarPedido(antes, `${icone('info')} O pedido já mudou: agora está em “${escrito(antes.statusTexto, 80)}”.`);
+		const depois = (await api.status(c, numero, para, { id: i.user.id, nome: i.member.displayName.slice(0, 80) }, o)) ?? (await daLoja(c, numero)) ?? antes;
+		void registrarEvento(i.guild, 'pedidos.status', { por: i.user.id, linhas: [['Pedido', `#${numero}`], ['Antes', escrito(antes.statusTexto, 100)], ['Agora', escrito(depois.statusTexto, 100)], ['Comprovante', o.comprovante ? escrito(o.comprovante, 300) : null]] });
+		if (para === 'em_atendimento') {
+			const canalId = lerGuardado(numero)?.ticket?.canalId;
+			if (canalId) await assumirTicket(i.guild, canalId, i.user.id);
+		}
+		return await mostrarPedido(depois, bom(`${NOME_DO_STATUS[para]}.`));
+	} catch (e) {
+		return await sussurro(i, ruim(`não terminei: ${textoDoErro(e)}`));
+	} finally {
+		mudando.delete(numero);
+	}
+}
+
+/** Mostra a chave completa só para quem pediu. Ela não passa por registro, log nem banco. */
+async function verPix(i: Interacao, c: ConexaoDaLoja, numero: string, corrigir?: string) {
+	const p = await daLoja(c, numero);
+	if (!p || p.categoria !== 'raspadinha') return i.editReply({ content: ruim('não achei essa Raspadinha na loja') });
+	const { chave, tipo } = await api.pix(c, numero, i.user.id, corrigir);
+	void registrarEvento(i.guild, 'pedidos.pix', { por: i.user.id, titulo: corrigir ? 'Chave Pix corrigida' : 'Chave Pix consultada', linhas: [['Pedido', `#${numero}`], ['Prêmio', p.premio?.texto && escrito(p.premio.texto, 30)]] });
+	const mostrada = chave ?? corrigir ?? null;
+	return i.editReply({
+		content: mostrada
+			? `${icone('chave')} **Chave Pix do pedido #${numero}**${tipo ? ` (${escrito(tipo, 20)})` : ''}\n\`\`\`\n${mostrada.replace(/`/g, '')}\n\`\`\`${p.premio?.texto ? `**Prêmio:** ${escrito(p.premio.texto, 30)}\n` : ''}-# Só você vê esta mensagem. A consulta ficou no histórico do pedido. Eu não faço Pix: confira o nome antes de transferir.`
+			: ruim('o cliente ainda não informou a chave Pix: peça a ele no ticket'),
+		allowedMentions: { parse: [] },
+	});
+}
+
+async function tratarBotao(i: Componente) {
+	const { member } = i;
+	const [, acao, a, para, onde] = i.customId.split(':');
+	const c = recebeAqui(i.guildId) ? conexaoDosPedidos() : null;
+	if (!c) return sussurro(i, ruim('a loja não está conectada neste servidor'));
+
+	const abrir = async (numero: string) => {
+		try {
+			const p = await daLoja(c, numero);
+			if (!p) return await i.editReply(painelTexto(ruim('a loja não encontrou esse pedido')));
+			if (!podeVer(member, p.categoria)) return await i.editReply(painelTexto(SEM_CARGO()));
+			return await i.editReply({ ...painelDoPedido(member, p), flags: MessageFlags.IsComponentsV2 });
+		} catch (e) {
+			return i.editReply(painelTexto(ruim(`não consegui abrir: ${textoDoErro(e)}`)));
+		}
+	};
+	const categoria = numeroValido(a) ? (lerGuardado(a)?.categoria ?? categoriaDoNumero(a)) : null;
+
+	switch (acao) {
+		case 'lista':
+		case 'filtro': {
+			if (!podeVerAlgum(member)) return sussurro(i, SEM_CARGO());
+			await i.deferUpdate();
+			const filtro = i.isStringSelectMenu() ? i.values[0] : a;
+			return mostrar(i, await painelLista(member, ehCategoria(filtro) ? filtro : 'todas'));
+		}
+		case 'buscar':
+			return podeVerAlgum(member) ? i.showModal(modalBuscar()) : sussurro(i, SEM_CARGO());
+		case 'abrir':
+			if (!categoria || !podeVer(member, categoria)) return sussurro(i, SEM_CARGO());
+			await i.deferReply({ flags: MessageFlags.Ephemeral });
+			return abrir(a);
+		case 'ver':
+		case 'escolher':
+			if (!podeVerAlgum(member)) return sussurro(i, SEM_CARGO());
+			await i.deferUpdate();
+			return abrir(i.isStringSelectMenu() ? i.values[0] : a);
+		case 'mudar':
+			if (!categoria || !podeMexer(member, categoria, i.channelId)) return sussurro(i, SEM_CARGO());
+			if (ehConclusao(para)) return i.showModal(modalConcluir(a, para, onde));
+			await i.deferUpdate();
+			return mudarStatus(i, c, a, para, onde === 't');
+		case 'pix':
+		case 'corrigir':
+			if (!categoria || !podePagar(member)) return sussurro(i, SEM_CARGO());
+			if (acao === 'corrigir') return i.showModal(modalCorrigir(a));
+			await i.deferReply({ flags: MessageFlags.Ephemeral });
+			return comErro(i, () => verPix(i, c, a));
+	}
+}
+const painelTexto = (t: string) => ({ ...painel(container([texto(t)])), flags: MessageFlags.IsComponentsV2 as const });
+async function comErro(i: Interacao, f: () => Promise<unknown>) {
+	try {
+		await f();
+	} catch (e) {
+		await i.editReply({ content: ruim(`não consegui: ${textoDoErro(e)}`), allowedMentions: { parse: [] } });
+	}
+}
+
+async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
+	const [, , qual, numero, status, onde] = i.customId.split(':');
+	const c = recebeAqui(i.guildId) ? conexaoDosPedidos() : null;
+	if (!c) return sussurro(i, ruim('a loja não está conectada neste servidor'));
+	switch (qual) {
+		case 'buscar': {
+			if (!podeVerAlgum(i.member)) return sussurro(i, SEM_CARGO());
+			const digitado = i.fields.getTextInputValue('numero').trim().replace(/^#/, '');
+			const alvo = digitado.includes('_') ? digitado : digitado.toUpperCase();
+			await i.deferUpdate();
+			try {
+				const p = /^[\w-]{4,80}$/.test(alvo) ? await daLoja(c, alvo) : null;
+				if (!p || !podeVer(i.member, p.categoria)) return mostrar(i, await painelLista(i.member, 'todas', ruim('não achei esse pedido')));
+				return mostrar(i, painelDoPedido(i.member, p));
+			} catch (e) {
+				return mostrar(i, await painelLista(i.member, 'todas', ruim(textoDoErro(e))));
+			}
+		}
+		case 'concluir': {
+			const comprovante = i.fields.getTextInputValue('comprovante').trim();
+			if (!comprovante) return sussurro(i, ruim('sem o comprovante não dá para concluir'));
+			await i.deferUpdate();
+			return mudarStatus(i, c, numero, status, onde === 't', { comprovante, nota: i.fields.getTextInputValue('nota').trim() || undefined });
+		}
+		case 'corrigir': {
+			if (!podePagar(i.member)) return sussurro(i, SEM_CARGO());
+			const chave = i.fields.getTextInputValue('chave').trim();
+			await i.deferReply({ flags: MessageFlags.Ephemeral });
+			return comErro(i, () => verPix(i, c, numero, chave));
+		}
+	}
+}
+
+export async function tratarComponente(i: Interacao): Promise<boolean> {
+	if (!i.customId.startsWith('plp:')) return false;
+	await (i.isModalSubmit() ? tratarModal(i) : tratarBotao(i));
+	return true;
+}
