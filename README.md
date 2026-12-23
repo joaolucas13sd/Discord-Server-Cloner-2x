@@ -83,6 +83,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Entregas | Produto entregue (nunca o conteúdo) |
 | Sorteios | Enviado, encerrado, cancelado, outro ganhador, prêmio que não chegou, sorteio diário que não saiu |
 | E-mails e códigos | Código entregue, código recusado, pedido ligado ou desligado, caixa conectada ou removida, falha numa caixa, contas e serviços (o código nunca aparece) |
+| Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -108,6 +109,17 @@ O **Gerenciamento de e-mails** acompanha caixas do Gmail e do Outlook, reconhece
 - O código nunca vai para o disco nem para os registros. O histórico mostra o serviço, a caixa, a data, o pedido e quem recebeu.
 
 O passo a passo do Google e da Microsoft e tudo o que o bot não entrega estão em [`docs/emails.md`](docs/emails.md).
+
+### Encomendas do site
+Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).
+
+- **Canal:** em **Configurações → Encomendas** ou em **Canais → Logs de encomendas**. O bot não posta em canal que @everyone ou os cargos de membro conseguem ver.
+- **Enviar teste** e **Ligar/Desligar avisos** ficam na mesma tela, com a situação da integração com o site. Desligado, os pedidos esperam.
+- **Atendimento:** os botões **Atender**, **Concluir**, **Cancelar** e **Abrir WhatsApp** ficam no próprio aviso. **Encomendas** mostra todas, por situação.
+- **Falhas:** se o Discord ou o site ficar fora do ar, o pedido fica guardado e o bot tenta de novo, sem repetir o aviso.
+- **Privacidade:** o nome, o WhatsApp e a descrição ficam cifrados no disco, não aparecem nos registros e são apagados (também do canal) depois do prazo que você escolher, de 1 a 365 dias (padrão: 90).
+
+O site não fala direto com o bot, porque a hospedagem não recebe requisições de fora: o formulário manda para um Cloudflare Worker, e o bot busca a cada 5 segundos. O passo a passo está em [`tools/worker-pedidos`](tools/worker-pedidos/README.md).
 
 ### Tema da loja
 A cor de todos os ícones do bot. Na primeira vez que o dono abre o `/painel`, a escolha do tema aparece antes do painel: um banner com os ícones na cor e, embaixo, as 12 cores (Branco, Cinza, Vermelho, Laranja, Amarelo, Verde, Turquesa, Ciano, Azul, Índigo, Roxo e Rosa). Depois de escolher a cor, o bot pede a chave da API da loja na Ereemby (veja [Como configurar](#3-configurar-e-ligar)); dá para pular e conectar depois em **Produtos → Conectar loja**.
@@ -806,13 +818,14 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Função | Quem pode |
 |---|---|
 | Anúncios, mensagens automáticas, DM, sorteios (e o Sorteio diário), leilões e pedidos de estoque | **Gerenciar mensagens** |
-| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call) e Configurações | **Gerenciar servidor** |
+| Boas-vindas, Tickets (painéis, configurações e IA), Lock-Unlock, feedbacks, Invite Tracker, Enviar DM, Produtos (e as Vendas no Discord), Loja de Pontos, Customizar (e a call), Encomendas do site e Configurações | **Gerenciar servidor** |
+| Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |
 | `/entregar` | O **dono do bot** e quem ele liberar em cada servidor (administradores, ou administradores e suporte) |
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
 | E-mails e códigos (ligar pedidos, histórico) | **Administrador** e quem tiver a função liberada; conectar e remover caixas, contas, serviços e regras, só o dono do servidor e quem tem **Administrador** |
-| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM a API de vínculos dos Kiro Points e os aplicativos do Google e da Microsoft dos e-mails, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM, a API de vínculos dos Kiro Points, a conexão das encomendas do site e os aplicativos do Google e da Microsoft dos e-mails, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
 Em **Configurações → Cargos** dá para liberar uma função só para um cargo, sem as permissões da tabela.
 

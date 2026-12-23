@@ -4,6 +4,8 @@ import { problemaAoSalvar } from '../armazenamento';
 import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
 import { ID_EML } from '../emails/ids';
 import { resumoDosEmails } from '../emails/painel';
+import { ID_ENC } from '../encomendas/ids';
+import { resumoDasEncomendas } from '../encomendas/painel';
 import { estado } from '../estado';
 import { ID_LOG } from '../logs/ids';
 import { resumoDosLogs } from '../logs/painel';
@@ -69,6 +71,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		`${icone('canal')} **Canais** · ${contar('canais')}\n-# Onde cada módulo posta, avisa e atende.`,
 		`${icone('logs')} **Registros (logs)** · ${resumoDosLogs(guild)}\n-# O que eu registro, em qual canal, e o que fica desligado.`,
 		`${icone('email')} **Gerenciamento de e-mails** · ${resumoDosEmails(guild.id)}\n-# As caixas autorizadas e os códigos de verificação dos clientes.`,
+		`${icone('pedido')} **Encomendas do site** · ${resumoDasEncomendas(guild.id)}\n-# Os pedidos do formulário Sob encomenda, avisados no canal da equipe.`,
 		`${icone('aparencia')} **Tema da loja** · cor dos ícones: ${CORES_DO_TEMA[lerTemaDosIcones().cor].nome}`,
 		`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`,
 		`-# ${icone('relogio')} Fuso dos horários: ${nomeDoFuso(FUSO)} (muda no arquivo .env, em FUSO_HORARIO)`,
@@ -84,6 +87,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		),
 		linha(
 			botao(ID_EML.inicio, 'E-mails', { emoji: icone('email'), desativado: !podeUsar(member, 'emails', permissoes) }),
+			botao(ID_ENC.inicio, 'Encomendas', { emoji: icone('pedido'), desativado: !podeUsar(member, 'encomendas', permissoes) }),
 			botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') }),
 		),
 	);

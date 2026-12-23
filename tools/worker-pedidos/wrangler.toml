@@ -1,0 +1,22 @@
+# Worker de pedidos. Passo a passo no README.md.
+# O nome é o do Worker que já está no ar: o endereço que o site usa continua o mesmo.
+name = "discord-server-cloner-2x"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+# Não apaga as variáveis que você criou no painel da Cloudflare (ALLOWED_ORIGINS, LOJA)
+keep_vars = true
+
+# O banco da fila. Sem "database_id", a Cloudflare cria o banco sozinha no primeiro deploy.
+# Se você já criou um no painel, coloque aqui o ID dele: database_id = "..."
+[[d1_databases]]
+binding = "DB"
+database_name = "pedidos-rei-dos-nitros"
+
+# De hora em hora: apaga o que o bot já leu e o que ficou velho.
+[triggers]
+crons = ["23 * * * *"]
+
+# Os segredos NÃO vão aqui:
+#   npx wrangler secret put SEGREDO_BOT
+#   npx wrangler secret put DISCORD_WEBHOOK   (opcional: a webhook de reserva)

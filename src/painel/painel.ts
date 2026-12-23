@@ -71,8 +71,8 @@ export const DESTINOS = {
 	protecao: ['protecao'],
 	customizar: ['customizar'],
 	icones: null,
-	// Quem só cuida dos e-mails entra direto no painel deles
-	configuracoes: ['configuracoes', 'emails'],
+	// Quem só cuida dos e-mails ou das encomendas entra direto no painel deles
+	configuracoes: ['configuracoes', 'emails', 'encomendas'],
 } as const satisfies Record<string, readonly Funcao[] | null>;
 export type Destino = keyof typeof DESTINOS;
 
