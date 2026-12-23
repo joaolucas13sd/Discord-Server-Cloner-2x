@@ -16,6 +16,9 @@ declararModulo({
 			{
 				id: 'canal',
 				nome: 'Canal de compras',
+				curto: 'Compras (público)',
+				principal: 2,
+				automatico: { nome: 'compras', emoji: '🛒', aceita: ['compras-aprovadas', 'vendas-aprovadas'], quemVe: 'todos' },
 				descricao: 'O comprovante público de cada compra aprovada na loja.',
 				emoji: 'cartao',
 				precisa: ['ViewChannel', 'SendMessages', 'AttachFiles'],

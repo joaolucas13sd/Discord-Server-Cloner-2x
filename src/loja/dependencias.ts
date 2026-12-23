@@ -126,6 +126,9 @@ declararModulo({
 			{
 				id: 'canal',
 				nome: 'Canal das atualizações',
+				curto: 'Atualizações do site',
+				principal: 10,
+				automatico: { nome: 'atualizações', emoji: '🆕', aceita: ['novidades', 'atualizacoes-do-site'], quemVe: 'todos' },
 				descricao: 'O que entra na página Novidades do site aparece aqui.',
 				emoji: 'novidades',
 				obrigatorio: c.ativo,

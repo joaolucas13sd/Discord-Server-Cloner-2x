@@ -16,6 +16,7 @@ declararModulo({
 		{
 			id: 'membro',
 			nome: 'Cargos de Membro',
+			principal: 5,
 			descricao: 'Eu dou estes cargos automaticamente a quem entra no servidor (menos bots).',
 			emoji: 'usuario',
 			max: MAX_CARGOS_POR_TIPO,
@@ -32,7 +33,13 @@ declararModulo({
 			nome: 'Membro entrou',
 			descricao: 'Quem entrou, quando a conta foi criada e quantos membros o servidor tem.',
 			emoji: 'entrada',
-			canal: { nome: 'Canal de entradas', ler: (id) => obterConfig(id).canalEntradas ?? null, salvar: (guild, id) => mudarConfig(guild.id, (c) => (c.canalEntradas = id)) },
+			canal: {
+				nome: 'Canal de entradas',
+				principal: 5,
+				automatico: { nome: 'logs-entradas', emoji: '⚙️', aceita: ['logs-entrada', 'entradas'], quemVe: 'administradores' },
+				ler: (id) => obterConfig(id).canalEntradas ?? null,
+				salvar: (guild, id) => mudarConfig(guild.id, (c) => (c.canalEntradas = id)),
+			},
 		},
 		{
 			id: 'saida',
@@ -41,6 +48,8 @@ declararModulo({
 			emoji: 'saida',
 			canal: {
 				nome: 'Canal de saídas',
+				principal: 6,
+				automatico: { nome: 'logs-saídas', emoji: '⚙️', aceita: ['logs-saida', 'saidas'], quemVe: 'administradores' },
 				ler: (id) => obterConfig(id).canalSaidas ?? null,
 				salvar: (guild, id) => mudarConfig(guild.id, (c) => (c.canalSaidas = id)),
 			},

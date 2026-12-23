@@ -55,6 +55,7 @@ declararModulo({
 			{
 				id: 'resgates',
 				nome: 'Canal dos atendimentos',
+				curto: 'Atendimento dos resgates',
 				descricao: 'Onde abrem os tópicos privados dos resgates que a equipe entrega à mão.',
 				emoji: 'suporte',
 				precisa: ['ViewChannel', 'CreatePrivateThreads', 'SendMessagesInThreads'],

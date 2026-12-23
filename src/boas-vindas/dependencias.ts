@@ -15,6 +15,8 @@ declararModulo({
 			{
 				id: 'canal',
 				nome: 'Canal de boas-vindas',
+				principal: 3,
+				automatico: { nome: 'boas-vindas', emoji: '👋', aceita: ['bem-vindo', 'bem-vindos', 'welcome'], quemVe: 'todos', nota: 'liga as boas-vindas' },
 				descricao: 'Mando a mensagem de boas-vindas aqui assim que alguém entra.',
 				emoji: 'boas_vindas',
 				vazio: 'nenhum: boas-vindas desligadas',

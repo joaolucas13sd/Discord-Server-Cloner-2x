@@ -14,7 +14,9 @@ declararModulo({
 	canais: (guild) => [
 		{
 			id: 'padrao',
-			nome: 'Canal padrão dos registros',
+			nome: 'Canal de logs gerais',
+			principal: 4,
+			automatico: { nome: 'logs-gerais', emoji: '⚙️', aceita: ['logs', 'logs-geral', 'logs-do-bot', 'logs-sistema'], quemVe: 'administradores' },
 			descricao: 'Recebe todo registro ligado que não tem um canal próprio. Deixe visível só para a equipe.',
 			emoji: 'logs',
 			precisa: ['ViewChannel', 'SendMessages', 'AttachFiles'],
@@ -26,7 +28,7 @@ declararModulo({
 			},
 		},
 	],
-	alteracoes: [{ dados: MODULO_LOGS, campos: { canalId: 'Canal padrão dos registros', grupos: 'Canais dos registros', eventos: 'Eventos registrados' } }],
+	alteracoes: [{ dados: MODULO_LOGS, campos: { canalId: 'Canal de logs gerais', grupos: 'Canais dos registros', eventos: 'Eventos registrados' } }],
 	problemas: (guild) => {
 		const f = falhaDosLogs(guild.id);
 		return f ? [`o último registro não chegou em <#${f.canalId}> (<t:${Math.floor(f.em / 1000)}:R>): ${f.motivo}`] : [];

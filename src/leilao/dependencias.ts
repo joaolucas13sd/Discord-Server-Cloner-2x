@@ -14,6 +14,7 @@ declararModulo({
 		{
 			id: 'padrao',
 			nome: 'Canal padrão dos leilões',
+			curto: 'Leilões',
 			descricao: 'Já vem escolhido nos leilões novos. O canal e os cargos de cada leilão se escolhem ao criar.',
 			emoji: 'martelo',
 			vazio: 'escolher em cada leilão',

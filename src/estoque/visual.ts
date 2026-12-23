@@ -33,10 +33,10 @@ export const ehCorDoBotao = (x: string): x is VisualDoPedido['corDoBotao'] => Ob
 
 /** O que dá para ligar e desligar. */
 export const OPCOES_DO_ESTILO = {
-	caixa: { nome: 'Dentro da caixa', explicacao: 'Com a barra de cor do lado. Desligado: os textos ficam soltos no canal.' },
+	caixa: { nome: 'Dentro da caixa', explicacao: 'Desligado: os textos ficam soltos no canal.' },
 	divisores: { nome: 'Linhas divisórias', explicacao: 'As linhas entre as partes da mensagem.' },
 	corDaImagem: { nome: 'Barra com a cor da imagem', explicacao: 'A barra usa a cor que mais aparece na imagem da mensagem.' },
-	imagemEmbaixo: { nome: 'Imagem no fim', explicacao: 'Desligado: a imagem fica no topo.' },
+	imagemEmbaixo: { nome: 'Imagem embaixo do texto', explicacao: 'Desligado: a imagem fica no topo.' },
 	botaoEmbaixo: { nome: 'Botão embaixo do texto', explicacao: 'Desligado: o botão fica do lado do último texto.' },
 } as const satisfies Partial<Record<keyof VisualDoPedido, { nome: string; explicacao: string }>>;
 export type OpcaoDoEstilo = keyof typeof OPCOES_DO_ESTILO;
@@ -44,19 +44,26 @@ export type OpcaoDoEstilo = keyof typeof OPCOES_DO_ESTILO;
 export const MAX_LIVRE = 3000;
 export const MAX_LINKS = 4;
 
+/** A aparência de fábrica de agora: o texto, a imagem, uma linha e o botão cinza, sem a barra de cor. */
+export const MODELO_ATUAL = 2;
+
 export const visualPadrao = (): VisualDoPedido => ({
 	livre: '',
 	icones: {},
 	imagem: null,
 	miniatura: null,
-	corDoBotao: 'azul',
+	corDoBotao: 'cinza',
 	links: [],
 	caixa: true,
 	divisores: true,
 	corDaImagem: false,
-	imagemEmbaixo: false,
-	botaoEmbaixo: false,
+	imagemEmbaixo: true,
+	botaoEmbaixo: true,
+	modelo: MODELO_ATUAL,
 });
+
+/** A de antes: a imagem no topo, o botão azul do lado do texto e a barra branca. */
+export const visualDeAntes = (): VisualDoPedido => ({ ...visualPadrao(), corDoBotao: 'azul', imagemEmbaixo: false, botaoEmbaixo: false });
 
 /** O ícone como foi guardado (":estoque:", um emoji ou vazio = sem ícone). */
 export const iconeGuardado = (v: VisualDoPedido, qual: IconeDoPedido) => v.icones[qual] ?? ICONES_DO_PEDIDO[qual].padrao;

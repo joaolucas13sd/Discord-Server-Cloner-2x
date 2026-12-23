@@ -32,6 +32,7 @@ declararModulo({
 		{
 			id: 'admin',
 			nome: 'Cargos de Administrador',
+			principal: 1,
 			descricao: 'Usam todas as funções do bot, menos a Proteção, mesmo sem as permissões do Discord.',
 			emoji: 'escudo',
 			max: MAX_CARGOS_POR_TIPO,
@@ -43,6 +44,7 @@ declararModulo({
 		{
 			id: 'suporte',
 			nome: 'Cargos de Suporte',
+			principal: 2,
 			descricao: 'Atendem os tickets. A IA aprende o jeito de atender com as respostas de quem tem estes cargos.',
 			emoji: 'suporte',
 			max: MAX_CARGOS_POR_TIPO,
@@ -57,6 +59,7 @@ declararModulo({
 			.map((f) => ({
 				id: `usa.${f}`,
 				nome: `Quem usa ${FUNCOES[f].nome}`,
+				curto: f === 'automacoes' ? 'Quem usa as automações' : undefined,
 				descricao: `Libera só isto. Quem tem a permissão **${FUNCOES[f].nomeDaPermissao}** já pode usar.`,
 				emoji: ICONE_DA_FUNCAO[f],
 				max: MAX_CARGOS_POR_TIPO,

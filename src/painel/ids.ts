@@ -13,12 +13,20 @@ export const ID_CFG = {
 	cargos: 'cfg:cargos',
 	canais: 'cfg:canais',
 	diagnostico: 'cfg:diag',
-	/** O menu que abre um módulo: + ":<cargos|canais>" */
-	modulo: 'cfg:mod',
-	/** A tela de um módulo: + ":<cargos|canais>:<módulo>:<página>" */
-	ver: 'cfg:ver',
+	/** Uma página da lista: + ":<cargos|canais>:<página>" */
+	lista: 'cfg:lista',
+	/** O menu "redefinir algum canal": + ":<cargos|canais>:<página>" (o valor é "<módulo>:<dependência>") */
+	redefinir: 'cfg:red',
 	/** O menu de um cargo ou canal: + ":<cargos|canais>:<módulo>:<página>:<dependência>" */
 	escolher: 'cfg:dep',
+	/** Igual ao de cima, no botão que deixa vazio */
+	tirar: 'cfg:tirar',
+	resetar: 'cfg:resetar',
+	resetarSim: 'cfg:resetar-sim',
+	automatico: 'cfg:auto',
+	/** O menu do que fazer na Criação automática */
+	automaticoItens: 'cfg:auto-itens',
+	automaticoSim: 'cfg:auto-sim',
 } as const;
 
 /** Botão que volta para o /painel (fica nos painéis de cada função). */

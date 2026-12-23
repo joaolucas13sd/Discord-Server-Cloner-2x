@@ -16,6 +16,9 @@ declararModulo({
 		return paineis.map((p, k) => ({
 			id: `pedidos.${p.id}`,
 			nome: `Canal dos pedidos${paineis.length > 1 ? ` do painel ${k + 1}` : ''}`,
+			curto: `Solicitações de estoque${paineis.length > 1 ? ` ${k + 1}` : ''}`,
+			principal: 11,
+			automatico: k ? undefined : { nome: 'pedidos-de-estoque', emoji: '📦', aceita: ['pedidos-estoque', 'solicitacoes-de-estoque', 'solicitacoes-estoque'], quemVe: 'equipe' as const },
 			descricao: `Onde chegam os pedidos de "${trecho(p.textos.titulo, 60)}", com o botão para avisar o cliente.`,
 			emoji: 'pedido',
 			sempre: true,

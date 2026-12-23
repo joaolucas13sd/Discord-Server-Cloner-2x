@@ -6,6 +6,7 @@ import { comecarRegistros } from './registros';
 
 declararModulo({
 	id: 'vendas',
+	logsNaLista: { curto: 'Vendas (equipe)', principal: 1, automatico: { nome: 'logs-vendas', emoji: '⚙️', aceita: ['logs-pedidos', 'logs-pagamentos'], quemVe: 'administradores' } },
 	nome: 'Vendas',
 	emoji: 'carrinho',
 	ordem: 30,
@@ -17,6 +18,7 @@ declararModulo({
 			{
 				id: 'cliente',
 				nome: 'Cargo de cliente',
+				principal: 3,
 				descricao: 'Dado a quem compra no site com a conta do Discord ligada à loja.',
 				emoji: 'cargo',
 				dar: 'a quem compra',
@@ -26,6 +28,7 @@ declararModulo({
 			{
 				id: 'vip',
 				nome: 'Cargo de cliente VIP',
+				principal: 4,
 				descricao: 'Dado a quem já gastou o valor escolhido em Vendas → Depois da compra.',
 				emoji: 'coroa',
 				dar: 'a quem compra',
@@ -40,6 +43,7 @@ declararModulo({
 			{
 				id: 'vitrine',
 				nome: 'Canal da vitrine',
+				principal: 12,
 				descricao: 'Onde fica a vitrine com os produtos à venda. Trocar aqui leva a vitrine para o canal novo.',
 				emoji: 'loja',
 				obrigatorio: !!c.vitrine,

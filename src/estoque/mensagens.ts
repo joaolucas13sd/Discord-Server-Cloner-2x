@@ -98,11 +98,15 @@ export function componentesDePedidos(guild: Guild, c: PainelDePedidos, opcoes: {
 	const quando = segundos(opcoes.enviadaEm ?? Date.now());
 	const v = c.visual;
 	const pedacos = pedacosDaMensagem(guild, c, quando);
-	// Sem lugar marcado, o botão vai no fim e a imagem no topo (ou no fim)
+	// Sem lugar marcado, o botão vai no fim e a imagem no topo, embaixo do texto (em cima do botão) ou no fim
 	if (!pedacos.some((x) => x.tipo === 'botao')) pedacos.push({ tipo: 'botao' });
 	const imagem = enderecoDaImagem(v, 'imagem');
 	if (imagem && !pedacos.some((x) => x.tipo === 'imagem')) {
-		if (v.imagemEmbaixo) pedacos.push({ tipo: 'imagem' });
+		if (v.imagemEmbaixo && v.botaoEmbaixo) {
+			const lugar = pedacos.findIndex((x) => x.tipo === 'botao');
+			const temLinha = pedacos[lugar - 1]?.tipo === 'linha';
+			pedacos.splice(temLinha ? lugar - 1 : lugar, 0, { tipo: 'imagem' }, ...(v.divisores && !temLinha ? [{ tipo: 'linha' } as const] : []));
+		} else if (v.imagemEmbaixo) pedacos.push({ tipo: 'imagem' });
 		else pedacos.unshift({ tipo: 'imagem' });
 	}
 

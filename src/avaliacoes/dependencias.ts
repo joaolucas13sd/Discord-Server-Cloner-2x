@@ -16,6 +16,9 @@ declararModulo({
 			{
 				id: 'canal',
 				nome: 'Canal de avaliações',
+				curto: 'Feedbacks do site',
+				principal: 7,
+				automatico: { nome: 'feedbacks', emoji: '⭐', aceita: ['feedback', 'avaliacoes', 'avaliacao'], quemVe: 'todos' },
 				descricao: 'Onde aparecem as avaliações que os clientes deixam no site.',
 				emoji: 'estrela',
 				obrigatorio: c.ativo,

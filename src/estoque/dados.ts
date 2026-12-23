@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { mesclar, salvarModulo, verModulo } from '../armazenamento';
-import { visualPadrao } from './visual';
+import { MODELO_ATUAL, visualDeAntes, visualPadrao } from './visual';
 import type { ConfigEstoque, FormularioDoPedido, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
 
 const MODULO = 'estoque';
@@ -25,7 +25,7 @@ export const PADRAO_TEXTOS_PEDIDO: Readonly<TextosDoPedido> = {
 	atencaoTitulo: 'Atenção',
 	atencaoTexto: 'Há um cooldown de **{espera}** entre solicitações.\nDetalhes claros aumentam a chance da equipe aprovar o pedido.',
 	prontoTitulo: 'Pronto para solicitar?',
-	prontoTexto: 'Clique no botão ao lado para abrir o formulário.',
+	prontoTexto: 'Clique no botão abaixo para abrir o formulário.',
 	botao: 'Solicitar Produto',
 	rodape: '{bot} / {servidor} • {data}',
 };
@@ -38,7 +38,10 @@ export const PADRAO_FORMULARIO: Readonly<FormularioDoPedido> = {
 };
 
 export const PADRAO_COOLDOWN = 3;
-export const PADRAO_COR = 0xffffff;
+/** Sem a barra de cor do lado. */
+export const PADRAO_COR: number | null = null;
+const COR_DE_ANTES = 0xffffff;
+const PRONTO_DE_ANTES = 'Clique no botão ao lado para abrir o formulário.';
 
 export const painelPadrao = (id: string, canalLogs: string | null = null): PainelDePedidos => ({
 	id,
@@ -69,6 +72,9 @@ interface ConfigAntiga {
 
 function migrar(antiga: ConfigAntiga): PainelDePedidos {
 	const p = painelPadrao(PRIMEIRO_PAINEL, antiga.canalLogs ?? null);
+	p.visual = { ...visualDeAntes(), modelo: undefined };
+	p.cor = COR_DE_ANTES;
+	p.textos.prontoTexto = PRONTO_DE_ANTES;
 	p.mensagem = antiga.mensagem ?? null;
 	if (typeof antiga.titulo === 'string') p.textos.titulo = antiga.titulo;
 	if (typeof antiga.descricao === 'string') p.textos.descricao = antiga.descricao;
@@ -81,6 +87,27 @@ function migrar(antiga: ConfigAntiga): PainelDePedidos {
 	return p;
 }
 
+/**
+ * Um painel de antes do modelo novo: quem nunca mexeu na posição da imagem e do botão, na cor do botão
+ * ou na barra passa para a aparência nova. Quem mexeu continua com a dele.
+ */
+function comModeloAtual(p: PainelDePedidos): PainelDePedidos {
+	if (p.visual?.modelo) return p;
+	const antes = mesclar(visualDeAntes(), p.visual);
+	const cor = p.cor === undefined ? COR_DE_ANTES : p.cor;
+	const deFabrica = antes.caixa && !antes.corDaImagem && !antes.imagemEmbaixo && !antes.botaoEmbaixo && antes.corDoBotao === 'azul' && cor === COR_DE_ANTES;
+	if (!deFabrica) return { ...p, cor, visual: { ...antes, modelo: MODELO_ATUAL }, textos: { ...p.textos, prontoTexto: p.textos?.prontoTexto ?? PRONTO_DE_ANTES } };
+	const { corDoBotao, imagemEmbaixo, botaoEmbaixo } = visualPadrao();
+	const pronto = p.textos?.prontoTexto;
+	return {
+		...p,
+		cor: PADRAO_COR,
+		mensagem: p.mensagem ? { ...p.mensagem, refazer: true } : p.mensagem,
+		visual: { ...antes, corDoBotao, imagemEmbaixo, botaoEmbaixo, modelo: MODELO_ATUAL },
+		textos: { ...p.textos, prontoTexto: pronto === undefined || pronto === PRONTO_DE_ANTES ? PADRAO_TEXTOS_PEDIDO.prontoTexto : pronto },
+	};
+}
+
 /** Uma cópia da configuração (para mudar, use salvarConfig). Servidor novo: já vem com um painel. */
 export function lerConfig(guildId: string): ConfigEstoque {
 	const salvo = verModulo<ConfigEstoque & ConfigAntiga>(guildId, MODULO);
@@ -88,7 +115,7 @@ export function lerConfig(guildId: string): ConfigEstoque {
 	const copia = structuredClone(salvo) as ConfigEstoque & ConfigAntiga;
 	const paineis = Array.isArray(copia.paineis) ? copia.paineis : [migrar(copia)];
 	// Campos novos ganham o padrão (os textos e o formulário também)
-	return { paineis: paineis.map((p) => mesclar(painelPadrao(p.id, null), p)) };
+	return { paineis: paineis.map((p) => mesclar(painelPadrao(p.id, null), comModeloAtual(p))) };
 }
 
 export const salvarConfig = (guildId: string, c: ConfigEstoque, opcoes?: { logo?: boolean }) => salvarModulo(guildId, MODULO, { paineis: c.paineis }, opcoes);

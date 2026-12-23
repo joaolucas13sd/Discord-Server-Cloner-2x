@@ -21,7 +21,15 @@ export interface QuemMuda {
 	permissoes: Readonly<PermissionsBitField>;
 }
 
-interface Dependencia {
+/** Como um cargo ou canal aparece nas listas das Configurações. */
+export interface NaLista {
+	/** O nome curto (sem isto, o nome sem o "Canal de"). */
+	curto?: string;
+	/** A posição na primeira página, a dos mais usados (sem isto, fica em "Mais canais"). */
+	principal?: number;
+}
+
+interface Dependencia extends NaLista {
 	/** Único dentro do módulo e curto (vai no customId do menu). Itens criados pela pessoa usam o id deles: "canal.<id>". */
 	id: string;
 	/** O nome no painel: "Canal de avaliações". */
@@ -54,7 +62,23 @@ export interface CargoDeclarado extends Dependencia {
 	mencionarEm?: { canalId: string | null };
 }
 
+/** Como a Criação automática acha ou cria o canal. */
+export interface CanalAutomatico {
+	/** O nome do canal novo, sem emoji: "logs-vendas". */
+	nome: string;
+	emoji: string;
+	/** Outros nomes que servem, se o servidor já tiver um canal assim. */
+	aceita?: readonly string[];
+	/** Quem vê o canal criado (todos = só leitura para os clientes). */
+	quemVe: 'administradores' | 'equipe' | 'todos';
+	/** O que muda só por ter um canal, para a pessoa saber antes de confirmar. */
+	nota?: string;
+}
+
 export interface CanalDeclarado extends Dependencia {
+	automatico?: CanalAutomatico;
+	/** O canal que vale enquanto nenhum foi escolhido. */
+	enquantoIsso?: string | null;
 	/** Os tipos aceitos (sem isto, texto e anúncios). */
 	tipos?: readonly ChannelType[];
 	/** As permissões de que preciso nele (sem isto, ver e enviar mensagens). */
@@ -74,7 +98,7 @@ export interface EventoDeclarado {
 	/** O registro leva um arquivo junto (preciso também de Anexar arquivos no canal). */
 	anexo?: true;
 	/** O módulo já tinha um canal só para esse evento: o canal continua guardado lá, e escolher um liga o evento. */
-	canal?: CanalGuardado & { nome: string };
+	canal?: CanalGuardado & NaLista & { nome: string; automatico?: CanalAutomatico };
 	/** O que preciso preparar quando o evento passa a ser registrado. */
 	aoLigar?(guild: Guild): void;
 }
@@ -120,6 +144,8 @@ export interface ModuloDeclarado {
 	logs?: readonly EventoDeclarado[];
 	/** O módulo já tinha um canal de logs próprio: ele continua sendo o lugar onde o canal fica guardado. */
 	canalDosLogs?: CanalGuardado;
+	/** Como o canal de logs do módulo aparece em Configurações → Canais. */
+	logsNaLista?: NaLista & { automatico?: CanalAutomatico };
 	/**
 	 * O que a equipe muda nos dados do módulo, com o nome que aparece no registro de alterações:
 	 * { dados: 'compras', campos: { ativo: 'Canal de compras', 'visual.cor': 'Cor' } }. Só o que está

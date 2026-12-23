@@ -599,6 +599,8 @@ export interface MensagemDePedidos {
 	mensagemId: string;
 	/** Quando foi enviada (a data do rodapé continua a mesma quando a mensagem é atualizada). */
 	enviadaEm: number;
+	/** A aparência de fábrica mudou e a mensagem do canal ainda é a de antes. */
+	refazer?: boolean;
 }
 
 /**
@@ -661,6 +663,8 @@ export interface VisualDoPedido {
 	corDaImagem: boolean;
 	imagemEmbaixo: boolean;
 	botaoEmbaixo: boolean;
+	/** Qual aparência de fábrica o painel já tem (sem isto, é de antes do banner embaixo do texto). */
+	modelo?: number;
 }
 
 /** Um painel de pedir estoque: a mensagem num canal, com os textos e o formulário dele. */

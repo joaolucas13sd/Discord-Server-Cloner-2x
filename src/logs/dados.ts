@@ -127,6 +127,9 @@ export function canaisDosLogs(guild: Guild, m: ModuloDeclarado): CanalDeclarado[
 						descricao: e.descricao,
 						emoji: e.emoji,
 						vazio: 'nenhum: não registro',
+						curto: e.canal.curto,
+						principal: e.canal.principal,
+						automatico: e.canal.automatico,
 						ids: soIds(e.canal.ler(guild.id)),
 						salvar: ([id]) => {
 							definirCanalDoEvento(guild, m, e, id ?? null);
@@ -142,11 +145,13 @@ export function canaisDosLogs(guild: Guild, m: ModuloDeclarado): CanalDeclarado[
 		...proprios,
 		{
 			id: 'logs',
-			nome: `Registros de ${m.nome}`,
+			...m.logsNaLista,
+			nome: `Canal de logs de ${m.nome}`,
 			descricao: `${m.logs.filter((e) => !e.canal).map((e) => e.nome).join(', ')}. O que é registrado se escolhe em Configurações → Registros.`,
 			emoji: 'logs',
 			precisa: m.logs.some((e) => e.anexo) ? [...ENVIAR, 'AttachFiles'] : ENVIAR,
-			vazio: padrao ? `o canal padrão dos registros (#${padrao.name})` : 'nenhum: não registro',
+			vazio: padrao ? `o canal de logs gerais (#${padrao.name})` : 'nenhum: não registro',
+			enquantoIsso: padrao?.id,
 			ids: soIds(canalDoGrupo(guild.id, m)),
 			salvar: ([id]) => {
 				definirCanalDoGrupo(guild, m, id ?? null);

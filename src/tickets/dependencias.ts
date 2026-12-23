@@ -12,6 +12,7 @@ import { faltaNoCanal } from './paineis';
 
 declararModulo({
 	id: 'tickets',
+	logsNaLista: { curto: 'Tickets', principal: 8, automatico: { nome: 'logs-atendimento', emoji: '⚙️', aceita: ['logs-tickets', 'logs-ticket', 'logs-atendimentos'], quemVe: 'equipe' } },
 	nome: 'Tickets',
 	emoji: 'ticket',
 	ordem: 5,
@@ -111,6 +112,8 @@ declararModulo({
 			{
 				id: 'duvidas',
 				nome: 'Canais de dúvidas',
+				curto: 'Dúvidas (IA)',
+				principal: 9,
 				descricao: 'A IA responde o que os clientes perguntam nestes canais.',
 				emoji: 'ajuda',
 				max: 5,

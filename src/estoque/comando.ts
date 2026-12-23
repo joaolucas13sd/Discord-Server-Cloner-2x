@@ -740,6 +740,23 @@ export async function atualizarMensagensDePedidos(guild: Guild): Promise<number>
 	return feitas;
 }
 
+/** Uma vez só, depois da atualização: as mensagens que estão nos canais ganham o modelo novo (texto, imagem, linha e botão). */
+export async function atualizarModeloDosPedidos(guild: Guild): Promise<number> {
+	let feitas = 0;
+	for (const p of lerConfig(guild.id).paineis) {
+		if (!p.mensagem?.refazer) continue;
+		const r = await atualizarMensagemNoCanal(guild, p);
+		if (r === 'ok') {
+			feitas++;
+			mudarPainel(guild.id, p.id, (x) => {
+				if (x.mensagem) delete x.mensagem.refazer;
+			});
+			// Se o Discord falhou agora, tento de novo na próxima vez que ligar
+		} else if (r !== 'apagada') console.warn(`Não consegui atualizar a mensagem de pedidos de "${guild.name}": ${r}`);
+	}
+	return feitas;
+}
+
 /**
  * Depois de restaurar um backup: manda de novo as mensagens de pedidos que não existem mais (no
  * servidor novo, os canais são outros). Devolve quantas foram enviadas.

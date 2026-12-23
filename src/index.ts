@@ -23,6 +23,7 @@ import { aoMudarVoz, entrarNasCalls } from './customizar/call';
 import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
 import { estado } from './estado';
+import { atualizarModeloDosPedidos } from './estoque/comando';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
 import { aoMensagemModeracao } from './protecao/moderacao';
@@ -155,7 +156,15 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 				else console.log(`🎨 ${r.prontos}/${r.total} ícones prontos${r.enviados ? ` (${r.enviados} enviados agora)` : ''}.`);
 				if (r.falhas) console.warn(`⚠️ ${r.falhas} ícone(s) não puderam ser enviados; eles aparecem como emojis comuns.`);
 			})
-			.catch((e) => console.warn('⚠️ Não consegui preparar os ícones (os painéis usam emojis comuns):', mensagemDe(e)));
+			.catch((e) => console.warn('⚠️ Não consegui preparar os ícones (os painéis usam emojis comuns):', mensagemDe(e)))
+			// Só com os ícones prontos: o Pedir estoque que já está no canal ganha a aparência nova (uma vez, depois da atualização)
+			.then(async () => {
+				for (const guild of c.guilds.cache.values()) {
+					const feitas = await atualizarModeloDosPedidos(guild);
+					if (feitas) console.log(`📦 Pedir estoque com a aparência nova: ${feitas} mensagem(ns).`);
+				}
+			})
+			.catch((e) => console.warn('Não consegui atualizar o Pedir estoque:', mensagemDe(e)));
 		try {
 			const { onde } = await registrarComandos(token!);
 			console.log(`✅ Comandos ${nomesDosComandos()} registrados ${onde}.`);
