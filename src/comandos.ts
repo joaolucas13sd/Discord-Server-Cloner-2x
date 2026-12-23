@@ -49,6 +49,7 @@ import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
 import * as tema from './tema/painel';
 import * as tickets from './tickets/comando';
+import * as fecharTodos from './tickets/fechar-todos';
 import * as vendasCliente from './vendas/cliente';
 import * as vendas from './vendas/painel';
 import { interacaoPerdida } from './util/discord';
@@ -56,7 +57,7 @@ import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, fecharTodos, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -89,6 +90,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	backup,
 	customizar,
 	tickets,
+	fecharTodos,
 	pontosPainel,
 	pontosCliente,
 	emails,
@@ -180,6 +182,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	plt: 'publico',
 	// Sistema de Compras: o cartão no ticket (confere quem clicou)
 	idt: 'publico',
+	// A confirmação do /close_all_tickets (confere se é administrador)
+	tkf: 'publico',
 	// A consulta de um cliente do site (confere quem clicou e de quem é o ticket)
 	cli: 'publico',
 	slt: 'publico',

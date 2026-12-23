@@ -11,6 +11,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensage
 | `/dm user:@pessoa` | Envia uma mensagem no privado de alguém do servidor |
 | `/entregar` | Entrega um produto da loja na DM de alguém, tirando do estoque |
 | `/cliente` | Mostra à equipe o cadastro e as compras de um cliente no site, pela pessoa ou pelo Discord ID |
+| `/close_all_tickets` | Fecha todos os tickets abertos, depois de confirmar. Só administradores |
 | `/loja` | A loja de Kiro Points só para você, com o seu saldo |
 | `/extrato` | O extrato dos seus Kiro Points |
 | `/ranking` | Quem tem mais Kiro Points no servidor |
@@ -903,6 +904,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Consultar um pedido e trocar a compra no ticket (Sistema de Compras) | Quem atende o ticket ou, se houver cargos escolhidos, só eles e quem configura o sistema |
 | Ver a chave PIX, assumir, concluir e recusar um reembolso ou uma garantia | Os cargos responsáveis por aquele tipo e quem administra os Reembolsos e garantias |
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
+| `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cliente` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |

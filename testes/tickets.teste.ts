@@ -6,6 +6,7 @@ import {
 	SRC,
 	ate,
 	campoDoModal,
+	checarPainel,
 	canal,
 	cargo,
 	clicar,
@@ -13,6 +14,7 @@ import {
 	conferir,
 	criarServidor,
 	dms,
+	efemera,
 	erroDoDiscord,
 	escrever,
 	esperar,
@@ -120,6 +122,48 @@ conferir('tickets', async () => {
 		const t = await clicar(g, 'botao', 'tkt:g:transcript', ana, { channelId: c.id, efemera: true });
 		ok(/não consegui ler a conversa/i.test(textos(t.ultimo)) && !t.followUps.length, 'transcript com o Discord fora do ar: avisa');
 		c.falharLeitura = undefined;
+	}
+
+	// ---------- /close_all_tickets ----------
+	{
+		const dono = membro(g, DONO, []);
+		const comando = (quem: any, opcoes: any = {}, op: any = {}) => clicar(g, 'comando', 'close_all_tickets', quem, { commandName: 'close_all_tickets', opcoes, ...op });
+		const confirmar = (quem: any, op: any = {}) => clicar(g, 'botao', 'tkf:sim', quem, { efemera: true, ...op });
+		const abertos = () => Object.keys(dados().abertos);
+		await Promise.all(abertos().map((id) => fecharTicket(g, id, { porId: ana.id, porNome: 'Ana', motivo: '' })));
+		ok(/nenhum ticket aberto/.test(textos((await comando(dono)).ultimo)), 'sem tickets: avisa');
+
+		const [c1, c2] = [await abrir(), await abrir(), await abrir()];
+		await clicar(g, 'botao', 'tkt:g:assumir', ana, { channelId: c2.id, efemera: true });
+		for (const quem of [ana, cliente]) {
+			ok(/Só administradores/.test(textos((await comando(quem)).ultimo)), 'a equipe e o cliente não usam o comando');
+			ok(/Só administradores/.test(textos((await confirmar(quem)).ultimo)) && abertos().length === 3, 'nem o botão');
+		}
+		ok(/confirmação venceu/.test(textos((await confirmar(dono)).ultimo)) && abertos().length === 3, 'sem usar o comando antes, o botão não fecha nada');
+		let r = await comando(dono, { motivo: 'Manutenção' });
+		checarPainel('confirmação', r.ultimo, { emojiDoUsuario: true });
+		ok(efemera(r.ultimo) && /Fechar os 3 tickets abertos/.test(textos(r.ultimo)) && /1 deles está sendo atendido/.test(textos(r.ultimo)) && /Manutenção/.test(textos(r.ultimo)) && abertos().length === 3, 'só pergunta, e não fecha', textos(r.ultimo));
+		await clicar(g, 'botao', 'tkf:nao', dono, { efemera: true });
+		await confirmar(dono);
+		igual(abertos().length, 3, 'desistiu: continuam abertos');
+
+		// Um que o Discord não deixa ler agora, e outro aberto depois da confirmação
+		await comando(dono, { motivo: 'Manutenção' });
+		const c4 = await abrir();
+		c2.falharLeitura = foraDoAr;
+		dms.length = 0;
+		const antes = dados().fechados.length;
+		const [x, y] = await Promise.all([confirmar(dono, { channelId: c1.id }), confirmar(dono)]);
+		r = [x, y].find((z) => /fechados\./.test(textos(z.ultimo)));
+		igual(abertos().sort(), [c2.id, c4.id].sort(), 'fecha os que apareceram na confirmação, e segue quando um falha');
+		ok(r && /2 tickets fechados/.test(textos(r.ultimo)) && /1 continua aberto/.test(textos(r.ultimo)) && textos(r.ultimo).includes(c2.id), 'e conta o que aconteceu', [x, y].map((z) => textos(z.ultimo)));
+		igual(dados().fechados.slice(antes).map((f: any) => [f.motivo, f.fechadoPor]), [['Manutenção', DONO], ['Manutenção', DONO]], 'com o motivo e quem fechou');
+		igual(dados().fechados.at(-1).numero, dados().fechados.slice(antes).map((f: any) => f.numero).sort((a: number, b: number) => a - b)[0], 'o canal em que a pessoa está fica por último');
+		igual(dms.filter((m) => m.p.files?.length).length, 2, 'cada cliente recebe o transcript');
+		c2.falharLeitura = undefined;
+		await comando(dono);
+		await confirmar(dono);
+		igual([abertos().length, dados().fechados.at(-1).motivo], [0, 'Encerramento de todos os tickets'], 'de novo: fecha o que faltava');
 	}
 
 	// ---------- A verificação dos tickets parados ----------

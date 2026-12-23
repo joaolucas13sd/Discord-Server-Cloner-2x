@@ -73,6 +73,7 @@ declararModulo({
 	logs: [
 		{ id: 'aberto', nome: 'Ticket aberto', descricao: 'Quem abriu, o assunto e o canal.', emoji: 'ticket' },
 		{ id: 'fechado', nome: 'Ticket fechado', descricao: 'Quem fechou, o atendente, a duração, o motivo e o transcript.', emoji: 'cadeado', anexo: true },
+		{ id: 'todos', nome: 'Todos os tickets fechados', descricao: 'Quem usou o /close_all_tickets, quantos fechou e os que continuaram abertos.', emoji: 'cadeado' },
 		{ id: 'assumido', nome: 'Ticket assumido', descricao: 'Quem da equipe assumiu ou largou o ticket.', emoji: 'verificado' },
 		{ id: 'entregue', nome: 'Entrega no ticket', descricao: 'Quem entregou, para quem e o quê (nunca o conteúdo).', emoji: 'entrega' },
 		{ id: 'mudou', nome: 'Ticket mudado', descricao: 'Troca de nome, de assunto, call criada e pessoas adicionadas ou tiradas.', emoji: 'editar', desligado: true },
