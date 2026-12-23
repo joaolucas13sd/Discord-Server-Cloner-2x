@@ -8,7 +8,7 @@ import type { StatusDaEntrega } from './dados';
 /**
  * A situação de uma compra, como a loja registrou. Pagamento aprovado não quer dizer produto entregue: só
  * conta como entregue o que tem uma entrega registrada na loja (ou concluída no serviço de pedidos, para
- * Robux, Gamepass e prêmios). O conteúdo entregue nunca é lido, mostrado nem guardado.
+ * Robux, Gamepass e prêmios). O conteúdo entregue não passa por aqui: fluxo.ts mostra só a administradores.
  */
 
 export interface SituacaoDaCompra {
@@ -39,7 +39,7 @@ export function situacaoDaEntrega(c: CompraDetalhada, item: ItemDaCompra): Pick<
 	if (CANCELADOS.has(c.pagamento)) return { status: 'cancelado', detalhe: `${nomeDoPagamento(c.pagamento)}.${item.entregas ? ' Havia uma entrega registrada antes.' : ''}`, entregueEm };
 	if (item.entregas) {
 		const entregas = `${item.entregas} ${item.entregas === 1 ? 'entrega registrada' : 'entregas registradas'}`;
-		return { status: 'entregue', detalhe: `${entregas} pela loja${item.quantidade > 1 ? ` para ${item.quantidade} unidades` : ''}. O conteúdo fica só na página do pedido, no site.`, entregueEm };
+		return { status: 'entregue', detalhe: `${entregas} pela loja${item.quantidade > 1 ? ` para ${item.quantidade} unidades` : ''}.`, entregueEm };
 	}
 	if (c.pagamento === 'pending') return { status: 'aguardando', detalhe: 'O pagamento ainda não foi confirmado.', entregueEm };
 	if (c.entrega === 'partially_fulfilled' || c.itens.some((x) => x.entregas)) return { status: 'pendencia', detalhe: 'Outros itens da compra já foram entregues, mas este não.', entregueEm };
@@ -69,5 +69,8 @@ export async function carregarCompra(guildId: string, pedidoId: string, itemId?:
 	const doServico = await noServicoDePedidos(guildId, compra, item).catch(() => null);
 	return { compra, item, valor: compra.itens.length === 1 ? compra.total : item.valor, ...daLoja, ...doServico, ...(doServico && doServico.status !== 'entregue' ? { entregueEm: null } : {}) };
 }
+
+/** Há algo que a loja entregou para mostrar aos administradores? (vale também depois de um reembolso) */
+export const temConteudo = (s: SituacaoDaCompra) => s.item.entregas > 0;
 
 export const preco = (centavos: number) => formatarPreco(centavos);

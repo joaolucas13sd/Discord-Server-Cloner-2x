@@ -33,6 +33,8 @@ export const ID_IDT = {
 	fora: 'idt:fora',
 	trocar: 'idt:trocar',
 	atualizar: 'idt:atualizar',
+	/** Só administradores: o que a loja entregou ao cliente */
+	entregue: 'idt:entregue',
 	/** Só da equipe: procurar um pedido pelo ID */
 	consultar: 'idt:consultar',
 	/** + ":<pedido>:<posição do item>" */

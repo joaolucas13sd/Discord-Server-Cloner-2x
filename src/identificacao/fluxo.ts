@@ -2,10 +2,12 @@ import { ButtonStyle, ModalBuilder, type Guild, type ModalSubmitInteraction, typ
 import { ErroDoEmail } from '../emails/provedores/comum';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
-import { ErroDaLoja, buscarComprasPorEmail, buscarLoja } from '../loja/ereemby';
+import { conteudoDaEntrega } from '../entregas/conteudo';
+import { ErroDaLoja, buscarComprasPorEmail, buscarConteudoEntregue, buscarLoja } from '../loja/ereemby';
 import { atualizarAbertura, estaFechando, mudarTicket, renomearCanal } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, numeroDoTicket, slug, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
 import { agendarRespostaDaIa } from '../tickets/eventos';
+import { ehAdminDoBot } from '../permissoes';
 import { sumiu } from '../util/discord';
 import { FLAGS_PAINEL_NOVO, botao, campo, canalDeTexto, container, encurtar, linha, maiuscula, painel, rotulo, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -13,7 +15,7 @@ import { blocosDoPedido, montarCartao, preencher, type ParaOCartao } from './car
 import { lerConfig, mudarAndamento, naLista, podeConsultar, verAndamento, type Andamento, type CompraNaLista } from './dados';
 import { SERVICOS_DE_ENVIO, enviarEmail, envioDeEmail, textoDoCodigo } from './envio';
 import { ID_IDT } from './ids';
-import { carregarCompra, preco, type SituacaoDaCompra } from './pedido';
+import { carregarCompra, preco, temConteudo, type SituacaoDaCompra } from './pedido';
 import { VALE_POR, conferirCodigo, criarCodigo, emailPendente, esquecerCodigo, lerEmail, mascararEmail, problemaParaPedir } from './verificacao';
 
 /**
@@ -261,6 +263,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	const cliente = i.user.id === t.donoId;
 	const equipe = podeConsultar(i.member, opcaoDo(guild.id, t));
 	const nome = i.isModalSubmit() ? a1 : acao;
+	if (nome === 'entregue' && !ehAdminDoBot(i.member)) return void (await dizer(`${icone('cadeado')} Só administradores veem o produto entregue.`)), true;
 	const daEquipe = nome === 'consultar' || nome === 'ligar';
 	const doCliente = nome === 'email' || nome === 'codigo' || nome === 'reenviar';
 	if (daEquipe && !equipe) return void (await dizer(`${icone('cadeado')} Só a equipe consulta pedidos.`)), true;
@@ -297,6 +300,30 @@ async function carregar(i: Interacao, pedido: string, item: string | undefined, 
 		await dizer(ruim('não consegui abrir esse pedido no site agora. Tente de novo daqui a pouco; o ticket continua aberto'));
 		return null;
 	}
+}
+
+/**
+ * O conteúdo entregue da compra deste ticket (conta, chave, código), numa mensagem que só o administrador que clicou
+ * vê: não fica no canal, no transcript, nos registros nem no disco. Quem chama já conferiu que é administrador.
+ */
+async function mostrarEntregue(i: Interacao, canalId: string, dizer: Dizer): Promise<unknown> {
+	const { guild } = i;
+	const p = verAndamento(guild.id, canalId)?.escolhida;
+	if (!p) return dizer(ruim('este ticket não tem uma compra escolhida'));
+	const s = await carregar(i, p.pedido, p.item, dizer);
+	if (!s) return;
+	if (!temConteudo(s)) return dizer(ruim('a loja não tem uma entrega para mostrar nesta compra'));
+	let conteudos: string[] | null;
+	try {
+		conteudos = await buscarConteudoEntregue(p.pedido, p.item);
+	} catch (e) {
+		registrarFalha(guild, canalId, 'não consegui abrir o produto entregue', motivoDaFalha(e));
+		return dizer(ruim('não consegui abrir o produto entregue agora. Tente de novo em **Ver produto entregue**'));
+	}
+	if (!conteudos?.length) return dizer(ruim('a loja registrou a entrega, mas sem conteúdo para mostrar'));
+	void registrarEvento(guild, 'identificacao.conteudo', { por: i.user.id, linhas: [['Produto', escrito(p.nome, 150)], ['Pedido', `\`${p.pedido}\``], ['Ticket', `<#${canalId}>`]] });
+	const { itens, files } = conteudoDaEntrega(conteudos);
+	return dizer({ ...painel(container([texto(`## ${icone('entrega')} Produto entregue\n**${trecho(p.nome, 150)}**\n-# Só você vê esta mensagem. Não mande estes dados no ticket.`), ...itens])), files } as Painel);
 }
 
 async function agir(i: Interacao, acao: string, a1: string | undefined, a2: string | undefined, t: Readonly<Ticket>, dizer: Dizer): Promise<unknown> {
@@ -336,6 +363,8 @@ async function agir(i: Interacao, acao: string, a1: string | undefined, a2: stri
 			await selecionar(guild, canalId, s, i.user.id);
 			return dizer(`${icone('check')} Ticket para tratar sobre o produto **${trecho(s.item.nome, 150)}**. Por favor, forneça as informações necessárias e aguarde a equipe.`);
 		}
+		case 'entregue':
+			return mostrarEntregue(i, canalId, dizer);
 		case 'atualizar': {
 			if (!a?.escolhida) return publicar(guild, canalId);
 			const s = await carregar(i, a.escolhida.pedido, a.escolhida.item, dizer);

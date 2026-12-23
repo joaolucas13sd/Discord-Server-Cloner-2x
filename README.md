@@ -86,7 +86,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Prêmios (Raspadinha Pix e Roleta Robux) | Quatro canais: compras da Raspadinha, compras da Roleta, pagamentos e entregas, estoque de chaves e configuração (a chave Pix nunca aparece inteira) |
 | Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
 | Logs de produtos (pedidos do site) | Status de um pedido, consulta de chave Pix, ticket de Gamepass, falha nos pedidos, conexão com a loja (a chave Pix nunca aparece) |
-| Sistema de Compras | Compra escolhida, verificação de e-mail, ticket sem compra, pedido consultado pela equipe, falha nas compras, serviço de envio (o e-mail sai escondido, e o código nunca aparece) |
+| Sistema de Compras | Compra escolhida, verificação de e-mail, ticket sem compra, pedido consultado pela equipe, produto entregue visto (nunca o conteúdo), falha nas compras, serviço de envio (o e-mail sai escondido, e o código nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -141,6 +141,7 @@ Nos tickets sobre produtos, o cliente informa o e-mail da compra, confirma com u
 - **Verificação:** o código vai para o e-mail da compra, pela Brevo ou pela Resend. Sem ele, ninguém vê compras, nem digitando o e-mail de outra pessoa.
 - **Pedido escolhido:** o canal ganha o nome do produto, e o cartão mostra valor, data, pagamento, entrega e ID do pedido.
 - **Entrega:** vale o que a loja registrou. Pago não quer dizer entregue.
+- **Ver produto entregue:** mostra aos administradores a conta, a chave ou o código que a loja entregou. Só quem clicou vê, e nada fica no canal.
 - **Ajustes:** mensagens, status, nome do canal, compras por página, cargos que consultam e registros.
 
 Ligue em cada opção: **Tickets → painel → opção → Identificação da compra**. Passo a passo e falhas: [`docs/identificacao-de-compras.md`](docs/identificacao-de-compras.md).
@@ -858,6 +859,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Pagamentos e entregas dos prêmios, e ver a chave Pix inteira | **Administrador**, ou os cargos com a função **gestão de prêmios** ou **pagamentos e entregas de prêmios** |
 | Mudar o status dos pedidos de Robux e Gamepass | O **Cargo de Suporte** e quem tem **Gerenciar servidor**; no ticket de Gamepass, também os cargos da opção |
 | Mudar o status e ver a chave Pix dos prêmios dos pedidos do site | Os mesmos dos pagamentos e entregas dos prêmios |
+| Ver produto entregue no ticket (Sistema de Compras) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | Consultar um pedido e trocar a compra no ticket (Sistema de Compras) | Quem atende o ticket ou, se houver cargos escolhidos, só eles e quem configura o sistema |
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |

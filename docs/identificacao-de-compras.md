@@ -32,7 +32,11 @@ Em qualquer passo há **Não é sobre um produto adquirido**, **Usar outro e-mai
 | Entrega com pendência | Outros itens da compra foram entregues, e este não |
 | Pedido cancelado | Cancelado, vencido ou reembolsado |
 
-Para Robux, Gamepass e prêmios, a Ereemby não sabe quando a equipe entrega. Com os **Pedidos do site** conectados, vale o status do serviço de pedidos. O conteúdo entregue (contas e códigos) nunca aparece no Discord: o cartão diz só quantas entregas há e quando.
+Para Robux, Gamepass e prêmios, a Ereemby não sabe quando a equipe entrega. Com os **Pedidos do site** conectados, vale o status do serviço de pedidos.
+
+## O que o cliente recebeu
+
+**Ver produto entregue**, no cartão do pedido, mostra a conta, a chave ou o código que a loja entregou. Só administradores conseguem: o dono do servidor, quem tem a permissão **Administrador** e quem tem o **Cargo de Administrador** do bot. A resposta aparece só para quem clicou. O conteúdo não fica no canal, no transcript, nos registros nem no disco; os registros dizem só quem abriu, de qual pedido e em qual ticket.
 
 ## Equipe
 

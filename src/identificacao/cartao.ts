@@ -4,7 +4,7 @@ import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { COR_ATENCAO, botao, container, encurtar, linha, lista, maiuscula, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import type { Andamento, ConfigDaIdentificacao, StatusDaEntrega } from './dados';
 import { ID_IDT } from './ids';
-import { nomeDoPagamento, preco, type SituacaoDaCompra } from './pedido';
+import { nomeDoPagamento, preco, temConteudo, type SituacaoDaCompra } from './pedido';
 
 /** O cartão das compras no ticket: pede o e-mail, mostra as compras e, no fim, o pedido escolhido. */
 
@@ -134,7 +134,12 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 					...aviso,
 					separador(),
 					texto(preencher(c.textos.selecionadoTexto, { cliente: `<@${x.donoId}>`, produto: nome, pedido: `\`${a.escolhida?.pedido ?? ''}\`` }).slice(0, 1000)),
-					linha(botao(ID_IDT.atualizar, 'Atualizar', { emoji: icone('repetir') }), botao(ID_IDT.trocar, 'Escolhi a compra errada', { emoji: icone('voltar') }), botaoFora(), botaoEquipe()),
+					linha(
+						...(s && temConteudo(s) ? [botao(ID_IDT.entregue, 'Ver produto entregue', { estilo: ButtonStyle.Primary, emoji: icone('olho') })] : []),
+						botao(ID_IDT.atualizar, 'Atualizar', { emoji: icone('repetir') }), botao(ID_IDT.trocar, 'Escolhi a compra errada', { emoji: icone('voltar') }),
+						botaoFora(),
+						botaoEquipe(),
+					),
 				],
 			};
 		}

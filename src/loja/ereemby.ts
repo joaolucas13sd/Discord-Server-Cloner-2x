@@ -898,10 +898,22 @@ export async function buscarComprasPorEmail(email: string, maxPaginas = 3): Prom
 }
 
 /** Uma compra pelo id (ord_...), como está agora; null se a loja não tem. Só leitura (orders:read). */
-export async function buscarCompraDetalhada(id: string): Promise<CompraDetalhada | null> {
+export const buscarCompraDetalhada = async (id: string): Promise<CompraDetalhada | null> => lerCompraDetalhada(await pedidoCru(id));
+
+/**
+ * O conteúdo entregue de um item (a conta, a chave, o código), para mostrar só a administradores. Quem chama não
+ * guarda nem registra. Vazio = nada entregue; null = o pedido ou o item não existe.
+ */
+export async function buscarConteudoEntregue(pedidoId: string, itemId: string): Promise<string[] | null> {
+	const linhas = objetos(((await pedidoCru(pedidoId)) as { line_items?: unknown } | null)?.line_items);
+	const linha = linhas.find((l, n) => (texto(l.id) ?? String(n)) === itemId);
+	return linha ? objetos(linha.deliveries).flatMap((d) => (typeof d.content === 'string' && d.content.trim() ? [d.content] : [])) : null;
+}
+
+async function pedidoCru(id: string): Promise<unknown> {
 	if (!/^ord_[A-Za-z0-9]{1,64}$/.test(id)) return null;
 	try {
-		return lerCompraDetalhada(await pedir<unknown>(`/orders/${id}`, {}, chaveDaLoja(), 'orders:read'));
+		return await pedir<unknown>(`/orders/${id}`, {}, chaveDaLoja(), 'orders:read');
 	} catch (e) {
 		if (e instanceof ErroDaLoja && (e.extras.status === 404 || e.extras.status === 400)) return null;
 		throw e;
