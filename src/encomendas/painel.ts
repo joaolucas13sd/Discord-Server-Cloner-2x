@@ -166,7 +166,7 @@ function painelEncomenda(guild: Guild, numero: number, aviso?: string): Painel {
 		container([
 			texto([`## ${icone('pedido')} ${codigoDaEncomenda(e.numero)}`, ...(aviso ? [aviso] : [])].join('\n')),
 			separador(),
-			texto(c ? camposDoPedido(c) : `-# ${icone('cadeado')} Os dados do cliente foram apagados: passou do prazo de guarda.`),
+			...(c ? camposDoPedido(c) : [texto(`-# ${icone('cadeado')} Os dados do cliente foram apagados: passou do prazo de guarda.`)]),
 			separador(),
 			texto([`**Data:** <t:${segundos(e.recebidaEm)}:f>`, `**Status:** ${situacaoDa(e)}`, `**Aviso:** ${onde}`].join('\n')),
 		]),

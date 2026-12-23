@@ -151,7 +151,7 @@ Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da e
 
 - **Canal:** em **Configurações → Encomendas** ou em **Canais → Logs de encomendas**. O bot não posta em canal que @everyone ou os cargos de membro conseguem ver.
 - **Enviar teste** e **Ligar/Desligar avisos** ficam na mesma tela, com a situação da integração com o site. Desligado, os pedidos esperam.
-- **Atendimento:** os botões **Atender**, **Concluir**, **Cancelar** e **Abrir WhatsApp** ficam no próprio aviso. **Encomendas** mostra todas, por situação.
+- **Atendimento:** os botões **Atender**, **Concluir**, **Cancelar** e **Abrir WhatsApp** ficam no próprio aviso. A cor mostra a situação: amarelo (aguardando), cor do tema (em atendimento), verde (concluída) e vermelho (cancelada). **Abrir WhatsApp** já traz uma saudação escrita, para conferir e enviar. **Encomendas** mostra todas, por situação.
 - **Falhas:** se o Discord ou o site ficar fora do ar, o pedido fica guardado e o bot tenta de novo, sem repetir o aviso.
 - **Privacidade:** o nome, o WhatsApp e a descrição ficam cifrados no disco, não aparecem nos registros e são apagados (também do canal) depois do prazo que você escolher, de 1 a 365 dias (padrão: 90).
 

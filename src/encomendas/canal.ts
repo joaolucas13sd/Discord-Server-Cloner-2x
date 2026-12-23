@@ -5,7 +5,7 @@ import { cargosDeMembro, ehSuporte, podeUsar } from '../permissoes';
 import { receberDaFila } from '../site/fila';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar, mensagemExiste, sumiu } from '../util/discord';
-import { botao, canalDeTexto, container, linha, separador, texto, type Interacao, type ItemDoContainer } from '../util/ui';
+import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type Interacao, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { apagarDadosVencidos, clienteDa, codigoDaEncomenda, ehSituacao, guardarEncomenda, lerDoSite, lerEncomendas, mudarEncomendas, servidoresComEncomendas, verEncomendas, type DadosDoCliente, type Encomenda, type Situacao } from './dados';
 import { ID_AVISO } from './ids';
@@ -33,23 +33,39 @@ export function problemaParaAvisar(guild: Guild, canalId: string | null): string
 
 // ---------- A mensagem ----------
 
-/** Um texto de várias linhas do cliente, com as quebras dele e sem nada virar formatação. */
-const emLinhas = (t: string, max: number) => {
-	const seguro = escapeMarkdown(t, { heading: true, bulletedList: true, numberedList: true, maskedLink: true }).replace(/^(\s*)(>|-#)/gm, '$1\\$2');
+/** Um texto de várias linhas do cliente, como citação, com as quebras dele e sem nada virar formatação. */
+const emCitacao = (t: string, max: number) => {
+	const seguro = escapeMarkdown(t, { heading: true, bulletedList: true, numberedList: true, maskedLink: true }).replace(/^(\s*)(>|-#)/gm, '$1\\$2').replace(/^/gm, '> ');
 	return seguro.length > max ? `${seguro.slice(0, max - 1).replace(/\\+$/, '')}…` : seguro;
 };
 
-/** Os campos do pedido, com o que o cliente escreveu sem virar formatação nem link. */
-export function camposDoPedido(c: DadosDoCliente): string {
+/** ANA DE SOUZA → Ana de Souza. Quem já escreveu com minúsculas fica como está. */
+export const nomeLegivel = (n: string) =>
+	n !== n.toUpperCase() ? n : n.toLowerCase().replace(/(^|[\s'-])(\p{L})(?=\p{L}|$|[\s'-])/gu, (_, a: string, b: string) => a + b.toUpperCase()).replace(/ (Da|De|Do|Das|Dos|E)(?= )/g, (x) => x.toLowerCase());
+
+/** O pedido: o jogo e o que ele procura em destaque, depois o contato. O telefone sai entre crases, para copiar com um toque. */
+export function camposDoPedido(c: DadosDoCliente): ItemDoContainer[] {
 	return [
-		['JOGO / PLATAFORMA', escrito(c.jogo, 80)],
-		['O QUE O CLIENTE PROCURA?', emLinhas(c.descricao, 2200)],
-		['ORÇAMENTO', escrito(c.orcamento, 80)],
-		['CLIENTE', c.nome ? escrito(c.nome, 80) : 'Não informado'],
-		['WHATSAPP', telefone(c.whatsapp)],
-	]
-		.map(([rotulo, valor]) => `**${rotulo}**\n${valor}`)
-		.join('\n\n');
+		texto(`### ${icone('jogo')} ${escrito(c.jogo, 80)}\n${emCitacao(c.descricao, 2200)}`),
+		separador(),
+		texto(
+			[
+				`${icone('dinheiro')} **Orçamento:** ${escrito(c.orcamento, 80)}`,
+				`${icone('usuario')} **Cliente:** ${c.nome ? escrito(nomeLegivel(c.nome), 80) : 'Não informado'}`,
+				`${icone('telefone')} **WhatsApp:** ${emCodigo(telefone(c.whatsapp), 30)}`,
+			].join('\n'),
+		),
+	];
+}
+
+/** A conversa já abre com uma saudação escrita; a pessoa confere e envia. */
+function linkDoWhatsApp(e: Readonly<Encomenda>, c: DadosDoCliente): string {
+	const url = `https://wa.me/55${c.whatsapp}`;
+	const nome = c.nome && nomeLegivel(c.nome).split(/\s+/)[0];
+	const saudacao = `Olá${nome ? `, ${nome}` : ''}! Recebemos o seu pedido sob encomenda para ${c.jogo} (${codigoDaEncomenda(e.numero)}). Podemos conversar?`;
+	const completo = `${url}?${new URLSearchParams({ text: saudacao }).toString().replace(/\+/g, '%20')}`;
+	// O Discord recusa a mensagem inteira se o link passar de 512
+	return completo.length <= 512 ? completo : url;
 }
 
 type Acao = [para: Situacao, rotulo: string, estilo: ButtonStyle, icone: 'suporte' | 'check' | 'fechar' | 'repetir'];
@@ -64,26 +80,29 @@ const ACOES: Record<Situacao, Acao[]> = {
 
 export function botoesDaEncomenda(e: Readonly<Encomenda>, c: DadosDoCliente | null, prefixo: string): ButtonBuilder[] {
 	return [
+		...(c ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Abrir WhatsApp').setURL(linkDoWhatsApp(e, c))] : []),
 		...ACOES[e.situacao].map(([para, rotulo, estilo, i]) => botao(`${prefixo}:${e.numero}:${para}`, rotulo, { estilo, emoji: icone(i) })),
-		...(c ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Abrir WhatsApp').setURL(`https://wa.me/55${c.whatsapp}`)] : []),
 	];
 }
 
+const QUEM_MUDOU: Record<Situacao, string> = { aguardando: 'reaberta por', atendendo: 'com', concluida: 'por', cancelada: 'por' };
 export const situacaoDa = (e: Readonly<Encomenda>) =>
-	`${icone(ICONE_DA_SITUACAO[e.situacao])} ${NOME_DA_SITUACAO[e.situacao]}${e.por ? ` · <@${e.por}>${e.mudouEm ? ` <t:${segundos(e.mudouEm)}:R>` : ''}` : ''}`;
+	`${icone(ICONE_DA_SITUACAO[e.situacao])} **${NOME_DA_SITUACAO[e.situacao]}**${e.por ? ` ${QUEM_MUDOU[e.situacao]} <@${e.por}>${e.mudouEm ? ` · <t:${segundos(e.mudouEm)}:R>` : ''}` : ''}`;
+/** Amarelo = alguém precisa atender. */
+const corDa = (e: Readonly<Encomenda>) => ({ aguardando: COR_DO_LOG.atencao, atendendo: corDoTema(), concluida: COR_DO_LOG.bom, cancelada: COR_DO_LOG.ruim })[e.situacao];
 
 function mensagemDaEncomenda(guild: Guild, e: Readonly<Encomenda>) {
 	const c = clienteDa(e);
 	const itens: ItemDoContainer[] = [
-		texto(`## ${icone('pedido')} NOVA SOLICITAÇÃO SOB ENCOMENDA`),
+		texto(`## ${icone('pedido')} ${e.situacao === 'aguardando' ? 'NOVA SOLICITAÇÃO' : 'SOLICITAÇÃO'} SOB ENCOMENDA\n${situacaoDa(e)}`),
 		separador(),
-		texto(c ? camposDoPedido(c) : '-# Os dados do cliente foram apagados: passou do prazo de guarda.'),
+		...(c ? camposDoPedido(c) : [texto(`-# ${icone('cadeado')} Os dados do cliente foram apagados: passou do prazo de guarda.`)]),
 		separador(),
-		texto([`**Data:** <t:${segundos(e.recebidaEm)}:f>`, `**Pedido:** ${codigoDaEncomenda(e.numero)}`, `**Status:** ${situacaoDa(e)}`].join('\n')),
+		texto(`${icone('ticket')} **Pedido:** ${codigoDaEncomenda(e.numero)}\n${icone('calendario')} **Recebido:** <t:${segundos(e.recebidaEm)}:f> (<t:${segundos(e.recebidaEm)}:R>)`),
 		linha(...botoesDaEncomenda(e, c, ID_AVISO)),
 		texto(`-# ${escrito(guild.name, 60).toUpperCase()} — SISTEMA DE ENCOMENDAS`),
 	];
-	return { components: [container(itens, corDoTema())], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
+	return { components: [container(itens, corDa(e))], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }
 
 const mensagemDeTeste = (guild: Guild, por: string): MessageCreateOptions => ({
