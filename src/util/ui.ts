@@ -214,6 +214,15 @@ export function marcado(i: ModalSubmitInteraction, customId: string): boolean {
 	}
 }
 
+/** Um campo do formulário (vazio se o campo não existe mais: o formulário mudou enquanto estava aberto). */
+export function valorDoCampo(i: ModalSubmitInteraction, id: string): string {
+	try {
+		return i.fields.getTextInputValue(id) ?? '';
+	} catch {
+		return '';
+	}
+}
+
 // ---------- Canais ----------
 
 export const TIPOS_DE_CANAL = [ChannelType.GuildText, ChannelType.GuildAnnouncement] as const;

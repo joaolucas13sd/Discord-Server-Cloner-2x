@@ -20,6 +20,19 @@ export const sumiu = (e: unknown): boolean => e instanceof DiscordAPIError && (e
 /** O Discord recusou o conteúdo (ex.: uma imagem com endereço que ele não aceita): mandar igual de novo dá no mesmo. */
 export const recusado = (e: unknown): boolean => e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.InvalidFormBodyOrContentType;
 
+/**
+ * O Discord não aceita mais a resposta dessa interação (devolve o motivo) ou é outro erro (null)?
+ * Ele dá 3 segundos para a primeira resposta e 15 minutos para as seguintes.
+ */
+export function interacaoPerdida(e: unknown, aplicativoId: string): string | null {
+	if (!(e instanceof DiscordAPIError)) return null;
+	if (e.code === RESTJSONErrorCodes.UnknownInteraction) return 'a resposta demorou mais que os 3 segundos do Discord';
+	if (e.code === RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged) return 'ela já tinha sido respondida (há duas cópias do bot ligadas?)';
+	// O endereço das respostas seguintes tem o ID do bot; o de um webhook comum, não
+	const venceu = e.code === RESTJSONErrorCodes.InvalidWebhookToken || e.code === RESTJSONErrorCodes.UnknownWebhook;
+	return venceu && e.url.includes(`/webhooks/${aplicativoId}/`) ? 'passaram os 15 minutos que o Discord dá para responder' : null;
+}
+
 /** Apaga uma mensagem pelo canal e ID. Se ela (ou o canal) já sumiu, não é erro. */
 export async function apagarMensagem(client: Client, canalId: string, mensagemId: string): Promise<void> {
 	try {

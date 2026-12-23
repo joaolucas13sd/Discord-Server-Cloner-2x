@@ -6,6 +6,7 @@ import { ErroDaLoja, buscarCatalogo, formatarPreco, lojaConfigurada } from '../l
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { estaLigado, recebeAqui } from '../pedidos/dados';
 import { ehDonoDoBot, podeUsar } from '../permissoes';
+import { lerAte } from '../util/baixar';
 import { COR_ATENCAO, botao, campo, canalDeTexto, container, encurtar, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { ErroDoPremio, SEM_MUDANCA, canaisDosPremios, daqui, definirCanal, premios, transacao, type CanalDosPremios, type Chave, type StatusDaChave } from './banco';
 import { CANAIS_DOS_PREMIOS, NOME_DO_CANAL, avisarJa, porAvisar, problemaDoCanalDePremios, registrar, segundos, ultimoErroDosAvisos } from './canal';
@@ -309,8 +310,8 @@ async function lerReabastecimento(i: ModalSubmitInteraction<'cached'>, tipo: Tip
 		if (arquivo.size > LIMITE_DO_ARQUIVO) return voltar(ruim('o arquivo passa de 1 MB'));
 		const r = await fetch(arquivo.url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
 		if (!r?.ok) return voltar(ruim('não consegui baixar o arquivo: tente de novo'));
-		const t = await r.text();
-		if (t.length > LIMITE_DO_ARQUIVO || t.includes('\0')) return voltar(ruim('esse arquivo não é um texto que eu consiga ler: use um .txt'));
+		const t = (await lerAte(r, LIMITE_DO_ARQUIVO))?.toString('utf8');
+		if (t === undefined || t.includes('\0')) return voltar(ruim('esse arquivo não é um texto que eu consiga ler: use um .txt'));
 		conteudo += `\n${t.replace(/^\ufeff/, '')}`;
 	}
 	const lote = lerLista(tipo, conteudo, padrao);

@@ -1,3 +1,4 @@
+import { lerJsonAte } from '../../util/baixar';
 /** O que o Gmail, o Outlook e o link do fornecedor têm em comum: o que o bot pede a cada um e como os erros são contados. */
 
 export type ProvedorId = 'google' | 'microsoft' | 'site';
@@ -80,11 +81,14 @@ export interface RespostaCrua {
 }
 
 /** Um pedido ao provedor. As respostas nunca vão para o log: podem ter tokens ou mensagens. */
+/** Uma mensagem com anexos enormes não pode encher a memória do bot (os códigos vêm em e-mails pequenos). */
+const MAX_RESPOSTA = 8 * 1024 * 1024;
+
 export async function pedirCru(url: string, init: RequestInit = {}): Promise<RespostaCrua> {
 	let r: Response;
 	try {
 		r = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(TEMPO_LIMITE) });
-		const corpo = (await r.json().catch(() => ({}))) as unknown;
+		const corpo = await lerJsonAte(r, MAX_RESPOSTA);
 		const depois = r.headers.get('retry-after') ?? '';
 		const esperar = /^\d+$/.test(depois) ? Number(depois) * 1000 : Math.max(0, Date.parse(depois) - Date.now()) || 0;
 		return { status: r.status, corpo: corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>) : {}, esperar: Math.min(esperar, 3_600_000) };

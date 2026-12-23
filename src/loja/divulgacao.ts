@@ -5,12 +5,13 @@ import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import type { ConfigDivulgacao, TextosDaDivulgacao } from '../tipos';
 import { mandar, sumiu } from '../util/discord';
+import { comTrava } from '../util/trava';
 import { canalDeTexto, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, formatarPreco, lojaConfigurada, type Catalogo } from './ereemby';
 import { MODULO_DIVULGACAO } from './ids';
 import { itemDoProduto, temEstoque, type ItemDaLoja } from './itens';
-import { comTrava, problemaDoCanalDosPosts } from './produtos';
+import { problemaDoCanalDosPosts } from './produtos';
 import { motivoDasRegras, textoSeguro } from './regras-do-discord';
 
 /**

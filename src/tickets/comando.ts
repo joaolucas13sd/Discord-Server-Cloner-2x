@@ -10,10 +10,10 @@ import {
 	UserSelectMenuBuilder,
 	type ButtonInteraction,
 	type Guild,
+	type Message,
 	type ModalSubmitInteraction,
 	type StringSelectMenuInteraction,
 } from 'discord.js';
-import { guardarImagem } from '../armazenamento';
 import { corDoTema, icone } from '../emojis';
 import { resumirParaAEquipe } from '../ia/atendente';
 import { PROVEDORES, conectar, desconectar, escolherModelo, iaConfigurada, nomeDoModelo, origemDaChave, provedorDaChave, provedorDaIa, temChave, traduzirErro, usarProvedor, type ProvedorDaIa } from '../ia/provedor';
@@ -29,6 +29,10 @@ import { lerEmail } from '../identificacao/verificacao';
 import { recebeAqui } from '../pedidos/dados';
 import { telaDosPedidos } from '../pedidos/ticket';
 import { ehDonoDoBot } from '../permissoes';
+import { insistir, mandar, sumiu } from '../util/discord';
+import { imagemDoFormulario, type ImagemEnviada } from '../util/links';
+import { Tentativas } from '../util/tentativas';
+import { comTrava } from '../util/trava';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
@@ -49,9 +53,10 @@ import {
 	type Componente,
 	type Interacao,
 	type Painel,
+	valorDoCampo,
 } from '../util/ui';
 import { mandarNaDm } from '../util/membros';
-import { ErroDeUsuario, LIMITE_IMAGEM_MB, baixarImagem, ehAnexoDoDiscord, ehLinkDeImagem, explicarErro, lerCorHex, lerEmoji, lerLink } from '../util/validacao';
+import { ErroDeUsuario, explicarErro, lerCorHex, lerEmoji } from '../util/validacao';
 import {
 	ESPERA_AVISAR,
 	ESPERA_CHAMAR,
@@ -186,15 +191,6 @@ const sucesso = (mensagem: string) => `${icone('sucesso')} ${mensagem}`;
 const soParaVoce = (conteudo: string, ...extras: ReturnType<typeof linha>[]): Painel => painel(container([texto(conteudo)], corDoTema()), ...extras);
 const responder = (i: Componente | ModalSubmitInteraction<'cached'>, p: Painel) => i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
 
-/** Um campo do formulário (vazio se o campo não existe mais: o formulário mudou enquanto estava aberto). */
-function valorDoCampo(i: ModalSubmitInteraction, id: string): string {
-	try {
-		return i.fields.getTextInputValue(id) ?? '';
-	} catch {
-		return '';
-	}
-}
-
 const opcaoDoTicket = (guildId: string, t: Pick<Ticket, 'painelId' | 'opcaoId'>) => {
 	const d = verTickets(guildId) as DadosTickets | undefined;
 	return d ? acharOpcao(acharPainel(d, t.painelId), t.opcaoId) : undefined;
@@ -222,17 +218,20 @@ function respostaDaAbertura(guildId: string, r: ResultadoDaAbertura): Painel {
 /** Quem já confirmou o e-mail num ticket anterior não responde de novo: o ticket começa com as compras dele. */
 const pedeEmail = (o: OpcaoDeTicket, guildId: string, userId: string) => identifica(guildId, o) && o.perguntas.length < MAX_PERGUNTAS && !emailCadastrado(guildId, userId);
 
-function modalDeAbertura(p: PainelDeTicket, o: OpcaoDeTicket, guildId: string, userId: string) {
+/** O que o cliente escreveu no formulário que não passou. */
+const aberturas = new Tentativas<Record<string, string>>();
+
+function modalDeAbertura(p: PainelDeTicket, o: OpcaoDeTicket, guildId: string, userId: string, escrito?: Record<string, string>) {
 	const titulo = o.nome.replace(/\s+/g, ' ').trim();
 	const m = new ModalBuilder().setCustomId(`${ID_TKT.form}:${p.id}:${o.id}`).setTitle(titulo.length > 45 ? `${titulo.slice(0, 44)}…` : titulo || 'Abrir ticket');
 	// O e-mail da compra entra no formulário quando sobra lugar (sem lugar, o cartão no ticket pede)
 	if (pedeEmail(o, guildId, userId)) {
 		m.addLabelComponents(
-			rotulo(lerConfig(guildId).textos.pergunta.slice(0, 45), 'Vazio se não for sobre uma compra. Depois de confirmado, não pergunto de novo.').setTextInputComponent(campo(CAMPO_DO_EMAIL, { max: 200, dica: 'voce@exemplo.com' })),
+			rotulo(lerConfig(guildId).textos.pergunta.slice(0, 45), 'Vazio se não for sobre uma compra. Depois de confirmado, não pergunto de novo.').setTextInputComponent(campo(CAMPO_DO_EMAIL, { max: 200, dica: 'voce@exemplo.com', valor: escrito?.[CAMPO_DO_EMAIL] })),
 		);
 	}
 	for (const q of o.perguntas.slice(0, MAX_PERGUNTAS)) {
-		m.addLabelComponents(rotulo(q.titulo.slice(0, 45)).setTextInputComponent(campo(q.id, { longo: q.longo, dica: q.dica || undefined, max: q.longo ? 1000 : 200, obrigatorio: q.obrigatorio })));
+		m.addLabelComponents(rotulo(q.titulo.slice(0, 45)).setTextInputComponent(campo(q.id, { longo: q.longo, dica: q.dica || undefined, max: q.longo ? 1000 : 200, obrigatorio: q.obrigatorio, valor: escrito?.[q.id] })));
 	}
 	return m;
 }
@@ -262,7 +261,7 @@ async function pedirAbertura(i: ButtonInteraction<'cached'> | StringSelectMenuIn
 		await i.deferReply({ flags: MessageFlags.Ephemeral });
 		return i.editReply({ ...(await telaDosPedidos(i.member, p.id, o.id)), flags: FLAGS_PAINEL });
 	}
-	if (o.perguntas.length || pedeEmail(o, i.guildId, i.user.id)) return i.showModal(modalDeAbertura(p, o, i.guildId, i.user.id));
+	if (o.perguntas.length || pedeEmail(o, i.guildId, i.user.id)) return i.showModal(modalDeAbertura(p, o, i.guildId, i.user.id, aberturas.pegar(i, o.id)));
 	// Sem perguntas, mas com a compra: a pessoa já tem o e-mail cadastrado
 	const abrir = async () => {
 		const r = await abrirTicket(i.member, p.id, o.id, []);
@@ -285,13 +284,18 @@ async function abrirPeloFormulario(i: ModalSubmitInteraction<'cached'>, painelId
 	const respostas = o.perguntas
 		.map((q) => ({ pergunta: q.titulo, resposta: valorDoCampo(i, q.id).trim().slice(0, 1000) }))
 		.filter((r) => r.resposta);
-	const falta = o.perguntas.find((q) => q.obrigatorio && !respostas.some((r) => r.pergunta === q.titulo));
-	if (falta) return responder(i, soParaVoce(aviso(`responda “${trecho(falta.titulo, 45)}” para abrir o ticket`)));
 	const perguntou = pedeEmail(o, i.guildId, i.user.id);
 	const email = perguntou ? valorDoCampo(i, CAMPO_DO_EMAIL).trim() : '';
+	// O formulário abre de novo com tudo o que a pessoa já escreveu
+	const corrigir = (erro: string) => {
+		aberturas.guardar(i, o.id, { ...Object.fromEntries(o.perguntas.map((q) => [q.id, valorDoCampo(i, q.id)])), [CAMPO_DO_EMAIL]: email });
+		return responder(i, soParaVoce(aviso(erro), linha(botao(`${ID_TKT.abrir}:${p.id}:${o.id}`, 'Corrigir', { estilo: ButtonStyle.Primary, emoji: icone('editar') }))));
+	};
+	const falta = o.perguntas.find((q) => q.obrigatorio && !respostas.some((r) => r.pergunta === q.titulo));
+	if (falta) return corrigir(`responda “${trecho(falta.titulo, 45)}” para abrir o ticket`);
 	const comEmail = !!email || !!emailCadastrado(i.guildId, i.user.id);
 	// Antes de abrir: assim a pessoa corrige o e-mail sem gastar um ticket
-	if (email && !lerEmail(email)) return responder(i, soParaVoce(aviso('esse e-mail não parece certo. Confira e abra o ticket de novo, ou deixe vazio se não for sobre uma compra')));
+	if (email && !lerEmail(email)) return corrigir('esse e-mail não parece certo. Corrija, ou deixe vazio se não for sobre uma compra');
 	await i.deferReply({ flags: MessageFlags.Ephemeral });
 	// O menu do painel volta a ficar sem nada escolhido
 	if (usaMenu(p) && i.isFromMessage()) void i.message.edit(painelSemEscolha(i.guild, p)).catch(() => {});
@@ -404,8 +408,7 @@ async function tratarTicket(i: Componente) {
 		case ID_TKT.fecharSim:
 			if (!daEquipe && i.user.id !== t.donoId) return responder(i, soParaVoce(aviso('só quem abriu o ticket ou a equipe pode fechar')));
 			await i.update({ ...soParaVoce(`${icone('cadeado')} Fechando o ticket…`), flags: FLAGS_PAINEL });
-			await fecharTicket(i.guild, t.canalId, { porId: i.user.id, porNome: i.member.displayName, motivo: i.user.id === t.donoId ? 'Fechado por quem abriu' : '' });
-			return;
+			return fecharEResponder(i, t.canalId, i.user.id === t.donoId ? 'Fechado por quem abriu' : '');
 		case ID_TKT.fecharNao:
 			return i.update({ ...soParaVoce(`${icone('check')} Tudo bem, o ticket continua aberto.`), flags: FLAGS_PAINEL });
 
@@ -414,7 +417,8 @@ async function tratarTicket(i: Componente) {
 			if (t.assumidoPor === i.user.id) return responder(i, soParaVoce(`${icone('info')} Você já está atendendo este ticket.`));
 			if (t.assumidoPor) return responder(i, soParaVoce(`${icone('info')} <@${t.assumidoPor}> já está atendendo. Para passar para você, use **Painel Staff → Passar para outro**.`));
 			await i.deferUpdate();
-			if (await assumirTicket(i.guild, t.canalId, i.user.id)) registrarNoTicket(i.guild, 'assumido', t, i.user.id, 'Ticket assumido');
+			if (!(await assumirTicket(i.guild, t.canalId, i.user.id))) return;
+			registrarNoTicket(i.guild, 'assumido', t, i.user.id, 'Ticket assumido');
 			await canalDeTexto(i.guild, t.canalId)?.send(avisoNoTicket(`${icone('suporte')} <@${i.user.id}> assumiu o atendimento.`)).catch(() => {});
 			return;
 		}
@@ -463,21 +467,36 @@ const registrarNoTicket = (guild: Guild, evento: 'assumido' | 'entregue' | 'mudo
 const telinha = (conteudo: string, menu: StringSelectMenuBuilder | UserSelectMenuBuilder): Painel =>
 	painel(container([texto(conteudo), linha(menu)], corDoTema()), linha(botao(`${ID_TKT.acao}:${ACAO.voltar}`, 'Voltar', { emoji: icone('voltar') })));
 
+/** Fecha o ticket e, se não deu, troca o "Fechando…" pelo motivo. */
+async function fecharEResponder(i: Interacao, canalId: string, motivo: string) {
+	const problema = await fecharTicket(i.guild, canalId, { porId: i.user.id, porNome: i.member.displayName, motivo });
+	if (problema) await i.editReply({ ...soParaVoce(aviso(`não fechei o ticket: ${problema}`)), flags: FLAGS_PAINEL });
+}
+
+/** As ações que falam com o Discord antes de responder: ele só espera 3 segundos por um sinal do bot. */
+const DEMORAM: ReadonlySet<string> = new Set([ACAO.assumir, ACAO.liberar, ACAO.transferirPara, ACAO.notificar, ACAO.adicionarQuem, ACAO.remover, ACAO.removerQuem, ACAO.moverPara, ACAO.call, ACAO.ia]);
+
 async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefined, acao: string) {
 	const guild = i.guild;
 	const canal = canalDeTexto(guild, t.canalId);
+	const trocar = (p: Painel) => (i.deferred || i.replied ? i.editReply({ ...p, flags: FLAGS_PAINEL }) : i.update({ ...p, flags: FLAGS_PAINEL }));
 	const voltar = (avisoNoTopo?: string) => {
 		const atual = verTickets(guild.id)?.abertos[t.canalId];
-		const p = atual ? painelDaEquipe(guild, atual as Ticket, opcaoDoTicket(guild.id, atual), iaDisponivel(guild.id), avisoNoTopo) : soParaVoce(aviso('este ticket já foi fechado'));
-		return i.deferred || i.replied ? i.editReply({ ...p, flags: FLAGS_PAINEL }) : i.update({ ...p, flags: FLAGS_PAINEL });
+		return trocar(atual ? painelDaEquipe(guild, atual as Ticket, opcaoDoTicket(guild.id, atual), iaDisponivel(guild.id), avisoNoTopo) : soParaVoce(aviso('este ticket já foi fechado')));
 	};
+	if (DEMORAM.has(acao)) await i.deferUpdate();
 	const noTicket = (conteudo: string, marcar: { users?: string[]; roles?: string[] } = {}) => canal?.send(avisoNoTicket(conteudo, marcar)).catch(() => {});
 
 	switch (acao) {
 		case ACAO.voltar:
 			return voltar();
 		case ACAO.assumir:
-			if (await assumirTicket(guild, t.canalId, i.user.id)) registrarNoTicket(guild, 'assumido', t, i.user.id, 'Ticket assumido');
+			// O painel pode estar aberto há tempo: nesse meio, outra pessoa pode ter assumido
+			if (!(await assumirTicket(guild, t.canalId, i.user.id))) {
+				const de = verTickets(guild.id)?.abertos[t.canalId]?.assumidoPor;
+				return voltar(de ? aviso(`<@${de}> já está atendendo este ticket. Para trocar, use **Passar para outro**`) : undefined);
+			}
+			registrarNoTicket(guild, 'assumido', t, i.user.id, 'Ticket assumido');
 			await noTicket(`${icone('suporte')} <@${i.user.id}> assumiu o atendimento.`);
 			return voltar(sucesso('Você assumiu o ticket.'));
 		case ACAO.liberar:
@@ -508,10 +527,8 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 			return voltar(sucesso(`Ticket passado para <@${membro.id}>.`));
 		}
 
-		case ACAO.notificar: {
-			await i.deferUpdate();
+		case ACAO.notificar:
 			return voltar(await avisarCliente(i, t, o));
-		}
 
 		case ACAO.renomear:
 			if (!i.isButton()) return;
@@ -528,7 +545,6 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 		case ACAO.adicionarQuem: {
 			if (!i.isUserSelectMenu()) return;
 			const ids = i.users.filter((u) => !u.bot).map((u) => u.id);
-			await i.deferUpdate();
 			const entraram = await adicionarPessoas(guild, t.canalId, ids);
 			if (!entraram.length) return voltar(aviso('ninguém foi adicionado (já estavam no ticket ou faltou permissão ao bot)'));
 			await noTicket(`${icone('mais')} ${entraram.map((id) => `<@${id}>`).join(', ')} ${entraram.length === 1 ? 'foi adicionado' : 'foram adicionados'} ao ticket por <@${i.user.id}>.`, { users: entraram });
@@ -542,12 +558,11 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 				.setCustomId(`${ID_TKT.acao}:${ACAO.removerQuem}`)
 				.setPlaceholder('Escolha quem tirar')
 				.addOptions(t.adicionados.slice(0, 25).map((id) => opcao(id, membros?.get(id)?.displayName ?? id, { emoji: icone('usuario') })));
-			return i.update({ ...telinha(`### ${icone('expulsar')} Tirar do ticket\n-# A pessoa deixa de ver o ticket. O cliente que abriu não sai.`, menu), flags: FLAGS_PAINEL });
+			return trocar(telinha(`### ${icone('expulsar')} Tirar do ticket\n-# A pessoa deixa de ver o ticket. O cliente que abriu não sai.`, menu));
 		}
 		case ACAO.removerQuem: {
 			if (!i.isStringSelectMenu()) return;
 			const id = i.values[0];
-			await i.deferUpdate();
 			if (!(await tirarPessoa(guild, t.canalId, id))) return voltar(aviso('não consegui tirar essa pessoa'));
 			await noTicket(`-# ${icone('expulsar')} <@${id}> foi tirado do ticket por <@${i.user.id}>.`);
 			registrarNoTicket(guild, 'mudou', t, i.user.id, 'Pessoa tirada do ticket', [['Quem', `<@${id}>`]]);
@@ -567,7 +582,6 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 		case ACAO.moverPara: {
 			if (!i.isStringSelectMenu()) return;
 			const [painelId, opcaoId] = i.values[0].split(':');
-			await i.deferUpdate();
 			const nova = await mudarAssunto(guild, t.canalId, painelId, opcaoId).catch((e) => {
 				console.warn(`Não consegui mudar o assunto do ticket #${t.numero}:`, explicarErro(e));
 				return null;
@@ -581,7 +595,6 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 		}
 
 		case ACAO.call: {
-			await i.deferUpdate();
 			const r = await alternarCall(guild, t.canalId).catch((e) => {
 				console.warn(`Não consegui mexer na call do ticket #${t.numero}:`, explicarErro(e));
 				return null;
@@ -646,7 +659,12 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 		case ACAO.transcript: {
 			if (!canal) return voltar(aviso('não achei o canal do ticket'));
 			await i.deferUpdate();
-			const mensagens = await lerConversa(canal).catch(() => []);
+			let mensagens: Message[];
+			try {
+				mensagens = await lerConversa(canal);
+			} catch (e) {
+				return voltar(aviso(`não consegui ler a conversa agora (${explicarErro(e)}): tente de novo daqui a pouco`));
+			}
 			const formato = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 			const nome = `ticket-${numeroDoTicket(t.numero)}.html`;
 			const arquivo = montarTranscript(
@@ -702,9 +720,7 @@ async function tratarModalDoTicket(i: ModalSubmitInteraction<'cached'>) {
 		case ID_TKT.fecharMotivo: {
 			const motivo = valorDoCampo(i, 'motivo').trim();
 			await i.reply({ ...soParaVoce(`${icone('cadeado')} Fechando o ticket…`), flags: FLAGS_PAINEL_NOVO });
-			const ok = await fecharTicket(i.guild, t.canalId, { porId: i.user.id, porNome: i.member.displayName, motivo });
-			if (!ok) await i.editReply({ ...soParaVoce(aviso('não consegui fechar o ticket (talvez já esteja fechando)')), flags: FLAGS_PAINEL });
-			return;
+			return fecharEResponder(i, t.canalId, motivo);
 		}
 
 		case MODAL_TKT.renomear: {
@@ -748,21 +764,25 @@ function modalComentario(guildId: string, numero: number) {
 		.addLabelComponents(rotulo('Comentário', 'O que foi bom e o que pode melhorar.').setTextInputComponent(campo('comentario', { longo: true, max: 1000, obrigatorio: true })));
 }
 
-async function postarAvaliacao(guild: Guild, f: TicketFechado) {
-	const d = verTickets(guild.id);
-	const canal = canalDeTexto(guild, d?.config.avaliacoesId ?? null);
-	if (!canal) return;
-	if (f.avaliacao) {
-		// Já postada: atualiza (o comentário chegou depois da nota)
-		const antiga = canalDeTexto(guild, f.avaliacao.canalId);
-		if (antiga && (await antiga.messages.edit(f.avaliacao.mensagemId, avaliacaoNoCanal(f, f.opcao)).then(() => true, () => false))) return;
-	}
-	const msg = await canal.send(avaliacaoNoCanal(f, f.opcao)).catch((e) => {
-		console.warn(`Não consegui postar a avaliação do ticket #${f.numero}:`, explicarErro(e));
-		return null;
-	});
-	if (msg) guardarAvaliacaoPostada(guild.id, f.numero, canal.id, msg.id);
-}
+/** Posta a avaliação, ou atualiza a que já saiu (o comentário chega depois da nota). Uma vez por ticket: nunca duas. */
+const postarAvaliacao = (guild: Guild, numero: number) =>
+	comTrava(`avaliacao:${guild.id}:${numero}`, async () => {
+		const d = verTickets(guild.id);
+		const f = d?.fechados.find((x) => x.numero === numero) as TicketFechado | undefined;
+		const canal = canalDeTexto(guild, d?.config.avaliacoesId ?? null);
+		if (!f || !canal) return;
+		const antiga = f.avaliacao && canalDeTexto(guild, f.avaliacao.canalId);
+		if (antiga) {
+			try {
+				return void (await insistir(() => antiga.messages.edit(f.avaliacao!.mensagemId, avaliacaoNoCanal(f, f.opcao))));
+			} catch (e) {
+				// Só posto outra se apagaram a primeira
+				if (!sumiu(e)) throw e;
+			}
+		}
+		const msg = await mandar(canal, avaliacaoNoCanal(f, f.opcao));
+		guardarAvaliacaoPostada(guild.id, numero, canal.id, msg.id);
+	}).catch((e) => console.warn(`Não consegui postar a avaliação do ticket #${numero}:`, explicarErro(e)));
 
 /** Os botões e o formulário da avaliação, que chegam na DM do cliente (fora do servidor). */
 export async function tratarDm(i: ButtonInteraction | ModalSubmitInteraction) {
@@ -776,7 +796,7 @@ export async function tratarDm(i: ButtonInteraction | ModalSubmitInteraction) {
 		const r = registrarNota(guildId, numero, i.user.id, Number(notaTexto));
 		if ('erro' in r) return erro(r.erro);
 		await i.update(avaliacaoRecebida(guildId, r.fechado));
-		if (guild) await postarAvaliacao(guild, r.fechado);
+		if (guild) await postarAvaliacao(guild, r.fechado.numero);
 		return;
 	}
 	if (acao === 'coment' && i.isButton()) return i.showModal(modalComentario(guildId, numero));
@@ -785,7 +805,7 @@ export async function tratarDm(i: ButtonInteraction | ModalSubmitInteraction) {
 		if ('erro' in r) return erro(r.erro);
 		if (i.isFromMessage()) await i.update(avaliacaoRecebida(guildId, r.fechado));
 		else await i.reply({ ...avaliacaoRecebida(guildId, r.fechado) });
-		if (guild) await postarAvaliacao(guild, r.fechado);
+		if (guild) await postarAvaliacao(guild, r.fechado.numero);
 	}
 }
 
@@ -837,14 +857,25 @@ export function definirCanalDosTickets(guildId: string, qual: 'logsId' | 'avalia
 export async function definirCanalDoPainel(guild: Guild, painelId: string, canalId: string): Promise<string> {
 	const antes = acharPainel(lerTickets(guild.id), painelId);
 	if (!antes) return SUMIU();
-	if (antes.mensagemId) await apagarMensagemDoPainel(guild, antes);
+	if (antes.canalId === canalId && antes.mensagemId) return `${icone('info')} O painel já está em <#${canalId}>.`;
+	const { canalId: canalAntigo, mensagemId: mensagemAntiga } = antes;
 	mudarPainel(guild.id, painelId, (y) => {
 		y.canalId = canalId;
 		y.mensagemId = null;
 	});
-	if (!antes.mensagemId) return sucesso(`Canal escolhido: <#${canalId}>. Toque em **Enviar painel** no painel de Tickets.`);
+	if (!mensagemAntiga) return sucesso(`Canal escolhido: <#${canalId}>. Toque em **Enviar painel** no painel de Tickets.`);
 	const r = await enviarPainel(guild, painelId);
-	return 'erro' in r ? aviso(`mudei o canal, mas não enviei: ${r.erro}`) : sucesso(`Painel mudou para <#${canalId}>.`);
+	if ('erro' in r) {
+		// O painel antigo continua no lugar e funcionando
+		mudarPainel(guild.id, painelId, (y) => {
+			if (y.canalId !== canalId || y.mensagemId) return;
+			y.canalId = canalAntigo;
+			y.mensagemId = mensagemAntiga;
+		});
+		return aviso(`o painel continua em <#${canalAntigo}>: ${r.erro}`);
+	}
+	await apagarMensagemDoPainel(guild, { canalId: canalAntigo, mensagemId: mensagemAntiga });
+	return sucesso(`Painel mudou para <#${canalId}>.`);
 }
 
 /** Guarda quem atende uma opção de ticket, ou a categoria onde os tickets dela abrem. */
@@ -935,6 +966,7 @@ async function tratarPainelDeTicket(i: Componente, acao: string, painelId: strin
 			if (!x) return mostrar(i, painelTickets(guild, SUMIU()));
 			d.paineis = d.paineis.filter((y) => y.id !== painelId);
 			salvarTickets(guild.id, d);
+			await i.deferUpdate();
 			await apagarMensagemDoPainel(guild, x);
 			return mostrar(i, painelTickets(guild, `${icone('lixeira')} Painel “${trecho(x.nome, 50)}” apagado.`));
 		}
@@ -1055,56 +1087,26 @@ async function tratarConfiguracao(i: Componente, acao: string) {
 
 // ---------- O que foi escrito num formulário com erro (para não perder) ----------
 
-const tentativas = new Map<string, Record<string, string>>();
-const chaveDaTentativa = (i: Interacao, formulario: string) => `${i.guildId}:${i.user.id}:${formulario}`;
-function guardarTentativa(i: Interacao, formulario: string, valores: Record<string, string>) {
-	if (tentativas.size > 500) tentativas.clear();
-	tentativas.set(chaveDaTentativa(i, formulario), valores);
-}
-function pegarTentativa(i: Interacao, formulario: string) {
-	const t = tentativas.get(chaveDaTentativa(i, formulario));
-	tentativas.delete(chaveDaTentativa(i, formulario));
-	return t;
-}
+const tentativas = new Tentativas<Record<string, string>>();
 /** O painel com o que a pessoa tinha escrito no formulário com erro (para preencher de novo). */
 function tentativa(i: Interacao, formulario: string, p: PainelDeTicket): PainelDeTicket {
-	const t = pegarTentativa(i, formulario);
+	const t = tentativas.pegar(i, formulario);
 	if (!t) return p;
 	return { ...p, nome: t.nome ?? p.nome, titulo: t.titulo ?? p.titulo, descricao: t.descricao ?? p.descricao, textoDoMenu: t.menu ?? p.textoDoMenu };
 }
 function tentativaDaOpcao(i: Interacao, formulario: string, o: OpcaoDeTicket): OpcaoDeTicket {
-	const t = pegarTentativa(i, formulario);
+	const t = tentativas.pegar(i, formulario);
 	if (!t) return o;
 	return { ...o, nome: t.nome ?? o.nome, descricao: t.descricao ?? o.descricao, emoji: t.emoji ?? o.emoji, boasVindas: t.boasvindas ?? o.boasVindas };
 }
 
 // ---------- Formulários da configuração ----------
 
-/**
- * A imagem que a pessoa pôs no formulário: um arquivo enviado (ou um anexo do Discord, que expira) fica guardado no
- * bot; um link direto, só o link. null = não pôs nenhuma. O erro vem pronto para mostrar.
- */
-async function imagemDoFormulario(i: ModalSubmitInteraction<'cached'>): Promise<{ imagem: NonNullable<ImagemDoPainel>; mensagem: string } | { erro: string } | null> {
-	const link = valorDoCampo(i, 'link').trim();
-	const arquivo = i.fields.getUploadedFiles('arquivo')?.first();
+/** A imagem do formulário com a frase para mostrar (null = a pessoa não pôs nenhuma), ou o erro pronto para mostrar. */
+async function lerImagemDosTickets(i: ModalSubmitInteraction<'cached'>): Promise<{ imagem: ImagemEnviada; mensagem: string } | { erro: string } | null> {
 	try {
-		if (arquivo) {
-			if (arquivo.size > LIMITE_IMAGEM_MB * 1024 * 1024) throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
-			await i.deferUpdate();
-			const { dados, extensao } = await baixarImagem(arquivo.url);
-			return { imagem: { arquivo: guardarImagem(dados, extensao), nome: arquivo.name }, mensagem: sucesso(`Imagem salva: **${trecho(arquivo.name, 60)}**.`) };
-		}
-		if (!link) return null;
-		const url = lerLink(link);
-		if (!url) throw new ErroDeUsuario('o link precisa ser um endereço completo, começando com https://');
-		if (ehAnexoDoDiscord(url)) {
-			// Links de anexos do Discord expiram: baixa e guarda a imagem
-			await i.deferUpdate();
-			const { dados, extensao } = await baixarImagem(url.toString());
-			return { imagem: { arquivo: guardarImagem(dados, extensao), nome: url.pathname.split('/').pop() || 'imagem' }, mensagem: sucesso('Imagem salva.') };
-		}
-		if (!ehLinkDeImagem(url)) throw new ErroDeUsuario('use um link direto que termine em .png, .jpg, .gif ou .webp, ou envie o arquivo');
-		return { imagem: { url: url.href }, mensagem: sucesso('Imagem salva.') };
+		const imagem = await imagemDoFormulario(i);
+		return imagem && { imagem, mensagem: sucesso(`Imagem salva${'nome' in imagem ? `: **${trecho(imagem.nome, 60)}**` : ''}.`) };
 	} catch (e) {
 		if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar a imagem dos tickets:', e);
 		return { erro: aviso(`não consegui usar a imagem: ${explicarErro(e)}`) };
@@ -1113,7 +1115,7 @@ async function imagemDoFormulario(i: ModalSubmitInteraction<'cached'>): Promise<
 
 async function salvarImagemDoPainel(i: ModalSubmitInteraction<'cached'>, painelId: string) {
 	const guild = i.guild;
-	const nova = marcado(i, 'tirar') ? { imagem: null, mensagem: `${icone('proibido')} Imagem tirada: o painel fica sem imagem.` } : await imagemDoFormulario(i);
+	const nova = marcado(i, 'tirar') ? { imagem: null, mensagem: `${icone('proibido')} Imagem tirada: o painel fica sem imagem.` } : await lerImagemDosTickets(i);
 	if (!nova) return mostrar(i, telaDoPainel(guild, painelId));
 	if ('erro' in nova) return mostrar(i, telaDoPainel(guild, painelId, nova.erro));
 	if (!mudarPainel(guild.id, painelId, (y) => void (y.imagem = nova.imagem))) return mostrar(i, painelTickets(guild, SUMIU()));
@@ -1140,7 +1142,7 @@ async function salvarImagemDoTicket(i: ModalSubmitInteraction<'cached'>, painelI
 	};
 	// Quem pôs uma imagem nova quer usar ela, mesmo sem mudar a lista
 	if (pos || (qual === IMAGEM_DO_TICKET.propria && link)) {
-		const nova = await imagemDoFormulario(i);
+		const nova = await lerImagemDosTickets(i);
 		if (nova && 'erro' in nova) return tela(nova.erro);
 		if (nova) return salvar(nova.imagem, `${nova.mensagem} Aparece nos próximos tickets.`);
 	}
@@ -1212,7 +1214,7 @@ async function tratarModalDaConfig(i: ModalSubmitInteraction<'cached'>) {
 			const corLida = corDigitada ? lerCorHex(corDigitada) : null;
 			const erro = !valores.nome.trim() || !valores.titulo.trim() || !valores.descricao.trim() ? 'o nome, o título e o texto não podem ficar vazios' : corDigitada && corLida === null ? `“${trecho(corDigitada, 10)}” não é uma cor: use um código como #895CF5` : null;
 			if (erro) {
-				guardarTentativa(i, `aparencia:${painelId}`, valores);
+				tentativas.guardar(i, `aparencia:${painelId}`, valores);
 				return mostrar(i, telaDoPainel(guild, painelId, `${aviso(`não salvei: ${erro}`)}\n-# Toque em **Editar** de novo: o que você escreveu continua lá.`));
 			}
 			const x = mudarPainel(guild.id, painelId, (y) => {
@@ -1250,7 +1252,7 @@ async function tratarModalDaConfig(i: ModalSubmitInteraction<'cached'>) {
 				else emoji = r.emoji;
 			}
 			if (erro) {
-				guardarTentativa(i, `textos:${painelId}:${opcaoId}`, valores);
+				tentativas.guardar(i, `textos:${painelId}:${opcaoId}`, valores);
 				return mostrar(i, telaDaOpcao(guild, painelId, opcaoId, `${aviso(`não salvei: ${erro}`)}\n-# Toque em **Editar** de novo: o que você escreveu continua lá.`));
 			}
 			mudarPainel(guild.id, painelId, (y) => {

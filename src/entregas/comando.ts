@@ -22,6 +22,7 @@ import { lerModulo, salvarModulo } from '../armazenamento';
 import { corDoTema, icone } from '../emojis';
 import { escrito, registrarEvento } from '../logs/registrar';
 import { corDaCapa } from '../loja/cor-da-capa';
+import { comTrava } from '../util/trava';
 import { conteudoDaEntrega } from './conteudo';
 import {
 	ErroDaLoja,
@@ -39,7 +40,6 @@ import {
 	type Variante,
 } from '../loja/ereemby';
 import { linkHttp } from '../loja/loja-publica';
-import { comTrava } from '../loja/produtos';
 import { motivoDasRegras } from '../loja/regras-do-discord';
 import { ehAdminDoBot, ehDonoDoBot, ehSuporte } from '../permissoes';
 import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, container, linha, lista, mostrar, opcao, painel, separador, texto, trecho, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';

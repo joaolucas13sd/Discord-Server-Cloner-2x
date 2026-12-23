@@ -1,7 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import {
 	ChannelType,
 	OverwriteType,
@@ -16,6 +14,7 @@ import { dadosDoServidor, verModulo } from '../armazenamento';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { cargosDeAdmin } from '../permissoes';
 import type { ConfigFeedbacks } from '../tipos';
+import { gravarAte } from '../util/baixar';
 import {
 	guardarBackup,
 	lerBackup,
@@ -40,31 +39,10 @@ const TEMPO_DO_DOWNLOAD = 30_000;
 
 const ehImagem = (a: Attachment) => /^image\/(png|jpe?g|gif|webp)$/i.test(a.contentType ?? '') || /\.(png|jpe?g|gif|webp)$/i.test(a.name);
 
-/** Baixa um arquivo direto para o disco (sem guardar tudo na memória). */
 async function baixar(url: string, destino: string, max: number): Promise<number> {
 	const r = await fetch(url, { signal: AbortSignal.timeout(TEMPO_DO_DOWNLOAD) });
 	if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
-	const tamanho = Number(r.headers.get('content-length') ?? 0);
-	if (tamanho > max) {
-		await r.body.cancel().catch(() => {});
-		throw new Error('grande demais');
-	}
-	fs.mkdirSync(path.dirname(destino), { recursive: true });
-	const tmp = `${destino}.parte`;
-	let recebido = 0;
-	const corpo = Readable.fromWeb(r.body as import('node:stream/web').ReadableStream);
-	corpo.on('data', (pedaco: Buffer) => {
-		recebido += pedaco.length;
-		if (recebido > max) corpo.destroy(new Error('grande demais'));
-	});
-	try {
-		await pipeline(corpo, fs.createWriteStream(tmp));
-		fs.renameSync(tmp, destino);
-	} catch (e) {
-		fs.rmSync(tmp, { force: true });
-		throw e;
-	}
-	return recebido;
+	return gravarAte(r, destino, max, () => new Error('grande demais'));
 }
 
 function salvarCargos(guild: Guild): CargoSalvo[] {

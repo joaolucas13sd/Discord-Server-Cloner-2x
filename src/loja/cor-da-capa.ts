@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { decode as lerWebp } from '@cwasm/webp';
 import { decode as lerJpeg } from 'jpeg-js';
 import { PNG } from 'pngjs';
+import { lerAte } from '../util/baixar';
 
 /**
  * A cor que mais aparece na capa de um jogo, para a faixa colorida do post (cada jogo com a sua
@@ -174,25 +175,7 @@ export function corPredominante(img: Imagem): number | null {
 /** Baixa uma imagem só até o limite (sem confiar no tamanho que o servidor diz); null se não deu. */
 export async function baixarImagem(url: string, tempo = TEMPO_MAXIMO): Promise<Buffer | null> {
 	const r = await fetch(url, { signal: AbortSignal.timeout(tempo) });
-	if (!r.ok || !r.body) return null;
-	if (Number(r.headers.get('content-length')) > MAX_BYTES) {
-		await r.body.cancel().catch(() => {});
-		return null;
-	}
-	const partes: Uint8Array[] = [];
-	let total = 0;
-	const leitor = r.body.getReader();
-	for (;;) {
-		const { done, value } = await leitor.read();
-		if (done) break;
-		total += value.length;
-		if (total > MAX_BYTES) {
-			await leitor.cancel().catch(() => {});
-			return null;
-		}
-		partes.push(value);
-	}
-	return Buffer.concat(partes);
+	return r.ok ? lerAte(r, MAX_BYTES) : null;
 }
 
 /** Por que uma imagem ficou sem cor, para o registro do bot: o formato (pelos primeiros bytes) e o tamanho. */

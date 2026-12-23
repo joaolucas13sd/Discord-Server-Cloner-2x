@@ -12,7 +12,7 @@ import {
 } from 'discord.js';
 import { randomBytes } from 'node:crypto';
 import { registrarMudanca, reprogramar } from '../agendamentos/agendador';
-import { guardarTentativa, lerModalHorario, modalHorario, pegarTentativa as pegarTentativaHorario, valoresDoAgendamento } from '../agendamentos/modal';
+import { lerModalHorario, modalHorario, tentativasDeHorario, valoresDoAgendamento } from '../agendamentos/modal';
 import { painelDetalhe } from '../agendamentos/painel';
 import {
 	LIMITE_AGENDAMENTOS,
@@ -20,7 +20,6 @@ import {
 	apagarRascunho,
 	atualizarAgendamento,
 	criarAgendamento,
-	guardarImagem,
 	listarAgendamentos,
 	listarModelos,
 	marcarComoEnviado,
@@ -34,18 +33,10 @@ import { icone, recarregarEmojisDoApp } from '../emojis';
 import { escrito, registrarEvento, verMensagem } from '../logs/registrar';
 import type { Funcao } from '../permissoes';
 import type { Agendamento, AnuncioComEnvio, Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
-import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, painelConfirmar, trecho, type Interacao, type Painel } from '../util/ui';
-import {
-	ErroDeUsuario,
-	LIMITE_IMAGEM_MB,
-	baixarImagem,
-	ehAnexoDoDiscord,
-	ehLinkDeImagem,
-	explicarErro,
-	lerCorHex,
-	lerEmoji,
-	lerLink,
-} from '../util/validacao';
+import { imagemDoFormulario, lerLink, nomeDoLink } from '../util/links';
+import { Tentativas } from '../util/tentativas';
+import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, painelConfirmar, trecho, type Interacao, type Painel, valorDoCampo } from '../util/ui';
+import { ErroDeUsuario, explicarErro, lerCorHex, lerEmoji } from '../util/validacao';
 import { CORES, FORMATOS, ID, MAX_BOTOES, MODAL, extrairAnuncio, rascunhoVazio, temConteudo, temDivisoria, temOEssencial } from './base';
 import { enviarNoCanal, enviarPrevia, publicarMensagem } from './envio';
 import { montarMensagem } from './mensagem';
@@ -88,13 +79,7 @@ const atualizar = (i: Componente, p: Painel) => i.update({ ...p, flags: FLAGS_PA
 const editar = (i: Qualquer, p: Painel) => i.editReply({ ...p, flags: FLAGS_PAINEL });
 
 /** O que a pessoa digitou em um formulário que deu erro (para preencher na próxima vez). */
-const tentativas = new Map<string, Tentativa>();
-const chaveTentativa = (i: Qualquer, formulario: string) => `${i.guildId}:${i.user.id}:${formulario}`;
-function pegarTentativa(i: Qualquer, formulario: string) {
-	const t = tentativas.get(chaveTentativa(i, formulario));
-	tentativas.delete(chaveTentativa(i, formulario));
-	return t;
-}
+const tentativas = new Tentativas<Tentativa>();
 
 /** Já tem um anúncio começado: pergunto antes de trocar ele por outro. */
 function vaiPerderORascunho(i: Qualquer): boolean {
@@ -150,7 +135,7 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 	if (i.customId.startsWith(`${ID.botaoEditar}:`)) {
 		const indice = Number(i.customId.split(':')[2]);
 		if (!r.botoes[indice]) return atualizar(i, painelEditor(r, ctx(i)));
-		return i.showModal(modalBotao(r, indice, pegarTentativa(i, `botao:${indice}`)));
+		return i.showModal(modalBotao(r, indice, tentativas.pegar(i, `botao:${indice}`)));
 	}
 	if (i.customId.startsWith(`${ID.usarModeloSim}:`)) return usarModelo(i, i.customId.slice(ID.usarModeloSim.length + 1));
 
@@ -189,9 +174,9 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 		case ID.texto:
 			return i.showModal(modalTexto(r));
 		case ID.imagem:
-			return i.showModal(modalImagem(r, pegarTentativa(i, 'imagem')));
+			return i.showModal(modalImagem(r, tentativas.pegar(i, 'imagem')));
 		case ID.video:
-			return i.showModal(modalVideo(r, limiteDeVideo(i), pegarTentativa(i, 'video')));
+			return i.showModal(modalVideo(r, limiteDeVideo(i), tentativas.pegar(i, 'video')));
 		case ID.aparencia:
 			return i.showModal(modalAparencia(r));
 		case ID.linha:
@@ -201,7 +186,7 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 			return atualizar(i, painelEditor(r, ctx(i)));
 		case ID.botaoNovo:
 			if (r.botoes.length >= MAX_BOTOES) return atualizar(i, painelEditor(r, ctx(i)));
-			return i.showModal(modalBotao(r, undefined, pegarTentativa(i, 'botao')));
+			return i.showModal(modalBotao(r, undefined, tentativas.pegar(i, 'botao')));
 		case ID.envio:
 			return i.showModal(modalEnvio(r, i.guild));
 		case ID.salvarModelo:
@@ -232,7 +217,7 @@ async function tratarBotao(i: ButtonInteraction<'cached'>) {
 		case ID.agendar: {
 			if (pendencias(r, i.guild, i.member).length) return atualizar(i, painelEditor(r, ctx(i)));
 			const emEdicao = agendamentoEmEdicao(r, i.guild);
-			const valores = pegarTentativaHorario(chaveTentativa(i, 'agendar')) ?? valoresDoAgendamento(emEdicao);
+			const valores = tentativasDeHorario.pegar(i, 'agendar') ?? valoresDoAgendamento(emEdicao);
 			return i.showModal(modalHorario(MODAL.agendar, valores, emEdicao ? 'Salvar mensagem automática' : 'Agendar mensagem'));
 		}
 		case ID.cancelarEdicao: {
@@ -335,7 +320,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			}
 			if (!erro && !existe && r.botoes.length >= MAX_BOTOES) erro = `o anúncio já tem ${MAX_BOTOES} botões`;
 			if (erro) {
-				tentativas.set(chaveTentativa(i, existe ? `botao:${indice}` : 'botao'), digitado);
+				tentativas.guardar(i, existe ? `botao:${indice}` : 'botao', digitado);
 				return editar(
 					i,
 					painelEditor(r, ctx(i, `${icone('aviso')} Botão não salvo: ${erro}. Toque nele de novo: o que você escreveu foi guardado.`)),
@@ -403,8 +388,6 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 
 async function salvarImagem(i: ModalSubmitInteraction<'cached'>) {
 	const posicao = i.fields.getStringSelectValues('posicao')[0];
-	const link = i.fields.getTextInputValue('link').trim();
-	const arquivo = i.fields.getUploadedFiles('arquivo')?.first();
 
 	const aplicar = (mudar: (r: Rascunho) => void, aviso?: string) => {
 		// Lê o rascunho de novo: ele pode ter mudado enquanto a imagem baixava
@@ -418,38 +401,15 @@ async function salvarImagem(i: ModalSubmitInteraction<'cached'>) {
 	const pos: PosicaoImagem = posicao === 'miniatura' ? 'miniatura' : 'grande';
 
 	try {
-		if (arquivo) {
-			if (arquivo.size > LIMITE_IMAGEM_MB * 1024 * 1024) {
-				throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
-			}
-			const { dados, extensao } = await baixarImagem(arquivo.url);
-			return aplicar((r) => {
-				r.imagem = { posicao: pos, arquivo: guardarImagem(dados, extensao), nome: arquivo.name };
-			});
-		}
-		if (link) {
-			const url = lerLink(link);
-			if (!url) throw new ErroDeUsuario('o link precisa ser um endereço completo, começando com https://');
-			if (ehAnexoDoDiscord(url)) {
-				// Links de anexos do Discord expiram: baixa e guarda a imagem
-				const { dados, extensao } = await baixarImagem(url.toString());
-				const nome = decodeURIComponent(url.pathname.split('/').pop() ?? 'imagem');
-				return aplicar((r) => {
-					r.imagem = { posicao: pos, arquivo: guardarImagem(dados, extensao), nome };
-				});
-			}
-			if (!ehLinkDeImagem(url)) {
-				throw new ErroDeUsuario('use um link direto que termine em .png, .jpg, .gif ou .webp, ou envie o arquivo');
-			}
-			return aplicar((r) => (r.imagem = { posicao: pos, url: link }));
-		}
+		const nova = await imagemDoFormulario(i);
+		if (nova) return aplicar((r) => (r.imagem = { posicao: pos, ...nova }));
 		// Nada novo: mantém o arquivo atual (só muda a posição) ou tira a imagem de link
 		return aplicar((r) => {
 			r.imagem = r.imagem?.arquivo ? { ...r.imagem, posicao: pos } : null;
 		});
 	} catch (e) {
 		if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar imagem:', e);
-		tentativas.set(chaveTentativa(i, 'imagem'), { link });
+		tentativas.guardar(i, 'imagem', { link: valorDoCampo(i, 'link').trim() });
 		return editar(i, painelEditor(rascunhoAtual(i), ctx(i, `${icone('aviso')} Não consegui usar a imagem: ${explicarErro(e)}.`)));
 	}
 }
@@ -507,7 +467,7 @@ async function salvarVideo(i: ModalSubmitInteraction<'cached'>) {
 			if (ehLinkDoYoutube(url)) throw new ErroDeUsuario('esse link do YouTube não é de um vídeo; abra o vídeo e copie o link dele');
 			await avisarDownload();
 			const { arquivo: guardado, tamanho } = await baixarVideo(url.toString(), limite);
-			const nome = decodeURIComponent(url.pathname.split('/').pop() || 'video');
+			const nome = nomeDoLink(url, 'video');
 			return aplicar(
 				(r) => (r.video = { arquivo: guardado, nome, tamanho }),
 				`${icone('sucesso')} Vídeo adicionado. Toque em **Pré-visualizar** para ver como ficou.`,
@@ -519,7 +479,7 @@ async function salvarVideo(i: ModalSubmitInteraction<'cached'>) {
 		});
 	} catch (e) {
 		if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar vídeo:', e);
-		tentativas.set(chaveTentativa(i, 'video'), { link });
+		tentativas.guardar(i, 'video', { link });
 		return editar(i, painelEditor(rascunhoAtual(i), ctx(i, `${icone('aviso')} Não consegui usar o vídeo: ${explicarErro(e)}.`)));
 	}
 }
@@ -583,7 +543,7 @@ function novoIdDeAgendamento(): string {
 async function agendar(i: ModalSubmitInteraction<'cached'>, r: Rascunho) {
 	const lido = lerModalHorario(i);
 	if ('erro' in lido) {
-		guardarTentativa(chaveTentativa(i, 'agendar'), lido.valores);
+		tentativasDeHorario.guardar(i, 'agendar', lido.valores);
 		return editar(
 			i,
 			painelEditor(r, ctx(i, `${icone('aviso')} Não agendei: ${lido.erro}. Toque no botão de novo: o que você escreveu foi guardado.`)),

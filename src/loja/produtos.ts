@@ -15,6 +15,7 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { ConfigJogos, ConfigOutros, ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, mandar, recusado, sumiu } from '../util/discord';
+import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import {
@@ -165,22 +166,6 @@ export async function nomeDaLoja(): Promise<string> {
 }
 
 // ---------- Uma coisa por vez em cada servidor ----------
-
-const travas = new Map<string, Promise<unknown>>();
-
-/** A olhada da loja e as mudanças do painel mexem no que já foi visto: uma de cada vez por servidor. */
-export function comTrava<T>(guildId: string, fazer: () => Promise<T>): Promise<T> {
-	const atual = (travas.get(guildId) ?? Promise.resolve()).then(fazer, fazer);
-	const fim = atual.then(
-		() => undefined,
-		() => undefined,
-	);
-	travas.set(guildId, fim);
-	void fim.then(() => {
-		if (travas.get(guildId) === fim) travas.delete(guildId);
-	});
-	return atual;
-}
 
 // ---------- O que já foi visto ----------
 

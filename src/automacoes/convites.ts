@@ -23,6 +23,8 @@ import { estado } from '../estado';
 import type { ConfigConvites, DadosConvites, RecompensaConvite } from '../tipos';
 import { avisoDoCanal } from '../util/canais';
 import { mandar } from '../util/discord';
+import { Tentativas } from '../util/tentativas';
+import { comTrava } from '../util/trava';
 import {
 	maiuscula,
 	TIPOS_DE_CANAL,
@@ -131,12 +133,8 @@ export function aoCriarConvite(convite: Invite) {
 }
 
 /** Uma entrada ou saída por vez em cada servidor: assim as comparações não se misturam. */
-const filas = new Map<string, Promise<void>>();
-function naFila(guildId: string, tarefa: () => Promise<void>) {
-	const proxima = (filas.get(guildId) ?? Promise.resolve()).then(tarefa).catch((e) => console.warn('Erro no Invite Tracker:', e instanceof Error ? e.message : e));
-	filas.set(guildId, proxima);
-	return proxima;
-}
+const naFila = (guildId: string, tarefa: () => Promise<void>) =>
+	comTrava(`convites:${guildId}`, tarefa).catch((e) => console.warn('Erro no Invite Tracker:', e instanceof Error ? e.message : e));
 
 // ---------- Entradas e saídas ----------
 
@@ -406,7 +404,7 @@ function modalRecompensa(r?: RecompensaConvite, valores?: { convites: string; me
 
 // ---------- Interações ----------
 
-const tentativas = new Map<string, { convites: string; mensagem: string }>();
+const tentativas = new Tentativas<{ convites: string; mensagem: string }>();
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('conv:')) return false;
@@ -436,13 +434,9 @@ async function tratarPainel(i: Componente) {
 			return i.showModal(modalMensagens(c));
 		case ID.recompensas:
 			return mostrar(i, painelRecompensas(i.guild));
-		case ID.nova: {
+		case ID.nova:
 			if (!i.isButton()) return;
-			const chave = `${i.guildId}:${i.user.id}:nova`;
-			const t = tentativas.get(chave);
-			tentativas.delete(chave);
-			return i.showModal(modalRecompensa(undefined, t));
-		}
+			return i.showModal(modalRecompensa(undefined, tentativas.pegar(i, 'nova')));
 		case ID.recompensa: {
 			if (!i.isStringSelectMenu()) return;
 			const r = c.recompensas.find((x) => String(x.convites) === i.values[0]);
@@ -492,7 +486,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		else if (c.recompensas.some((r) => r.convites === convites && r !== atual)) erro = `já existe uma recompensa de ${textoConvites(convites)}`;
 		else if (!atual && c.recompensas.length >= MAX_RECOMPENSAS) erro = `o limite é de ${MAX_RECOMPENSAS} recompensas`;
 		if (erro) {
-			if (!atual) tentativas.set(`${i.guildId}:${i.user.id}:nova`, valores);
+			if (!atual) tentativas.guardar(i, 'nova', valores);
 			return mostrar(i, painelRecompensas(i.guild, `${icone('aviso')} Não salvei: ${erro}.${atual ? '' : ' Toque em **Nova recompensa** de novo: o que você escreveu foi guardado.'}`));
 		}
 		if (atual) Object.assign(atual, { convites: convites!, mensagem: valores.mensagem });

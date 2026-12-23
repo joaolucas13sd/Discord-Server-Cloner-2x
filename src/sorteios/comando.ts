@@ -4,6 +4,7 @@ import { LIMITE_SORTEIOS, apagarSorteio, atualizarSorteio, criarSorteio, obterSo
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { Sorteio, UnidadeDeTempo } from '../tipos';
+import { Tentativas } from '../util/tentativas';
 import { botao, canalDeTexto, container, lerInteiro, linha, marcado, mostrar, painel, texto, type Componente, type Interacao } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ID_PUBLICO, ID_SRT, MODAL_SRT } from './ids';
@@ -30,13 +31,7 @@ export { painelSorteios } from './painel';
 const MAX_VENCEDORES = 50;
 
 /** O que a pessoa escreveu num formulário com erro (para preencher de novo). */
-const tentativas = new Map<string, ValoresSorteio>();
-const chave = (i: Interacao, formulario: string) => `${i.guildId}:${i.user.id}:${formulario}`;
-function pegarTentativa(i: Interacao, formulario: string) {
-	const t = tentativas.get(chave(i, formulario));
-	tentativas.delete(chave(i, formulario));
-	return t;
-}
+const tentativas = new Tentativas<ValoresSorteio>();
 
 function novoId(): string {
 	let id: string;
@@ -65,7 +60,7 @@ async function tratarPainel(i: Componente) {
 			return mostrar(i, painelGerenciar(i.guild));
 		case ID_SRT.criar:
 			if (!i.isButton()) return;
-			return i.showModal(modalSorteio(MODAL_SRT.criar, pegarTentativa(i, 'criar')));
+			return i.showModal(modalSorteio(MODAL_SRT.criar, tentativas.pegar(i, 'criar')));
 		case ID_SRT.escolher: {
 			if (!i.isStringSelectMenu()) return;
 			const s = obterSorteio(i.values[0], i.guildId);
@@ -110,7 +105,7 @@ async function tratarPainel(i: Componente) {
 
 		case ID_SRT.editar:
 			if (!i.isButton()) return;
-			return i.showModal(modalSorteio(`${MODAL_SRT.editar}:${s.id}`, pegarTentativa(i, `editar:${s.id}`) ?? valoresDoSorteio(s)));
+			return i.showModal(modalSorteio(`${MODAL_SRT.editar}:${s.id}`, tentativas.pegar(i, `editar:${s.id}`) ?? valoresDoSorteio(s)));
 		case ID_SRT.premio:
 			if (!i.isButton()) return;
 			if (s.status !== 'rascunho' && s.status !== 'ativo') {
@@ -266,7 +261,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (i.customId === MODAL_SRT.criar) {
 		const lido = lerFormulario(i);
 		if (!lido.dados) {
-			tentativas.set(chave(i, 'criar'), lido.valores);
+			tentativas.guardar(i, 'criar', lido.valores);
 			return mostrar(i, painelSorteios(i.guild, `${icone('aviso')} Não criei o sorteio: ${lido.erro}. Toque em **Realizar sorteio** de novo: o que você escreveu foi guardado.`));
 		}
 		const s: Sorteio = {
@@ -302,7 +297,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		if (s.status !== 'rascunho') return mostrar(i, painelDetalhe(s, i.guild));
 		const lido = lerFormulario(i);
 		if (!lido.dados) {
-			tentativas.set(chave(i, `editar:${s.id}`), lido.valores);
+			tentativas.guardar(i, `editar:${s.id}`, lido.valores);
 			return mostrar(i, painelConfigurar(s, i.guild, `${icone('aviso')} Nada mudou: ${lido.erro}. Toque em **Editar informações** de novo: o que você escreveu foi guardado.`));
 		}
 		const atualizado = atualizarSorteio(s.id, (x) => Object.assign(x, lido.dados))!;

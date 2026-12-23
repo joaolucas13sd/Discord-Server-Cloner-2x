@@ -1,5 +1,5 @@
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
-import { ErroDaLoja } from './ereemby';
+import { ErroDaLoja, lerJson } from './ereemby';
 import { temListaDeNovidades } from './novidades';
 
 /**
@@ -65,7 +65,7 @@ async function pedir<T>(rota: string, token = tokenDoTema()): Promise<T> {
 	if (r.status === 404) throw new ArquivoSumiu('esse arquivo não existe mais no tema', 'fora');
 	if (r.status === 429) throw new ErroDaLoja('a Ereemby pediu para esperar um pouco (muitas consultas)', 'limite');
 	if (!r.ok) throw new ErroDaLoja(`a Ereemby respondeu com o erro ${r.status}`, 'fora');
-	return (await r.json()) as T;
+	return lerJson<T>(r);
 }
 
 const listarArquivos = async (token?: string) => (await pedir<{ files?: ArquivoDoTema[] }>('/files', token)).files ?? [];

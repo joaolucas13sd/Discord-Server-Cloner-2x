@@ -32,19 +32,28 @@ export async function carregarMembrosDeTodos(client: Client<true>) {
 	for (const guild of client.guilds.cache.values()) await carregarMembros(guild);
 }
 
-/** Um erro aqui não pode impedir as boas-vindas, o cargo e os registros de quem entra ou sai. */
-function semDerrubar(oQue: string, fazer: () => void) {
-	try {
-		fazer();
-	} catch (e) {
-		console.error(`Erro em ${oQue}:`, e instanceof Error ? e.message : e);
-	}
+/** Faz tudo junto. O que falhar aparece no console, sem impedir o resto (as boas-vindas, o cargo, os registros...). */
+async function fazerTudo(tarefas: Record<string, () => unknown>) {
+	await Promise.all(
+		Object.entries(tarefas).map(async ([oQue, fazer]) => {
+			try {
+				await fazer();
+			} catch (e) {
+				console.error(`Erro em ${oQue}:`, e instanceof Error ? e.message : e);
+			}
+		}),
+	);
 }
 
 /** Alguém entrou: boas-vindas, Cargo de Membro, registro de entradas, Invite Tracker e a DM do Enviar DM, tudo junto. */
 export async function aoEntrar(member: GuildMember) {
-	semDerrubar('a fila do Enviar DM', () => aoEntrarEnviarDm(member));
-	await Promise.allSettled([aoEntrarMembro(member), darCargoDeMembro(member), registrarEntrada(member), registrarEntradaConvite(member)]);
+	await fazerTudo({
+		'a fila do Enviar DM': () => aoEntrarEnviarDm(member),
+		'as boas-vindas': () => aoEntrarMembro(member),
+		'o Cargo de Membro': () => darCargoDeMembro(member),
+		'o registro de entradas': () => registrarEntrada(member),
+		'o Invite Tracker': () => registrarEntradaConvite(member),
+	});
 }
 
 export async function aoAtualizar(antigo: GuildMember | PartialGuildMember, novo: GuildMember) {
@@ -53,6 +62,9 @@ export async function aoAtualizar(antigo: GuildMember | PartialGuildMember, novo
 }
 
 export async function aoSair(member: GuildMember | PartialGuildMember) {
-	semDerrubar('a fila do Enviar DM', () => aoSairEnviarDm(member));
-	await Promise.allSettled([registrarSaida(member), registrarSaidaConvite(member)]);
+	await fazerTudo({
+		'a fila do Enviar DM': () => aoSairEnviarDm(member),
+		'o registro de saídas': () => registrarSaida(member),
+		'o Invite Tracker': () => registrarSaidaConvite(member),
+	});
 }

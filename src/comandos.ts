@@ -46,6 +46,7 @@ import * as tema from './tema/painel';
 import * as tickets from './tickets/comando';
 import * as vendasCliente from './vendas/cliente';
 import * as vendas from './vendas/painel';
+import { interacaoPerdida } from './util/discord';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
@@ -100,11 +101,13 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 ];
 
 /**
- * A permissão de cada painel, pelo começo do customId. Basta poder usar uma das funções.
- * "painel" vale para quem pode usar qualquer função; o que não está aqui (como os botões
- * públicos dos sorteios e do pedido de estoque) qualquer pessoa usa.
+ * Quem pode usar cada painel, pelo começo do customId. Todo começo usado por um módulo precisa estar aqui: o que
+ * não estiver é tratado como botão antigo, e ninguém usa.
+ * - uma lista de funções: basta poder usar uma delas;
+ * - 'qualquer': quem pode usar pelo menos uma função do bot;
+ * - 'publico': qualquer pessoa. Se o botão mexe em algo da equipe ou de outra pessoa, o módulo confere quem clicou.
  */
-const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
+const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'publico'> = {
 	painel: 'qualquer',
 	cfg: ['configuracoes'],
 	log: ['configuracoes'],
@@ -136,25 +139,60 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	cust: ['customizar'],
 	tkc: ['tickets'],
 	iac: ['tickets'],
-	// Kiro Points: "kp" (a loja pública) e "kpr" (os botões dos resgates, que conferem a equipe) são de todos
 	kpa: ['pontos'],
-	// E-mails: "cod" (os botões do cliente no ticket) confere sozinho quem é
 	eml: ['emails'],
-	// Encomendas: "ens" (os botões do aviso no canal) confere sozinho se é da equipe
 	enc: ['encomendas'],
-	// Prêmios: "prp" (pagamentos e entregas, também no aviso do canal) confere sozinho a função
 	prm: ['premios'],
-	// Pedidos do site: "plp" (os pedidos, no canal e no ticket) confere sozinho o cargo, e "plt" é do cliente
 	plj: ['pedidos'],
-	// Sistema de Compras: "idt" (o cartão no ticket) confere sozinho quem clicou
 	idc: ['identificacao'],
+	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
+	sorteio: 'publico',
+	// (o dou-lhe e as configurações do leilão conferem a equipe)
+	leilao: 'publico',
+	estoque: 'publico',
+	loja: 'publico',
+	vndc: 'publico',
+	// Tickets: o que é da equipe confere quem atende o ticket
+	tkt: 'publico',
+	// Kiro Points: a loja pública e os botões dos resgates (que conferem a equipe)
+	kp: 'publico',
+	kpr: 'publico',
+	// E-mails: os botões do cliente no ticket (conferem de quem é o ticket)
+	cod: 'publico',
+	// Encomendas: os botões do aviso no canal (conferem a equipe)
+	ens: 'publico',
+	// Prêmios: pagamentos e entregas, também no aviso do canal (conferem a função)
+	prp: 'publico',
+	// Pedidos do site: os pedidos, no canal e no ticket (conferem o cargo), e o que é do cliente no ticket
+	plp: 'publico',
+	plt: 'publico',
+	// Sistema de Compras: o cartão no ticket (confere quem clicou)
+	idt: 'publico',
+	// /entregar (confere quem o dono do bot liberou)
+	etg: 'publico',
 };
+
+const prefixoDe = (customId: string) => customId.split(':')[0];
+const permissaoDoBotao = (customId: string) => (Object.hasOwn(PERMISSAO_POR_PREFIXO, prefixoDe(customId)) ? PERMISSAO_POR_PREFIXO[prefixoDe(customId)] : undefined);
+
+/** Os começos de customId sem permissão declarada que já apareceram no console. */
+const semPermissaoDeclarada = new Set<string>();
+
+/** Algum módulo usa esse botão? (não = ele é de uma versão antiga do bot, ou falta declarar a permissão dele) */
+function conhecido(customId: string): boolean {
+	if (permissaoDoBotao(customId)) return true;
+	const prefixo = prefixoDe(customId).slice(0, 40);
+	if (!semPermissaoDeclarada.has(prefixo) && semPermissaoDeclarada.size < 100) {
+		semPermissaoDeclarada.add(prefixo);
+		console.warn(`Botão "${prefixo}:" sem permissão em src/comandos.ts: respondi que ele é de um painel antigo.`);
+	}
+	return false;
+}
 
 /** A função que falta para usar esse customId, ou null se a pessoa pode usar. */
 export function funcaoQueFalta(i: Interacao): Funcao | 'painel' | null {
-	const prefixo = i.customId.split(':')[0];
-	const exigidas = Object.hasOwn(PERMISSAO_POR_PREFIXO, prefixo) ? PERMISSAO_POR_PREFIXO[prefixo] : undefined;
-	if (!exigidas) return null;
+	const exigidas = permissaoDoBotao(i.customId);
+	if (!exigidas || exigidas === 'publico') return null;
 	if (exigidas === 'qualquer') return funcoesLiberadas(i.member, i.memberPermissions).length ? null : 'painel';
 	return exigidas.some((f) => podeUsar(i.member, f, i.memberPermissions)) ? null : exigidas[0];
 }
@@ -251,13 +289,19 @@ async function tratar(i: Interaction) {
 				await i.reply({ ...painelSemPermissao(falta === 'painel' ? undefined : falta), flags: FLAGS_PAINEL_NOVO });
 				return;
 			}
-			for (const m of modulos) if (await m.tratarComponente(i)) return;
+			if (conhecido(i.customId)) for (const m of modulos) if (await m.tratarComponente(i)) return;
 			// Ninguém conhece mais esse botão (painel aberto antes de uma atualização): sem resposta, o Discord só diria "falhou"
 			if (!i.replied && !i.deferred) {
 				await i.reply({ content: `${icone('aviso')} Esse botão é de um painel antigo. Abra o painel de novo.`, flags: MessageFlags.Ephemeral });
 			}
 		}
 	} catch (e) {
+		const perdida = interacaoPerdida(e, i.applicationId);
+		if (perdida) {
+			// Não há mais como responder, e não é um defeito para a equipe olhar
+			console.warn(`Não deu para responder ${i.isCommand() || i.isAutocomplete() ? `/${i.commandName}` : prefixoDe(i.customId)}: ${perdida}.`);
+			return;
+		}
 		console.error('Erro ao processar interação:', e);
 		if (i.inCachedGuild()) {
 			// Só o começo do customId: o resto pode ter IDs que não dizem nada a quem lê

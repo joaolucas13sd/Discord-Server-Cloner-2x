@@ -1,9 +1,7 @@
 import fs from 'node:fs';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import type { ReadableStream as WebReadableStream } from 'node:stream/web';
-import { SUFIXO_PARCIAL, novoVideo } from '../armazenamento';
+import { novoVideo } from '../armazenamento';
 import type { VideoDoYoutube } from '../tipos';
+import { abrirLink, gravarAte, lerJsonAte } from '../util/baixar';
 import { ErroDeUsuario } from '../util/validacao';
 
 const MB = 1024 * 1024;
@@ -92,7 +90,7 @@ export async function dadosDoYoutube(video: { id: string; link: string }): Promi
 			throw new ErroDeUsuario('não achei esse vídeo no YouTube; confira o link');
 		}
 		if (res.ok) {
-			const dados = (await res.json().catch(() => null)) as { title?: unknown } | null;
+			const dados = (await lerJsonAte(res, 100_000)) as { title?: unknown } | null | undefined;
 			if (typeof dados?.title === 'string' && dados.title.trim()) titulo = dados.title.trim().slice(0, 200);
 		} else await res.body?.cancel();
 	}
@@ -107,42 +105,21 @@ export async function dadosDoYoutube(video: { id: string; link: string }): Promi
  * do arquivo guardado. Para no meio se passar do limite.
  */
 export async function baixarVideo(url: string, limite: number): Promise<{ arquivo: string; tamanho: number }> {
-	const res = await fetch(url, { signal: AbortSignal.timeout(5 * 60_000) });
+	const res = await abrirLink(url, { signal: AbortSignal.timeout(5 * 60_000) });
 	if (!res.ok || !res.body) {
 		await res.body?.cancel();
 		throw new ErroDeUsuario(`o endereço do vídeo respondeu com erro ${res.status}`);
 	}
 	const extensao = tipoDeVideo(res.headers.get('content-type'), new URL(res.url || url).pathname);
-	const declarado = Number(res.headers.get('content-length') ?? 0);
-	if (!extensao || declarado > limite) {
+	if (!extensao) {
 		await res.body.cancel();
-		throw new ErroDeUsuario(
-			!extensao
-				? 'o link não é de um vídeo MP4, MOV ou WEBM (use um link direto para o arquivo ou um link do YouTube)'
-				: `o vídeo tem ${formatarTamanho(declarado)} e o limite de envio deste servidor é ${formatarTamanho(limite)}`,
-		);
+		throw new ErroDeUsuario('o link não é de um vídeo MP4, MOV ou WEBM (use um link direto para o arquivo ou um link do YouTube)');
 	}
-
 	const { nome, caminho } = novoVideo(extensao);
-	const parcial = `${caminho}${SUFIXO_PARCIAL}`;
-	let tamanho = 0;
-	try {
-		await pipeline(
-			Readable.fromWeb(res.body as WebReadableStream<Uint8Array>),
-			new Transform({
-				transform(pedaco: Buffer, _codificacao, pronto) {
-					tamanho += pedaco.length;
-					if (tamanho > limite) pronto(new ErroDeUsuario(`o vídeo passa do limite de envio deste servidor (${formatarTamanho(limite)})`));
-					else pronto(null, pedaco);
-				},
-			}),
-			fs.createWriteStream(parcial),
-		);
-		if (tamanho === 0) throw new ErroDeUsuario('o vídeo veio vazio');
-		fs.renameSync(parcial, caminho);
-	} catch (e) {
-		fs.rmSync(parcial, { force: true });
-		throw e;
+	const tamanho = await gravarAte(res, caminho, limite, () => new ErroDeUsuario(`o vídeo passa do limite de envio deste servidor (${formatarTamanho(limite)})`));
+	if (!tamanho) {
+		fs.rmSync(caminho, { force: true });
+		throw new ErroDeUsuario('o vídeo veio vazio');
 	}
 	return { arquivo: nome, tamanho };
 }

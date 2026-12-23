@@ -1,5 +1,6 @@
 import { CheckboxBuilder, CheckboxGroupBuilder, ModalBuilder, RadioGroupBuilder, type ModalSubmitInteraction } from 'discord.js';
 import type { Agendamento, Horario, Repeticao } from '../tipos';
+import { Tentativas } from '../util/tentativas';
 import { campo, rotulo } from '../util/ui';
 import {
 	DIAS,
@@ -39,13 +40,7 @@ export function valoresDoAgendamento(a?: Agendamento): ValoresHorario {
 }
 
 /** O que a pessoa digitou num formulário de horário que deu erro (para não digitar de novo). */
-const tentativas = new Map<string, ValoresHorario>();
-export const guardarTentativa = (chave: string, v: ValoresHorario) => tentativas.set(chave, v);
-export function pegarTentativa(chave: string) {
-	const v = tentativas.get(chave);
-	tentativas.delete(chave);
-	return v;
-}
+export const tentativasDeHorario = new Tentativas<ValoresHorario>();
 
 const NOMES_DOS_DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 

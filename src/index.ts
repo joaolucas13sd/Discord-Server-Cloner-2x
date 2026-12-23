@@ -4,6 +4,7 @@ import 'dotenv/config';
 import {
 	ApplicationFlags,
 	Client,
+	DiscordjsErrorCodes,
 	Events,
 	GatewayCloseCodes,
 	GatewayIntentBits,
@@ -12,6 +13,7 @@ import {
 	REST,
 	Routes,
 	type APIApplication,
+	type ClientEvents,
 } from 'discord.js';
 import { FUSO, nomeDoFuso } from './agendamentos/tempo';
 import { salvarPendencias } from './armazenamento';
@@ -19,7 +21,9 @@ import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
 import { aoMensagemFeedback } from './automacoes/feedbacks';
 import { aoEntrarNoServidor } from './backup/painel';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
+import { motivoDoFim, vigiarConexao } from './conexao';
 import { aoMudarVoz, entrarNasCalls } from './customizar/call';
+import { desligarDireito } from './desligar';
 import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
 import { estado } from './estado';
@@ -36,6 +40,12 @@ import { aoApagarCanalDosTickets, aoMensagemTickets } from './tickets/eventos';
 
 // As dependências de cada módulo: um arquivo com erro aparece já aqui, e não quando alguém abre o painel
 carregarRegistro();
+// Tema da loja: quando os ícones mudam de cor, as mensagens que o bot mantém ganham a cor nova
+aoTrocarACorDosIcones(async () => {
+	if (!clienteAtual?.isReady()) return;
+	const feitas = await atualizarMensagensComNovosIcones(clienteAtual);
+	if (feitas) console.log(`🎨 ${feitas} mensagem(ns) atualizada(s) com a cor nova dos ícones.`);
+});
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -44,6 +54,7 @@ if (!token) {
 }
 
 const ehIntentNaoPermitida = (e: unknown) => e instanceof Error && /disallowed intents/i.test(e.message);
+const ehTokenInvalido = (e: unknown) => e instanceof Error && (e as { code?: unknown }).code === DiscordjsErrorCodes.TokenInvalid;
 const mensagemDe = (e: unknown) => (e instanceof Error ? e.message : e);
 
 /** As intents privilegiadas (Developer Portal → Bot) que o bot vai usar. */
@@ -87,6 +98,39 @@ function avisarIntents(p: Privilegiadas) {
 /** Cliente ligado agora (para desligar direito quando a hospedagem reiniciar o bot). */
 let clienteAtual: Client | undefined;
 
+/** Salva o que estava pendente e recomeça do zero. Se não der, sai com erro para a hospedagem religar. */
+function recomecar(): never {
+	try {
+		salvarPendencias();
+	} catch (e) {
+		console.error('Não consegui salvar antes de reiniciar:', mensagemDe(e));
+	}
+	religar();
+	process.exit(1);
+}
+
+/** O bot não conseguiu entrar no Discord: sem um token que valha, tentar de novo não adianta. */
+function naoLigou(e: unknown): never {
+	console.error('Não consegui ligar o bot:', mensagemDe(e));
+	if (ehTokenInvalido(e)) {
+		console.error('Confira o DISCORD_TOKEN no arquivo .env (Developer Portal → Bot → Reset Token).');
+		process.exit(1);
+	}
+	// Discord ou internet fora do ar: tento de novo daqui a pouco, em vez de ficar desligado
+	recomecar();
+}
+
+/** Ouve um evento do Discord. Um erro em quem ouve vai para o console, sem derrubar o bot nem os outros ouvintes. */
+function ouvir<E extends keyof ClientEvents>(client: Client, evento: E, oQue: string, fazer: (...dados: ClientEvents[E]) => unknown) {
+	client.on(evento, async (...dados) => {
+		try {
+			await fazer(...dados);
+		} catch (e) {
+			console.error(`Erro ${oQue}:`, e);
+		}
+	});
+}
+
 async function iniciar(p: Privilegiadas): Promise<void> {
 	estado.intentMembros = p.membros;
 	estado.intentConteudo = p.conteudo;
@@ -126,29 +170,32 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	});
 	clienteAtual = client;
 
+	const pararDeVigiar = vigiarConexao(client, (minutos) => {
+		console.error(`❌ Estou há ${minutos} minutos sem conexão com o Discord. Vou reiniciar.`);
+		recomecar();
+	});
 	let reiniciando = false;
 	const ligarSemPrivilegiadas = async () => {
 		if ((!p.membros && !p.conteudo) || reiniciando) return;
 		reiniciando = true;
+		pararDeVigiar();
 		console.warn('⚠️  O Discord recusou as intents privilegiadas. Ligando sem elas por enquanto...');
 		avisarIntents({ membros: false, conteudo: false });
 		desligarServicos();
 		await client.destroy();
 		await iniciar({ membros: false, conteudo: false });
 	};
-	client.on(Events.ShardDisconnect, (evento) => {
-		if (evento.code === GatewayCloseCodes.DisallowedIntents) void ligarSemPrivilegiadas();
+	// Só chega aqui quando o Discord fecha a conexão de vez: nas outras quedas, o discord.js volta sozinho
+	client.on(Events.ShardDisconnect, ({ code }) => {
+		if (code === GatewayCloseCodes.DisallowedIntents && (p.membros || p.conteudo)) return void ligarSemPrivilegiadas().catch(naoLigou);
+		console.error(`❌ O Discord encerrou a conexão: ${motivoDoFim(code)}. Vou reiniciar.`);
+		recomecar();
 	});
 
 	client.once(Events.ClientReady, async (c) => {
 		console.log(`✅ Bot online como ${c.user.tag} em ${c.guilds.cache.size} servidor(es).`);
 		ligarServicos(c);
 		console.log(`⏰ Mensagens automáticas, sorteios, sorteio diário, leilões, tickets e Lock-Unlock ligados (${nomeDoFuso(FUSO)}).`);
-		// Tema da loja: quando os ícones mudam de cor, as mensagens que o bot mantém ganham a cor nova
-		aoTrocarACorDosIcones(async () => {
-			const feitas = await atualizarMensagensComNovosIcones(c);
-			if (feitas) console.log(`🎨 ${feitas} mensagem(ns) atualizada(s) com a cor nova dos ícones.`);
-		});
 		// Os ícones vão para o Discord em segundo plano; enquanto isso os painéis usam emojis comuns
 		sincronizarIcones(c.rest, c.application.id)
 			.then((r) => {
@@ -180,13 +227,13 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		await carregarMembrosDeTodos(c).catch((e) => console.warn('Não consegui carregar os membros:', mensagemDe(e)));
 	});
 
-	client.on(Events.InteractionCreate, tratarInteracao);
+	ouvir(client, Events.InteractionCreate, 'na interação', tratarInteracao);
 	// Servidor novo: se for o de um servidor que caiu (com backup), eu restauro tudo sozinho
-	client.on(Events.GuildCreate, (g) => void aoEntrarNoServidor(g).catch((e) => console.error('Erro ao restaurar o backup:', e)));
-	client.on(Events.GuildMemberAdd, (m) => void aoEntrar(m));
-	client.on(Events.GuildMemberUpdate, (antigo, novo) => void aoAtualizar(antigo, novo).catch((e) => console.warn('Erro ao atualizar membro:', mensagemDe(e))));
-	client.on(Events.GuildMemberRemove, (m) => void aoSair(m));
-	client.on(Events.MessageCreate, async (m) => {
+	ouvir(client, Events.GuildCreate, 'ao restaurar o backup', aoEntrarNoServidor);
+	ouvir(client, Events.GuildMemberAdd, 'com quem entrou', aoEntrar);
+	ouvir(client, Events.GuildMemberUpdate, 'ao atualizar o membro', aoAtualizar);
+	ouvir(client, Events.GuildMemberRemove, 'com quem saiu', aoSair);
+	ouvir(client, Events.MessageCreate, 'na mensagem do ticket', async (m) => {
 		try {
 			// A moderação vem primeiro: se ela apagou a mensagem, o monitor de feedbacks e a IA nem olham
 			if (await aoMensagemModeracao(m)) return;
@@ -194,30 +241,23 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		} catch (e) {
 			console.error('Erro ao conferir mensagem:', e);
 		}
-		try {
-			await aoMensagemTickets(m);
-		} catch (e) {
-			console.error('Erro na mensagem do ticket:', e);
-		}
+		await aoMensagemTickets(m);
 	});
 	// Ticket apagado na mão: sai da lista
-	client.on(Events.ChannelDelete, (canal) => {
-		try {
-			aoApagarCanalDosTickets(canal);
-		} catch (e) {
-			console.error('Erro ao tirar o ticket apagado:', e);
-		}
-	});
-	client.on(Events.InviteCreate, aoCriarConvite);
+	ouvir(client, Events.ChannelDelete, 'ao tirar o ticket apagado', aoApagarCanalDosTickets);
+	ouvir(client, Events.InviteCreate, 'no convite novo', aoCriarConvite);
 	// Call: volta se for desconectado e entra de novo quando a conexão com o Discord recomeça do zero
-	client.on(Events.VoiceStateUpdate, aoMudarVoz);
-	client.on(Events.ShardReady, (shardId) => {
-		if (client.isReady()) void entrarNasCalls(client, shardId);
-	});
-	client.on(Events.GuildAuditLogEntryCreate, (entrada, guild) =>
-		void aoRegistroDeAuditoria(entrada, guild).catch((e) => console.error('Erro no Anti-Raid:', e)),
-	);
+	ouvir(client, Events.VoiceStateUpdate, 'na call', aoMudarVoz);
+	ouvir(client, Events.ShardReady, 'ao voltar para a call', (shardId) => (client.isReady() ? entrarNasCalls(client, shardId) : undefined));
+	ouvir(client, Events.GuildAuditLogEntryCreate, 'no Anti-Raid', aoRegistroDeAuditoria);
 	client.on(Events.Error, (e) => console.error('Erro no cliente do Discord:', e));
+	let ultimoErro = 0;
+	client.on(Events.ShardError, (e) => {
+		// Com a internet fora, seria um aviso a cada tentativa
+		if (Date.now() - ultimoErro < 60_000) return;
+		ultimoErro = Date.now();
+		console.warn('⚠️ Erro na conexão com o Discord:', mensagemDe(e));
+	});
 
 	try {
 		await client.login(token);
@@ -231,25 +271,14 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 for (const sinal of ['SIGINT', 'SIGTERM'] as const) {
 	process.once(sinal, async () => {
 		console.log('Desligando o bot...');
-		// As últimas mudanças ainda vão para os registros (sem segurar o desligamento)
-		await Promise.race([mandarAlteracoes(), new Promise((r) => setTimeout(r, 3000))]);
-		desligarServicos();
-		salvarPendencias();
-		await clienteAtual?.destroy().catch(() => {});
+		await desligarDireito({ salvar: salvarPendencias, registrar: mandarAlteracoes, parar: () => desligarServicos(), desconectar: () => clienteAtual?.destroy() });
 		process.exit(0);
 	});
 }
 process.on('unhandledRejection', (e) => console.error('Erro não tratado:', e));
 process.on('uncaughtException', (e) => {
-	// Recomeça do zero, salvando o que estava pendente (se não der, sai com erro para a hospedagem religar)
 	console.error('Erro inesperado, o bot vai reiniciar:', e);
-	try {
-		salvarPendencias();
-	} catch {
-		/* nada a fazer */
-	}
-	religar();
-	process.exit(1);
+	recomecar();
 });
 
 intentsAtivadas()
@@ -257,13 +286,4 @@ intentsAtivadas()
 		avisarIntents(p);
 		return iniciar(p);
 	})
-	.catch((e) => {
-		console.error('Não consegui ligar o bot:', mensagemDe(e));
-		if (e instanceof Error && /token/i.test(e.message)) {
-			console.error('Confira o DISCORD_TOKEN no arquivo .env (Developer Portal → Bot → Reset Token).');
-		} else {
-			// Discord ou internet fora do ar: tento de novo daqui a pouco, em vez de ficar desligado
-			religar();
-		}
-		process.exit(1);
-	});
+	.catch(naoLigou);

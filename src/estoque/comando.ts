@@ -12,12 +12,13 @@ import {
 	type Guild,
 	type ModalSubmitInteraction,
 } from 'discord.js';
-import { guardarImagem } from '../armazenamento';
 import { icone, recarregarEmojisDoApp } from '../emojis';
 import { escrito, registrarEvento } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import type { FormularioDoPedido, IconeDoPedido, ImagemDoPedido, ModoDoCampo, PainelDePedidos, PedidoEstoque, TextosDoPedido } from '../tipos';
 import { avisoDoCanal } from '../util/canais';
+import { imagemDoFormulario, LIMITE_IMAGEM_MB, lerLink } from '../util/links';
+import { Tentativas } from '../util/tentativas';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
@@ -42,9 +43,10 @@ import {
 	type Interacao,
 	type ItemDoContainer,
 	type Painel,
+	valorDoCampo,
 } from '../util/ui';
 import { mensagemExiste } from '../util/discord';
-import { ErroDeUsuario, LIMITE_IMAGEM_MB, baixarImagem, corHex, ehAnexoDoDiscord, ehLinkDeImagem, explicarErro, lerCorHex, lerEmoji, lerLink } from '../util/validacao';
+import { ErroDeUsuario, corHex, explicarErro, lerCorHex, lerEmoji } from '../util/validacao';
 import {
 	MAX_COOLDOWN,
 	MAX_PAINEIS,
@@ -481,13 +483,9 @@ async function aplicarVisual(i: Interacao, id: string, feito: string, mudar: (p:
 /** Os formulários do Visual. */
 async function tratarModalDoVisual(i: ModalSubmitInteraction<'cached'>, qual: string, p: PainelDePedidos, extra: string) {
 	const id = p.id;
-	const chave = `${i.guildId}:${i.user.id}:${id}:${qual}`;
 	// O que foi recusado antes não vale mais: chegou um envio novo
-	tentativas.delete(chave);
-	const guardar = (escrito: string) => () => {
-		if (tentativas.size > 1000) tentativas.clear();
-		tentativas.set(chave, { escrito });
-	};
+	tentativas.esquecer(i, `${id}:${qual}`);
+	const guardar = (escrito: string) => () => tentativas.guardar(i, `${id}:${qual}`, { escrito });
 	if (qual === MODAL_EST.livre) {
 		const livre = variasLinhas(valorDoCampo(i, 'livre')).slice(0, MAX_LIVRE);
 		return aplicarVisual(i, id, livre ? 'Mensagem salva.' : 'A mensagem voltou às partes prontas.', (x) => (x.visual.livre = livre), guardar(livre));
@@ -519,21 +517,10 @@ async function tratarModalDoVisual(i: ModalSubmitInteraction<'cached'>, qual: st
 	if (qual === MODAL_EST.imagem && ehQualImagem(extra)) {
 		const por = (img: ImagemDoPedido, feito: string) => aplicarVisual(i, id, feito, (x) => (x.visual[extra] = img));
 		if (marcado(i, 'tirar')) return por(null, `${NOMES_DAS_IMAGENS[extra]} tirada.`);
-		const arquivo = i.fields.getUploadedFiles('arquivo')?.first();
-		const link = valorDoCampo(i, 'link').trim();
 		try {
-			if (arquivo && arquivo.size > LIMITE_IMAGEM_MB * 1024 * 1024) throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
-			const url = arquivo ? null : link ? lerLink(link) : null;
-			if (!arquivo && !link) return mostrar(i, telaVisual(i.guild, id, `${icone('info')} Nada mudou: envie uma imagem ou cole um link.`));
-			if (!arquivo && !url) throw new ErroDeUsuario('o link precisa ser um endereço completo, começando com https://');
-			// Links de anexos do Discord expiram: a imagem é guardada
-			if (arquivo || ehAnexoDoDiscord(url!)) {
-				await i.deferUpdate();
-				const { dados, extensao } = await baixarImagem(arquivo ? arquivo.url : url!.href);
-				return await por({ arquivo: guardarImagem(dados, extensao), nome: arquivo?.name ?? (url!.pathname.split('/').pop() || 'imagem') }, `${NOMES_DAS_IMAGENS[extra]} salva.`);
-			}
-			if (!ehLinkDeImagem(url!)) throw new ErroDeUsuario('use um link direto que termine em .png, .jpg, .gif ou .webp, ou envie o arquivo');
-			return await por({ url: url!.href }, `${NOMES_DAS_IMAGENS[extra]} salva.`);
+			const nova = await imagemDoFormulario(i);
+			if (!nova) return mostrar(i, telaVisual(i.guild, id, `${icone('info')} Nada mudou: envie uma imagem ou cole um link.`));
+			return await por(nova, `${NOMES_DAS_IMAGENS[extra]} salva.`);
 		} catch (e) {
 			if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar a imagem do Pedir estoque:', e);
 			return mostrar(i, telaVisual(i.guild, id, `${icone('aviso')} Não consegui usar a imagem: ${explicarErro(e)}.`));
@@ -591,7 +578,7 @@ const modalEnviar = (guild: Guild, p: PainelDePedidos) =>
 /** Os valores de um formulário de edição, pelo id de cada campo. */
 type Valores = Record<string, string>;
 /** O que alguém escreveu num formulário com erro (para preencher de novo): por pessoa, painel e parte. */
-const tentativas = new Map<string, Valores>();
+const tentativas = new Tentativas<Valores>();
 
 interface CampoDeTexto {
 	id: string;
@@ -829,9 +816,7 @@ async function tratarPainel(i: Componente) {
 		case ID_EST.livre:
 		case ID_EST.links: {
 			if (!i.isButton()) return;
-			const chave = `${i.guildId}:${i.user.id}:${id}:${acao === ID_EST.livre ? MODAL_EST.livre : MODAL_EST.links}`;
-			const escrito = tentativas.get(chave)?.escrito;
-			tentativas.delete(chave);
+			const escrito = tentativas.pegar(i, `${id}:${acao === ID_EST.livre ? MODAL_EST.livre : MODAL_EST.links}`)?.escrito;
 			return i.showModal(acao === ID_EST.livre ? modalLivre(p, escrito) : modalLinks(p, escrito));
 		}
 		case ID_EST.imagem:
@@ -862,13 +847,9 @@ async function tratarPainel(i: Componente) {
 			if (!i.isButton()) return;
 			if (!canalDeTexto(i.guild, p.canalLogs)) return mostrar(i, telaDoPainel(i.guild, id, `${icone('aviso')} Escolha o **canal de logs** antes: é para lá que os pedidos vão.`));
 			return i.showModal(modalEnviar(i.guild, p));
-		case ID_EST.editar: {
+		case ID_EST.editar:
 			if (!i.isButton() || !ehParte(extra)) return;
-			const chave = `${i.guildId}:${i.user.id}:${id}:${extra}`;
-			const t = tentativas.get(chave);
-			tentativas.delete(chave);
-			return i.showModal(modalDaParte(p, extra, t));
-		}
+			return i.showModal(modalDaParte(p, extra, tentativas.pegar(i, `${id}:${extra}`)));
 		case ID_EST.testar:
 			if (!i.isButton()) return;
 			return i.showModal(modalPedido(p, undefined, `${MODAL_EST.teste}:${id}`));
@@ -918,15 +899,6 @@ async function tratarPainel(i: Componente) {
 			console.log(`Painel de pedir estoque ${numero} apagado em "${i.guild.name}" por ${i.user.tag}.`);
 			return mostrar(i, painelEstoque(i.guild, `${icone('lixeira')} Painel ${numero} apagado.${problema}`));
 		}
-	}
-}
-
-/** Lê um campo de texto que pode não estar no formulário (aí vem vazio). */
-function valorDoCampo(i: ModalSubmitInteraction, id: string): string {
-	try {
-		return i.fields.getTextInputValue(id) ?? '';
-	} catch {
-		return '';
 	}
 }
 
@@ -1059,8 +1031,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		}
 		const problema = aplicarParte(p, extra, valores) ?? (DA_MENSAGEM.includes(extra) ? problemaDaMensagem(i.guild, p) : null);
 		if (problema) {
-			if (tentativas.size > 1000) tentativas.clear();
-			tentativas.set(`${i.guildId}:${i.user.id}:${id}:${extra}`, valores);
+			tentativas.guardar(i, `${id}:${extra}`, valores);
 			return mostrar(i, telaPersonalizar(i.guild, id, `${icone('aviso')} Nada mudou: ${problema}. Toque em **Editar** de novo: o que você escreveu foi guardado.`));
 		}
 		salvarConfig(i.guildId, c);
@@ -1083,14 +1054,9 @@ interface ValoresPedido {
 }
 
 /** O que o cliente escreveu quando o pedido não foi (para preencher de novo): por pessoa e painel. */
-const tentativasPedido = new Map<string, ValoresPedido>();
+const tentativasPedido = new Tentativas<ValoresPedido>();
 /** Pedidos sendo enviados agora (evita pedido duplicado com dois cliques rápidos). */
 const enviando = new Set<string>();
-
-function guardarTentativa(chave: string, valores: ValoresPedido) {
-	if (tentativasPedido.size > 1000) tentativasPedido.clear();
-	tentativasPedido.set(chave, valores);
-}
 
 /** O painel de um botão ou formulário do cliente ("…:<painel>"); os de antes dos painéis são do primeiro. */
 function painelDoId(customId: string): string {
@@ -1212,11 +1178,10 @@ async function tratarPublico(i: Interacao) {
 	const p = acharPainel(lerConfig(i.guildId), painelId);
 	const bloqueio = bloqueioDoPedido(i.guild, p, i.user.id);
 	if (bloqueio || !p) return responderCliente(i, bloqueio ?? fechado());
-	return i.showModal(modalPedido(p, tentativasPedido.get(`${i.guildId}:${i.user.id}:${painelId}`)));
+	return i.showModal(modalPedido(p, tentativasPedido.ver(i, painelId)));
 }
 
 async function receberPedido(i: ModalSubmitInteraction<'cached'>, painelId: string) {
-	const chave = `${i.guildId}:${i.user.id}:${painelId}`;
 	const p = acharPainel(lerConfig(i.guildId), painelId);
 	const f = p?.formulario ?? PADRAO_FORMULARIO;
 	// Um campo que a equipe escondeu depois que o cliente abriu o formulário não conta
@@ -1227,7 +1192,7 @@ async function receberPedido(i: ModalSubmitInteraction<'cached'>, painelId: stri
 	};
 	const bloqueio = bloqueioDoPedido(i.guild, p, i.user.id);
 	if (bloqueio || !p) {
-		guardarTentativa(chave, valores);
+		tentativasPedido.guardar(i, painelId, valores);
 		return responderCliente(i, bloqueio ?? fechado());
 	}
 	const link = valores.link ? lerLinkDoCliente(valores.link) : null;
@@ -1242,7 +1207,7 @@ async function receberPedido(i: ModalSubmitInteraction<'cached'>, painelId: stri
 					? `O link não parece um endereço válido. Use algo como https://site.com/produto${f.link.modo === 'obrigatorio' ? '' : ' ou deixe o campo vazio'}.`
 					: null;
 	if (erro) {
-		guardarTentativa(chave, valores);
+		tentativasPedido.guardar(i, painelId, valores);
 		return responderCliente(i, painelCorrigir(erro, painelId));
 	}
 	const chaveEnvio = `${i.guildId}:${i.user.id}`;
@@ -1270,7 +1235,7 @@ async function receberPedido(i: ModalSubmitInteraction<'cached'>, painelId: stri
 			pedido.logMensagemId = (await canal.send(cartaoDoPedido(pedido, i.user, origemDoPedido(i.guild, painelId)))).id;
 		} catch (e) {
 			console.warn(`Não consegui registrar um pedido de estoque em "${i.guild.name}": ${explicarErro(e)}`);
-			guardarTentativa(chave, valores);
+			tentativasPedido.guardar(i, painelId, valores);
 			return i.editReply({
 				...painel(
 					container(
@@ -1285,7 +1250,7 @@ async function receberPedido(i: ModalSubmitInteraction<'cached'>, painelId: stri
 			});
 		}
 		guardarPedido(i.guildId, pedido);
-		tentativasPedido.delete(chave);
+		tentativasPedido.esquecer(i, painelId);
 		console.log(`Pedido de estoque de ${i.user.tag} em "${i.guild.name}": ${pedido.produto}`);
 		return i.editReply({ ...painelEnviado(pedido, p.cooldown), flags: FLAGS_PAINEL });
 	} finally {
@@ -1300,7 +1265,7 @@ interface ValoresAviso {
 	link: string;
 }
 
-const tentativasAviso = new Map<string, ValoresAviso>();
+const tentativasAviso = new Tentativas<ValoresAviso>();
 /** Pedidos com aviso sendo enviado agora (evita avisar o cliente duas vezes). */
 const avisando = new Set<string>();
 
@@ -1333,10 +1298,7 @@ async function tratarLog(i: Interacao) {
 		const p = obterPedido(i.guildId, id);
 		if (!p) return i.reply(naoSalvo());
 		if (p.avisadoEm) return i.reply(jaAvisado(p));
-		const chave = `${i.guildId}:${i.user.id}:${p.id}`;
-		const t = tentativasAviso.get(chave);
-		tentativasAviso.delete(chave);
-		return i.showModal(modalAviso(p, t));
+		return i.showModal(modalAviso(p, tentativasAviso.pegar(i, p.id)));
 	}
 	if (i.isModalSubmit() && i.customId.startsWith(`${ID_LOG_ESTOQUE.formulario}:`)) return avisarCliente(i, id);
 }
@@ -1346,10 +1308,9 @@ async function avisarCliente(i: ModalSubmitInteraction<'cached'>, id: string) {
 	if (!p) return i.reply(naoSalvo());
 	if (p.avisadoEm) return i.reply(jaAvisado(p));
 	const valores: ValoresAviso = { recado: i.fields.getTextInputValue('recado').trim(), link: i.fields.getTextInputValue('link').trim() };
-	const chave = `${i.guildId}:${i.user.id}:${p.id}`;
 	const link = valores.link ? lerLinkDoCliente(valores.link) : null;
 	if (valores.link && !link) {
-		tentativasAviso.set(chave, valores);
+		tentativasAviso.guardar(i, p.id, valores);
 		return i.reply(
 			respostaDaEquipe(
 				`${icone('aviso')} O link do produto não parece um endereço válido (use algo como https://site.com/produto). Toque em **Notificar reestoque** de novo: o que você escreveu foi guardado.`,
@@ -1369,7 +1330,7 @@ async function avisarCliente(i: ModalSubmitInteraction<'cached'>, id: string) {
 		try {
 			await cliente.send(avisoDeReestoque(p, i.guild, valores.recado, link));
 		} catch (e) {
-			tentativasAviso.set(chave, valores);
+			tentativasAviso.guardar(i, p.id, valores);
 			return i.followUp(respostaDaEquipe(`${icone('aviso')} Não consegui avisar ${cliente}: ${explicarErro(e)}. Toque em **Notificar reestoque** para tentar de novo.`, VERMELHO));
 		}
 		const atualizado = marcarAvisado(i.guildId, p.id, i.user.id) ?? { ...p, avisadoEm: Date.now(), avisadoPor: i.user.id };

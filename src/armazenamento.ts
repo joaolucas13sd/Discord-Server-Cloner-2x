@@ -26,7 +26,7 @@ const PASTA_IMAGENS = path.join(PASTA, 'imagens');
 const NOME_IMAGEM = /^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/;
 const PASTA_VIDEOS = path.join(PASTA, 'videos');
 const NOME_VIDEO = /^[0-9a-f-]{36}\.(mp4|mov|webm)$/;
-/** Sufixo dos vídeos que ainda estão sendo baixados. */
+/** Sufixo dos arquivos que ainda estão sendo baixados. */
 export const SUFIXO_PARCIAL = '.parte';
 
 export const LIMITE_MODELOS = 25;

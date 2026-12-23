@@ -23,6 +23,7 @@ import { registrarEvento } from '../logs/registrar';
 import { ehDonoDoBot } from '../permissoes';
 import { falhaPassageira } from '../util/discord';
 import { buscarMembro } from '../util/membros';
+import { Tentativas } from '../util/tentativas';
 import { botao, campo, container, linha, mostrar, painel, painelConfirmar, rotulo, secao, separador, texto, trecho, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { ID_AUTO } from './ids';
@@ -513,7 +514,7 @@ function modalToken(temToken: boolean) {
 }
 
 /** O que alguém escreveu na mensagem quando não deu para salvar (para preencher de novo), por servidor e pessoa. */
-const tentativas = new Map<string, TextosDaDm>();
+const tentativas = new Tentativas<TextosDaDm>();
 
 const SO_O_DONO = () => `${icone('cadeado')} Só o dono do bot conecta o segundo bot (o token dá acesso a ele).`;
 const TOKEN_NO_ENV = () => `${icone('info')} O token do segundo bot está no .env (DM_BOT_TOKEN) e vale mais que o do painel. Para trocar, mude ele lá e reinicie o bot.`;
@@ -561,10 +562,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 		}
 		case ID_EDM.mensagem: {
 			if (!i.isButton()) break;
-			const chave = `${i.guildId}:${i.user.id}`;
-			const t = tentativas.get(chave) ?? lerEnviarDm(i.guildId);
-			tentativas.delete(chave);
-			await i.showModal(modalMensagem(t));
+			await i.showModal(modalMensagem(tentativas.pegar(i, 'mensagem') ?? lerEnviarDm(i.guildId)));
 			break;
 		}
 		case ID_EDM.testar: {
@@ -612,7 +610,7 @@ async function salvarMensagem(i: ModalSubmitInteraction<'cached'>) {
 	try {
 		montarDmDeEntrada(t, i.member);
 	} catch (e) {
-		tentativas.set(`${i.guildId}:${i.user.id}`, t);
+		tentativas.guardar(i, 'mensagem', t);
 		return mostrarPainel(i, `${icone('aviso')} Nada mudou: ${explicarErro(e)}. Toque em **Editar mensagem** de novo: o que você escreveu foi guardado.`);
 	}
 	const c = lerEnviarDm(i.guildId);

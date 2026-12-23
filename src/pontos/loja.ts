@@ -11,9 +11,9 @@ import {
 	type Message,
 } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
-import { comTrava } from '../loja/produtos';
 import { textoSeguro } from '../loja/regras-do-discord';
 import { apagarMensagem, sumiu } from '../util/discord';
+import { comTrava } from '../util/trava';
 import { botao, canalDeTexto, container, linha, lista, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { curto, dadosDaLoja, linkValido, type DadosDaLoja } from '../vendas/catalogo';

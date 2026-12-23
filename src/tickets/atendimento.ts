@@ -23,7 +23,7 @@ import { iaConfigurada } from '../ia/provedor';
 import { mandarAoLog, registraEvento } from '../logs/registrar';
 import { dentroDoLimiteDiario, verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
-import { buscarCanal, insistir, mensagemExiste } from '../util/discord';
+import { buscarCanal, insistir, mensagemExiste, falhaPassageira } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -358,8 +358,10 @@ export function renomearCanal(canal: { setName(nome: string, motivo?: string): P
 	]);
 }
 
-/** Alguém da equipe assume o ticket (a IA para). */
+/** Alguém da equipe assume o ticket (a IA para). false se ele já é de outra pessoa ou não existe mais. */
 export async function assumirTicket(guild: Guild, canalId: string, quem: string): Promise<boolean> {
+	const antes = verTickets(guild.id)?.abertos[canalId]?.assumidoPor;
+	if (antes && antes !== quem) return false;
 	const t = mudarTicket(guild.id, canalId, (x) => {
 		x.assumidoPor = quem;
 		if (x.ia.ligada) {
@@ -540,26 +542,37 @@ export interface Fechamento {
 }
 
 /**
- * Fecha o ticket: avisa no canal, monta o transcript, manda na DM de quem abriu (com o pedido de
- * avaliação) e no canal de registros, conta nas estatísticas, manda a IA estudar o atendimento e
- * apaga o canal (e a call) depois de alguns segundos.
+ * Fecha o ticket: lê a conversa, avisa no canal, monta o transcript, manda na DM de quem abriu (com o
+ * pedido de avaliação) e no canal de registros, conta nas estatísticas, manda a IA estudar o atendimento
+ * e apaga o canal (e a call) depois de alguns segundos. Devolve null se fechou, ou por que não fechou.
  */
-export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento): Promise<boolean> {
-	if (fechando.has(canalId)) return false;
+export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento): Promise<string | null> {
+	if (fechando.has(canalId)) return 'ele já está fechando';
 	const inicio = verTickets(guild.id)?.abertos[canalId];
-	if (!inicio) return false;
+	if (!inicio) return 'ele já foi fechado';
 	fechando.add(canalId);
 	try {
 		const d = lerTickets(guild.id);
 		const t = d.abertos[canalId];
-		if (!t) return false;
+		if (!t) return 'ele já foi fechado';
 		const o = acharOpcao(acharPainel(d, t.painelId), t.opcaoId);
 		const canal = canalDeTexto(guild, canalId) ?? (guild.channels.cache.get(canalId) as TextChannel | undefined);
+
+		// A conversa vem primeiro: fechar sem ela apagaria o canal com o transcript vazio
+		let mensagens: Message[] = [];
+		let leu = !!canal;
+		if (canal) {
+			try {
+				mensagens = await lerConversa(canal);
+			} catch (e) {
+				if (falhaPassageira(e)) return 'o Discord não respondeu quando fui ler a conversa. O ticket continua aberto: tente de novo daqui a pouco';
+				// Sem permissão de ler o histórico, esperar não resolve
+				leu = false;
+				console.warn(`Ticket #${t.numero} de "${guild.name}" fechado sem o transcript: ${explicarErro(e)}`);
+			}
+		}
 		const apagaEm = Date.now() + APAGAR_EM;
 		if (canal) await canal.send(mensagemFechando(f.porId, f.motivo, apagaEm)).catch(() => {});
-
-		// A conversa e o transcript
-		const mensagens = canal ? await lerConversa(canal).catch(() => [] as Message[]) : [];
 		const agora = Date.now();
 		const fechado: TicketFechado = {
 			numero: t.numero,
@@ -578,7 +591,7 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 		const atendente = fechado.assumidoPor ? await buscarMembro(guild, fechado.assumidoPor).catch(() => null) : null;
 		const nomeDoArquivo = `ticket-${numeroDoTicket(t.numero)}.html`;
 		let arquivo: Buffer | null = null;
-		if (canal) {
+		if (leu) {
 			const formato = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 			arquivo = montarTranscript(
 				mensagens,
@@ -649,7 +662,7 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 		if (falas.some((x) => x.quem === 'equipe')) aprender(guild.id, falas, 'ticket').catch((e) => console.warn('A IA não conseguiu estudar o ticket:', explicarErro(e)));
 
 		setTimeout(() => void apagarCanaisFechados(guild), Math.max(0, apagaEm - Date.now()) + 50).unref();
-		return true;
+		return null;
 	} finally {
 		fechando.delete(canalId);
 	}
@@ -815,45 +828,54 @@ export async function conferirTickets(client: Client<true> = cliente!, agora = D
 		const guild = client.guilds.cache.get(guildId);
 		const d = verTickets(guildId);
 		if (!guild || !d) continue;
-		await apagarCanaisFechados(guild, agora);
-		const { fecharInativo, lembrarEquipe, horario } = d.config;
-		for (const t of Object.values(d.abertos)) {
-			const canal = canalDeTexto(guild, t.canalId);
-			if (!canal) continue;
-			// O cliente sumiu depois da última resposta (da equipe ou da IA)
-			if (fecharInativo > 0 && t.ultimaDaEquipe > t.ultimaDoCliente) {
-				const limite = fecharInativo * 3_600_000;
-				const avisarEm = Math.max(limite - 3_600_000, limite / 2);
-				const parado = agora - t.ultimaDaEquipe;
-				if (parado >= limite && t.avisadoInativo) {
-					await fecharTicket(guild, t.canalId, { porId: client.user.id, porNome: client.user.username, motivo: `Sem resposta do cliente por ${fecharInativo} h` });
-					continue;
-				}
-				if (parado >= avisarEm && !t.avisadoInativo) {
-					// Com o bot fora do ar por muito tempo, o cliente ainda ganha o tempo entre o aviso e o fechamento
-					const base = Math.max(t.ultimaDaEquipe, agora - avisarEm);
-					mudarTicket(guildId, t.canalId, (x) => {
-						x.avisadoInativo = true;
-						x.ultimaDaEquipe = base;
-					});
-					await canal
-						.send(avisoNoTicket(`<@${t.donoId}> este ticket vai ser fechado <t:${Math.ceil((base + limite) / 1000)}:R> se não houver resposta. Se ainda precisa de ajuda, é só escrever aqui.`, { users: [t.donoId] }))
-						.catch(() => {});
-					continue;
-				}
-			}
-			// O cliente está esperando a equipe (e a IA não está atendendo)
-			if (lembrarEquipe > 0 && !t.ia.ligada && t.ultimaDoCliente > t.ultimaDaEquipe && !t.lembrouEm && agora - t.ultimaDoCliente >= lembrarEquipe * 3_600_000) {
-				if (horario.ligado && !dentroDoHorario(horario, agora)) continue;
-				const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId);
-				const quem = t.assumidoPor ? { users: [t.assumidoPor] } : { roles: cargosQueAtendem(guild, o) };
-				const marcacao = t.assumidoPor ? `<@${t.assumidoPor}>` : quem.roles!.map((id) => `<@&${id}>`).join(' ');
-				mudarTicket(guildId, t.canalId, (x) => {
-					x.lembrouEm = agora;
-				});
-				await canal.send(avisoNoTicket(`${icone('relogio')} ${marcacao} o cliente está esperando uma resposta há ${lembrarEquipe} h.`, quem)).catch(() => {});
-			}
+		// Um ticket com problema não impede os outros
+		const tentar = (oQue: string, fazer: () => Promise<void>) =>
+			fazer().catch((e) => console.warn(`Tickets de "${guild.name}": não consegui ${oQue}: ${explicarErro(e)}`));
+		await tentar('apagar os canais dos tickets fechados', () => apagarCanaisFechados(guild, agora));
+		for (const t of Object.values(d.abertos)) await tentar(`conferir o ticket #${t.numero}`, () => conferirTicket(guild, t as Ticket, agora));
+	}
+}
+
+/** Fecha o ticket parado (avisando antes) e lembra a equipe do cliente que está esperando. */
+async function conferirTicket(guild: Guild, t: Ticket, agora: number) {
+	const d = lerTickets(guild.id);
+	const { fecharInativo, lembrarEquipe, horario } = d.config;
+	const canal = canalDeTexto(guild, t.canalId);
+	if (!canal) return;
+	// O cliente sumiu depois da última resposta (da equipe ou da IA)
+	if (fecharInativo > 0 && t.ultimaDaEquipe > t.ultimaDoCliente) {
+		const limite = fecharInativo * 3_600_000;
+		const avisarEm = Math.max(limite - 3_600_000, limite / 2);
+		const parado = agora - t.ultimaDaEquipe;
+		if (parado >= limite && t.avisadoInativo) {
+			const bot = guild.client.user;
+			const problema = await fecharTicket(guild, t.canalId, { porId: bot.id, porNome: bot.username, motivo: `Sem resposta do cliente por ${fecharInativo} h` });
+			if (problema) console.warn(`Tickets de "${guild.name}": não fechei o #${t.numero} agora: ${problema}.`);
+			return;
 		}
+		if (parado >= avisarEm && !t.avisadoInativo) {
+			// Com o bot fora do ar por muito tempo, o cliente ainda ganha o tempo entre o aviso e o fechamento
+			const base = Math.max(t.ultimaDaEquipe, agora - avisarEm);
+			mudarTicket(guild.id, t.canalId, (x) => {
+				x.avisadoInativo = true;
+				x.ultimaDaEquipe = base;
+			});
+			await canal
+				.send(avisoNoTicket(`<@${t.donoId}> este ticket vai ser fechado <t:${Math.ceil((base + limite) / 1000)}:R> se não houver resposta. Se ainda precisa de ajuda, é só escrever aqui.`, { users: [t.donoId] }))
+				.catch(() => {});
+			return;
+		}
+	}
+	// O cliente está esperando a equipe (e a IA não está atendendo)
+	if (lembrarEquipe > 0 && !t.ia.ligada && t.ultimaDoCliente > t.ultimaDaEquipe && !t.lembrouEm && agora - t.ultimaDoCliente >= lembrarEquipe * 3_600_000) {
+		if (horario.ligado && !dentroDoHorario(horario, agora)) return;
+		const o = acharOpcao(acharPainel(d, t.painelId), t.opcaoId);
+		const quem = t.assumidoPor ? { users: [t.assumidoPor] } : { roles: cargosQueAtendem(guild, o) };
+		const marcacao = t.assumidoPor ? `<@${t.assumidoPor}>` : quem.roles!.map((id) => `<@&${id}>`).join(' ');
+		mudarTicket(guild.id, t.canalId, (x) => {
+			x.lembrouEm = agora;
+		});
+		await canal.send(avisoNoTicket(`${icone('relogio')} ${marcacao} o cliente está esperando uma resposta há ${lembrarEquipe} h.`, quem)).catch(() => {});
 	}
 }
 

@@ -5,7 +5,7 @@ import { iniciarLock, pararLock } from './automacoes/lock';
 import { conferirSegundoBotDoEnv } from './automacoes/segundo-bot';
 import { iniciarAvaliacoes, pararAvaliacoes } from './avaliacoes/canal';
 import { iniciarBackups, pararBackups } from './backup/painel';
-import { retomarExclusoes } from './boas-vindas/evento';
+import { pararExclusoes, retomarExclusoes } from './boas-vindas/evento';
 import { iniciarCompras, pararCompras } from './compras/canal';
 import { entrarNasCalls, pararCall } from './customizar/call';
 import { iniciarStatus, pararStatus } from './customizar/comando';
@@ -44,7 +44,7 @@ interface Servico {
 const SERVICOS: readonly Servico[] = [
 	// Primeiro: o que os outros mudarem já é acompanhado
 	{ nome: 'Registro de alterações', iniciar: iniciarAlteracoes, parar: pararAlteracoes },
-	{ nome: 'Boas-vindas', iniciar: retomarExclusoes },
+	{ nome: 'Boas-vindas', iniciar: retomarExclusoes, parar: pararExclusoes },
 	{ nome: 'Call', iniciar: (c) => entrarNasCalls(c), parar: pararCall },
 	{ nome: 'Mensagens automáticas', iniciar: iniciarAgendador, parar: pararAgendador },
 	{ nome: 'Sorteios', iniciar: iniciarSorteador, parar: pararSorteador },

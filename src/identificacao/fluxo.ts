@@ -9,6 +9,7 @@ import { acharOpcao, acharPainel, numeroDoTicket, slug, ticketDoCanal, verTicket
 import { agendarRespostaDaIa } from '../tickets/eventos';
 import { ehAdminDoBot } from '../permissoes';
 import { sumiu } from '../util/discord';
+import { comTrava } from '../util/trava';
 import { FLAGS_PAINEL_NOVO, botao, campo, canalDeTexto, container, encurtar, linha, maiuscula, painel, rotulo, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { blocosDoPedido, montarCartao, preencher, type ParaOCartao } from './cartao';
@@ -54,10 +55,9 @@ const opcaoDo = (guildId: string, t: Pick<Ticket, 'painelId' | 'opcaoId'>) => {
 // ---------- O cartão ----------
 
 type DoCartao = Omit<ParaOCartao, 'donoId' | 'codigo' | 'cadastrado'>;
-const filas = new Map<string, Promise<void>>();
 /** Mostra a etapa de agora: no mesmo cartão, ou num novo no fim da conversa. Uma troca por vez em cada ticket. */
 function publicar(guild: Guild, canalId: string, x: DoCartao = {}, novo = false): Promise<void> {
-	const vez = (filas.get(canalId) ?? Promise.resolve()).then(async () => {
+	return comTrava(`identificacao:${canalId}`, async () => {
 		const t = ticketDoCanal(guild.id, canalId);
 		const a = verAndamento(guild.id, canalId);
 		const canal = canalDeTexto(guild, canalId);
@@ -77,11 +77,7 @@ function publicar(guild: Guild, canalId: string, x: DoCartao = {}, novo = false)
 		const { id } = await canal.send(cartao);
 		mudarAndamento(guild.id, canalId, (y) => void (y.mensagemId = id));
 		if (antigo) await canal.messages.delete(antigo).catch(() => {});
-	});
-	const segura = vez.catch((e) => console.warn(`Sistema de Compras: não consegui mostrar o cartão no ticket ${canalId}:`, explicarErro(e)));
-	filas.set(canalId, segura);
-	void segura.finally(() => void (filas.get(canalId) === segura && filas.delete(canalId)));
-	return segura;
+	}).catch((e) => console.warn(`Sistema de Compras: não consegui mostrar o cartão no ticket ${canalId}:`, explicarErro(e)));
 }
 
 const irPara = (guild: Guild, canalId: string, etapa: Andamento['etapa'], x: DoCartao = {}, novo = false) => {

@@ -17,6 +17,7 @@ import { ID_PAINEL } from '../painel/ids';
 import { ehDonoDoBot } from '../permissoes';
 import type { ConfigJogos, ConfigPostagem, ConfigProdutos, TextosDoJogo } from '../tipos';
 import { problemaDaMencao } from '../util/canais';
+import { Tentativas } from '../util/tentativas';
 import {
 	maiuscula,
 	painelConfirmar,
@@ -473,7 +474,7 @@ function modalTextos(tipo: TipoComAparencia, t: TextosDoJogo) {
 }
 
 /** O que alguém escreveu nos textos quando não deu para salvar (para preencher de novo), por servidor, pessoa e tipo. */
-const tentativasTextos = new Map<string, TextosDoJogo>();
+const tentativasTextos = new Tentativas<TextosDoJogo>();
 
 // ---------- Escolher os produtos ----------
 
@@ -821,13 +822,9 @@ async function tratarPainel(i: Componente) {
 		case ID_PROD.aparencia:
 			if (!temAparencia(tipo)) return;
 			return mostrar(i, painelAparencia(i.guild, tipo));
-		case ID_PROD.textos: {
+		case ID_PROD.textos:
 			if (!i.isButton() || !temAparencia(tipo)) return;
-			const chave = `${i.guildId}:${i.user.id}:${tipo}`;
-			const t = tentativasTextos.get(chave);
-			tentativasTextos.delete(chave);
-			return i.showModal(modalTextos(tipo, t ?? lerProdutos(i.guildId)[tipo].textos));
-		}
+			return i.showModal(modalTextos(tipo, tentativasTextos.pegar(i, tipo) ?? lerProdutos(i.guildId)[tipo].textos));
 		case ID_PROD.padrao:
 			if (!temAparencia(tipo)) return;
 			return mostrar(
@@ -1006,7 +1003,7 @@ function salvarTextos(i: ModalSubmitInteraction<'cached'>, tipo: TipoComAparenci
 		botao: i.fields.getTextInputValue('botao').replace(/\s+/g, ' ').trim(),
 	};
 	if (!t.botao) {
-		tentativasTextos.set(`${i.guildId}:${i.user.id}:${tipo}`, t);
+		tentativasTextos.guardar(i, tipo, t);
 		return mostrar(i, painelAparencia(i.guild, tipo, `${icone('aviso')} Nada mudou: escreva o texto do botão. Toque em **Editar textos** de novo: o que você escreveu foi guardado.`));
 	}
 	const c = lerProdutos(i.guildId);

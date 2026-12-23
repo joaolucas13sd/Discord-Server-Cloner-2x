@@ -1,6 +1,6 @@
 import { ButtonStyle, ChannelSelectMenuBuilder, PermissionFlagsBits, RoleSelectMenuBuilder, escapeMarkdown, type Guild, type GuildBasedChannel, type GuildMember, type PermissionsBitField } from 'discord.js';
 import { icone } from '../emojis';
-import { podeUsar, recusaParaDar } from '../permissoes';
+import { podeUsar, recusaParaDar, temPermissao } from '../permissoes';
 import { dependenciasDe, problemaDaDependencia, type TipoDeDependencia } from '../registro/conferir';
 import { moduloDeclarado, modulosDeclarados, type CanalAutomatico, type CanalDeclarado, type CargoDeclarado, type ModuloDeclarado, type QuemMuda } from '../registro/registro';
 import { TIPOS_DE_CANAL, botao, container, linha, lista, maiuscula, mostrar, opcao, painel, painelConfirmar, separador, texto, trecho, type Componente, type ItemDoContainer, type Painel } from '../util/ui';
@@ -275,7 +275,7 @@ const chaveDaPessoa = (member: GuildMember) => `${member.guild.id}:${member.id}`
 /** Por que não dá para criar canais (null = dá). Usar os que já existem sempre dá. */
 function problemaParaCriar(member: GuildMember, permissoes: Permissoes): string | null {
 	if (!member.guild.members.me?.permissions.has(PermissionFlagsBits.ManageChannels)) return 'para eu criar canais, me dê a permissão **Gerenciar canais**';
-	if (!permissoes.has(PermissionFlagsBits.ManageChannels) && member.id !== member.guild.ownerId) return 'só quem tem a permissão **Gerenciar canais** cria canais por aqui';
+	if (!temPermissao(member, PermissionFlagsBits.ManageChannels, permissoes) && member.id !== member.guild.ownerId) return 'só quem tem a permissão **Gerenciar canais** cria canais por aqui';
 	return null;
 }
 

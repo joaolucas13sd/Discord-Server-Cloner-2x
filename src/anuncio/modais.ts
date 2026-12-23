@@ -8,7 +8,8 @@ import {
 } from 'discord.js';
 import { icone } from '../emojis';
 import type { Modelo, Rascunho } from '../tipos';
-import { LIMITE_IMAGEM_MB, corHex } from '../util/validacao';
+import { LIMITE_IMAGEM_MB } from '../util/links';
+import { corHex } from '../util/validacao';
 import { TIPOS_DE_CANAL, campo, canalDeTexto, lista, opcao, rotulo, texto, trecho } from '../util/ui';
 import { CORES, MODAL, temDivisoria } from './base';
 import { formatarTamanho } from './video';

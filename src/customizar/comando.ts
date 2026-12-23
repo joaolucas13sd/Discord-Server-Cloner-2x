@@ -35,7 +35,8 @@ import {
 	type Interacao,
 	type Painel,
 } from '../util/ui';
-import { ErroDeUsuario, LIMITE_IMAGEM_MB, baixarImagem, explicarErro, lerLink } from '../util/validacao';
+import { LIMITE_IMAGEM_MB, baixarImagem, lerLink } from '../util/links';
+import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { callAtual, lerCall, painelCall, tratarCall } from './call';
 
 /**

@@ -3,7 +3,8 @@ import { caminhoImagem, imagemExiste } from '../armazenamento';
 import { emojiDoBotao } from '../emojis';
 import { corDaCapa, corDoArquivo } from '../loja/cor-da-capa';
 import type { IconeDoPedido, ImagemDoPedido, PainelDePedidos, VisualDoPedido } from '../tipos';
-import { lerEmoji, lerLink } from '../util/validacao';
+import { lerLink } from '../util/links';
+import { lerEmoji } from '../util/validacao';
 
 /**
  * O visual da mensagem de pedidos: os ícones, as imagens, os botões, a caixa e a mensagem escrita

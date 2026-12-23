@@ -1,49 +1,6 @@
 import { DiscordAPIError, HTTPError, RESTJSONErrorCodes, type Guild } from 'discord.js';
 import { ehIcone, emojiPorNome } from '../emojis';
 
-// ---------- Links e imagens ----------
-
-// 8 MB deixa folga para o bot caber em hospedagens com 100 MB de RAM
-export const LIMITE_IMAGEM_MB = 8;
-const TIPOS_IMAGEM: Record<string, string> = {
-	'image/png': 'png',
-	'image/jpeg': 'jpg',
-	'image/gif': 'gif',
-	'image/webp': 'webp',
-};
-
-/** Aceita só endereços http(s) completos. */
-export function lerLink(texto: string): URL | null {
-	try {
-		const url = new URL(texto.trim());
-		return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
-	} catch {
-		return null;
-	}
-}
-
-export const ehLinkDeImagem = (url: URL) => /\.(png|jpe?g|gif|webp)$/i.test(url.pathname);
-
-/** Links de anexos do Discord expiram, então essas imagens são baixadas e reenviadas como arquivo. */
-export const ehAnexoDoDiscord = (url: URL) =>
-	['cdn.discordapp.com', 'media.discordapp.net'].includes(url.hostname) &&
-	/^\/(ephemeral-)?attachments\//.test(url.pathname);
-
-export async function baixarImagem(url: string): Promise<{ dados: Buffer; extensao: string }> {
-	const limite = LIMITE_IMAGEM_MB * 1024 * 1024;
-	const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-	if (!res.ok) throw new ErroDeUsuario(`o endereço da imagem respondeu com erro ${res.status}`);
-	const tipo = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-	const extensao = TIPOS_IMAGEM[tipo];
-	if (!extensao) throw new ErroDeUsuario('o arquivo não é uma imagem PNG, JPG, GIF ou WEBP');
-	if (Number(res.headers.get('content-length') ?? 0) > limite) {
-		throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
-	}
-	const dados = Buffer.from(await res.arrayBuffer());
-	if (dados.length > limite) throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
-	return { dados, extensao };
-}
-
 // ---------- Emojis ----------
 
 const EMOJI_SERVIDOR = /^<a?:\w{2,32}:\d{17,20}>$/;

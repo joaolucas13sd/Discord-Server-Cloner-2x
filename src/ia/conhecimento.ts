@@ -2,13 +2,15 @@ import fs from 'node:fs';
 import type { Client } from 'discord.js';
 import { naPastaDeDados } from '../armazenamento';
 import { decodificarEntidades, textoDaDescricao } from '../loja/descricao';
-import { buscarCatalogo, buscarLoja, buscarPostsDoBlog, disponivel, formatarPreco, lojaConfigurada, type Catalogo, type Loja } from '../loja/ereemby';
+import { ErroDaLoja, buscarCatalogo, buscarLoja, buscarPostsDoBlog, disponivel, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
+import { abrirLink, lerAte } from '../util/baixar';
 
 /**
  * A base de conhecimento da IA: o que está no site da loja. Os produtos (nome, preço, se tem,
  * descrição curta e link), as categorias, os posts do blog e as páginas públicas do site
  * (perguntas frequentes, termos, garantia, entrega, contato...). Tudo vira um texto só, guardado
- * em data/ia-base.json e atualizado a cada 6 horas (ou quando a equipe pede).
+ * em data/ia-base.json e atualizado a cada 6 horas (ou quando a equipe pede). Se a loja ou o site não
+ * responderem, vale o que foi lido antes: a IA não esquece os produtos por causa de uma queda.
  *
  * Só leitura: a API da loja (a mesma chave dos Produtos) e as páginas públicas do site, como um
  * visitante. Nunca o estoque (as contas e códigos entregues), pedidos ou clientes.
@@ -16,6 +18,8 @@ import { buscarCatalogo, buscarLoja, buscarPostsDoBlog, disponivel, formatarPrec
 
 const VALIDADE = 6 * 60 * 60_000;
 const OLHAR_A_CADA = 30 * 60_000;
+/** Uma fonte que não respondeu continua valendo com o que foi lido antes, por até este tempo. */
+const VALE_POR = 3 * 24 * 60 * 60_000;
 /** O texto inteiro (cerca de 35 mil tokens): o resto fica de fora. */
 export const MAX_BASE = 140_000;
 const MAX_PRODUTOS = 80_000;
@@ -47,6 +51,19 @@ export interface BaseDoSite {
 	produtos: number;
 	posts: number;
 	paginas: number;
+	/** Cada fonte separada, para usar de novo quando ela não responder (as bases antigas não têm). */
+	partes?: Partial<Record<NomeDaParte, ParteDaBase>>;
+	/** Alguma fonte não respondeu: tento de novo logo, sem esperar as 6 horas. */
+	incompleta?: boolean;
+}
+
+const PARTES = ['loja', 'produtos', 'blog', 'paginas'] as const;
+type NomeDaParte = (typeof PARTES)[number];
+interface ParteDaBase {
+	lidaEm: number;
+	texto: string;
+	fontes: FonteDaBase[];
+	quantos: number;
 }
 
 const arquivo = () => naPastaDeDados('ia-base.json');
@@ -76,7 +93,7 @@ function guardar(b: BaseDoSite) {
 
 /** Monta a base de novo (só uma vez ao mesmo tempo). */
 export function atualizarBase(): Promise<BaseDoSite> {
-	atualizando ??= montarBase()
+	atualizando ??= montarBase(baseDoSite())
 		.then((b) => {
 			guardar(b);
 			return b;
@@ -94,66 +111,71 @@ export const baseAtualizando = () => atualizando !== undefined;
 const FUSO = 'America/Sao_Paulo';
 const quando = (ms: number) => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms));
 
-async function montarBase(): Promise<BaseDoSite> {
-	const partes: string[] = [];
-	const fontes: FonteDaBase[] = [];
+async function montarBase(antes: BaseDoSite | null): Promise<BaseDoSite> {
+	const agora = Date.now();
+	const partes: NonNullable<BaseDoSite['partes']> = {};
 	const avisos: string[] = [];
-	let produtos = 0;
-	let posts = 0;
-	let paginas = 0;
-	let loja: Loja | null = null;
+	let incompleta = false;
+	/** Lê uma fonte. Se ela falhar, vale o que foi lido dela antes. */
+	const ler = async (nome: NomeDaParte, buscar: () => Promise<Omit<ParteDaBase, 'lidaEm'> | null>) => {
+		try {
+			const p = await buscar();
+			if (p?.texto) partes[nome] = { ...p, lidaEm: agora };
+		} catch (e) {
+			// Sem a permissão (o blog é opcional) ou com a chave recusada, tentar logo não adianta
+			const definitivo = e instanceof ErroDaLoja && (e.tipo === 'permissao' || e.tipo === 'chave' || e.tipo === 'sem_chave');
+			const velha = antes?.partes?.[nome];
+			const vale = !definitivo && velha && agora - velha.lidaEm < VALE_POR ? velha : null;
+			if (vale) partes[nome] = vale;
+			if (!definitivo) incompleta = true;
+			avisos.push(`${nome === 'paginas' ? 'site' : nome}: ${mensagemDe(e)}${vale ? ` (uso o que li em ${quando(vale.lidaEm)})` : ''}`);
+		}
+	};
 
 	if (lojaConfigurada()) {
-		try {
-			loja = await buscarLoja();
-			const t = [`# A loja`, `Nome: ${loja.name}`, `Site: ${loja.url}`, `Moeda: ${loja.currency}`].join('\n');
-			partes.push(t);
-			fontes.push({ tipo: 'loja', titulo: loja.name, url: loja.url, caracteres: t.length });
-		} catch (e) {
-			avisos.push(`loja: ${mensagemDe(e)}`);
-		}
-		try {
-			const cat = await buscarCatalogo();
-			const s = secaoDosProdutos(cat);
-			produtos = s.produtos;
-			if (s.texto) {
-				partes.push(s.texto);
-				fontes.push({ tipo: 'produtos', titulo: `${s.produtos} produtos`, url: loja?.url ?? null, caracteres: s.texto.length });
-			}
-		} catch (e) {
-			avisos.push(`produtos: ${mensagemDe(e)}`);
-		}
-		try {
-			const lista = await buscarPostsDoBlog();
-			const s = secaoDoBlog(lista);
-			posts = s.posts;
-			if (s.texto) {
-				partes.push(s.texto);
-				fontes.push({ tipo: 'blog', titulo: `${s.posts} posts do blog`, url: null, caracteres: s.texto.length });
-			}
-		} catch (e) {
-			// O blog é opcional (a chave pode não ter a permissão blog:read)
-			avisos.push(`blog: ${mensagemDe(e)}`);
-		}
+		await ler('loja', async () => {
+			const loja = await buscarLoja();
+			const texto = [`# A loja`, `Nome: ${loja.name}`, `Site: ${loja.url}`, `Moeda: ${loja.currency}`].join('\n');
+			return { texto, quantos: 1, fontes: [{ tipo: 'loja', titulo: loja.name, url: loja.url, caracteres: texto.length }] };
+		});
+		await ler('produtos', async () => {
+			const { texto, produtos } = secaoDosProdutos(await buscarCatalogo());
+			return { texto, quantos: produtos, fontes: [{ tipo: 'produtos', titulo: `${produtos} produtos`, url: partes.loja?.fontes[0]?.url ?? null, caracteres: texto.length }] };
+		});
+		await ler('blog', async () => {
+			const { texto, posts } = secaoDoBlog(await buscarPostsDoBlog());
+			return { texto, quantos: posts, fontes: [{ tipo: 'blog', titulo: `${posts} posts do blog`, url: null, caracteres: texto.length }] };
+		});
 	} else avisos.push('a loja não está conectada (só uso o que a equipe ensinou)');
 
-	const site = loja?.url ? linkDoSite(loja.url) : null;
-	if (site) {
-		try {
+	const site = linkDoSite(partes.loja?.fontes[0]?.url ?? '');
+	if (site)
+		await ler('paginas', async () => {
 			const lidas = await lerSite(site);
-			for (const p of lidas.paginas) fontes.push({ tipo: 'pagina', titulo: p.titulo, url: p.url, caracteres: p.texto.length });
-			paginas = lidas.paginas.length;
-			if (lidas.paginas.length) partes.push(['# Páginas do site', ...lidas.paginas.map((p) => `## ${p.titulo} (${p.url})\n${p.texto}`)].join('\n\n'));
+			if (!lidas.paginas.length && lidas.avisos.length) throw new Error(lidas.avisos.join(' · '));
 			avisos.push(...lidas.avisos);
-		} catch (e) {
-			avisos.push(`site: ${mensagemDe(e)}`);
-		}
-	}
+			return {
+				texto: ['# Páginas do site', ...lidas.paginas.map((p) => `## ${p.titulo} (${p.url})\n${p.texto}`)].join('\n\n'),
+				quantos: lidas.paginas.length,
+				fontes: lidas.paginas.map((p) => ({ tipo: 'pagina', titulo: p.titulo, url: p.url, caracteres: p.texto.length })),
+			};
+		});
 
-	const agora = Date.now();
-	let texto = partes.length ? `Informações do site da loja (lidas em ${quando(agora)}).\n\n${partes.join('\n\n')}` : '';
+	const lidas = PARTES.flatMap((nome) => partes[nome] ?? []);
+	const textos = lidas.map((p) => (p.lidaEm === agora ? p.texto : `${p.texto}\n(Esta parte é de ${quando(p.lidaEm)}: não consegui ler de novo. Preços e estoque podem ter mudado.)`));
+	let texto = textos.length ? `Informações do site da loja (lidas em ${quando(agora)}).\n\n${textos.join('\n\n')}` : '';
 	if (texto.length > MAX_BASE) texto = `${texto.slice(0, MAX_BASE)}\n(… o resto não coube)`;
-	return { atualizadoEm: agora, texto, fontes, avisos, produtos, posts, paginas };
+	return {
+		atualizadoEm: agora,
+		texto,
+		fontes: lidas.flatMap((p) => p.fontes),
+		avisos,
+		produtos: partes.produtos?.quantos ?? 0,
+		posts: partes.blog?.quantos ?? 0,
+		paginas: partes.paginas?.quantos ?? 0,
+		partes,
+		...(incompleta ? { incompleta } : {}),
+	};
 }
 
 const mensagemDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -289,15 +311,14 @@ export async function lerSite(inicio: URL, baixar: (url: URL) => Promise<string 
 
 /** Baixa uma página HTML (até 2 MB). Bloqueios (Cloudflare, login) contam como erro, sem tentar contornar. */
 async function baixarPagina(url: URL): Promise<string | null> {
-	const r = await fetch(url, { headers: { 'User-Agent': AGENTE, Accept: 'text/html,text/plain' }, redirect: 'follow', signal: AbortSignal.timeout(TEMPO_LIMITE) });
+	const r = await abrirLink(url, { headers: { 'User-Agent': AGENTE, Accept: 'text/html,text/plain' }, signal: AbortSignal.timeout(TEMPO_LIMITE) });
 	if (r.status === 403 || r.status === 503) throw new Error('o site bloqueou a leitura automática');
 	if (!r.ok) throw new Error(`erro ${r.status}`);
 	// Um redirecionamento para outro site não vale
 	if (new URL(r.url || url.href).hostname !== url.hostname) return null;
 	const tipo = r.headers.get('content-type') ?? '';
 	if (!/text\/(html|plain)/i.test(tipo)) return null;
-	const dados = await r.arrayBuffer();
-	return Buffer.from(dados.byteLength > MAX_HTML ? dados.slice(0, MAX_HTML) : dados).toString('utf8');
+	return (await lerAte(r, MAX_HTML, { cortar: true }))!.toString('utf8');
 }
 
 /** Os caminhos que o robots.txt proíbe para todos os robôs. */
@@ -362,12 +383,12 @@ export function linksUteis(html: string, base: URL): URL[] {
 
 let relogio: NodeJS.Timeout | undefined;
 
-/** Atualiza a base a cada 6 horas, enquanto algum servidor usa a IA. */
+/** Atualiza a base a cada 6 horas (ou em 30 minutos, se alguma fonte não respondeu), enquanto algum servidor usa a IA. */
 export function iniciarBase(_client: Client<true>, usada: () => boolean) {
 	pararBase();
 	const olhar = () => {
 		const b = baseDoSite();
-		if (!usada() || (b && Date.now() - b.atualizadoEm < VALIDADE)) return;
+		if (!usada() || (b && Date.now() - b.atualizadoEm < (b.incompleta ? OLHAR_A_CADA - 60_000 : VALIDADE))) return;
 		atualizarBase().catch((e) => console.warn('⚠️ Não consegui atualizar a base da IA:', mensagemDe(e)));
 	};
 	relogio = setInterval(olhar, OLHAR_A_CADA);

@@ -3,6 +3,7 @@ import { caminhoImagem, imagemExiste, lerModulo, salvarModulo, servidoresComModu
 import { icone } from '../emojis';
 import type { ConfigAtualizacoes } from '../tipos';
 import { codigoDe, mandar, recusado } from '../util/discord';
+import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { corDaCapa, corDoArquivo } from './cor-da-capa';
@@ -11,7 +12,7 @@ import { gifDaNovidade } from './demo-da-novidade';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo } from './ereemby';
 import { MODULO_ATUALIZACOES } from './ids';
 import { enderecoDaNovidade, imagemDaNovidade, lerNovidades, type Novidade } from './novidades';
-import { comTrava, problemaDoCanalDosPosts } from './produtos';
+import { problemaDoCanalDosPosts } from './produtos';
 import { esquecerTema, lerArquivoDasNovidades, temaConectado } from './tema';
 
 /**

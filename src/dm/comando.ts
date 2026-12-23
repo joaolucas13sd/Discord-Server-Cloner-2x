@@ -14,7 +14,6 @@ import {
 	type Guild,
 	type GuildMember,
 	type ModalSubmitInteraction,
-	type StringSelectMenuInteraction,
 	type User,
 } from 'discord.js';
 import { LIMITE_TEXTO_V2, blocosDeTexto } from '../anuncio/mensagem';
@@ -23,6 +22,7 @@ import { escrito, registrarEvento } from '../logs/registrar';
 import { botaoPainel } from '../painel/ids';
 import type { Funcao } from '../permissoes';
 import { buscarMembro } from '../util/membros';
+import { Tentativas } from '../util/tentativas';
 import {
 	FLAGS_PAINEL,
 	FLAGS_PAINEL_NOVO,
@@ -62,14 +62,7 @@ export interface DadosDm {
 }
 
 /** O que a pessoa escreveu numa DM que não foi enviada (para não precisar escrever de novo). */
-const tentativas = new Map<string, DadosDm>();
-type Qualquer = ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'> | ModalSubmitInteraction<'cached'>;
-const chaveTentativa = (i: Qualquer | ChatInputCommandInteraction<'cached'>, paraId: string) => `${i.guildId}:${i.user.id}:${paraId}`;
-function pegarTentativa(chave: string) {
-	const t = tentativas.get(chave);
-	tentativas.delete(chave);
-	return t;
-}
+const tentativas = new Tentativas<DadosDm>();
 
 export function modalDm(paraId?: string, t?: DadosDm) {
 	const para = new UserSelectMenuBuilder().setCustomId('para').setPlaceholder('Escolha quem vai receber').setRequired(true).setMaxValues(1);
@@ -152,7 +145,7 @@ export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 	const alvo = i.options.getUser('user', true);
 	const motivo = motivoParaNaoEnviar(alvo);
 	if (motivo) return i.reply({ ...painelFalhou(alvo, motivo), flags: FLAGS_PAINEL_NOVO });
-	await i.showModal(modalDm(alvo.id, pegarTentativa(chaveTentativa(i, alvo.id))));
+	await i.showModal(modalDm(alvo.id, tentativas.pegar(i, alvo.id)));
 }
 
 /** Abre o formulário a partir do painel (sem ninguém escolhido). */
@@ -163,7 +156,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('dm:')) return false;
 	if (i.isButton() && i.customId.startsWith(`${ID_DM.outra}:`)) {
 		const paraId = i.customId.split(':')[2];
-		await i.showModal(modalDm(paraId, pegarTentativa(chaveTentativa(i, paraId))));
+		await i.showModal(modalDm(paraId, tentativas.pegar(i, paraId)));
 	} else if (i.isModalSubmit() && i.customId === MODAL_DM) {
 		await enviarDm(i);
 	}
@@ -192,7 +185,7 @@ async function enviarDm(i: ModalSubmitInteraction<'cached'>) {
 		await responder(painelEnviada(usuario));
 	} catch (e) {
 		if (!(e instanceof ErroDeUsuario)) console.warn('Erro ao enviar DM:', e instanceof Error ? e.message : e);
-		tentativas.set(chaveTentativa(i, usuario.id), dados);
+		tentativas.guardar(i, usuario.id, dados);
 		await responder(painelFalhou(usuario, explicarErro(e)));
 	}
 }

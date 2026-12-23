@@ -1,4 +1,5 @@
 import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
+import { lerAte } from '../util/baixar';
 import { ErroDaIa, juntarFalas, naVez, type FalaParaIa, type Imagem, type PedidoDaIa, type RespostaDaIa, type TipoDeErroDaIa } from './comum';
 
 /**
@@ -527,9 +528,8 @@ async function baixarImagem(url: string, max: number): Promise<{ bytes: Buffer; 
 		const r = await (fetchDeTeste ?? fetch)(url, { signal: AbortSignal.timeout(20_000) });
 		const tipo = (r.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
 		if (!r.ok || !/^image\/(png|jpe?g|gif|webp)$/.test(tipo)) return null;
-		if (Number(r.headers.get('content-length') ?? 0) > max) return null;
-		const bytes = Buffer.from(await r.arrayBuffer());
-		return bytes.length && bytes.length <= max ? { bytes, tipo } : null;
+		const bytes = await lerAte(r, max);
+		return bytes?.length ? { bytes, tipo } : null;
 	} catch {
 		return null;
 	}

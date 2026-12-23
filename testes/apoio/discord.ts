@@ -1,0 +1,736 @@
+/**
+ * Um Discord de mentira para as conferências: servidores, cargos, canais, pessoas, mensagens e cliques, com o
+ * código de verdade do bot (o mesmo roteador que recebe os cliques do Discord). Nada sai para a internet, e os
+ * dados ficam numa pasta só do teste (quem cria é testes/rodar.js).
+ */
+import path from 'node:path';
+import { ChannelType, Collection, DiscordAPIError, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
+
+if (!process.env.DATA_DIR || process.env.DISCORD_TOKEN) {
+	console.error('Rode pelo "npm test": as conferências precisam de uma pasta de dados só delas e nunca usam o token do bot.');
+	process.exit(1);
+}
+
+/** Onde está o código do bot. */
+export const SRC = path.join(__dirname, '..', '..', 'src');
+/** O fetch do Node, para falar com um servidor deste computador. */
+export const fetchDeVerdade = globalThis.fetch;
+// Um pedido para a internet que o teste não previu falha aqui, em vez de sair de verdade
+globalThis.fetch = (async (url: unknown) => {
+	throw new Error(`o teste tentou acessar ${String(url).split('?')[0]}`);
+}) as typeof fetch;
+
+// Nenhuma pergunta ao DNS: todo nome conta como um endereço da internet
+require(`${SRC}/util/baixar`)._paraTestar({ procurar: async () => [{ address: '203.0.113.7', family: 4 }] });
+
+export const banco = require(`${SRC}/armazenamento`);
+export const { tratarInteracao } = require(`${SRC}/comandos`);
+export const { aoMensagemTickets } = require(`${SRC}/tickets/eventos`);
+
+export let falhas = 0;
+export let checagens = 0;
+export const ok = (cond: unknown, msg: string, detalhe?: unknown) => {
+	checagens++;
+	if (!cond) {
+		falhas++;
+		console.log('  ❌', msg);
+		if (detalhe !== undefined) console.log('     →', (typeof detalhe === 'string' ? detalhe : JSON.stringify(detalhe) ?? String(detalhe)).slice(0, 1500));
+	}
+};
+export const igual = (obtido: unknown, esperado: unknown, msg: string) =>
+	ok(JSON.stringify(obtido) === JSON.stringify(esperado), `${msg}: obtido ${JSON.stringify(obtido)}, esperado ${JSON.stringify(esperado)}`);
+export const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Limites dos componentes ----------
+export function percorrer(c: any, visitar: (c: any) => void) {
+	visitar(c);
+	for (const filho of c.components ?? []) percorrer(filho, visitar);
+	if (c.accessory) percorrer(c.accessory, visitar);
+	if (c.component) percorrer(c.component, visitar);
+}
+export const comoJson = (p: any) => JSON.stringify((p?.components ?? []).map((x: any) => (x.toJSON ? x.toJSON() : x)));
+export const vistos = new Set<string>();
+export function checarPainel(nome: string, p: any, op: { emojiDoUsuario?: boolean } = {}) {
+	ok(p && Array.isArray(p.components), `${nome}: sem componentes`);
+	if (!p?.components) return;
+	let total = 0;
+	let textoTotal = 0;
+	const ids: string[] = [];
+	for (const c of p.components.map((x: any) => (x.toJSON ? x.toJSON() : x)))
+		percorrer(c, (n) => {
+			total++;
+			if (n.type === 10) textoTotal += n.content.length;
+			if (n.custom_id) ids.push(n.custom_id);
+		});
+	ok(total <= 40, `${nome}: ${total} componentes (máx. 40)`);
+	ok(textoTotal <= 4000, `${nome}: ${textoTotal} caracteres (máx. 4000)`);
+	ok(new Set(ids).size === ids.length, `${nome}: customIds repetidos ${ids}`);
+	ok(ids.every((id) => id.length <= 100), `${nome}: customId longo`);
+	const texto = comoJson(p);
+	if (!op.emojiDoUsuario) ok(!/[\u{1F300}-\u{1FAFF}☀-➿]/u.test(texto.replace(/<a?:\w+:\d+>/g, '')), `${nome}: tem emoji comum (deveria ser ícone)`);
+	ok(!p.allowedMentions || JSON.stringify(p.allowedMentions.parse) === '[]', `${nome}: menções liberadas`);
+	if (!vistos.has(nome)) console.log(`  ✔ ${nome}: ${total} componentes, ${textoTotal} caracteres`);
+	vistos.add(nome);
+}
+export function checarModal(nome: string, m: any) {
+	ok(!!m, `${nome}: nenhum formulário aberto`);
+	if (!m) return { components: [] as any[] };
+	const json = m.toJSON();
+	ok(json.components.length >= 1 && json.components.length <= 5, `${nome}: ${json.components.length} campos (1 a 5)`);
+	ok(json.title.length <= 45, `${nome}: título longo`);
+	for (const c of json.components) {
+		if (c.type === 18) {
+			ok(c.label.length <= 45, `${nome}: rótulo "${c.label}" passa de 45`);
+			ok(!c.description || c.description.length <= 100, `${nome}: descrição longa`);
+		}
+	}
+	if (!vistos.has(nome)) console.log(`  ✔ ${nome}: ${json.components.length} campos`);
+	vistos.add(nome);
+	return json;
+}
+
+// ---------- Discord de mentira ----------
+export let proximoId = 700000000000000000n;
+export const novoId = () => String(++proximoId);
+export const BOT_ID = '600000000000000001';
+export const DONO = '600000000000000002';
+export const OUTRO = '600000000000000003';
+
+export const dms: { para: string; p: any }[] = [];
+export const webhooksEnviados: { canal: string; o: any; id: string }[] = [];
+export const registro: string[] = [];
+export const usuarios = new Map<string, any>();
+export function usuario(id: string, nome: string, extra: any = {}) {
+	const u: any = {
+		id,
+		username: nome.toLowerCase(),
+		globalName: nome,
+		displayName: nome,
+		tag: `${nome.toLowerCase()}#0`,
+		bot: false,
+		displayAvatarURL: () => `https://cdn.discordapp.com/avatars/${id}/novo.png`,
+		toString: () => `<@${id}>`,
+		send: async (p: any) => {
+			dms.push({ para: id, p });
+			return { id: novoId() };
+		},
+		...extra,
+	};
+	usuarios.set(id, u);
+	return u;
+}
+usuario(DONO, 'Dono');
+usuario(OUTRO, 'Outro');
+usuario('600000000000000010', 'Cliente Discord Um');
+usuario('600000000000000011', 'Cliente Dois');
+
+export const client: any = {
+	user: { id: BOT_ID, username: 'BotTeste', tag: 'BotTeste#0' },
+	application: { id: BOT_ID, owner: { id: DONO } },
+	guilds: { cache: new Collection<string, any>() },
+	users: {
+		fetch: async (id: string) => {
+			const u = usuarios.get(id);
+			if (!u) throw new Error('Unknown User');
+			return u;
+		},
+	},
+	rest: { delete: async () => {}, post: async () => ({}), patch: async () => {} },
+	emojis: { cache: new Collection() },
+	options: {},
+};
+
+/** Uma falha combinada no teste: um erro (sempre) ou uma função que decide a cada vez. */
+type Falha = Error | (() => Error | undefined | void) | undefined;
+const talvezFalhar = (f: Falha) => {
+	const erro = typeof f === 'function' ? f() : f;
+	if (erro) throw erro;
+};
+/** Falha nas primeiras `vezes` e depois funciona. */
+export const falharVezes = (vezes: number, erro: () => Error) => () => (vezes-- > 0 ? erro() : undefined);
+
+export const TIPOS_DE_TEXTO = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice]);
+
+export function criarServidor(id: string, nome: string, donoId: string, op: { features?: string[]; criadoHa?: number; botAdmin?: boolean } = {}) {
+	const roles = new Collection<string, any>();
+	const canais = new Collection<string, any>();
+	const membros = new Collection<string, any>();
+	const g: any = {
+		id,
+		name: nome,
+		ownerId: donoId,
+		client,
+		available: true,
+		features: op.features ?? [],
+		createdTimestamp: Date.now() - (op.criadoHa ?? 400 * 86_400_000),
+		maximumBitrate: 96_000,
+		verificationLevel: 2,
+		defaultMessageNotifications: 1,
+		explicitContentFilter: 2,
+		afkChannelId: null,
+		afkTimeout: 300,
+		systemChannelId: null,
+		memberCount: 10,
+		emojis: { cache: new Collection<string, any>(), fetch: async () => new Collection<string, any>() },
+		icone: null as string | null,
+		edicoes: [] as any[],
+		posicoes: [] as any[],
+		auditoria: [] as any[],
+		iconURL: () => (g.icone ? `https://cdn.discordapp.com/icons/${id}/${g.icone}.png` : null),
+		setName: async (n: string) => {
+			g.name = n;
+			registro.push(`${id}: nome ${n}`);
+		},
+		setIcon: async (arquivo: string) => {
+			g.icone = 'restaurado';
+			registro.push(`${id}: ícone ${path.basename(arquivo)}`);
+		},
+		edit: async (o: any) => {
+			g.edicoes.push(o);
+		},
+		fetchAuditLogs: async (o: any) => ({ entries: new Collection(g.auditoria.filter((e: any) => e.action === o.type).map((e: any, k: number) => [String(k), e])) }),
+		roles: {
+			cache: roles,
+			get everyone() {
+				return roles.get(id);
+			},
+			fetch: async () => roles,
+			create: async (o: any) => {
+				for (const r of roles.values()) if (r.id !== id) r.position++;
+				const r = cargo(g, novoId(), o.name, 1, BigInt(o.permissions ?? 0n), false, o);
+				registro.push(`${id}: cargo ${o.name}`);
+				return r;
+			},
+			setPositions: async (lista: any[]) => {
+				g.posicoes.push(lista);
+				for (const p of lista) {
+					const r = roles.get(p.role);
+					if (r) r.position = p.position;
+				}
+			},
+		},
+		channels: {
+			cache: canais,
+			fetch: async (cid?: string) => {
+				if (typeof cid !== 'string') return canais;
+				const c = canais.get(cid);
+				if (!c) throw new DiscordAPIError({ code: 10003, message: 'Unknown Channel' }, 10003, 404, 'GET', '/x', {});
+				return c;
+			},
+			create: async (o: any) => {
+				const comunidade = g.features.includes('COMMUNITY');
+				if (!comunidade && [ChannelType.GuildAnnouncement, ChannelType.GuildStageVoice].includes(o.type)) {
+					throw new DiscordAPIError({ code: 50035, message: 'Invalid Form Body' }, 50035, 400, 'POST', '/channels', {});
+				}
+				if (o.permissionOverwrites?.some((x: any) => x.type === OverwriteType.Member && !membros.has(x.id))) {
+					throw new DiscordAPIError({ code: 50035, message: 'Invalid Form Body (member)' }, 50035, 400, 'POST', '/channels', {});
+				}
+				const c = canal(g, novoId(), o.name, o.type ?? ChannelType.GuildText, { parentId: o.parent ?? null, opcoes: o });
+				for (const ow of o.permissionOverwrites ?? []) c.permissionOverwrites.cache.set(ow.id, { id: ow.id, type: ow.type, allow: new PermissionsBitField(ow.allow), deny: new PermissionsBitField(ow.deny) });
+				registro.push(`${id}: canal ${o.name} (${o.type})`);
+				return c;
+			},
+		},
+		members: {
+			cache: membros,
+			get me() {
+				return membros.get(BOT_ID);
+			},
+			fetch: async (mid?: any) => (typeof mid === 'string' ? membros.get(mid) : membros),
+		},
+	};
+	cargo(g, id, '@everyone', 0, PermissionFlagsBits.ViewChannel | PermissionFlagsBits.SendMessages);
+	const cargoBot = cargo(g, novoId(), 'BotTeste', 50, op.botAdmin === false ? PermissionFlagsBits.ManageChannels | PermissionFlagsBits.ManageRoles : PermissionFlagsBits.Administrator, true);
+	membro(g, BOT_ID, [cargoBot], { bot: true, botRole: cargoBot });
+	membro(g, donoId, []);
+	client.guilds.cache.set(id, g);
+	return g;
+}
+
+export function cargo(g: any, id: string, nome: string, posicao: number, bits: bigint, managed = false, extra: any = {}) {
+	const r: any = {
+		id,
+		name: nome,
+		position: posicao,
+		managed,
+		hoist: !!extra.hoist,
+		mentionable: !!extra.mentionable,
+		unicodeEmoji: extra.unicodeEmoji ?? null,
+		color: extra.colors?.primaryColor ?? extra.color ?? 0,
+		colors: { primaryColor: extra.colors?.primaryColor ?? extra.color ?? 0, secondaryColor: extra.colors?.secondaryColor ?? null, tertiaryColor: extra.colors?.tertiaryColor ?? null },
+		permissions: new PermissionsBitField(bits),
+		members: new Collection(),
+		criadoCom: extra,
+		toString: () => `<@&${id}>`,
+		comparePositionTo(o: any) {
+			return this.position - o.position;
+		},
+		setPermissions: async (b: bigint) => {
+			r.permissions = new PermissionsBitField(b);
+		},
+	};
+	g.roles.cache.set(id, r);
+	return r;
+}
+
+export function membro(g: any, id: string, roles: any[], extra: any = {}) {
+	const u = usuarios.get(id) ?? usuario(id, `Pessoa${id.slice(-3)}`, extra.bot ? { bot: true } : {});
+	const cache = new Collection<string, any>([[g.id, g.roles.cache.get(g.id)], ...roles.map((r) => [r.id, r] as [string, any])]);
+	const m: any = {
+		id,
+		guild: g,
+		client,
+		user: u,
+		displayName: u.displayName,
+		displayAvatarURL: () => u.displayAvatarURL(),
+		roles: {
+			cache,
+			botRole: extra.botRole ?? null,
+			get highest() {
+				return [...cache.values()].sort((a, b) => b.position - a.position)[0];
+			},
+		},
+		get permissions() {
+			return new PermissionsBitField([...cache.values()].reduce((n, r) => n | r.permissions.bitfield, 0n));
+		},
+		toString: () => `<@${id}>`,
+	};
+	for (const r of roles) r.members.set(id, m);
+	g.members.cache.set(id, m);
+	return m;
+}
+
+export function mensagem(c: any, autor: any, texto: string, op: { imagens?: { nome: string; url: string; tamanho?: number }[]; webhook?: boolean; bot?: boolean; em?: number } = {}) {
+	const m: any = {
+		id: novoId(),
+		channelId: c.id,
+		content: texto,
+		system: false,
+		webhookId: op.webhook ? '500000000000000001' : null,
+		createdTimestamp: op.em ?? Date.now(),
+		author: {
+			id: op.webhook ? '500000000000000001' : autor.id,
+			bot: !!op.bot || !!op.webhook,
+			username: autor.username ?? autor.displayName,
+			displayName: autor.displayName,
+			displayAvatarURL: () => (op.webhook ? `https://cdn.discordapp.com/avatars/500000000000000001/hook.png` : `https://cdn.discordapp.com/avatars/${autor.id}/velho.png`),
+		},
+		member: null,
+		attachments: new Collection((op.imagens ?? []).map((a, k) => [String(k), { name: a.nome, url: a.url, size: a.tamanho ?? 100, contentType: a.nome.endsWith('.png') ? 'image/png' : 'image/jpeg' }])),
+	};
+	return m;
+}
+
+export function canal(g: any, id: string, nome: string, tipo: number, op: { parentId?: string | null; opcoes?: any; posicao?: number } = {}) {
+	const o = op.opcoes ?? {};
+	const mensagens: any[] = [];
+	const c: any = {
+		id,
+		name: nome,
+		type: tipo,
+		guild: g,
+		guildId: g.id,
+		client,
+		rawPosition: op.posicao ?? g.channels.cache.filter((x: any) => x.type === tipo).size,
+		parentId: op.parentId ?? null,
+		topic: o.topic ?? null,
+		nsfw: !!o.nsfw,
+		rateLimitPerUser: o.rateLimitPerUser ?? 0,
+		bitrate: o.bitrate ?? (tipo === ChannelType.GuildVoice ? 64000 : undefined),
+		userLimit: o.userLimit ?? (tipo === ChannelType.GuildVoice ? 0 : undefined),
+		rtcRegion: o.rtcRegion ?? null,
+		availableTags: (o.availableTags ?? []).map((t: any) => ({ name: t.name, moderated: !!t.moderated, emoji: t.emoji ?? null })),
+		defaultReactionEmoji: o.defaultReactionEmoji ?? null,
+		defaultSortOrder: o.defaultSortOrder ?? null,
+		defaultForumLayout: o.defaultForumLayout ?? 0,
+		opcoesDeCriacao: o,
+		mensagens,
+		posts: [] as any[],
+		permissionOverwrites: {
+			cache: new Collection<string, any>(),
+			edit: async (alvo: string, allow: any, o: any = {}) => {
+				if (c.falharPermissao) throw c.falharPermissao;
+				const bits = new PermissionsBitField(Object.entries(allow).filter(([, v]) => v).map(([k]) => k as any));
+				c.permissionOverwrites.cache.set(alvo, { id: alvo, type: o.type, allow: bits, deny: new PermissionsBitField(0n) });
+			},
+			delete: async (alvo: string) => {
+				c.permissionOverwrites.cache.delete(alvo);
+			},
+		},
+		setName: async (n: string) => {
+			if (c.travarNome) return new Promise(() => {});
+			c.name = n;
+			return c;
+		},
+		setParent: async (pid: string) => {
+			c.parentId = pid;
+			return c;
+		},
+		sendTyping: async () => {
+			c.digitando = (c.digitando ?? 0) + 1;
+		},
+		get children() {
+			return { cache: g.channels.cache.filter((x: any) => x.parentId === id) };
+		},
+		isThread: () => false,
+		isDMBased: () => false,
+		isTextBased: () => TIPOS_DE_TEXTO.has(tipo),
+		toString: () => `<#${id}>`,
+		permissionsFor: () => new PermissionsBitField(PermissionsBitField.All),
+		delete: async () => {
+			g.channels.cache.delete(id);
+			registro.push(`${g.id}: apagou ${nome}`);
+		},
+		lastMessageId: null as string | null,
+		send: async (p: any) => {
+			if (c.demorarEnvio) await esperar(c.demorarEnvio);
+			talvezFalhar(c.falharEnvio);
+			const m: any = mensagemDoBot(c, p);
+			m.delete = async () => c.messages.delete(m.id);
+			m.startThread = async (o: any) => {
+				if (c.falharTopico) throw c.falharTopico;
+				const t = topico(g, c, m, o);
+				m.topico = t;
+				return t;
+			};
+			mensagens.push(m);
+			c.lastMessageId = m.id;
+			return m;
+		},
+		messages: {
+			fetch: async (q: any) => {
+				talvezFalhar(c.falharLeitura);
+				if (typeof q === 'string') {
+					const m = mensagens.find((x) => x.id === q);
+					if (!m) throw new DiscordAPIError({ code: 10008, message: 'Unknown Message' }, 10008, 404, 'GET', '/x', {});
+					return m;
+				}
+				if (q?.message) {
+					const m = mensagens.find((x) => x.id === q.message);
+					if (!m) throw new DiscordAPIError({ code: 10008, message: 'Unknown Message' }, 10008, 404, 'GET', '/x', {});
+					return m;
+				}
+				const ordenadas = [...mensagens].filter((m) => m.author).sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : -1));
+				const depois = q?.before ? ordenadas.filter((m) => BigInt(m.id) < BigInt(q.before)) : ordenadas;
+				return new Collection(depois.slice(0, q?.limit ?? 50).map((m) => [m.id, m]));
+			},
+			edit: async (mid: string, p: any) => {
+				talvezFalhar(c.falharEdicao);
+				const m = mensagens.find((x) => x.id === mid);
+				if (!m) throw new DiscordAPIError({ code: 10008, message: 'Unknown Message' }, 10008, 404, 'PATCH', '/x', {});
+				if (c.falharEdicaoSemArquivo && !p.files) {
+					c.falharEdicaoSemArquivo--;
+					throw new DiscordAPIError({ code: 50035, message: 'Invalid Form Body' }, 50035, 400, 'PATCH', '/x', {});
+				}
+				m.p = { ...m.p, ...p };
+				if (p.components) m.components = p.components;
+				if (p.content !== undefined) m.content = p.content;
+				m.editada = (m.editada ?? 0) + 1;
+				return m;
+			},
+			delete: async (mid: string) => {
+				const k = mensagens.findIndex((x) => x.id === mid);
+				if (k < 0) throw new DiscordAPIError({ code: 10008, message: 'Unknown Message' }, 10008, 404, 'DELETE', '/x', {});
+				mensagens.splice(k, 1);
+			},
+		},
+		createWebhook: async (wo: any) => {
+			const hook = {
+				name: wo.name,
+				send: async (so: any) => {
+					// A mensagem aparece no canal como as de webhook (ou como um post novo, no fórum)
+					const m = mensagem(c, { id: '500000000000000001', displayName: so.username }, so.content ?? '', { webhook: true });
+					if (so.threadName) c.posts.push({ id: m.id, name: so.threadName, arquivado: false, fetchStarterMessage: async () => m });
+					else c.mensagens.push(m);
+					webhooksEnviados.push({ canal: id, o: so, id: m.id });
+					return { id: m.id };
+				},
+				delete: async () => registro.push(`${g.id}: webhook apagado em ${nome}`),
+			};
+			return hook;
+		},
+		threads: {
+			fetchActive: async () => ({ threads: new Collection(c.posts.filter((p: any) => !p.arquivado).map((p: any) => [p.id, p])) }),
+			fetchArchived: async () => ({ threads: new Collection(c.posts.filter((p: any) => p.arquivado).map((p: any) => [p.id, p])), hasMore: false }),
+		},
+	};
+	g.channels.cache.set(id, c);
+	return c;
+}
+
+// ---------- Interações de mentira ----------
+export type Tipo = 'botao' | 'lista' | 'modal' | 'comando' | 'canais' | 'cargos' | 'usuarios';
+export function campos(valores: Record<string, any>) {
+	const colecao = (lista: any[] | undefined) => (lista ? new Collection(lista.map((x: any) => [x.id, x])) : null);
+	return {
+		getTextInputValue: (id: string) => valores[id] ?? '',
+		getStringSelectValues: (id: string) => valores[id] ?? [],
+		getSelectedChannels: (id: string) => colecao(valores[id]),
+		getSelectedRoles: (id: string) => colecao(valores[id]),
+		getSelectedUsers: (id: string) => colecao(valores[id]),
+		getUploadedFiles: (id: string) => colecao(valores[id]),
+		getCheckbox: (id: string) => {
+			if (!(id in valores)) throw new Error(`sem o campo ${id}`);
+			return !!valores[id];
+		},
+	};
+}
+export const errosNoConsole: string[] = [];
+const erroOriginal = console.error;
+console.error = (...a: any[]) => {
+	errosNoConsole.push(a.map((x) => (x instanceof Error ? x.stack : String(x))).join(' '));
+	erroOriginal(...a);
+};
+export async function clicar(
+	g: any,
+	tipo: Tipo,
+	customId: string,
+	quem: any,
+	op: {
+		values?: string[];
+		campos?: Record<string, any>;
+		channelId?: string;
+		commandName?: string;
+		usuarios?: any[];
+		efemera?: boolean;
+		mensagem?: any;
+		dm?: boolean;
+		/** As permissões da pessoa no canal do clique (sem isto, as mesmas do servidor). */
+		permissoes?: any;
+		/** O que o Discord responde quando o bot tenta responder. */
+		recusa?: Error;
+		/** Este clique pode deixar um erro no console. */
+		comErro?: boolean;
+	} = {},
+) {
+	const responder = () => {
+		if (op.recusa) throw op.recusa;
+	};
+	const r: any = { atualizacoes: [], modais: [], respostas: [], edicoes: [], followUps: [], edicoesDaMensagem: [] };
+	const i: any = {
+		customId,
+		commandName: op.commandName,
+		guild: g,
+		guildId: g.id,
+		channelId: op.channelId ?? null,
+		member: quem,
+		memberPermissions: op.permissoes ?? quem.permissions,
+		applicationId: BOT_ID,
+		user: quem.user,
+		client,
+		values: op.values ?? [],
+		deferred: false,
+		replied: false,
+		message: op.mensagem ?? { flags: new MessageFlagsBitField(op.efemera ? MessageFlags.Ephemeral : 0), edit: async (p: any) => r.edicoesDaMensagem.push(p) },
+		inCachedGuild: () => !op.dm,
+		isAutocomplete: () => false,
+		isChatInputCommand: () => tipo === 'comando',
+		isButton: () => tipo === 'botao',
+		isStringSelectMenu: () => tipo === 'lista',
+		isChannelSelectMenu: () => tipo === 'canais',
+		isRoleSelectMenu: () => tipo === 'cargos',
+		isUserSelectMenu: () => tipo === 'usuarios',
+		users: new Collection((op.usuarios ?? []).map((u: any) => [u.id, u.user ?? u])),
+		members: new Collection((op.usuarios ?? []).filter((u: any) => u.user).map((u: any) => [u.id, u])),
+		isModalSubmit: () => tipo === 'modal',
+		isAnySelectMenu: () => ['lista', 'canais', 'cargos', 'usuarios'].includes(tipo),
+		isCommand: () => tipo === 'comando',
+		isFromMessage: () => tipo === 'modal',
+		isRepliable: () => true,
+		update: async (p: any) => {
+			responder();
+			r.atualizacoes.push(p);
+			i.replied = true;
+		},
+		showModal: async (m: any) => r.modais.push(m),
+		reply: async (p: any) => {
+			responder();
+			r.respostas.push(p);
+			i.replied = true;
+		},
+		deferUpdate: async () => {
+			responder();
+			i.deferred = true;
+		},
+		deferReply: async (o?: any) => {
+			i.deferred = true;
+			r.adiado = o ?? {};
+		},
+		editReply: async (p: any) => r.edicoes.push(p),
+		followUp: async (p: any) => r.followUps.push(p),
+		fields: campos(op.campos ?? {}),
+	};
+	const antes = errosNoConsole.length;
+	await tratarInteracao(i);
+	r.erro = errosNoConsole.slice(antes).join(' | ');
+	if (op.comErro) errosNoConsole.length = antes;
+	else ok(!r.erro, `${customId}: erro no console: ${r.erro}`);
+	r.ultimo = r.edicoes.at(-1) ?? r.atualizacoes.at(-1) ?? r.respostas.at(-1) ?? r.followUps.at(-1);
+	r.modal = r.modais.at(-1);
+	r.texto = comoJson(r.ultimo);
+	return r;
+}
+
+
+/** Um tópico aberto numa mensagem (fica no cache do servidor, como no discord.js). */
+export function topico(g: any, pai: any, inicial: any, o: any) {
+	const t: any = {
+		id: novoId(),
+		name: o.name,
+		autoArchiveDuration: o.autoArchiveDuration,
+		parentId: pai.id,
+		inicial: inicial.id,
+		guild: g,
+		mensagens: [] as any[],
+		isThread: () => true,
+		toString: () => `<#${t.id}>`,
+		send: async (p: any) => {
+			if (t.falharEnvio) throw t.falharEnvio;
+			const m = { id: novoId(), p };
+			t.mensagens.push(m);
+			return m;
+		},
+	};
+	g.channels.cache.set(t.id, t);
+	return t;
+}
+
+
+/** A mensagem que o bot mandou (como o discord.js devolve). */
+export function mensagemDoBot(c: any, p: any) {
+	const id = novoId();
+	const m: any = {
+		id,
+		p,
+		url: `https://discord.com/channels/${c.guild.id}/${c.id}/${id}`,
+		channelId: c.id,
+		guildId: c.guild.id,
+		content: p.content ?? '',
+		flags: new MessageFlagsBitField(p.flags ?? 0),
+		components: p.components ?? [],
+		embeds: [],
+		attachments: new Collection((p.files ?? []).map((f: any, k: number) => [String(k), { name: f.name, url: `https://cdn.discordapp.com/attachments/1/2/${f.name}`, size: 100, contentType: 'text/html' }])),
+		author: { id: BOT_ID, bot: true, username: 'botteste', displayName: 'BotTeste', displayAvatarURL: () => `https://cdn.discordapp.com/avatars/${BOT_ID}/bot.png` },
+		get member() {
+			return c.guild.members.cache.get(BOT_ID) ?? null;
+		},
+		system: false,
+		webhookId: null,
+		createdTimestamp: Date.now(),
+		mentions: { users: new Collection(), members: new Collection() },
+		reference: p.reply?.messageReference ? { messageId: typeof p.reply.messageReference === 'string' ? p.reply.messageReference : p.reply.messageReference.id } : null,
+		fetchReference: async () => {
+			const ref = c.mensagens.find((x: any) => x.id === m.reference?.messageId);
+			if (!ref) throw new DiscordAPIError({ code: 10008, message: 'Unknown Message' }, 10008, 404, 'GET', '/x', {});
+			return ref;
+		},
+		edit: async (q: any) => {
+			m.p = { ...m.p, ...q };
+			if (q.components) m.components = q.components;
+			m.editada = (m.editada ?? 0) + 1;
+			return m;
+		},
+	};
+	return m;
+}
+
+/** Alguém escreve no canal: a mensagem entra no canal e o evento MessageCreate dos tickets roda. */
+export async function escrever(c: any, quem: any, texto: string, op: { imagens?: { nome: string; url: string; tamanho?: number }[]; responde?: any; semEvento?: boolean } = {}) {
+	const id = novoId();
+	const m: any = {
+		id,
+		channelId: c.id,
+		guildId: c.guild.id,
+		guild: c.guild,
+		channel: c,
+		client,
+		content: texto,
+		system: false,
+		webhookId: null,
+		createdTimestamp: Date.now(),
+		flags: new MessageFlagsBitField(0),
+		components: [],
+		embeds: [],
+		author: quem.user,
+		member: quem,
+		mentions: { users: new Collection(), members: new Collection() },
+		attachments: new Collection((op.imagens ?? []).map((a, k) => [String(k), { name: a.nome, url: a.url, size: a.tamanho ?? 100, contentType: a.nome.endsWith('.png') ? 'image/png' : a.nome.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg' }])),
+		reference: op.responde ? { messageId: op.responde.id } : null,
+		inGuild: () => true,
+		fetchReference: async () => {
+			const ref = c.mensagens.find((x: any) => x.id === m.reference?.messageId);
+			if (!ref) throw new DiscordAPIError({ code: 10008, message: 'Unknown Message' }, 10008, 404, 'GET', '/x', {});
+			return ref;
+		},
+		reply: async (p: any) => c.send({ ...p, reply: { messageReference: id } }),
+	};
+	c.mensagens.push(m);
+	if (op.semEvento) return m;
+	const antes = errosNoConsole.length;
+	await aoMensagemTickets(m);
+	ok(errosNoConsole.length === antes, `mensagem "${texto.slice(0, 30)}": erro no console: ${errosNoConsole.slice(antes).join(' | ')}`);
+	return m;
+}
+// ---------- Ajudas ----------
+export function textos(p: any): string {
+	const partes: string[] = [];
+	for (const c of (p?.components ?? []).map((x: any) => (x.toJSON ? x.toJSON() : x))) percorrer(c, (n) => n.type === 10 && partes.push(n.content));
+	return partes.join('\n');
+}
+export function botoesDe(p: any): any[] {
+	const lista: any[] = [];
+	for (const c of (p?.components ?? []).map((x: any) => (x.toJSON ? x.toJSON() : x))) percorrer(c, (n) => n.type === 2 && lista.push(n));
+	return lista;
+}
+export function menusDe(p: any): any[] {
+	const lista: any[] = [];
+	for (const c of (p?.components ?? []).map((x: any) => (x.toJSON ? x.toJSON() : x))) percorrer(c, (n) => [3, 5, 6, 7, 8].includes(n.type) && lista.push(n));
+	return lista;
+}
+export const idsDe = (p: any) => botoesDe(p).map((b) => b.custom_id ?? b.url);
+export const botaoDe = (p: any, id: string) => botoesDe(p).find((b) => b.custom_id === id);
+export function campoDoModal(m: any, id: string) {
+	for (const c of m?.toJSON().components ?? []) {
+		const comp = c.component ?? c.components?.[0];
+		if (comp?.custom_id === id) return comp.value ?? comp.default;
+	}
+	return undefined;
+}
+export const camposDoModal = (m: any) => (m?.toJSON().components ?? []).map((c: any) => (c.component ?? c.components?.[0])?.custom_id).filter(Boolean);
+export const efemera = (p: any) => !!p && (Number(p.flags) & MessageFlags.Ephemeral) !== 0;
+
+// ---------- Rodar ----------
+
+/** Um erro do Discord, com o código dele. */
+export const erroDoDiscord = (codigo: number, status = 400, url = '/x') => new DiscordAPIError({ code: codigo, message: `erro ${codigo}` }, codigo, status, 'POST', url, {});
+
+/** O Discord fora do ar. */
+export const foraDoAr = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+
+/** Espera até a condição valer (ou desiste depois do prazo). */
+export async function ate(cond: () => unknown, prazo = 5000): Promise<boolean> {
+	const fim = Date.now() + prazo;
+	while (!cond()) {
+		if (Date.now() > fim) return false;
+		await esperar(5);
+	}
+	return true;
+}
+
+/** Roda a conferência e termina o processo com o resultado (1 = algo falhou). */
+export function conferir(nome: string, fazer: () => Promise<void>, { errosEsperados }: { errosEsperados?: RegExp } = {}) {
+	fazer()
+		.then(() => {
+			const inesperados = errosNoConsole.filter((e) => !errosEsperados?.test(e));
+			ok(!inesperados.length, 'apareceu um erro no console', inesperados.slice(0, 3));
+			banco.salvarPendencias();
+		})
+		.catch((e) => {
+			falhas++;
+			console.log('  ❌ parou no meio:', e);
+		})
+		.finally(() => {
+			console.log(`${nome}: ${falhas ? `${falhas} falha(s) em ` : ''}${checagens} conferências${falhas ? ' ❌' : ' certas ✅'}`);
+			process.exit(falhas ? 1 : 0);
+		});
+}

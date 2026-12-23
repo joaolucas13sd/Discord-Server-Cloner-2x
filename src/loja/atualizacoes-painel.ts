@@ -9,10 +9,11 @@ import {
 	type Guild,
 	type ModalSubmitInteraction,
 } from 'discord.js';
-import { guardarImagem } from '../armazenamento';
 import { icone } from '../emojis';
 import { ehDonoDoBot } from '../permissoes';
 import type { ConfigAtualizacoes, TextosDaAtualizacao } from '../tipos';
+import { imagemDoFormulario, LIMITE_IMAGEM_MB } from '../util/links';
+import { Tentativas } from '../util/tentativas';
 import {
 	painelConfirmar,
 	TIPOS_DE_CANAL,
@@ -36,17 +37,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import {
-	ErroDeUsuario,
-	LIMITE_IMAGEM_MB,
-	baixarImagem,
-	corHex,
-	ehAnexoDoDiscord,
-	ehLinkDeImagem,
-	explicarErro,
-	lerCorHex,
-	lerLink,
-} from '../util/validacao';
+import { ErroDeUsuario, corHex, explicarErro, lerCorHex } from '../util/validacao';
 import {
 	INTERVALO_ATUALIZACOES,
 	buscarNovidades,
@@ -263,7 +254,7 @@ function modalTextos(t: TextosDaAtualizacao) {
 }
 
 /** O que alguém escreveu nos textos quando não deu para salvar (para preencher de novo), por servidor e pessoa. */
-const tentativasTextos = new Map<string, TextosDaAtualizacao>();
+const tentativasTextos = new Tentativas<TextosDaAtualizacao>();
 
 function modalCor(cor: number) {
 	const padrao = corHex(padraoAtualizacoes().cor);
@@ -359,13 +350,9 @@ async function tratarPainel(i: Componente) {
 		case ID_ATU.banner:
 			if (!i.isButton()) return;
 			return i.showModal(modalBanner(lerAtualizacoes(i.guildId)));
-		case ID_ATU.textos: {
+		case ID_ATU.textos:
 			if (!i.isButton()) return;
-			const chave = `${i.guildId}:${i.user.id}`;
-			const t = tentativasTextos.get(chave) ?? lerAtualizacoes(i.guildId).textos;
-			tentativasTextos.delete(chave);
-			return i.showModal(modalTextos(t));
-		}
+			return i.showModal(modalTextos(tentativasTextos.pegar(i, 'textos') ?? lerAtualizacoes(i.guildId).textos));
 		case ID_ATU.padrao:
 			return mostrar(
 				i,
@@ -382,7 +369,7 @@ async function tratarPainel(i: Componente) {
 			const c = lerAtualizacoes(i.guildId);
 			c.textos = { ...PADRAO_TEXTOS_ATUALIZACAO };
 			salvarAtualizacoes(i.guildId, c);
-			tentativasTextos.delete(`${i.guildId}:${i.user.id}`);
+			tentativasTextos.esquecer(i, 'textos');
 			return voltar(`${icone('repetir')} Os textos da Nota de Atualização voltaram ao padrão. Vale para os próximos posts.`);
 		}
 		case ID_ATU.animacao: {
@@ -448,7 +435,7 @@ function salvarTextos(i: ModalSubmitInteraction<'cached'>) {
 		.trim();
 	const t: TextosDaAtualizacao = { titulo: ler('titulo'), saudacao: ler('saudacao'), secao: ler('secao'), fechamento, botao: ler('botao') };
 	if (!t.botao) {
-		tentativasTextos.set(`${i.guildId}:${i.user.id}`, t);
+		tentativasTextos.guardar(i, 'textos', t);
 		return mostrar(i, painelAtualizacoes(i.guild, `${icone('aviso')} Nada mudou: escreva o texto do botão. Toque em **Editar textos** de novo: o que você escreveu foi guardado.`));
 	}
 	const c = lerAtualizacoes(i.guildId);
@@ -506,18 +493,8 @@ async function salvarToken(i: ModalSubmitInteraction<'cached'>) {
 	}
 }
 
-const nomeDoLink = (url: URL) => {
-	try {
-		return decodeURIComponent(url.pathname.split('/').pop() || 'banner');
-	} catch {
-		return 'banner';
-	}
-};
-
 /** O banner: um arquivo enviado (ou um anexo do Discord, que expira) fica guardado no bot; um link direto, só o link. */
 async function salvarBanner(i: ModalSubmitInteraction<'cached'>) {
-	const link = i.fields.getTextInputValue('link').trim();
-	const arquivo = i.fields.getUploadedFiles('arquivo')?.first();
 	const aplicar = (banner: ConfigAtualizacoes['banner'], aviso: string) => {
 		// Lê de novo e salva logo depois de guardar a imagem (sem nada no meio), para ela não ser apagada como sobra
 		const c = lerAtualizacoes(i.guildId);
@@ -527,23 +504,9 @@ async function salvarBanner(i: ModalSubmitInteraction<'cached'>) {
 	};
 	if (marcado(i, 'tirar')) return aplicar(null, `${icone('proibido')} Banner tirado: os posts usam a imagem do produto de cada atualização (quando tiver).`);
 	try {
-		if (arquivo) {
-			if (arquivo.size > LIMITE_IMAGEM_MB * 1024 * 1024) throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
-			await i.deferUpdate();
-			const { dados, extensao } = await baixarImagem(arquivo.url);
-			return aplicar({ arquivo: guardarImagem(dados, extensao), nome: arquivo.name }, `${icone('imagem')} Banner salvo: **${trecho(arquivo.name, 60)}**.`);
-		}
-		if (!link) return mostrar(i, painelAtualizacoes(i.guild));
-		const url = lerLink(link);
-		if (!url) throw new ErroDeUsuario('o link precisa ser um endereço completo, começando com https://');
-		if (ehAnexoDoDiscord(url)) {
-			// Links de anexos do Discord expiram: baixa e guarda a imagem
-			await i.deferUpdate();
-			const { dados, extensao } = await baixarImagem(url.toString());
-			return aplicar({ arquivo: guardarImagem(dados, extensao), nome: nomeDoLink(url) }, `${icone('imagem')} Banner salvo: **${trecho(nomeDoLink(url), 60)}**.`);
-		}
-		if (!ehLinkDeImagem(url)) throw new ErroDeUsuario('use um link direto que termine em .png, .jpg, .gif ou .webp, ou envie o arquivo');
-		return aplicar({ url: url.href }, `${icone('imagem')} Banner salvo.`);
+		const nova = await imagemDoFormulario(i);
+		if (!nova) return mostrar(i, painelAtualizacoes(i.guild));
+		return aplicar(nova, `${icone('imagem')} Banner salvo${'nome' in nova ? `: **${trecho(nova.nome, 60)}**` : ''}.`);
 	} catch (e) {
 		if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar o banner das atualizações:', e);
 		return mostrar(i, painelAtualizacoes(i.guild, `${icone('aviso')} Não consegui usar a imagem: ${explicarErro(e)}.`));

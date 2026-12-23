@@ -18,7 +18,7 @@ import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, painelConfirmar, type Interacao, type 
 import { explicarErro } from '../util/validacao';
 import { enviarAgendamento, registrarMudanca, reprogramar } from './agendador';
 import { ID_AG, MODAL_AG } from './ids';
-import { guardarTentativa, lerModalHorario, modalHorario, pegarTentativa, valoresDoAgendamento } from './modal';
+import { lerModalHorario, modalHorario, tentativasDeHorario, valoresDoAgendamento } from './modal';
 import { painelAgendamentos, painelConfirmarApagar, painelDetalhe } from './painel';
 import { proximoEnvio } from './tempo';
 
@@ -39,7 +39,6 @@ export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 const atualizar = (i: ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'>, p: Painel) =>
 	i.update({ ...p, flags: FLAGS_PAINEL });
 const editar = (i: Qualquer, p: Painel) => i.editReply({ ...p, flags: FLAGS_PAINEL });
-const chaveTentativa = (i: Qualquer, id: string) => `${i.guildId}:${i.user.id}:horario:${id}`;
 const segundos = (ms: number) => Math.floor(ms / 1000);
 
 /** Trata botões, menus e formulários das mensagens automáticas. Devolve false se a interação não for daqui. */
@@ -119,7 +118,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 
 		case ID_AG.horario:
 			await i.showModal(
-				modalHorario(`${MODAL_AG.horario}:${a.id}`, pegarTentativa(chaveTentativa(i, a.id)) ?? valoresDoAgendamento(a), 'Horário da mensagem'),
+				modalHorario(`${MODAL_AG.horario}:${a.id}`, tentativasDeHorario.pegar(i, a.id) ?? valoresDoAgendamento(a), 'Horário da mensagem'),
 			);
 			break;
 
@@ -197,7 +196,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 
 	const lido = lerModalHorario(i);
 	if ('erro' in lido) {
-		guardarTentativa(chaveTentativa(i, a.id), lido.valores);
+		tentativasDeHorario.guardar(i, a.id, lido.valores);
 		return editar(
 			i,
 			painelDetalhe(a, i.guild, i.member, `${icone('aviso')} Horário não mudou: ${lido.erro}. Toque em **Horário** de novo: o que você escreveu foi guardado.`),

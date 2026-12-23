@@ -72,7 +72,11 @@ export async function pedirApiDoSite<T>(api: { url: string; segredo: string }, r
 	}
 	if (r.status === 401 || r.status === 403) throw new ErroDoSite('a API de vínculos recusou o segredo do bot (confira KIRO_SEGREDO_BOT no Worker e o segredo colado aqui)');
 	if (!r.ok) throw new ErroDoSite(`a API de vínculos respondeu com o erro ${r.status}`);
-	return (await r.json()) as T;
+	try {
+		return (await r.json()) as T;
+	} catch {
+		throw new ErroDoSite('a resposta da API de vínculos chegou incompleta');
+	}
 }
 
 function lerMudanca(bruto: unknown): MudancaDoSite | null {

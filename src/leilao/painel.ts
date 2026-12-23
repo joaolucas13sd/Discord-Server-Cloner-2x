@@ -31,7 +31,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { LIMITE_IMAGEM_MB } from '../util/validacao';
+import { LIMITE_IMAGEM_MB } from '../util/links';
 import {
 	LIMITE_LEILOES,
 	brl,

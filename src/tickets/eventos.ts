@@ -261,8 +261,17 @@ async function umaResposta(guild: Guild, canalId: string) {
 		salvarIa(guild.id, ci, { logo: false });
 	};
 
-	const lidas = await canal.messages.fetch({ limit: MENSAGENS_LIDAS }).catch(() => null);
-	if (!lidas || !aindaAtende(guild.id, canalId)) return;
+	const lidas = await canal.messages.fetch({ limit: MENSAGENS_LIDAS }).catch((e) => {
+		console.warn(`A IA não conseguiu ler o ticket #${t.numero} de ${guild.name}:`, explicarErro(e));
+		return null;
+	});
+	if (!lidas) {
+		// O cliente está esperando: tento mais uma vez
+		if (tentouDeNovo.delete(canalId)) return;
+		tentouDeNovo.add(canalId);
+		return void agendarRespostaDaIa(guild, canalId, esperas.depoisDoErro);
+	}
+	if (!aindaAtende(guild.id, canalId)) return;
 	const emOrdem = [...lidas.values()].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
 	const lidoAte = emOrdem.length ? BigInt(emOrdem[emOrdem.length - 1].id) : 0n;
 	const conversa = conversaDoTicket(guild, t as Ticket, o, depoisDaResposta(emOrdem, ultimaResposta.get(canalId)));

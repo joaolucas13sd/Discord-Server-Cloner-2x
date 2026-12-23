@@ -1,9 +1,10 @@
 import type { ButtonInteraction, Guild, ModalSubmitInteraction } from 'discord.js';
-import { guardarImagem } from '../armazenamento';
 import { icone } from '../emojis';
 import { painelSemPermissao, podeUsar } from '../permissoes';
+import { imagemDoFormulario } from '../util/links';
+import { Tentativas } from '../util/tentativas';
 import { FLAGS_PAINEL_NOVO, marcado, mostrar, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
-import { ErroDeUsuario, LIMITE_IMAGEM_MB, baixarImagem, ehAnexoDoDiscord, ehLinkDeImagem, explicarErro, lerLink } from '../util/validacao';
+import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import {
 	MAX_DURACAO,
 	MAX_VALOR,
@@ -65,13 +66,7 @@ import {
 export { painelLeiloes } from './painel';
 
 /** O que a pessoa escreveu num formulário com erro (para preencher de novo). */
-const tentativas = new Map<string, ValoresLeilao>();
-const chave = (i: Interacao, formulario: string) => `${i.guildId}:${i.user.id}:${formulario}`;
-function pegarTentativa(i: Interacao, formulario: string) {
-	const t = tentativas.get(chave(i, formulario));
-	tentativas.delete(chave(i, formulario));
-	return t;
-}
+const tentativas = new Tentativas<ValoresLeilao>();
 
 /** Botões, menus e formulários do painel de leilões ("lei:") e da mensagem do leilão ("leilao:"). */
 export async function tratarComponente(i: Interacao): Promise<boolean> {
@@ -183,7 +178,7 @@ async function tratarPainel(i: Componente) {
 			return mostrar(i, painelConfigLeiloes(i.guild));
 		case ID_LEI.criar:
 			if (!i.isButton()) return;
-			return i.showModal(modalLeilao(MODAL_LEI.criar, pegarTentativa(i, 'criar')));
+			return i.showModal(modalLeilao(MODAL_LEI.criar, tentativas.pegar(i, 'criar')));
 		case ID_LEI.escolher: {
 			if (!i.isStringSelectMenu()) return;
 			const l = leilaoDe(i.guildId, i.values[0]);
@@ -247,7 +242,7 @@ async function tratarPainel(i: Componente) {
 		case ID_LEI.editar:
 			if (!i.isButton()) return;
 			if (l.status !== 'rascunho' && l.status !== 'ativo') return mostrar(i, painelDetalhe(l, i.guild, `${icone('info')} O leilão já terminou: não dá mais para editar.`));
-			return i.showModal(modalLeilao(`${MODAL_LEI.editar}:${l.id}`, pegarTentativa(i, `editar:${l.id}`) ?? valoresDoLeilao(l), l.status === 'ativo'));
+			return i.showModal(modalLeilao(`${MODAL_LEI.editar}:${l.id}`, tentativas.pegar(i, `editar:${l.id}`) ?? valoresDoLeilao(l), l.status === 'ativo'));
 		case ID_LEI.imagem:
 			if (!i.isButton()) return;
 			return i.showModal(modalImagem(l));
@@ -348,9 +343,6 @@ function lerFormulario(i: ModalSubmitInteraction<'cached'>, comecou: boolean): {
 
 /** O banner: um arquivo enviado (ou um anexo do Discord, que expira) fica guardado no bot; um link direto, só o link. */
 async function salvarImagem(i: ModalSubmitInteraction<'cached'>, l: Leilao) {
-	const link = i.fields.getTextInputValue('link').trim();
-	const arquivo = i.fields.getUploadedFiles('arquivo')?.first();
-	// Guarda e salva em seguida (sem esperar nada no meio), para o arquivo não ser apagado como sobra
 	const aplicar = (imagem: ImagemDoLeilao, mensagem: string) => {
 		const x = mudarLeilao(i.guildId, l.id, (y) => {
 			y.imagem = imagem;
@@ -359,23 +351,9 @@ async function salvarImagem(i: ModalSubmitInteraction<'cached'>, l: Leilao) {
 	};
 	if (marcado(i, 'tirar')) return aplicar(null, `${icone('proibido')} Imagem tirada: o leilão sai sem imagem.`);
 	try {
-		if (arquivo) {
-			if (arquivo.size > LIMITE_IMAGEM_MB * 1024 * 1024) throw new ErroDeUsuario(`a imagem passa de ${LIMITE_IMAGEM_MB} MB`);
-			await i.deferUpdate();
-			const { dados, extensao } = await baixarImagem(arquivo.url);
-			return aplicar({ arquivo: guardarImagem(dados, extensao), nome: arquivo.name }, `${icone('imagem')} Imagem salva: **${trecho(arquivo.name, 60)}**.`);
-		}
-		if (!link) return mostrar(i, painelConfigurar(l, i.guild));
-		const url = lerLink(link);
-		if (!url) throw new ErroDeUsuario('o link precisa ser um endereço completo, começando com https://');
-		if (ehAnexoDoDiscord(url)) {
-			// Links de anexos do Discord expiram: baixa e guarda a imagem
-			await i.deferUpdate();
-			const { dados, extensao } = await baixarImagem(url.toString());
-			return aplicar({ arquivo: guardarImagem(dados, extensao), nome: url.pathname.split('/').pop() || 'imagem' }, `${icone('imagem')} Imagem salva.`);
-		}
-		if (!ehLinkDeImagem(url)) throw new ErroDeUsuario('use um link direto que termine em .png, .jpg, .gif ou .webp, ou envie o arquivo');
-		return aplicar({ url: url.href }, `${icone('imagem')} Imagem salva.`);
+		const nova = await imagemDoFormulario(i);
+		if (!nova) return mostrar(i, painelConfigurar(l, i.guild));
+		return aplicar(nova, `${icone('imagem')} Imagem salva${'nome' in nova ? `: **${trecho(nova.nome, 60)}**` : ''}.`);
 	} catch (e) {
 		if (!(e instanceof ErroDeUsuario)) console.error('Erro ao salvar a imagem do leilão:', e);
 		return mostrar(i, painelConfigurar(leilaoDe(i.guildId, l.id) ?? l, i.guild, aviso(`não consegui usar a imagem: ${explicarErro(e)}`)));
@@ -397,7 +375,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (i.customId === MODAL_LEI.criar) {
 		const r = lerFormulario(i, false);
 		if ('erro' in r) {
-			tentativas.set(chave(i, 'criar'), r.valores);
+			tentativas.guardar(i, 'criar', r.valores);
 			return mostrar(i, painelLeiloes(i.guild, `${aviso(`não criei o leilão: ${r.erro}`)}\n-# Toque em **Criar leilão** de novo: o que você escreveu continua lá.`));
 		}
 		const criado = criarRascunho(i.guild, i.user.id, r.info as InfoDoLeilao);
@@ -440,7 +418,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			if (comecou && l.status !== 'ativo') return mostrar(i, painelDetalhe(l, i.guild, `${icone('info')} O leilão já terminou: não dá mais para editar.`));
 			const r = lerFormulario(i, comecou);
 			if ('erro' in r) {
-				tentativas.set(chave(i, `editar:${l.id}`), r.valores);
+				tentativas.guardar(i, `editar:${l.id}`, r.valores);
 				const msg = `${aviso(`não salvei: ${r.erro}`)}\n-# Toque em **Editar** de novo: o que você escreveu continua lá.`;
 				return mostrar(i, comecou ? painelDetalhe(l, i.guild, msg) : painelConfigurar(l, i.guild, msg));
 			}

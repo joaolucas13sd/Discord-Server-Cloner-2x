@@ -45,7 +45,8 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { LIMITE_IMAGEM_MB, corHex } from '../util/validacao';
+import { LIMITE_IMAGEM_MB } from '../util/links';
+import { corHex } from '../util/validacao';
 import { cargosQueAtendem, permissoesQueFaltam, porQueAIaEstaParada } from './atendimento';
 import {
 	MAX_BOTOES,

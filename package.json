@@ -11,6 +11,7 @@
 		"deploy": "tsx src/deploy-commands.ts",
 		"pacote": "npm run build && node scripts/empacotar.js",
 		"typecheck": "tsc --noEmit",
+		"test": "node testes/rodar.js",
 		"icones": "npm run build && node scripts/gerar-emojis.js",
 		"banner": "node scripts/gerar-banner.js"
 	},

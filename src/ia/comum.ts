@@ -76,14 +76,15 @@ const fila: (() => void)[] = [];
 export async function naVez<T>(fazer: () => Promise<T>): Promise<T> {
 	if (ativos >= AO_MESMO_TEMPO) {
 		if (fila.length >= MAX_NA_FILA) throw new ErroDaIa('a IA está ocupada demais agora', 'ocupada');
+		// Quem termina passa a vaga direto para o próximo: ninguém entra na frente, e o limite nunca é passado
 		await new Promise<void>((r) => fila.push(r));
-	}
-	ativos++;
+	} else ativos++;
 	try {
 		return await fazer();
 	} finally {
-		ativos--;
-		fila.shift()?.();
+		const proximo = fila.shift();
+		if (proximo) proximo();
+		else ativos--;
 	}
 }
 

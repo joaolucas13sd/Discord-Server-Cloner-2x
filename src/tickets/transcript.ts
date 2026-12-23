@@ -1,4 +1,5 @@
 import { ComponentType, type Collection, type GuildTextBasedChannel, type Message } from 'discord.js';
+import { insistir } from '../util/discord';
 
 /**
  * O transcript do ticket: uma página HTML só (sem scripts) com a conversa inteira, para o cliente
@@ -14,12 +15,12 @@ const FUSO = 'America/Sao_Paulo';
 const formatoData = new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, dateStyle: 'short', timeStyle: 'short' });
 const quando = (ms: number) => formatoData.format(new Date(ms));
 
-/** Todas as mensagens do canal, da mais antiga para a mais nova. */
+/** Todas as mensagens do canal, da mais antiga para a mais nova. Lança se o Discord não responder: nunca devolve uma parte. */
 export async function lerConversa(canal: GuildTextBasedChannel, max = MAX_MENSAGENS): Promise<Message[]> {
 	const todas: Message[] = [];
 	let antes: string | undefined;
 	while (todas.length < max) {
-		const pagina: Collection<string, Message> = await canal.messages.fetch({ limit: 100, ...(antes ? { before: antes } : {}) });
+		const pagina: Collection<string, Message> = await insistir(() => canal.messages.fetch({ limit: 100, ...(antes ? { before: antes } : {}) }), 2);
 		if (!pagina.size) break;
 		todas.push(...pagina.values());
 		antes = pagina.last()!.id;

@@ -2,7 +2,7 @@ import { escapeMarkdown, type Client, type GuildMember, type Message } from 'dis
 import { adicionarExclusao, listarExclusoes, obterBoasVindas, removerExclusao } from '../armazenamento';
 import { trocarAtalhos } from '../emojis';
 import type { ConfigBoasVindas, ExclusaoAgendada } from '../tipos';
-import { apagarMensagem, insistir, umaVezSo } from '../util/discord';
+import { apagarMensagem, falhaPassageira, insistir, umaVezSo } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { ErroDeUsuario } from '../util/validacao';
 
@@ -57,26 +57,38 @@ export async function aoEntrarMembro(member: GuildMember) {
 // ---------- Apagar depois de um tempo ----------
 // As exclusões ficam salvas: se o bot reiniciar, ele apaga o que ficou pendente quando voltar.
 
+/** Com o Discord fora do ar por mais tempo, tento apagar de novo depois disto. */
+const TENTAR_DE_NOVO = 10 * 60_000;
+/** ID da mensagem → o relógio que vai apagar ela. */
+const relogios = new Map<string, NodeJS.Timeout>();
+
 function agendarExclusao(client: Client, exclusao: ExclusaoAgendada) {
 	adicionarExclusao(exclusao);
 	programar(client, exclusao);
 }
 
-function programar(client: Client, exclusao: ExclusaoAgendada) {
-	setTimeout(() => void apagar(client, exclusao), Math.max(0, exclusao.apagarEm - Date.now()));
+function programar(client: Client, exclusao: ExclusaoAgendada, espera = Math.max(0, exclusao.apagarEm - Date.now())) {
+	clearTimeout(relogios.get(exclusao.mensagemId));
+	relogios.set(exclusao.mensagemId, setTimeout(() => void apagar(client, exclusao), espera));
 }
 
-async function apagar(client: Client, { canalId, mensagemId }: ExclusaoAgendada) {
+async function apagar(client: Client, exclusao: ExclusaoAgendada) {
+	relogios.delete(exclusao.mensagemId);
 	try {
-		await insistir(() => apagarMensagem(client, canalId, mensagemId));
+		await insistir(() => apagarMensagem(client, exclusao.canalId, exclusao.mensagemId));
 	} catch (e) {
+		if (falhaPassageira(e)) return programar(client, exclusao, TENTAR_DE_NOVO);
 		console.warn('Não consegui apagar a mensagem de boas-vindas:', e instanceof Error ? e.message : e);
-	} finally {
-		removerExclusao(mensagemId);
 	}
+	removerExclusao(exclusao.mensagemId);
 }
 
 /** Chamado quando o bot liga: reagenda as exclusões que ficaram pendentes. */
 export function retomarExclusoes(client: Client) {
 	for (const exclusao of listarExclusoes()) programar(client, exclusao);
+}
+
+export function pararExclusoes() {
+	for (const r of relogios.values()) clearTimeout(r);
+	relogios.clear();
 }

@@ -61,6 +61,14 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 
 type Permissoes = Readonly<PermissionsBitField>;
 
+/**
+ * A pessoa tem essa permissão no servidor inteiro? Num clique, o Discord manda as permissões dela NAQUELE canal:
+ * quem ganhou "Gerenciar mensagens" (ou "Gerenciar permissões") só em um canal não pode, por isso, mexer no que
+ * vale para o servidor todo. Precisa ter as duas: a do canal do clique e a dos cargos.
+ */
+export const temPermissao = (member: GuildMember, permissao: bigint, permissoes: Permissoes = member.permissions): boolean =>
+	permissoes.has(permissao) && member.permissions.has(permissao);
+
 export type TipoCargo = 'admin' | 'suporte' | 'membro';
 
 /** Os cargos escolhidos de cada tipo. Quem ainda não salvou de novo tem os campos antigos (um cargo e o "+1"). */
@@ -114,7 +122,7 @@ export function salvarCargosDaFuncao(guildId: string, funcao: Funcao, ids: strin
 
 /** Dono do servidor ou quem tem a permissão Administrador no Discord. */
 export const ehAdministrador = (member: GuildMember, permissoes: Permissoes = member.permissions): boolean =>
-	member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.Administrator);
+	member.id === member.guild.ownerId || temPermissao(member, PermissionFlagsBits.Administrator, permissoes);
 
 /** Dono do servidor, Administrador no Discord ou quem tem um Cargo de Administrador do bot. */
 export function ehAdminDoBot(member: GuildMember, permissoes: Permissoes = member.permissions): boolean {
@@ -129,7 +137,7 @@ export function ehSuporte(member: GuildMember, permissoes: Permissoes = member.p
 
 export function podeUsar(member: GuildMember, funcao: Funcao, permissoes: Permissoes = member.permissions): boolean {
 	if (FUNCOES[funcao].soAdministrador) return ehAdministrador(member, permissoes);
-	return ehAdminDoBot(member, permissoes) || permissoes.has(FUNCOES[funcao].permissao) || cargosDaFuncao(member.guild.id, funcao).some((id) => member.roles.cache.has(id));
+	return ehAdminDoBot(member, permissoes) || temPermissao(member, FUNCOES[funcao].permissao, permissoes) || cargosDaFuncao(member.guild.id, funcao).some((id) => member.roles.cache.has(id));
 }
 
 /** As funções que a pessoa pode usar (vazio = não pode abrir o painel). */
@@ -149,7 +157,7 @@ export async function ehDonoDoBot(client: Client<true>, userId: string): Promise
  * sozinho não basta (senão quem tem esse cargo poderia dar ele para todo mundo).
  */
 export const podeMudarCargos = (member: GuildMember, permissoes: Permissoes = member.permissions) =>
-	member.id === member.guild.ownerId || permissoes.has(PermissionFlagsBits.ManageRoles);
+	member.id === member.guild.ownerId || temPermissao(member, PermissionFlagsBits.ManageRoles, permissoes);
 
 /** Só o dono passa por cima da ordem dos cargos; os outros só escolhem cargos abaixo do seu mais alto. */
 export const estaAcimaDe = (member: GuildMember, cargo: Role) =>

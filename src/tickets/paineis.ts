@@ -1,6 +1,7 @@
 import { DiscordAPIError, RESTJSONErrorCodes, type Guild } from 'discord.js';
 import { ENVIAR, nomesFaltando } from '../util/canais';
-import { mensagemExiste } from '../util/discord';
+import { mensagemExiste, mandar } from '../util/discord';
+import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { iaDisponivel } from './atendimento';
@@ -24,8 +25,10 @@ export function faltaNoCanal(guild: Guild, canalId: string | null, p?: PainelDeT
 
 export type ResultadoDoEnvio = { canalId: string; mensagemId: string; nova: boolean } | { erro: string };
 
-/** Manda o painel no canal escolhido, ou atualiza a mensagem que já está lá. */
-export async function enviarPainel(guild: Guild, painelId: string): Promise<ResultadoDoEnvio> {
+/** Manda o painel no canal escolhido, ou atualiza a mensagem que já está lá. Um envio por vez: dois cliques não mandam dois painéis. */
+export const enviarPainel = (guild: Guild, painelId: string): Promise<ResultadoDoEnvio> => comTrava(`painel:${guild.id}:${painelId}`, () => mandarOuAtualizar(guild, painelId));
+
+async function mandarOuAtualizar(guild: Guild, painelId: string): Promise<ResultadoDoEnvio> {
 	const d = verTickets(guild.id) as DadosTickets | undefined;
 	const p = d && acharPainel(d, painelId);
 	if (!d || !p) return { erro: 'esse painel não existe mais' };
@@ -47,7 +50,7 @@ export async function enviarPainel(guild: Guild, painelId: string): Promise<Resu
 		}
 	}
 	try {
-		const enviada = await canal.send(msg);
+		const enviada = await mandar(canal, msg, { vezes: 1 });
 		const atual = lerTickets(guild.id);
 		const x = acharPainel(atual, painelId);
 		if (x) {
@@ -88,7 +91,7 @@ function agendar(chave: string, espera: number, fazer: () => Promise<unknown>) {
 		chave,
 		setTimeout(() => {
 			agendadas.delete(chave);
-			void fazer().catch(() => {});
+			void fazer().catch((e) => console.warn('Não consegui atualizar um painel de ticket:', explicarErro(e)));
 		}, espera).unref(),
 	);
 }

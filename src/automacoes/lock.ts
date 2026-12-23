@@ -21,6 +21,7 @@ import { registrarEvento } from '../logs/registrar';
 import type { EstadoDoCanal, EstadoPermissao, RegraLock } from '../tipos';
 import { NOME_DA_PERMISSAO, nomesFaltando } from '../util/canais';
 import { apagarMensagem } from '../util/discord';
+import { Tentativas } from '../util/tentativas';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -376,7 +377,7 @@ function modalRegra(guild: Guild, r?: RegraLock, valores?: { fecha: string; abre
 
 // ---------- Interações ----------
 
-const tentativas = new Map<string, { fecha: string; abre: string }>();
+const tentativas = new Tentativas<{ fecha: string; abre: string }>();
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('lock:')) return false;
@@ -389,10 +390,7 @@ async function tratarPainel(i: Componente) {
 	if (i.customId === ID.inicio) return mostrar(i, painelLock(i.guild));
 	if (i.customId === ID.nova && i.isButton()) {
 		if (ler(i.guildId).regras.length >= LIMITE_LOCKS) return mostrar(i, painelLock(i.guild));
-		const chave = `${i.guildId}:${i.user.id}:nova`;
-		const t = tentativas.get(chave);
-		tentativas.delete(chave);
-		return i.showModal(modalRegra(i.guild, undefined, t));
+		return i.showModal(modalRegra(i.guild, undefined, tentativas.pegar(i, 'nova')));
 	}
 	const id = i.isStringSelectMenu() && i.customId === ID.escolher ? i.values[0] : i.customId.split(':')[2];
 	const r = ler(i.guildId).regras.find((x) => x.id === id);
@@ -402,13 +400,9 @@ async function tratarPainel(i: Componente) {
 	switch (acao) {
 		case ID.ver:
 			return mostrar(i, painelRegra(i.guild, r));
-		case ID.editar: {
+		case ID.editar:
 			if (!i.isButton()) return;
-			const chave = `${i.guildId}:${i.user.id}:${r.id}`;
-			const t = tentativas.get(chave);
-			tentativas.delete(chave);
-			return i.showModal(modalRegra(i.guild, r, t));
-		}
+			return i.showModal(modalRegra(i.guild, r, tentativas.pegar(i, r.id)));
 		case ID.alternar: {
 			await i.deferUpdate();
 			const atual = mudarRegra(i.guildId, r.id, (x) => {
@@ -492,7 +486,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	else if (fecha === abre) erro = 'o horário de fechar e o de abrir precisam ser diferentes';
 	else if (d.regras.some((x) => x.canalId === canal.id && x.id !== id)) erro = `${canal} já tem um horário; edite o que já existe`;
 	if (erro) {
-		tentativas.set(`${i.guildId}:${i.user.id}:${id ?? 'nova'}`, valores);
+		tentativas.guardar(i, id ?? 'nova', valores);
 		const aviso = `${icone('aviso')} Não salvei: ${erro}. Toque no botão de novo: o que você escreveu foi guardado.`;
 		return mostrar(i, atual ? painelRegra(i.guild, atual, aviso) : painelLock(i.guild, aviso));
 	}
