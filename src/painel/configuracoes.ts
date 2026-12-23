@@ -14,6 +14,8 @@ import { ID_PLJ } from '../pedidos/ids';
 import { resumoDosPedidos } from '../pedidos/painel';
 import { ID_PRM, ID_PRP } from '../premios/ids';
 import { resumoDosPremios } from '../premios/pagamentos';
+import { ID_RST } from '../restock/ids';
+import { resumoDoRestock } from '../restock/painel';
 import { estado } from '../estado';
 import { ID_LOG } from '../logs/ids';
 import { resumoDosLogs } from '../logs/painel';
@@ -117,6 +119,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 				{ id: ID_PLJ.inicio, emoji: 'loja', nome: 'Pedidos do site', situacao: () => resumoDosPedidos(guild.id), ajuda: 'Robux, Gamepass, Roleta e Raspadinha: os avisos, os status e os tickets.', pode: libera('pedidos') },
 				{ id: ID_ENC.inicio, emoji: 'pedido', nome: 'Encomendas', rotulo: 'Encomendas do site', situacao: () => resumoDasEncomendas(guild.id), ajuda: 'Os pedidos do formulário Sob encomenda.', pode: libera('encomendas') },
 				{ id: libera('premios') ? ID_PRM.inicio : `${ID_PRP.lista}:pix:todos:0`, emoji: 'presente', nome: 'Prêmios', situacao: () => resumoDosPremios(guild.id), ajuda: 'Raspadinha Pix e Roleta Robux: chaves premiadas, pagamentos e entregas.', pode: libera('premios') || libera('premios_pagamentos') },
+				{ id: ID_RST.inicio, emoji: 'reestoque', nome: 'Restock', rotulo: 'Notificações de restock', situacao: () => resumoDoRestock(guild.id), ajuda: 'A DM para quem pediu o aviso no site, e a Lista de espera.', pode: libera('restock') },
 				{ id: ID_CFG.entregas, emoji: 'entrega', nome: 'Entregas', rotulo: 'Entregas (/entregar)', situacao: () => `quem usa: ${NOME_DE_QUEM_ENTREGA[quemEntrega(guild.id)]}`, pode: geral },
 			],
 		},
@@ -154,7 +157,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
  * escolhe qual. Devolve quantos são.
  */
 export const areasDaPessoa = (member: GuildMember, permissoes: Permissoes): number =>
-	(['emails', 'encomendas', 'pedidos', 'identificacao', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
+	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
 	(podeUsar(member, 'premios', permissoes) || podeUsar(member, 'premios_pagamentos', permissoes) ? 1 : 0);
 
 // ---------- Diagnóstico ----------

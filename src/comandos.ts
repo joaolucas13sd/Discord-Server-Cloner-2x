@@ -22,6 +22,7 @@ import * as clientesConsulta from './clientes/consulta';
 import * as clientesPainel from './clientes/painel';
 import * as identificacaoFluxo from './identificacao/fluxo';
 import * as identificacaoPainel from './identificacao/painel';
+import * as restockPainel from './restock/painel';
 import { tratarComponente as tratarSolicitacao } from './solicitacoes/cliques';
 import * as solicitacoes from './solicitacoes/painel';
 import * as pedidosPainel from './pedidos/painel';
@@ -102,6 +103,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	premiosPagamentos,
 	identificacaoFluxo,
 	identificacaoPainel,
+	restockPainel,
 	clientesPainel,
 	clientesConsulta,
 	solicitacoes,
@@ -158,6 +160,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	plj: ['pedidos'],
 	idc: ['identificacao'],
 	rdn: ['identificacao'],
+	rst: ['restock'],
 	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',
