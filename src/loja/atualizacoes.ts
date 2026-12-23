@@ -2,7 +2,7 @@ import type { Client, Guild, NewsChannel, TextChannel } from 'discord.js';
 import { caminhoImagem, imagemExiste, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import type { ConfigAtualizacoes } from '../tipos';
-import { codigoDe, mandar, recusado } from '../util/discord';
+import { codigoDe, mandar, recusado, servidorPronto } from '../util/discord';
 import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -291,8 +291,8 @@ export async function verificarAtualizacoes(client = cliente): Promise<void> {
 		let ctx: Promise<Contexto | { erro: string }> | undefined;
 		const contexto = () => (ctx ??= lerContexto());
 		for (const id of servidores) {
-			const guild = client.guilds.cache.get(id);
-			if (!guild?.available) continue;
+			const guild = servidorPronto(client, id);
+			if (!guild) continue;
 			await travar(id, () => olharServidor(guild, novidades, contexto)).catch((e) => console.error(`Erro nas atualizações do site em "${guild.name}":`, e));
 		}
 	} finally {

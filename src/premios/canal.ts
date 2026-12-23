@@ -4,7 +4,7 @@ import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { formatarPreco } from '../loja/ereemby';
 import { problemaDoCanal } from '../util/canais';
-import { codigoDe, mandar, sumiu } from '../util/discord';
+import { codigoDe, mandar, sumiu, servidorPronto } from '../util/discord';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { SEM_MUDANCA, canaisDosPremios, ganhadorDo, premios, transacao, type CanalDosPremios, type Premio, type StatusDoPremio } from './banco';
@@ -25,7 +25,7 @@ export const CANAIS_DOS_PREMIOS: readonly CanalDosPremios[] = ['robux', 'pix', '
 export const ICONE_DO_STATUS = { aguardando: 'ampulheta', processando: 'repetir', pago: 'sucesso', cancelado: 'fechar', analise: 'aviso' } as const;
 
 /** O servidor que cuida dos prêmios, se eu ainda estou nele. */
-export const servidorDosPremios = (client: Client<true>): Guild | null => client.guilds.cache.get(premios().guildId ?? '') ?? null;
+export const servidorDosPremios = (client: Client<true>): Guild | null => servidorPronto(client, premios().guildId) ?? null;
 
 /** O que impede de mandar num canal dos prêmios (null = nada). Canal que cliente vê não serve: tem dinheiro e dados de clientes. */
 export function problemaDoCanalDePremios(guild: Guild, qual: CanalDosPremios): string | null {

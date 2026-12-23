@@ -2,6 +2,7 @@ import type { Client, Guild } from 'discord.js';
 import { GLOBAL, lerModulo, mudarModulo, problemaAoSalvar, salvarPendencias } from '../armazenamento';
 import { urlValida } from '../pontos/vinculos';
 import { cifrar, decifrar } from '../util/cofre';
+import { servidorPronto } from '../util/discord';
 
 /**
  * A fila do site: o que o site manda para o bot. A hospedagem do bot não recebe requisições de fora,
@@ -211,7 +212,7 @@ async function lerPaginas(guild: Guild, c: Conexao) {
 export function lerFila(client: Client<true>): Promise<void> {
 	lendo ??= (async () => {
 		const c = conexaoDoSite();
-		const guild = client.guilds.cache.get(servidorDoSite() ?? '');
+		const guild = servidorPronto(client, servidorDoSite());
 		if (!c || !guild) return;
 		const antes = ultima?.motivo ?? null;
 		try {

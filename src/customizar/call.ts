@@ -16,6 +16,7 @@ import { icone } from '../emojis';
 import { registrarEvento } from '../logs/registrar';
 import type { ConfigCall } from '../tipos';
 import { nomesFaltando } from '../util/canais';
+import { servidorPronto } from '../util/discord';
 import { botao, container, linha, mostrar, painel, secao, separador, texto, trecho, type Componente, type ItemDoContainer, type Painel } from '../util/ui';
 
 /**
@@ -181,9 +182,9 @@ export function aoMudarVoz(_antigo: VoiceState, novo: VoiceState) {
 /** Entra nas calls escolhidas: ao ligar o bot e quando a conexão com o Discord recomeça do zero. */
 export async function entrarNasCalls(client: Client<true>, shardId?: number) {
 	for (const guildId of servidoresComModulo(MODULO_CALL)) {
-		const guild = client.guilds.cache.get(guildId);
 		// Servidor fora do ar (instabilidade do Discord): sem os canais, pareceria que a call sumiu
-		if (!guild?.available || (shardId !== undefined && guild.shardId !== shardId) || !lerCall(guildId).ativo) continue;
+		const guild = servidorPronto(client, guildId);
+		if (!guild || (shardId !== undefined && guild.shardId !== shardId) || !lerCall(guildId).ativo) continue;
 		const r = await entrarNaCall(guild);
 		if ('erro' in r) console.warn(`Call em "${guild.name}": não consegui entrar (${r.erro}).`);
 		else console.log(`🔊 Conectado na call #${r.canal.name} em "${guild.name}".`);

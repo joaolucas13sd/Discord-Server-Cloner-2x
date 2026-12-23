@@ -54,6 +54,15 @@ export async function mensagemExiste(canal: { messages: Pick<MessageManager, 'fe
 	}
 }
 
+/**
+ * O servidor, se ele já chegou. Durante uma queda do Discord (ou logo depois de ligar) ele fica sem os canais e os
+ * cargos, e tudo parece apagado sem estar: para o que o bot faz sozinho, é melhor esperar a próxima vez.
+ */
+export function servidorPronto(client: Client | undefined, id: string | null | undefined): Guild | undefined {
+	const guild = id ? client?.guilds.cache.get(id) : undefined;
+	return guild && guild.available !== false ? guild : undefined;
+}
+
 /** O canal (ou tópico), ou null se ele não existe mais. Lança quando o Discord não respondeu. */
 export async function buscarCanal(guild: Guild, id: string): Promise<GuildBasedChannel | null> {
 	try {

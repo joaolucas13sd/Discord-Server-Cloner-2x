@@ -38,7 +38,7 @@ import {
 	type Painel,
 } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
-import { MAX_ULTIMAS, atualizarPostadas, avaliacoesRecentes, completarAutor, contextoDasAvaliacoes, erroDaLeituraAtual, fonteDosFeedbacks, liberadosDo, ligarAvaliacoes, pendenciasDosFeedbacks, podeAnexarNoCanal, postarUltimas } from './canal';
+import { MAX_ULTIMAS, atualizarPostadas, avaliacoesRecentes, completarAutor, contextoDasAvaliacoes, erroDaLeituraAtual, fonteDosFeedbacks, liberadosDo, ligarAvaliacoes, pendenciasDosFeedbacks, podeAnexarNoCanal, postarUltimas, apressarPendentes } from './canal';
 import {
 	PADRAO_BOTAO_DOS_FEEDBACKS,
 	PADRAO_TEXTOS_FEEDBACKS,
@@ -430,6 +430,7 @@ export function definirCanalDosFeedbacks(guild: Guild, id: string | null): strin
 	c.canalId = id;
 	c.ultimoErro = null;
 	salvarAvaliacoesDoServidor(guild.id, c);
+	if (id) apressarPendentes(guild.id);
 	const falta = pendenciasDosFeedbacks(guild, c);
 	return falta.length ? `${icone('aviso')} Canal salvo, mas falta ${falta.join(' e ')}.` : `${icone('sucesso')} Os feedbacks vão aparecer em <#${id}>.`;
 }

@@ -4,7 +4,9 @@ import { LIMITE_SORTEIOS, apagarSorteio, atualizarSorteio, criarSorteio, obterSo
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { Sorteio, UnidadeDeTempo } from '../tipos';
+import { insistir, mandar } from '../util/discord';
 import { Tentativas } from '../util/tentativas';
+import { comTrava } from '../util/trava';
 import { botao, canalDeTexto, container, lerInteiro, linha, marcado, mostrar, painel, texto, type Componente, type Interacao } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ID_PUBLICO, ID_SRT, MODAL_SRT } from './ids';
@@ -114,7 +116,9 @@ async function tratarPainel(i: Componente) {
 			return i.showModal(modalPremio(s));
 
 		case ID_SRT.enviar:
-			return enviar(i, s);
+			await i.deferUpdate();
+			// Um envio por vez: dois cliques seguidos não mandam duas mensagens
+			return comTrava(`sorteio:${s.id}`, () => enviar(i, s.id));
 
 		case ID_SRT.encerrar:
 			return mostrar(i, s.status === 'ativo' ? painelConfirmarEncerrar(s) : painelDetalhe(s, i.guild));
@@ -143,13 +147,18 @@ async function tratarPainel(i: Componente) {
 		case ID_SRT.confirmarCancelar: {
 			if (s.status !== 'ativo') return mostrar(i, painelDetalhe(s, i.guild));
 			await i.deferUpdate();
+			let cancelou = false;
 			const cancelado = atualizarSorteio(s.id, (x) => {
+				if (x.status !== 'ativo') return;
 				x.status = 'cancelado';
 				x.encerradoEm = Date.now();
-			})!;
+				cancelou = true;
+			});
+			if (!cancelado) return mostrar(i, painelGerenciar(i.guild, `${icone('aviso')} Esse sorteio não existe mais.`));
+			if (!cancelou) return mostrar(i, painelDetalhe(cancelado, i.guild, `${icone('info')} Não cancelei: o sorteio terminou enquanto você decidia.`));
 			reprogramarSorteios();
 			void registrarEvento(i.guild, 'sorteios.cancelado', { cor: COR_DO_LOG.ruim, por: i.user.id, linhas: [['Prêmio', escrito(s.titulo)], ['Participantes', totalDeParticipantes(cancelado)], ['Canal', s.canalId && `<#${s.canalId}>`]] });
-			const editou = await atualizarMensagem(cancelado, i.guild).then(
+			const editou = await insistir(() => atualizarMensagem(cancelado, i.guild), 1).then(
 				() => true,
 				() => false,
 			);
@@ -205,16 +214,17 @@ async function tratarPainel(i: Componente) {
 	}
 }
 
-async function enviar(i: Componente, s: Sorteio) {
-	const falta = pendenciasDoSorteio(s, i.guild);
-	if (falta.length) return mostrar(i, painelConfigurar(s, i.guild));
-	await i.deferUpdate();
+async function enviar(i: Componente, id: string) {
+	const s = obterSorteio(id);
+	if (!s) return mostrar(i, painelSorteios(i.guild, `${icone('aviso')} Esse sorteio não existe mais.`));
+	if (s.status !== 'rascunho') return mostrar(i, painelDetalhe(s, i.guild));
+	if (pendenciasDoSorteio(s, i.guild).length) return mostrar(i, painelConfigurar(s, i.guild));
 	const canal = canalDeTexto(i.guild, s.canalId)!;
 	const agora = Date.now();
 	// Calcula o fim antes de enviar para a mensagem já sair com o horário certo
 	const ativo: Sorteio = { ...s, status: 'ativo', enviadoEm: agora, terminaEm: fimDoSorteio(s.duracao, agora), participantes: {} };
 	try {
-		const msg = await canal.send(mensagemDoSorteio(ativo, i.guild));
+		const msg = await mandar(canal, mensagemDoSorteio(ativo, i.guild), { vezes: 1 });
 		const salvo = atualizarSorteio(s.id, (x) => {
 			Object.assign(x, { status: 'ativo', enviadoEm: agora, terminaEm: ativo.terminaEm, participantes: {}, mensagemId: msg.id });
 		});
@@ -227,7 +237,7 @@ async function enviar(i: Componente, s: Sorteio) {
 		console.log(`Sorteio "${s.titulo}" enviado em #${canal.name} ("${i.guild.name}") por ${i.user.tag}.`);
 		return mostrar(i, painelDetalhe(salvo, i.guild, `${icone('sucesso')} Sorteio enviado em ${canal}. Termina <t:${Math.floor(ativo.terminaEm! / 1000)}:R>.`));
 	} catch (e) {
-		console.warn('Erro ao enviar sorteio:', e instanceof Error ? e.message : e);
+		console.warn('Erro ao enviar sorteio:', explicarErro(e));
 		return mostrar(i, painelConfigurar(s, i.guild, `${icone('aviso')} Não consegui enviar: ${explicarErro(e)}.`));
 	}
 }

@@ -22,7 +22,7 @@ import { icone, trocarAtalhos } from '../emojis';
 import { estado } from '../estado';
 import type { ConfigConvites, DadosConvites, RecompensaConvite } from '../tipos';
 import { avisoDoCanal } from '../util/canais';
-import { mandar } from '../util/discord';
+import { mandar, insistir } from '../util/discord';
 import { Tentativas } from '../util/tentativas';
 import { comTrava } from '../util/trava';
 import {
@@ -104,7 +104,10 @@ const temVanity = (guild: Guild) => guild.features.includes(GuildFeature.VanityU
 
 async function buscarConvites(guild: Guild): Promise<Map<string, InfoConvite> | null> {
 	if (!podeVerConvites(guild)) return null;
-	const lista = await guild.invites.fetch({ cache: false }).catch(() => null);
+	const lista = await insistir(() => guild.invites.fetch({ cache: false }), 2).catch((e) => {
+		console.warn(`Invite Tracker: não consegui ler os convites de "${guild.name}": ${explicarErro(e)}`);
+		return null;
+	});
 	return lista && new Map(lista.map((c) => [c.code, { usos: c.uses ?? 0, max: c.maxUses ?? 0, quem: c.inviterId }]));
 }
 

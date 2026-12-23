@@ -37,8 +37,12 @@ interface Situacao {
 	proxima: number;
 	comecouEm: number;
 	lidaEm: number;
+	/** Até quando li tudo: fica para trás enquanto alguma mensagem não abre. */
+	completaAte: number;
 	falhas: number;
 	vistos: Set<string>;
+	/** Mensagens que o provedor listou mas não abriu (para avisar uma vez de cada). */
+	fechadas: Set<string>;
 	lendo: Promise<void> | null;
 	acesso: { token: string; venceEm: number } | null;
 }
@@ -46,7 +50,7 @@ interface Situacao {
 const situacoes = new Map<string, Situacao>();
 const situacaoDa = (caixaId: string): Situacao => {
 	let s = situacoes.get(caixaId);
-	if (!s) situacoes.set(caixaId, (s = { proxima: 0, comecouEm: 0, lidaEm: 0, falhas: 0, vistos: new Set(), lendo: null, acesso: null }));
+	if (!s) situacoes.set(caixaId, (s = { proxima: 0, comecouEm: 0, lidaEm: 0, completaAte: 0, falhas: 0, vistos: new Set(), fechadas: new Set(), lendo: null, acesso: null }));
 	return s;
 };
 
@@ -179,7 +183,7 @@ async function lerUmaVez(guildId: string, caixaId: string, s: Situacao) {
 	const inicio = Date.now();
 	const servicos = servicosDe(d);
 	const dominios = [...new Set(servicos.filter((x) => caixa.contas.some((c) => c.servicoId === x.id)).flatMap((x) => x.dominios))];
-	const desde = Math.max(inicio - PARA_TRAS, caixa.autorizadaEm - 10 * MINUTO, s.lidaEm - FOLGA);
+	const desde = Math.max(inicio - PARA_TRAS, caixa.autorizadaEm - 10 * MINUTO, s.completaAte - FOLGA);
 	const listadas = await comAcesso((a) => provedor.listar(a, desde, dominios));
 	const conhecidas = new Map(d.historico.filter((r) => r.caixaId === caixaId).map((r) => [r.id, r]));
 	const falta: string[] = [];
@@ -192,13 +196,29 @@ async function lerUmaVez(guildId: string, caixaId: string, s: Situacao) {
 		if ((antes && !releio) || (m.de !== null && !servicoDoRemetente(servicos, m.de))) s.vistos.add(id);
 		else falta.push(m.id);
 	}
+	let pulou = false;
 	for (const mensagemId of falta) {
-		const m = await comAcesso((a) => provedor.ler(a, mensagemId));
-		s.vistos.add(resumo(caixaId, mensagemId));
+		const id = resumo(caixaId, mensagemId);
+		let m: MensagemLida | null;
+		try {
+			m = await comAcesso((a) => provedor.ler(a, mensagemId));
+		} catch (e) {
+			// Uma mensagem que não abre não segura as outras (ela volta na próxima leitura). O resto vale para a caixa
+			// inteira: a autorização, o aplicativo, o limite e o provedor fora do ar (duas seguidas)
+			if (!(e instanceof ErroDoEmail) || (e.tipo !== 'rede' && e.tipo !== 'outro') || pulou) throw e;
+			pulou = true;
+			if (!s.fechadas.has(id)) console.warn(`E-mails: uma mensagem não abriu (${e.message}); tento de novo nas próximas leituras.`);
+			s.fechadas.add(id);
+			continue;
+		}
+		s.vistos.add(id);
+		s.fechadas.delete(id);
 		if (m) guardar(guildId, caixaId, { ...m, id: mensagemId });
 	}
 	if (s.vistos.size > 2000) s.vistos = new Set([...s.vistos].slice(-500));
+	if (s.fechadas.size > 200) s.fechadas.clear();
 	s.lidaEm = inicio;
+	if (!pulou) s.completaAte = inicio;
 }
 
 function guardar(guildId: string, caixaId: string, m: MensagemLida) {

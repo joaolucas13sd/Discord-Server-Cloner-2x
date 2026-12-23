@@ -172,6 +172,7 @@ export function criarServidor(id: string, nome: string, donoId: string, op: { fe
 		systemChannelId: null,
 		memberCount: 10,
 		emojis: { cache: new Collection<string, any>(), fetch: async () => new Collection<string, any>() },
+		invites: { cache: new Collection<string, any>(), fetch: async () => new Collection<string, any>() },
 		icone: null as string | null,
 		edicoes: [] as any[],
 		posicoes: [] as any[],
@@ -348,10 +349,18 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		posts: [] as any[],
 		permissionOverwrites: {
 			cache: new Collection<string, any>(),
-			edit: async (alvo: string, allow: any, o: any = {}) => {
-				if (c.falharPermissao) throw c.falharPermissao;
-				const bits = new PermissionsBitField(Object.entries(allow).filter(([, v]) => v).map(([k]) => k as any));
-				c.permissionOverwrites.cache.set(alvo, { id: alvo, type: o.type, allow: bits, deny: new PermissionsBitField(0n) });
+			edit: async (alvo: any, mudar: Record<string, boolean | null>, o: any = {}) => {
+				talvezFalhar(c.falharPermissao);
+				const quem = alvo.id ?? alvo;
+				const antes = c.permissionOverwrites.cache.get(quem);
+				const allow = new PermissionsBitField(antes?.allow ?? 0n);
+				const deny = new PermissionsBitField(antes?.deny ?? 0n);
+				for (const [nome, valor] of Object.entries(mudar) as [any, boolean | null][]) {
+					allow.remove(nome);
+					deny.remove(nome);
+					if (valor !== null) (valor ? allow : deny).add(nome);
+				}
+				c.permissionOverwrites.cache.set(quem, { id: quem, type: o.type ?? antes?.type, allow, deny });
 			},
 			delete: async (alvo: string) => {
 				c.permissionOverwrites.cache.delete(alvo);
@@ -494,6 +503,8 @@ export async function clicar(
 		usuarios?: any[];
 		efemera?: boolean;
 		mensagem?: any;
+		/** O ID da mensagem do clique (com `efemera`, a que só a pessoa vê). */
+		mensagemId?: string;
 		dm?: boolean;
 		/** As permissões da pessoa no canal do clique (sem isto, as mesmas do servidor). */
 		permissoes?: any;
@@ -521,7 +532,7 @@ export async function clicar(
 		values: op.values ?? [],
 		deferred: false,
 		replied: false,
-		message: op.mensagem ?? { flags: new MessageFlagsBitField(op.efemera ? MessageFlags.Ephemeral : 0), edit: async (p: any) => r.edicoesDaMensagem.push(p) },
+		message: op.mensagem ?? { id: op.mensagemId ?? novoId(), flags: new MessageFlagsBitField(op.efemera ? MessageFlags.Ephemeral : 0), edit: async (p: any) => r.edicoesDaMensagem.push(p) },
 		inCachedGuild: () => !op.dm,
 		isAutocomplete: () => false,
 		isChatInputCommand: () => tipo === 'comando',
@@ -556,10 +567,15 @@ export async function clicar(
 			i.deferred = true;
 			r.adiado = o ?? {};
 		},
-		editReply: async (p: any) => r.edicoes.push(p),
+		// A resposta: a própria mensagem do clique, se ela já era só da pessoa, ou a que o bot mandou agora
+		editReply: async (p: any) => {
+			r.edicoes.push(p);
+			return { id: r.respostaId };
+		},
 		followUp: async (p: any) => r.followUps.push(p),
 		fields: campos(op.campos ?? {}),
 	};
+	r.respostaId = i.message.flags.has(MessageFlags.Ephemeral) ? i.message.id : novoId();
 	const antes = errosNoConsole.length;
 	await tratarInteracao(i);
 	r.erro = errosNoConsole.slice(antes).join(' | ');
@@ -719,6 +735,9 @@ export async function ate(cond: () => unknown, prazo = 5000): Promise<boolean> {
 
 /** Roda a conferência e termina o processo com o resultado (1 = algo falhou). */
 export function conferir(nome: string, fazer: () => Promise<void>, { errosEsperados }: { errosEsperados?: RegExp } = {}) {
+	// Os relógios do bot não seguram o processo: sem isto o Node sairia no meio, com o código de "deu certo"
+	setInterval(() => {}, 1000);
+	process.exitCode = 1;
 	fazer()
 		.then(() => {
 			const inesperados = errosNoConsole.filter((e) => !errosEsperados?.test(e));

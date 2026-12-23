@@ -30,7 +30,7 @@ import { estado } from './estado';
 import { atualizarModeloDosPedidos } from './estoque/comando';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
-import { aoMensagemModeracao } from './protecao/moderacao';
+import { aoEditarMensagem, aoMensagemModeracao } from './protecao/moderacao';
 import { mandarAlteracoes } from './logs/alteracoes';
 import { COR_DO_LOG, registrarEvento } from './logs/registrar';
 import { carregarRegistro } from './registro/registro';
@@ -152,8 +152,9 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 
 	const client = new Client({
 		intents,
-		// Quem sai sem estar na memória ainda aparece no registro de saídas
-		partials: [Partials.GuildMember],
+		// Quem sai sem estar na memória ainda aparece no registro de saídas. As mensagens nunca ficam na memória:
+		// sem Partials.Message, o Discord avisaria das edições e o bot não ficaria sabendo
+		partials: [Partials.GuildMember, Partials.Message],
 		// Guarda na memória só o que o bot usa: cabe em hospedagens com pouca RAM (ex.: 100 MB)
 		makeCache: Options.cacheWithLimits({
 			...Options.DefaultMakeCacheSettings,
@@ -233,6 +234,10 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	ouvir(client, Events.GuildMemberAdd, 'com quem entrou', aoEntrar);
 	ouvir(client, Events.GuildMemberUpdate, 'ao atualizar o membro', aoAtualizar);
 	ouvir(client, Events.GuildMemberRemove, 'com quem saiu', aoSair);
+	ouvir(client, Events.MessageUpdate, 'na mensagem editada', async (_antes, m) => {
+		// O Discord também avisa quando só carrega a prévia de um link: aí ninguém editou nada
+		if (m.editedTimestamp) await aoEditarMensagem(m.partial ? await m.fetch() : m);
+	});
 	ouvir(client, Events.MessageCreate, 'na mensagem do ticket', async (m) => {
 		try {
 			// A moderação vem primeiro: se ela apagou a mensagem, o monitor de feedbacks e a IA nem olham

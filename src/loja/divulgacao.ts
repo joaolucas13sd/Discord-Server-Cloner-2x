@@ -4,7 +4,7 @@ import { icone, type NomeIcone } from '../emojis';
 import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, registrarEvento, verMensagem } from '../logs/registrar';
 import type { ConfigDivulgacao, TextosDaDivulgacao } from '../tipos';
-import { mandar, sumiu } from '../util/discord';
+import { mandar, sumiu, servidorPronto } from '../util/discord';
 import { comTrava } from '../util/trava';
 import { canalDeTexto, container, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -438,8 +438,8 @@ export async function verificarDivulgacoes(client = cliente): Promise<void> {
 		for (const id of servidoresComModulo(MODULO_DIVULGACAO)) {
 			const c = verModulo<ConfigDivulgacao>(id, MODULO_DIVULGACAO);
 			if (!c?.ativo || !c.proxima || c.proxima > Date.now()) continue;
-			const guild = client.guilds.cache.get(id);
-			if (!guild?.available) continue;
+			const guild = servidorPronto(client, id);
+			if (!guild) continue;
 			const r = await postarDivulgacao(guild, { agendada: true }).catch((e: unknown) => ({ erro: explicarErro(e) }));
 			if ('erro' in r) console.error(`Divulgação em "${guild.name}": ${r.erro}`);
 		}

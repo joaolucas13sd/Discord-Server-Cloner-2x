@@ -1,8 +1,10 @@
 import {
 	ButtonStyle,
 	ChannelSelectMenuBuilder,
+	DiscordAPIError,
 	ModalBuilder,
 	PermissionFlagsBits,
+	RESTJSONErrorCodes,
 	RoleSelectMenuBuilder,
 	type Guild,
 	type GuildMember,
@@ -14,7 +16,7 @@ import { icone } from '../emojis';
 import { estado } from '../estado';
 import { ehAdminDoBot } from '../permissoes';
 import type { ConfigModeracao, Punicao, TipoPunicao } from '../tipos';
-import { apagarMensagem } from '../util/discord';
+import { apagarMensagem, insistir } from '../util/discord';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -37,6 +39,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
+import { explicarErro } from '../util/validacao';
 import { ID_PROTECAO } from './ids';
 import { MAX_MINUTOS_CASTIGO, NOMES_PUNICAO, descreverPunicao, ehStaff, linhaDoLog, punir, quem, registrar } from './punicao';
 
@@ -107,14 +110,26 @@ export async function aoMensagemModeracao(m: Message): Promise<boolean> {
 		return true;
 	}
 	if (ehStaff(membro)) return false;
-	if (c.convites.ativo && !membro.roles.cache.hasAny(...c.convites.whitelist)) {
-		const fora = await convitesDeFora(m);
-		if (fora.length) {
-			await antiConvite(m, membro, c, fora);
-			return true;
-		}
-	}
+	if (await tinhaConvite(m, membro, c)) return true;
 	return c.selfbot.ativo ? selfbot(m, membro, c) : false;
+}
+
+/** Uma mensagem editada: o convite pode ter entrado depois de ela passar pela primeira conferência. */
+export async function aoEditarMensagem(m: Message): Promise<void> {
+	if (!m.inGuild() || m.author.bot || m.webhookId || m.system) return;
+	const c = verModulo<ConfigModeracao>(m.guildId, MODULO);
+	// Só a mensagem que tem um convite interessa: as outras nem perguntam quem é a pessoa
+	if (!c?.convites.ativo || !codigosDosConvites(m.content).size) return;
+	const membro = m.member ?? (await m.guild.members.fetch(m.author.id).catch(() => null));
+	if (membro && !ehStaff(membro)) await tinhaConvite(m, membro, c);
+}
+
+/** Tinha um convite de outro servidor? Então a mensagem foi apagada e a pessoa, punida. */
+async function tinhaConvite(m: Message<true>, membro: GuildMember, c: Readonly<ConfigModeracao>): Promise<boolean> {
+	if (!c.convites.ativo || membro.roles.cache.hasAny(...c.convites.whitelist)) return false;
+	const fora = await convitesDeFora(m);
+	if (fora.length) await antiConvite(m, membro, c, fora);
+	return fora.length > 0;
 }
 
 async function armadilha(m: Message<true>, membro: GuildMember, c: Readonly<ConfigModeracao>) {
@@ -134,27 +149,38 @@ async function armadilha(m: Message<true>, membro: GuildMember, c: Readonly<Conf
 	});
 }
 
-// Convites resolvidos (código → servidor), para não perguntar ao Discord toda hora
+/** De que servidor é cada convite (null = ele não existe mais), para não perguntar ao Discord toda hora. */
 const resolvidos = new Map<string, { guildId: string | null; em: number }>();
 
-async function servidorDoConvite(m: Message<true>, codigo: string): Promise<string | null> {
+/** O servidor do convite, null se ele não existe, ou undefined se o Discord não respondeu. */
+async function servidorDoConvite(m: Message<true>, codigo: string): Promise<string | null | undefined> {
 	const guardado = resolvidos.get(codigo);
 	if (guardado && Date.now() - guardado.em < 3_600_000) return guardado.guildId;
-	const convite = await m.client.fetchInvite(codigo).catch(() => null);
-	const guildId = convite?.guild?.id ?? null;
+	let guildId: string | null;
+	try {
+		guildId = (await insistir(() => m.client.fetchInvite(codigo), 2)).guild?.id ?? null;
+	} catch (e) {
+		if (!(e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownInvite)) {
+			console.warn(`Anti-invite: não consegui conferir um convite em "${m.guild.name}": ${explicarErro(e)}`);
+			return undefined;
+		}
+		guildId = null;
+	}
 	if (resolvidos.size > 1000) resolvidos.clear();
 	resolvidos.set(codigo, { guildId, em: Date.now() });
 	return guildId;
 }
 
+const codigosDosConvites = (texto: string) => new Set([...texto.matchAll(CONVITE)].map((x) => x[1]));
+
 /** Os convites da mensagem que levam para outro servidor (os do próprio servidor podem). */
 async function convitesDeFora(m: Message<true>): Promise<string[]> {
-	const codigos = new Set([...m.content.matchAll(CONVITE)].map((x) => x[1]));
 	const fora: string[] = [];
-	for (const codigo of codigos) {
+	for (const codigo of codigosDosConvites(m.content)) {
 		if (codigo === m.guild.vanityURLCode || m.guild.invites.cache.has(codigo)) continue;
-		if ((await servidorDoConvite(m, codigo)) === m.guildId) continue;
-		fora.push(codigo);
+		const servidor = await servidorDoConvite(m, codigo);
+		// Sem saber de onde é o convite, não puno: ele pode ser deste servidor
+		if (servidor !== undefined && servidor !== m.guildId) fora.push(codigo);
 	}
 	return fora;
 }

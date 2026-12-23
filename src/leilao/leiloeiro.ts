@@ -11,8 +11,9 @@ import { icone } from '../emojis';
 import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, escrito, registrarEvento, verMensagem } from '../logs/registrar';
 import { ENVIAR, permissoesFaltando, problemaDoCanal } from '../util/canais';
-import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, recusado, umaVezSo } from '../util/discord';
+import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, recusado, umaVezSo, insistir, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
+import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import {
@@ -51,6 +52,10 @@ import {
 
 /** Olha os leilões pelo menos a cada hora (e exatamente no próximo fim ou "dou-lhe"). */
 const INTERVALO_MAXIMO = 60 * 60_000;
+/** Com o servidor fora do ar no Discord (ou sem o bot nele), o leilão espera, e olho de novo depois desse tempo. */
+const ESPERAR_O_SERVIDOR = 60_000;
+/** Uma contagem do "dou-lhe" atrasada mais que isso para sozinha: ninguém conseguiu dar lance nesse tempo. */
+const ATRASO_DO_DOLE = 30_000;
 /** Espaço mínimo entre duas edições da mensagem do leilão (vários lances juntos viram uma edição). */
 export const ESPERA_EDICAO = 1500;
 /** Novas tentativas de contar o fim do leilão (perto de 6 horas ao todo). */
@@ -97,12 +102,11 @@ export function reprogramarLeiloes() {
 	const agora = Date.now();
 	let proximo = agora + INTERVALO_MAXIMO;
 	for (const guildId of servidoresComLeiloes()) {
-		if (!servidor(guildId)) continue;
+		const pronto = !!servidor(guildId);
 		for (const l of Object.values(verLeiloes(guildId)?.leiloes ?? {})) {
 			if (ocupados.has(l.id)) continue;
-			const quando = proximoPasso(l);
-			if (quando !== null) proximo = Math.min(proximo, quando);
-			if (l.status === 'ativo' && l.dole) proximo = Math.min(proximo, l.dole.proxima);
+			const quando = Math.min(proximoPasso(l) ?? Infinity, l.status === 'ativo' && l.dole ? l.dole.proxima : Infinity);
+			proximo = Math.min(proximo, pronto ? quando : Math.max(quando, agora + ESPERAR_O_SERVIDOR));
 		}
 	}
 	relogio = setTimeout(verificar, Math.max(proximo - agora + 50, 250));
@@ -131,7 +135,7 @@ function verificar() {
 	reprogramarLeiloes();
 }
 
-const servidor = (guildId: string) => cliente?.guilds.cache.get(guildId);
+const servidor = (guildId: string) => servidorPronto(cliente, guildId);
 
 // ---------- Rascunho ----------
 
@@ -274,8 +278,10 @@ export async function enviarLeilao(guild: Guild, id: string): Promise<Resultado<
 	}
 }
 
-/** Manda a mensagem do leilão de novo (se a antiga foi apagada, ou para subir no canal). */
-export async function reenviarLeilao(guild: Guild, id: string): Promise<Resultado<{ l: Leilao }>> {
+/** Manda a mensagem do leilão de novo (se a antiga foi apagada, ou para subir no canal). Uma vez por clique. */
+export const reenviarLeilao = (guild: Guild, id: string): Promise<Resultado<{ l: Leilao }>> => comTrava(`leilao:${id}`, () => reenviar(guild, id));
+
+async function reenviar(guild: Guild, id: string): Promise<Resultado<{ l: Leilao }>> {
 	const d = lerLeiloes(guild.id);
 	const l = d.leiloes[id];
 	if (!l || l.status !== 'ativo') return { erro: 'esse leilão não está acontecendo' };
@@ -297,37 +303,34 @@ export async function reenviarLeilao(guild: Guild, id: string): Promise<Resultad
 
 // ---------- Mensagem no canal ----------
 
-/** Edita a mensagem do leilão com o que está salvo agora. Devolve se conseguiu. */
-export async function atualizarMensagem(guild: Guild, id: string): Promise<boolean> {
-	const e = edicoes.get(id);
-	if (e) {
-		clearTimeout(e.timer);
-		e.timer = undefined;
-		e.ultima = Date.now();
-	} else edicoes.set(id, { ultima: Date.now() });
+/** Edita a mensagem do leilão com o que está salvo agora. Lança se o Discord falhar; devolve false se não há o que editar. */
+async function editarMensagem(guild: Guild, id: string): Promise<boolean> {
+	clearTimeout(edicoes.get(id)?.timer);
 	const d = lerLeiloes(guild.id);
 	const l = d.leiloes[id];
+	// Quem já terminou não tem mais edições pela frente
+	if (l?.status === 'ativo') edicoes.set(id, { ultima: Date.now() });
+	else edicoes.delete(id);
 	const canal = l && canalDeTexto(guild, l.canalId);
 	if (!l?.mensagemId || !canal) return false;
+	const mensagem = mensagemDoLeilao(l, guild, d.config);
 	try {
-		await canal.messages.edit(l.mensagemId, mensagemDoLeilao(l, guild, d.config));
-		return true;
-	} catch (erro) {
+		await canal.messages.edit(l.mensagemId, mensagem);
+	} catch (e) {
 		// A imagem enviada é um anexo da mensagem: se o Discord não achar, vai de novo junto
 		const anexos = anexosDoLeilao(l);
-		if (anexos.length && recusado(erro)) {
-			return canal.messages.edit(l.mensagemId, { ...mensagemDoLeilao(l, guild, d.config), files: anexos, attachments: [] }).then(
-				() => true,
-				(e2) => {
-					console.warn(`Não consegui atualizar o leilão ${id}:`, explicarErro(e2));
-					return false;
-				},
-			);
-		}
-		console.warn(`Não consegui atualizar o leilão ${id}:`, explicarErro(erro));
-		return false;
+		if (!anexos.length || !recusado(e)) throw e;
+		await canal.messages.edit(l.mensagemId, { ...mensagem, files: anexos, attachments: [] });
 	}
+	return true;
 }
+
+/** O mesmo, sem lançar. Devolve se conseguiu. */
+export const atualizarMensagem = (guild: Guild, id: string): Promise<boolean> =>
+	editarMensagem(guild, id).catch((e) => {
+		console.warn(`Não consegui atualizar o leilão ${id}:`, explicarErro(e));
+		return false;
+	});
 
 /** Atualiza a mensagem logo (vários lances em sequência viram uma edição só). */
 export function atualizarMensagemEmBreve(guild: Guild, id: string) {
@@ -461,6 +464,13 @@ async function avancarDole(guildId: string, id: string) {
 	const d = lerLeiloes(guildId);
 	const l = d.leiloes[id];
 	if (!l || l.status !== 'ativo' || !l.dole || l.dole.proxima > Date.now()) return;
+	if (Date.now() - l.dole.proxima > ATRASO_DO_DOLE) {
+		l.dole = null;
+		salvarLeiloes(guildId, d);
+		atualizarMensagemEmBreve(guild, id);
+		await postarNoTopico(guild, l, `-# ${icone('pausar')} A contagem parou: o Discord ficou fora do ar no meio dela.`);
+		return;
+	}
 	if (l.dole.etapa === 3) {
 		await encerrarLeilao(guildId, id);
 		return;
@@ -524,7 +534,7 @@ export async function cancelarLeilao(guild: Guild, id: string): Promise<Resultad
 	l.dole = null;
 	salvarLeiloes(guild.id, d);
 	reprogramarLeiloes();
-	await atualizarMensagem(guild, id);
+	await insistir(() => editarMensagem(guild, id), 1).catch((e) => console.warn(`Não consegui atualizar o leilão ${id}:`, explicarErro(e)));
 	await postarNoTopico(guild, l, `${icone('proibido')} Leilão cancelado pela equipe.`);
 	void registrarEvento(guild, 'leiloes.cancelado', { cor: COR_DO_LOG.ruim, por: quemFez(), linhas: [['Item', escrito(l.titulo)], ['Lances', l.lances.length], ['Maior lance', lider(l) ? brl(lider(l)!.valor) : 'nenhum']] });
 	return { ok: true, l };
@@ -620,7 +630,11 @@ async function concluir(guild: Guild, id: string): Promise<void> {
 	const codigo = (passo: PassoDoFim) => codigoDe('leilao', id, passo);
 	const fazer: Record<PassoDoFim, () => Promise<unknown>> = {
 		canal: async () => {
-			await atualizarMensagem(guild, id);
+			// Primeiro a mensagem do leilão: ela não pode ficar com o botão "Dar lance"
+			await insistir(() => editarMensagem(guild, id), 1).catch((e) => {
+				if (falhaPassageira(e)) throw e;
+				console.warn(`Não consegui atualizar o leilão ${id}:`, explicarErro(e));
+			});
 			await canalDeTexto(guild, l.canalId)?.send({
 				...mensagemDoResultado(l, guild.id),
 				...(l.mensagemId ? { reply: { messageReference: l.mensagemId, failIfNotExists: false } } : {}),

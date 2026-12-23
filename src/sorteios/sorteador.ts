@@ -4,7 +4,7 @@ import { atualizarSorteio, contarSorteioRealizado, listarSorteios, obterSorteio 
 import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { Sorteio } from '../tipos';
-import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, umaVezSo } from '../util/discord';
+import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, umaVezSo, insistir, servidorPronto } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -19,6 +19,8 @@ import { mensagemDoPremio, mensagemDoResultado, mensagemDoSorteio, totalDePartic
 
 /** Olha os sorteios pelo menos a cada hora (e exatamente na hora do próximo fim). */
 const INTERVALO_MAXIMO = 60 * 60_000;
+/** Com o servidor fora do ar no Discord (ou sem o bot nele), o sorteio espera, e olho de novo depois desse tempo. */
+const ESPERAR_O_SERVIDOR = 60_000;
 /** Novas tentativas de contar o resultado no canal (perto de 6 horas ao todo). */
 const MAX_CONCLUIR = 16;
 /** Espera para juntar várias entradas numa edição só da mensagem do sorteio. */
@@ -49,7 +51,8 @@ export function reprogramarSorteios() {
 	let proximo = agora + INTERVALO_MAXIMO;
 	for (const s of listarSorteios()) {
 		const quando = proximoPasso(s);
-		if (quando !== null && !encerrando.has(s.id)) proximo = Math.min(proximo, quando);
+		if (quando === null || encerrando.has(s.id)) continue;
+		proximo = Math.min(proximo, servidorPronto(cliente, s.guildId) ? quando : Math.max(quando, agora + ESPERAR_O_SERVIDOR));
 	}
 	relogio = setTimeout(verificar, Math.max(proximo - agora + 50, 250));
 }
@@ -64,7 +67,7 @@ function verificar() {
 	const agora = Date.now();
 	for (const s of listarSorteios()) {
 		const quando = proximoPasso(s);
-		if (quando === null || quando > agora || encerrando.has(s.id)) continue;
+		if (quando === null || quando > agora || encerrando.has(s.id) || !servidorPronto(cliente, s.guildId)) continue;
 		const passo = s.status === 'ativo' ? encerrarSorteio(s.id) : retomarConclusao(s.id);
 		passo.catch((e) => console.error(`Erro ao encerrar o sorteio ${s.id}:`, e));
 	}
@@ -91,7 +94,7 @@ export function atualizarMensagemEmBreve(id: string, guild: Guild) {
 			atualizacoes.delete(id);
 			const s = obterSorteio(id);
 			if (s?.status === 'ativo') {
-				atualizarMensagem(s, guild).catch((e) => console.warn(`Não consegui atualizar o sorteio ${id}:`, e instanceof Error ? e.message : e));
+				atualizarMensagem(s, guild).catch((e) => console.warn(`Não consegui atualizar o sorteio ${id}:`, explicarErro(e)));
 			}
 		}, ESPERA_ATUALIZAR),
 	);
@@ -183,8 +186,8 @@ export async function encerrarSorteio(id: string): Promise<{ ok: true; ganhadore
 	const s = obterSorteio(id);
 	if (!s || s.status !== 'ativo') return { erro: 'esse sorteio não está acontecendo' };
 	if (encerrando.has(id)) return { erro: 'esse sorteio já está sendo encerrado' };
-	const guild = cliente?.guilds.cache.get(s.guildId);
-	if (!guild) return { erro: 'não estou mais nesse servidor' };
+	const guild = servidorPronto(cliente, s.guildId);
+	if (!guild) return { erro: 'não estou nesse servidor agora' };
 
 	encerrando.add(id);
 	try {
@@ -234,11 +237,15 @@ async function concluir(id: string, guild: Guild): Promise<void> {
 	const { anunciar: novos, outro } = s.aConcluir;
 	let falhou = false;
 	if (novos) {
-		await atualizarMensagem(s, guild).catch((e) => console.warn('Não consegui atualizar a mensagem do sorteio:', e instanceof Error ? e.message : e));
 		try {
+			// Primeiro a mensagem do sorteio: ela não pode ficar com o botão "Participar"
+			await insistir(() => atualizarMensagem(s, guild), 1).catch((e) => {
+				if (falhaPassageira(e)) throw e;
+				console.warn(`Não consegui atualizar a mensagem do sorteio ${id}:`, explicarErro(e));
+			});
 			await anunciar(s, guild, novos, outro);
 		} catch (e) {
-			console.warn('Não consegui anunciar o resultado do sorteio:', e instanceof Error ? e.message : e);
+			console.warn(`Não consegui anunciar o resultado do sorteio ${id}:`, explicarErro(e));
 			falhou = falhaPassageira(e);
 		}
 		if (!falhou) atualizarSorteio(id, (x) => (x.aConcluir ? (x.aConcluir.anunciar = null) : undefined));
@@ -264,12 +271,8 @@ async function concluir(id: string, guild: Guild): Promise<void> {
 async function retomarConclusao(id: string): Promise<void> {
 	const s = obterSorteio(id);
 	if (s?.status !== 'encerrado' || !s.aConcluir || encerrando.has(id)) return;
-	const guild = cliente?.guilds.cache.get(s.guildId);
-	if (!guild) {
-		// Fora do servidor não há para quem contar: olho de novo na próxima hora
-		atualizarSorteio(id, (x) => (x.aConcluir ? (x.aConcluir.ate = Date.now() + INTERVALO_MAXIMO) : undefined));
-		return;
-	}
+	const guild = servidorPronto(cliente, s.guildId);
+	if (!guild) return;
 	encerrando.add(id);
 	try {
 		await concluir(id, guild);

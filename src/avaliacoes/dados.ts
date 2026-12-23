@@ -128,6 +128,17 @@ export const padraoAvaliacoes = (): ConfigAvaliacoes => ({
 export const lerAvaliacoesDoServidor = (guildId: string) => lerModulo(guildId, MODULO_AVALIACOES, padraoAvaliacoes);
 export const salvarAvaliacoesDoServidor = (guildId: string, c: ConfigAvaliacoes) => salvarModulo(guildId, MODULO_AVALIACOES, c);
 
+/** Uma avaliação que não saiu em algum servidor: volta só nele, cada vez mais espaçada. */
+export interface AvaliacaoPendente {
+	id: string;
+	/** A posição na fila do webhook (é por ela que busco a avaliação de novo). */
+	seq?: number;
+	servidores: string[];
+	vezes: number;
+	/** Quando tentar de novo (ms). */
+	proxima: number;
+}
+
 export interface LeituraDasAvaliacoes {
 	/** A marca da chave pública da última leitura: com outra chave (outra loja), começo do zero. */
 	marca: string | null;
@@ -139,6 +150,7 @@ export interface LeituraDasAvaliacoes {
 	seqWebhook?: number | null;
 	/** O endereço da API da última leitura da fila: com outra API, começo do fim da fila. */
 	apiWebhook?: string | null;
+	pendentes?: AvaliacaoPendente[];
 }
 
-export const padraoLeituraDasAvaliacoes = (): LeituraDasAvaliacoes => ({ marca: null, ate: null, vistas: {}, seqWebhook: null, apiWebhook: null });
+export const padraoLeituraDasAvaliacoes = (): LeituraDasAvaliacoes => ({ marca: null, ate: null, vistas: {}, seqWebhook: null, apiWebhook: null, pendentes: [] });

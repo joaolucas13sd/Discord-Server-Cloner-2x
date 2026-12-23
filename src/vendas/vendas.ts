@@ -8,7 +8,7 @@ import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, lojaConfigurada, pedido
 import { temEstoque } from '../loja/itens';
 import { problemaDoCanalDosPosts } from '../loja/produtos';
 import { problemaDoCargoDeMembro, type ProblemaDoCargo } from '../membros/cargo';
-import { codigoDe, falhaPassageira, mandar, sumiu, umaVezSo } from '../util/discord';
+import { codigoDe, falhaPassageira, mandar, sumiu, umaVezSo, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario, naoRecebeDm } from '../util/membros';
 import { comTrava } from '../util/trava';
 import { canalDeTexto, container, separador, texto, trecho } from '../util/ui';
@@ -281,8 +281,8 @@ const conferidos = new Map<string, number>();
 export async function verificarAvisos(client: Client): Promise<number> {
 	let mandados = 0;
 	for (const guildId of servidoresComModulo(MODULO_AVISOS_DE_ESTOQUE)) {
-		const guild = client.guilds.cache.get(guildId);
-		if (!guild?.available) continue;
+		const guild = servidorPronto(client, guildId);
+		if (!guild) continue;
 		const agora = Date.now();
 		tirarAvisos(guildId, (a) => agora - a.em >= VALIDADE_DO_AVISO);
 		const cfg = lerVendas(guildId);
@@ -538,8 +538,8 @@ export async function rodadaDasVendas(client = cliente): Promise<void> {
 		for (const id of servidoresComModulo(MODULO_VENDAS)) {
 			const c = verModulo<ConfigVendas>(id, MODULO_VENDAS);
 			if (!c?.vitrine && !c?.posts?.length) continue;
-			const guild = client.guilds.cache.get(id);
-			if (!guild?.available) continue;
+			const guild = servidorPronto(client, id);
+			if (!guild) continue;
 			await atualizarServidor(guild).catch((e: unknown) => {
 				if (!(e instanceof ErroDaLoja)) console.warn(`Vendas em "${guild.name}": ${explicarErro(e)}`);
 			});

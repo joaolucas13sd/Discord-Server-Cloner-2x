@@ -4,7 +4,7 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { cargosDeMembro, ehSuporte, podeUsar } from '../permissoes';
 import { receberDaFila } from '../site/fila';
 import { problemaDoCanal } from '../util/canais';
-import { codigoDe, mandar, mensagemExiste, sumiu } from '../util/discord';
+import { codigoDe, mandar, mensagemExiste, sumiu, servidorPronto } from '../util/discord';
 import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type Interacao, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { apagarDadosVencidos, clienteDa, codigoDaEncomenda, ehSituacao, guardarEncomenda, lerDoSite, lerEncomendas, mudarEncomendas, servidoresComEncomendas, verEncomendas, type DadosDoCliente, type Encomenda, type Situacao } from './dados';
@@ -302,10 +302,11 @@ async function rodada(client: Client<true>) {
 	const limpar = Date.now() - limpezaEm >= HORA;
 	if (limpar) limpezaEm = Date.now();
 	for (const id of servidoresComEncomendas()) {
-		const guild = client.guilds.cache.get(id);
+		const guild = servidorPronto(client, id);
 		if (!guild) continue;
-		await postarEncomendas(guild);
-		if (limpar) await limparEncomendas(guild);
+		// Um servidor com problema não atrasa os outros
+		await postarEncomendas(guild).catch((e) => console.error(`Encomendas em "${guild.name}": ${explicarErro(e)}`));
+		if (limpar) await limparEncomendas(guild).catch((e) => console.error(`Limpeza das encomendas em "${guild.name}": ${explicarErro(e)}`));
 	}
 }
 

@@ -1,7 +1,9 @@
 import type { Client } from 'discord.js';
-import { buscarPedidoParaPontos, lojaConfigurada } from '../loja/ereemby';
+import { buscarPedidoParaPontos, lojaConfigurada, ErroDaLoja } from '../loja/ereemby';
 import { linkHttp, type Avaliacao } from '../loja/loja-publica';
 import { apiDoSite, pedirApiDoSite } from '../pontos/vinculos';
+import { falhaPassageira } from '../util/discord';
+import { buscarUsuario } from '../util/membros';
 
 /**
  * Feedbacks do site pelo webhook da Ereemby. A hospedagem do bot não recebe requisições de fora:
@@ -86,12 +88,12 @@ export async function autorDaAvaliacao(a: AvaliacaoDoWebhook, client: Client | u
 	let autor: { nome: string; avatar: string | null } | null = null;
 	try {
 		const pedido = await buscarPedidoParaPontos(a.pedidoId, true);
-		if (pedido?.discordId) {
-			const u = await client.users.fetch(pedido.discordId);
-			autor = { nome: u.globalName ?? u.username, avatar: u.displayAvatarURL({ extension: 'png', size: 128 }) };
-		}
-	} catch {
-		// Pedido não achado, chave sem customers:read ou usuário do Discord apagado: sem o nome
+		const u = pedido?.discordId ? await buscarUsuario(client, pedido.discordId) : null;
+		if (u) autor = { nome: u.globalName ?? u.username, avatar: u.displayAvatarURL({ extension: 'png', size: 128 }) };
+	} catch (e) {
+		// A loja ou o Discord não respondeu: sem o nome agora, mas pergunto de novo na próxima vez
+		if (falhaPassageira(e) || (e instanceof ErroDaLoja && (e.tipo === 'fora' || e.tipo === 'limite'))) return null;
+		// Pedido não achado ou chave sem customers:read: sem o nome
 	}
 	if (autores.size > 500) autores.clear();
 	autores.set(a.pedidoId, autor);

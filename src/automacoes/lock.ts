@@ -20,8 +20,9 @@ import { quemFez } from '../logs/autor';
 import { registrarEvento } from '../logs/registrar';
 import type { EstadoDoCanal, EstadoPermissao, RegraLock } from '../tipos';
 import { NOME_DA_PERMISSAO, nomesFaltando } from '../util/canais';
-import { apagarMensagem } from '../util/discord';
+import { apagarMensagem, esperaDaTentativa, falhaPassageira, insistir, servidorPronto } from '../util/discord';
 import { Tentativas } from '../util/tentativas';
+import { comTrava } from '../util/trava';
 import {
 	TIPOS_DE_CANAL,
 	botao,
@@ -171,12 +172,25 @@ async function avisar(canal: Canal, r: RegraLock, estado: EstadoDoCanal): Promis
 const estadoDaPermissao = (allow: boolean, deny: boolean): EstadoPermissao => (deny ? 'negado' : allow ? 'permitido' : 'neutro');
 const valorDaPermissao = (e: EstadoPermissao | undefined) => (e === 'permitido' ? true : e === 'negado' ? false : null);
 
-/** Fecha ou abre o canal agora e guarda como ficou. Devolve o erro, se não deu. */
-async function aplicar(guild: Guild, r: RegraLock, novo: EstadoDoCanal, motivo: string): Promise<string | null> {
+interface Falha {
+	motivo: string;
+	/** falta: o canal ou uma permissão; recusou: o Discord disse não; fora: ele não respondeu (tentar de novo pode dar certo). */
+	tipo: 'falta' | 'recusou' | 'fora';
+}
+
+/** Uma mudança por vez em cada horário: o clique e o relógio nunca mexem juntos no mesmo canal. */
+const naVez = <T>(regraId: string, fazer: () => Promise<T>) => comTrava(`lock:${regraId}`, fazer);
+const acharRegra = (guildId: string, id: string) => ler(guildId).regras.find((x) => x.id === id);
+
+/** Fecha ou abre o canal agora e guarda como ficou. Devolve o que deu errado, ou null. Sempre dentro de naVez. */
+async function aplicar(guild: Guild, r: RegraLock, novo: EstadoDoCanal, motivo: string, vezes?: number): Promise<Falha | null> {
 	const canal = canalDeTexto(guild, r.canalId);
 	const falta = faltaNoCanal(guild, canal);
-	if (!canal || falta.length) return falta.join(' · ');
+	if (!canal || falta.length) return { motivo: falta.join(' · '), tipo: 'falta' };
 	const everyone = guild.roles.everyone;
+	const mudarPermissoes = (enviar: boolean | null, topicos: boolean | null) =>
+		insistir(() => canal.permissionOverwrites.edit(everyone, { SendMessages: enviar, SendMessagesInThreads: topicos }, { reason: `Lock-Unlock: ${motivo}` }), vezes);
+	let aviso: string | null = null;
 	try {
 		if (novo === 'fechado') {
 			const atual = canal.permissionOverwrites.cache.get(everyone.id);
@@ -191,8 +205,8 @@ async function aplicar(guild: Guild, r: RegraLock, novo: EstadoDoCanal, motivo: 
 						}
 					: r.anterior;
 			// O aviso sai antes: depois de fechar, nem eu consigo enviar (a não ser que meu cargo tenha permissão no canal)
-			const aviso = r.avisar ? await avisar(canal, r, 'fechado') : null;
-			await canal.permissionOverwrites.edit(everyone, { SendMessages: false, SendMessagesInThreads: false }, { reason: `Lock-Unlock: ${motivo}` });
+			if (r.avisar) aviso = await avisar(canal, r, 'fechado');
+			await mudarPermissoes(false, false);
 			mudarRegra(guild.id, r.id, (x) => {
 				x.estado = 'fechado';
 				x.anterior = anterior;
@@ -200,23 +214,24 @@ async function aplicar(guild: Guild, r: RegraLock, novo: EstadoDoCanal, motivo: 
 				if (r.avisar) x.ultimoAvisoId = aviso;
 			});
 		} else {
-			await canal.permissionOverwrites.edit(
-				everyone,
-				{ SendMessages: valorDaPermissao(r.anterior?.enviar), SendMessagesInThreads: valorDaPermissao(r.anterior?.topicos) },
-				{ reason: `Lock-Unlock: ${motivo}` },
-			);
-			const aviso = r.avisar ? await avisar(canal, r, 'aberto') : null;
+			await mudarPermissoes(valorDaPermissao(r.anterior?.enviar), valorDaPermissao(r.anterior?.topicos));
+			const reaberto = r.avisar ? await avisar(canal, r, 'aberto') : null;
 			mudarRegra(guild.id, r.id, (x) => {
 				x.estado = 'aberto';
 				x.anterior = null;
 				x.ultimoErro = null;
-				if (r.avisar) x.ultimoAvisoId = aviso;
+				if (r.avisar) x.ultimoAvisoId = reaberto;
 			});
 		}
 		void registrarEvento(guild, `lock.${novo}`, { por: quemFez(), linhas: [['Canal', `${canal}`], ['Motivo', motivo]] });
 		return null;
 	} catch (e) {
-		return explicarErro(e);
+		// O canal não fechou: o aviso de "fechado" não pode ficar lá
+		if (aviso) {
+			await apagarMensagem(canal.client, canal.id, aviso).catch(() => {});
+			mudarRegra(guild.id, r.id, (x) => void (x.ultimoAvisoId = null));
+		}
+		return { motivo: explicarErro(e), tipo: falhaPassageira(e) ? 'fora' : 'recusou' };
 	}
 }
 
@@ -224,38 +239,41 @@ async function aplicar(guild: Guild, r: RegraLock, novo: EstadoDoCanal, motivo: 
 
 let relogio: NodeJS.Timeout | undefined;
 let cliente: Client<true> | undefined;
-const aplicando = new Set<string>();
+/** Horários que o relógio está conferindo agora: o próximo minuto não entra na fila atrás deles. */
+const conferindo = new Set<string>();
 
-/** Deixa a regra como o horário manda (e guarda o erro, se não der). */
-async function conferir(guild: Guild, r: RegraLock, agora = Date.now()) {
-	if (aplicando.has(r.id)) return;
-	let alvo: EstadoDoCanal = r.ativo ? estadoDesejado(r, agora) : 'aberto';
-	if (r.manual && agora >= r.manual.ate) {
-		mudarRegra(guild.id, r.id, (x) => (x.manual = null));
-		alvo = r.ativo ? estadoDesejado({ ...r, manual: null }, agora) : 'aberto';
-	}
-	if (alvo === r.estado) return;
-	aplicando.add(r.id);
-	try {
-		const erro = await aplicar(guild, r, alvo, alvo === 'fechado' ? 'horário de fechar' : 'horário de abrir');
-		if (erro) {
-			if (r.ultimoErro?.motivo !== erro) console.warn(`Lock-Unlock: não consegui ${alvo === 'fechado' ? 'fechar' : 'abrir'} um canal em "${guild.name}": ${erro.replaceAll('**', '')}`);
-			mudarRegra(guild.id, r.id, (x) => (x.ultimoErro = { em: agora, motivo: erro }));
-		}
-	} finally {
-		aplicando.delete(r.id);
-	}
-}
+/** Deixa o canal como o horário manda (e guarda o erro, se não der). */
+const conferir = (guild: Guild, id: string, agora = Date.now()) =>
+	naVez(id, async () => {
+		let r = acharRegra(guild.id, id);
+		if (r?.manual && agora >= r.manual.ate) r = mudarRegra(guild.id, id, (x) => (x.manual = null));
+		if (!r) return;
+		const alvo: EstadoDoCanal = r.ativo ? estadoDesejado(r, agora) : 'aberto';
+		if (alvo === r.estado) return;
+		const falha = await aplicar(guild, r, alvo, alvo === 'fechado' ? 'horário de fechar' : 'horário de abrir');
+		if (!falha) return;
+		if (r.ultimoErro?.motivo !== falha.motivo) console.warn(`Lock-Unlock: não consegui ${alvo === 'fechado' ? 'fechar' : 'abrir'} um canal em "${guild.name}": ${falha.motivo.replaceAll('**', '')}`);
+		// Uma permissão que falta não gasta pedidos: confiro todo minuto, e o canal muda assim que alguém resolver
+		const vezes = falha.tipo === 'falta' ? undefined : (r.ultimoErro?.vezes ?? 0) + 1;
+		mudarRegra(guild.id, id, (x) => (x.ultimoErro = { em: agora, motivo: falha.motivo, ...(vezes ? { vezes } : {}) }));
+	});
 
-function verificarTudo() {
-	if (!cliente) return;
-	const agora = Date.now();
+function verificarTudo(agora = Date.now()) {
 	for (const guildId of servidoresComModulo(MODULO)) {
-		const guild = cliente.guilds.cache.get(guildId);
+		const guild = servidorPronto(cliente, guildId);
 		if (!guild) continue;
-		for (const r of ler(guildId).regras) void conferir(guild, r, agora);
+		for (const r of ler(guildId).regras) {
+			// Quando o Discord falha, as tentativas vão se espaçando (até 30 minutos)
+			if (conferindo.has(r.id) || (r.ultimoErro?.vezes && agora < r.ultimoErro.em + esperaDaTentativa(r.ultimoErro.vezes) - 5_000)) continue;
+			conferindo.add(r.id);
+			conferir(guild, r.id, agora)
+				.catch((e) => console.warn(`Lock-Unlock: erro em "${guild.name}": ${explicarErro(e)}`))
+				.finally(() => conferindo.delete(r.id));
+		}
 	}
 }
+/** Para os testes. */
+export const _verificarLock = verificarTudo;
 
 /** Liga o relógio do Lock-Unlock: confere os canais no começo de cada minuto. */
 export function iniciarLock(client: Client<true>) {
@@ -393,8 +411,9 @@ async function tratarPainel(i: Componente) {
 		return i.showModal(modalRegra(i.guild, undefined, tentativas.pegar(i, 'nova')));
 	}
 	const id = i.isStringSelectMenu() && i.customId === ID.escolher ? i.values[0] : i.customId.split(':')[2];
+	const sumiu = `${icone('aviso')} Esse horário não existe mais.`;
 	const r = ler(i.guildId).regras.find((x) => x.id === id);
-	if (!r) return mostrar(i, painelLock(i.guild, `${icone('aviso')} Esse horário não existe mais.`));
+	if (!r) return mostrar(i, painelLock(i.guild, sumiu));
 	const acao = i.customId === ID.escolher ? ID.ver : `lock:${i.customId.split(':')[1]}`;
 
 	switch (acao) {
@@ -408,52 +427,69 @@ async function tratarPainel(i: Componente) {
 			const atual = mudarRegra(i.guildId, r.id, (x) => {
 				x.ativo = !x.ativo;
 				x.manual = null;
-			})!;
-			await conferir(i.guild, atual);
-			const depois = ler(i.guildId).regras.find((x) => x.id === r.id) ?? atual;
+			});
+			if (!atual) return mostrar(i, painelLock(i.guild, sumiu));
+			await conferir(i.guild, r.id);
+			const depois = acharRegra(i.guildId, r.id) ?? atual;
 			return mostrar(i, painelRegra(i.guild, depois, atual.ativo ? `${icone('play')} Horário ativado.` : `${icone('pausar')} Horário pausado. O canal fica aberto até você ativar de novo.`));
 		}
 		case ID.fechar:
 		case ID.abrir: {
 			await i.deferUpdate();
 			const estado: EstadoDoCanal = acao === ID.fechar ? 'fechado' : 'aberto';
-			const erro = await aplicar(i.guild, r, estado, `${estado === 'fechado' ? 'fechado' : 'aberto'} por ${i.user.tag}`);
-			if (!erro) {
-				mudarRegra(i.guildId, r.id, (x) => {
-					// Até a próxima mudança do horário, o canal fica como a pessoa deixou
-					x.manual = x.ativo ? { estado, ate: proximaMudanca(x, Date.now()).em } : null;
-				});
-			}
-			const depois = ler(i.guildId).regras.find((x) => x.id === r.id) ?? r;
+			const falha = await naVez(r.id, async () => {
+				const atual = acharRegra(i.guildId, r.id);
+				const falha = atual && (await aplicar(i.guild, atual, estado, `${estado === 'fechado' ? 'fechado' : 'aberto'} por ${i.user.tag}`, 1));
+				if (falha === null) {
+					mudarRegra(i.guildId, r.id, (x) => {
+						// Até a próxima mudança do horário, o canal fica como a pessoa deixou
+						x.manual = x.ativo ? { estado, ate: proximaMudanca(x, Date.now()).em } : null;
+					});
+				}
+				return falha;
+			});
+			const depois = acharRegra(i.guildId, r.id);
+			if (!depois) return mostrar(i, painelLock(i.guild, sumiu));
 			return mostrar(
 				i,
 				painelRegra(
 					i.guild,
 					depois,
-					erro ? `${icone('aviso')} Não consegui: ${erro}.` : estado === 'fechado' ? `${icone('cadeado')} Canal fechado.` : `${icone('cadeado_aberto')} Canal aberto.`,
+					falha ? `${icone('aviso')} Não consegui: ${falha.motivo}.` : estado === 'fechado' ? `${icone('cadeado')} Canal fechado.` : `${icone('cadeado_aberto')} Canal aberto.`,
 				),
 			);
 		}
 		case ID.apagar: {
 			await i.deferUpdate();
-			// Se eu tinha fechado o canal, abro antes de esquecer o horário
-			const erro = r.estado === 'fechado' ? await aplicar(i.guild, r, 'aberto', `horário apagado por ${i.user.tag}`) : null;
-			const d = ler(i.guildId);
-			d.regras = d.regras.filter((x) => x.id !== r.id);
-			salvar(i.guildId, d);
+			const falha = await naVez(r.id, async () => {
+				// Se eu tinha fechado o canal, abro antes de esquecer o horário
+				const atual = acharRegra(i.guildId, r.id);
+				const falha = atual?.estado === 'fechado' ? await aplicar(i.guild, atual, 'aberto', `horário apagado por ${i.user.tag}`, 1) : null;
+				// Com o Discord fora do ar, o canal ficaria fechado para sempre, sem ninguém para abrir
+				if (falha?.tipo === 'fora') return falha;
+				const d = ler(i.guildId);
+				d.regras = d.regras.filter((x) => x.id !== r.id);
+				salvar(i.guildId, d);
+				return falha;
+			});
+			if (falha?.tipo === 'fora') return mostrar(i, painelRegra(i.guild, acharRegra(i.guildId, r.id) ?? r, `${icone('aviso')} Não apaguei: o canal está fechado e não consegui abrir (${falha.motivo}). Tente de novo daqui a pouco.`));
 			return mostrar(
 				i,
-				painelLock(i.guild, erro ? `${icone('aviso')} Horário apagado, mas não consegui abrir o canal: ${erro}.` : `${icone('lixeira')} Horário apagado.`),
+				painelLock(i.guild, falha ? `${icone('aviso')} Horário apagado, mas não consegui abrir o canal: ${falha.motivo}.` : `${icone('lixeira')} Horário apagado.`),
 			);
 		}
 	}
 }
 
-/** Passa um horário para outro canal. Se o de antes estava fechado, abro ele primeiro. */
-async function trocarCanal(guild: Guild, regra: RegraLock, canalId: string) {
-	if (regra.estado === 'fechado') await aplicar(guild, regra, 'aberto', 'o horário mudou de canal');
-	return mudarRegra(guild.id, regra.id, (x) => Object.assign(x, { canalId, estado: 'aberto', anterior: null, ultimoAvisoId: null, manual: null, ultimoErro: null }));
-}
+/** Passa um horário para outro canal. Se o de antes estava fechado, abro ele primeiro. Devolve o que deu errado, ou null. */
+const trocarCanal = (guild: Guild, id: string, canalId: string): Promise<Falha | null> =>
+	naVez(id, async () => {
+		const regra = acharRegra(guild.id, id);
+		const falha = regra?.estado === 'fechado' ? await aplicar(guild, regra, 'aberto', 'o horário mudou de canal', 1) : null;
+		if (falha?.tipo === 'fora') return falha;
+		mudarRegra(guild.id, id, (x) => Object.assign(x, { canalId, estado: 'aberto', anterior: null, ultimoAvisoId: null, manual: null, ultimoErro: null }));
+		return null;
+	});
 
 /** Muda só o canal de um horário (Configurações → Canais). */
 export async function definirCanalDoLock(guild: Guild, regraId: string, canalId: string): Promise<string> {
@@ -461,9 +497,10 @@ export async function definirCanalDoLock(guild: Guild, regraId: string, canalId:
 	const atual = regras.find((x) => x.id === regraId);
 	if (!atual) return `${icone('aviso')} Esse horário não existe mais.`;
 	if (regras.some((x) => x.canalId === canalId && x.id !== regraId)) return `${icone('aviso')} <#${canalId}> já tem um horário: edite o que já existe.`;
-	const regra = await trocarCanal(guild, atual, canalId);
-	if (regra) await conferir(guild, regra);
-	const erro = ler(guild.id).regras.find((x) => x.id === regraId)?.ultimoErro?.motivo;
+	const falha = await trocarCanal(guild, regraId, canalId);
+	if (falha) return `${icone('aviso')} Não mudei: não consegui abrir <#${atual.canalId}> (${falha.motivo}). Tente de novo daqui a pouco.`;
+	await conferir(guild, regraId);
+	const erro = acharRegra(guild.id, regraId)?.ultimoErro?.motivo;
 	return erro ? `${icone('aviso')} Canal salvo, mas não consegui aplicar o horário: ${erro}.` : `${icone('sucesso')} O horário vale agora para <#${canalId}>.`;
 }
 
@@ -494,7 +531,10 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	await i.deferUpdate();
 	let regra: RegraLock;
 	if (atual) {
-		if (atual.canalId !== canal!.id) await trocarCanal(i.guild, atual, canal!.id);
+		if (atual.canalId !== canal!.id) {
+			const falha = await trocarCanal(i.guild, atual.id, canal!.id);
+			if (falha) return mostrar(i, painelRegra(i.guild, atual, `${icone('aviso')} Não salvei: não consegui abrir <#${atual.canalId}> (${falha.motivo}). Tente de novo daqui a pouco.`));
+		}
 		const mudou = mudarRegra(i.guildId, atual.id, (x) => Object.assign(x, { fecha: fecha!, abre: abre!, avisar: avisarNoCanal, manual: null, ultimoErro: null }));
 		if (!mudou) return mostrar(i, painelLock(i.guild, `${icone('aviso')} Esse horário não existe mais.`));
 		regra = mudou;
@@ -522,8 +562,8 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 		salvar(i.guildId, agora);
 	}
 	// Já deixa o canal como o horário manda (ex.: criou às 23:00 um horário que fecha às 22:00)
-	await conferir(i.guild, regra);
-	const depois = ler(i.guildId).regras.find((x) => x.id === regra.id) ?? regra;
+	await conferir(i.guild, regra.id);
+	const depois = acharRegra(i.guildId, regra.id) ?? regra;
 	return mostrar(i, painelRegra(i.guild, depois, `${icone('sucesso')} Horário salvo: fecha às ${formatarHorario(fecha!)} e abre às ${formatarHorario(abre!)}.`));
 }
 

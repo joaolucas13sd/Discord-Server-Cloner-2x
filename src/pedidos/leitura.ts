@@ -1,6 +1,7 @@
 import type { Client, Guild } from 'discord.js';
 import { problemaAoSalvar, salvarPendencias } from '../armazenamento';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
+import { servidorPronto } from '../util/discord';
 import { ErroDosPedidos, api } from './api';
 import { _zerarAvisos, postarAvisos } from './canal';
 import { conexaoDosPedidos, estaLigado, guardarEventos, premiosCuidam, receberNesteServidor, servidorDosPedidos } from './dados';
@@ -70,7 +71,7 @@ async function lerPaginas(guild: Guild) {
 /** Lê agora. Duas leituras nunca andam juntas. */
 export function lerPedidosDaLoja(client: Client<true>): Promise<void> {
 	lendo ??= (async () => {
-		const guild = client.guilds.cache.get(servidorDosPedidos() ?? '');
+		const guild = servidorPronto(client, servidorDosPedidos());
 		if (!conexaoDosPedidos() || !guild) return;
 		try {
 			await lerPaginas(guild);
@@ -96,8 +97,8 @@ export function lerPedidosDaLoja(client: Client<true>): Promise<void> {
 
 /** Uma volta do relógio: ler, postar o que falta e cuidar dos tickets. */
 export async function rodadaDosPedidos(client: Client<true>) {
-	const guild = client.guilds.cache.get(servidorDosPedidos() ?? '');
-	if (!guild?.available || !conexaoDosPedidos()) return;
+	const guild = servidorPronto(client, servidorDosPedidos());
+	if (!guild || !conexaoDosPedidos()) return;
 	if (Date.now() >= proxima) await lerPedidosDaLoja(client);
 	await postarAvisos(guild);
 	if (!falhas) await cuidarDosTickets(guild);

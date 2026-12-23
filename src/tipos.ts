@@ -473,7 +473,8 @@ export interface RegraLock {
 	/** Aberto ou fechado à mão até esse instante (ms): até lá o horário não vale. */
 	manual: { estado: EstadoDoCanal; ate: number } | null;
 	ultimoAvisoId: string | null;
-	ultimoErro: { em: number; motivo: string } | null;
+	/** `vezes`: quantas tentativas seguidas o Discord recusou ou não respondeu. */
+	ultimoErro: { em: number; motivo: string; vezes?: number } | null;
 }
 
 export interface ConfigFeedbacks {

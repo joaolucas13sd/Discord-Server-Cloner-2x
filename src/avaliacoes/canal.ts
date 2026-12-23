@@ -6,7 +6,7 @@ import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type TipoDeErro } from '../loja/ereemby';
 import { buscarAvaliacoes, buscarLojaPublica, linkHttp, lojaPublicaAgora, marcaDaChavePublica, temChavePublica, type Avaliacao } from '../loja/loja-publica';
 import { ENVIAR, permissoesFaltando, problemaDoCanal } from '../util/canais';
-import { codigoDe, mandar, sumiu } from '../util/discord';
+import { codigoDe, mandar, sumiu, servidorPronto, esperaDaTentativa } from '../util/discord';
 import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -20,6 +20,7 @@ import {
 	lerAvaliacoesDoServidor,
 	padraoLeituraDasAvaliacoes,
 	salvarAvaliacoesDoServidor,
+	type AvaliacaoPendente,
 	type ConfigAvaliacoes,
 	type LeituraDasAvaliacoes,
 } from './dados';
@@ -62,13 +63,11 @@ let olhando = false;
 /** Depois de um erro da loja, espero até esse instante para ler de novo (com a mesma chave). */
 let pausa: { ate: number; marca: string | null } | null = null;
 let ultimoAviso = '';
-/**
- * Avaliações que deram erro em algum servidor (o Discord falhou, ou falta permissão no canal): tento
- * de novo nas próximas rodadas, só nesses servidores, até MAX_TENTATIVAS vezes. Os outros servidores
- * não recebem de novo (cada um guarda as que já postou).
- */
-const comErro = new Map<string, { vezes: number; servidores: Set<string> }>();
-const MAX_TENTATIVAS = 3;
+/** Tentativas de postar uma avaliação que deu erro (o Discord falhou, ou falta permissão no canal), em cerca de uma hora e meia. */
+export const MAX_TENTATIVAS = 8;
+const MAX_PENDENTES = 100;
+/** Tentativas de passar as já postadas para o visual novo (depois disso, só pelo painel). */
+const TENTATIVAS_DO_VISUAL = 3;
 
 /** O último erro ao ler as avaliações, com a marca da chave que deu o erro. */
 export let erroDaLeitura: { tipo: TipoDeErro; motivo: string; em: number; marca: string | null } | null = null;
@@ -100,6 +99,7 @@ function semear(l: LeituraDasAvaliacoes, lista: Avaliacao[], agora: number) {
 	l.vistas = {};
 	for (const a of lista) l.vistas[a.id] = a.criadaEm;
 	l.marca = marcaDaChavePublica();
+	l.pendentes = [];
 	l.ate = agora;
 }
 
@@ -199,8 +199,6 @@ function lembrarMensagem(cfg: ConfigAvaliacoes, id: string, canalId: string, men
 	cfg.mensagens = Object.fromEntries([...Object.entries(outras), [id, { canalId, mensagemId }] as const].slice(-MAX_MENSAGENS_GUARDADAS));
 }
 
-/** A mensagem ou o canal não existem mais. */
-
 /**
  * Passa as últimas avaliações já postadas aqui (até MAX_ULTIMAS) para o visual de agora: a arte (a
  * imagem antiga sai), os textos, a cor e o botão. As que saíram antes de eu guardar o id da mensagem são procuradas entre as
@@ -255,7 +253,7 @@ export async function atualizarPostadas(guild: Guild): Promise<{ atualizadas: nu
 	});
 }
 
-/** Tentativas de passar as já postadas para o visual novo, por servidor (depois disso, só pelo painel). */
+/** Quantas vezes já tentei passar as postadas de cada servidor para o visual novo. */
 const tentativasDoVisual = new Map<string, number>();
 
 /** Uma vez, depois que o visual de fábrica muda: as últimas já postadas ganham o visual de agora. */
@@ -263,7 +261,7 @@ async function atualizarAsAntigas(ligados: Guild[]) {
 	for (const guild of ligados) {
 		const cfg = lerAvaliacoesDoServidor(guild.id);
 		const vezes = tentativasDoVisual.get(guild.id) ?? 0;
-		if (!cfg.ids.length || cfg.postadasNaVersao === VERSAO_DO_VISUAL || vezes >= MAX_TENTATIVAS) continue;
+		if (!cfg.ids.length || cfg.postadasNaVersao === VERSAO_DO_VISUAL || vezes >= TENTATIVAS_DO_VISUAL) continue;
 		tentativasDoVisual.set(guild.id, vezes + 1);
 		try {
 			const r = await atualizarPostadas(guild);
@@ -275,13 +273,20 @@ async function atualizarAsAntigas(ligados: Guild[]) {
 	}
 }
 
+interface Ligados {
+	prontos: Guild[];
+	/** Os que estão fora do ar no Discord agora: a avaliação fica guardada para eles. */
+	foraDoAr: string[];
+}
+
 /** Os servidores com os feedbacks do site ligados. */
-function servidoresLigados(client: Client): Guild[] {
-	return servidoresComModulo(MODULO_AVALIACOES).flatMap((id) => {
+function servidoresLigados(client: Client): Ligados {
+	const ids = servidoresComModulo(MODULO_AVALIACOES).filter((id) => {
 		const c = verModulo<ConfigAvaliacoes>(id, MODULO_AVALIACOES);
-		const guild = c?.ativo && c.canalId ? client.guilds.cache.get(id) : undefined;
-		return guild?.available ? [guild] : [];
+		return c?.ativo && c.canalId && client.guilds.cache.has(id);
 	});
+	const prontos = ids.flatMap((id) => servidorPronto(client, id) ?? []);
+	return { prontos, foraDoAr: ids.filter((id) => !prontos.some((g) => g.id === id)) };
 }
 
 /** Lê as avaliações novas e posta cada uma nos servidores ligados. Devolve quantas foram tratadas. */
@@ -293,10 +298,10 @@ export async function verificarAvaliacoes(client = cliente): Promise<number> {
 	// Com outra chave (trocada no painel ou no .env), tento de novo na hora
 	if (pausa && Date.now() < pausa.ate && pausa.marca === marca) return 0;
 	const ligados = servidoresLigados(client);
-	if (!ligados.length) return 0;
+	if (!ligados.prontos.length) return 0;
 	olhando = true;
 	try {
-		await atualizarAsAntigas(ligados);
+		await atualizarAsAntigas(ligados.prontos);
 		if (fonte === 'webhook') return await verificarPeloWebhook(client, ligados, marca);
 		const agora = Date.now();
 		let lista: Avaliacao[];
@@ -320,8 +325,11 @@ export async function verificarAvaliacoes(client = cliente): Promise<number> {
 			salvarLeitura(leitura);
 			return 0;
 		}
-		const novas = lista.filter((a) => !Object.hasOwn(leitura.vistas, a.id)).sort((x, y) => x.criadaEm - y.criadaEm);
-		const agoraVai = novas.slice(0, MAX_POR_VEZ);
+		// Uma pendente que não está mais na lista foi apagada (ou é velha demais)
+		leitura.pendentes = (leitura.pendentes ?? []).filter((p) => p.seq || lista.some((a) => a.id === p.id));
+		const pendentes = new Map(leitura.pendentes.map((p) => [p.id, p]));
+		const daVez = (a: Avaliacao) => (pendentes.has(a.id) ? pendentes.get(a.id)!.proxima <= agora : !Object.hasOwn(leitura.vistas, a.id));
+		const agoraVai = lista.filter(daVez).sort((x, y) => x.criadaEm - y.criadaEm).slice(0, MAX_POR_VEZ);
 		if (agoraVai.length) {
 			const ctx = await contextoDasAvaliacoes();
 			// Sem o catálogo, as novas esperam a próxima rodada (continuam sem ser vistas)
@@ -330,16 +338,10 @@ export async function verificarAvaliacoes(client = cliente): Promise<number> {
 				return 0;
 			}
 			for (const a of agoraVai) {
-				const antes = comErro.get(a.id);
-				const deramErro = await postarNosLigados(ligados, a, ctx, antes?.servidores);
-				const vezes = (antes?.vezes ?? 0) + 1;
-				if (deramErro.size && vezes < MAX_TENTATIVAS) comErro.set(a.id, { vezes, servidores: deramErro });
-				else {
-					comErro.delete(a.id);
-					// Guardado a cada uma: se eu reiniciar no meio, as que já saíram não saem de novo
-					leitura.vistas[a.id] = a.criadaEm;
-					salvarLeitura(leitura);
-				}
+				await tratar(ligados, a, ctx, leitura, pendentes.get(a.id));
+				// Guardado a cada uma: se eu reiniciar no meio, as que já saíram não saem de novo
+				leitura.vistas[a.id] = a.criadaEm;
+				salvarLeitura(leitura);
 			}
 		}
 		leitura.ate = agora;
@@ -351,21 +353,50 @@ export async function verificarAvaliacoes(client = cliente): Promise<number> {
 	}
 }
 
-/** Posta a avaliação nos servidores ligados; devolve os servidores que deram erro. */
-async function postarNosLigados(ligados: Guild[], a: Avaliacao, ctx: ContextoDaAvaliacao, so?: Set<string>): Promise<Set<string>> {
-	const deramErro = new Set<string>();
-	for (const guild of so ? ligados.filter((g) => so.has(g.id)) : ligados) {
+/**
+ * Posta a avaliação nos servidores ligados. O servidor que deu erro (ou está fora do ar) fica guardado, e ela volta
+ * só nele: os outros não recebem de novo, e as avaliações seguintes não esperam por ela.
+ */
+async function tratar(ligados: Ligados, a: Avaliacao, ctx: ContextoDaAvaliacao, leitura: LeituraDasAvaliacoes, antes?: AvaliacaoPendente) {
+	const servidores = await postarNosLigados(ligados, a, ctx, antes?.servidores);
+	const vezes = (antes?.vezes ?? 0) + 1;
+	const outras = (leitura.pendentes ?? []).filter((p) => p.id !== a.id);
+	leitura.pendentes = outras;
+	if (!servidores.length) return;
+	if (vezes < MAX_TENTATIVAS) {
+		leitura.pendentes = [...outras, { id: a.id, ...('seq' in a ? { seq: a.seq as number } : {}), servidores, vezes, proxima: Date.now() + esperaDaTentativa(vezes) }].slice(-MAX_PENDENTES);
+		return;
+	}
+	for (const guild of ligados.prontos.filter((g) => servidores.includes(g.id))) {
+		naoPostada(guild, a, `tentei ${MAX_TENTATIVAS} vezes e não consegui: ${lerAvaliacoesDoServidor(guild.id).ultimoErro?.motivo ?? 'o Discord recusou'}`);
+	}
+}
+
+/** Um canal novo ou uma permissão que alguém arrumou: as que esperavam neste servidor vão na próxima rodada. */
+export function apressarPendentes(guildId: string) {
+	const leitura = lerLeitura();
+	const daqui = (leitura.pendentes ?? []).filter((p) => p.servidores.includes(guildId));
+	if (!daqui.length) return;
+	for (const p of daqui) p.proxima = 0;
+	salvarLeitura(leitura);
+}
+
+const naoPostada = (guild: Guild, a: Avaliacao, motivo: string) =>
+	void registrarEvento(guild, 'avaliacoes.fora', { cor: COR_DO_LOG.atencao, linhas: [['Nota', `${a.nota} de 5`], ['Comentário', escrito(a.comentario)], ['Motivo', motivo]] });
+
+/** Devolve os servidores que ainda precisam receber: deram erro ou estão fora do ar. */
+async function postarNosLigados(ligados: Ligados, a: Avaliacao, ctx: ContextoDaAvaliacao, so?: readonly string[]): Promise<string[]> {
+	const faltam = ligados.foraDoAr.filter((id) => !so || so.includes(id));
+	for (const guild of so ? ligados.prontos.filter((g) => so.includes(g.id)) : ligados.prontos) {
 		const r = await comTrava(trava(guild.id), () => postarNoServidor(guild, a, ctx)).catch((e: unknown): ResultadoDoPost => {
 			console.warn(`Feedbacks do site em "${guild.name}": ${explicarErro(e)}`);
 			return 'erro';
 		});
-		if (r === 'erro') deramErro.add(guild.id);
-		if (r === 'filtrada' || r === 'de_fora') {
-			const motivo = r === 'filtrada' ? 'não passou nos filtros (nota mínima ou sem comentário)' : 'o produto não pode ser divulgado pelas regras do Discord';
-			void registrarEvento(guild, 'avaliacoes.fora', { cor: COR_DO_LOG.atencao, linhas: [['Nota', `${a.nota} de 5`], ['Comentário', escrito(a.comentario)], ['Motivo', motivo]] });
-		}
+		if (r === 'erro') faltam.push(guild.id);
+		if (r === 'filtrada') naoPostada(guild, a, 'não passou nos filtros (nota mínima ou sem comentário)');
+		if (r === 'de_fora') naoPostada(guild, a, 'o produto não pode ser divulgado pelas regras do Discord');
 	}
-	return deramErro;
+	return faltam;
 }
 
 /** Com o nome e a foto de quem avaliou (pelo Discord ligado na conta da loja), quando der. */
@@ -378,7 +409,7 @@ async function comAutor(a: AvaliacaoDoWebhook, client: Client | undefined): Prom
  * outra API) começo do fim da fila: as que já estavam lá não são postadas. Só as aprovadas vão para o
  * Discord (as que a Ereemby não publica sozinha esperam aprovação, e a aprovação não gera evento).
  */
-async function verificarPeloWebhook(client: Client, ligados: Guild[], marca: string | null): Promise<number> {
+async function verificarPeloWebhook(client: Client, ligados: Ligados, marca: string | null): Promise<number> {
 	const api = apiDoSite()!;
 	const agora = Date.now();
 	const leitura = lerLeitura();
@@ -397,12 +428,28 @@ async function verificarPeloWebhook(client: Client, ligados: Guild[], marca: str
 		// Primeira vez, ou a fila da API recomeçou (banco novo): começo do fim
 		leitura.seqWebhook = r.ultimo;
 		leitura.apiWebhook = api.url;
+		leitura.pendentes = [];
 		leitura.ate = agora;
 		salvarLeitura(leitura);
 		return 0;
 	}
 	let tratadas = 0;
 	let ctx: ContextoDaAvaliacao | null = null;
+	// Primeiro as que deram erro e já podem tentar de novo
+	for (const p of (leitura.pendentes ?? []).filter((x) => x.seq && x.proxima <= agora).slice(0, MAX_POR_VEZ)) {
+		ctx ??= await contextoDasAvaliacoes();
+		if (!ctx.catalogo) break;
+		let item: AvaliacaoDoWebhook | undefined;
+		try {
+			item = (await buscarDoWebhook({ depois: p.seq! - 1, limite: 1 })).itens.find((x) => x.seq === p.seq);
+		} catch {
+			break;
+		}
+		if (item) await tratar(ligados, await comAutor(item, client), ctx, leitura, p);
+		else leitura.pendentes = leitura.pendentes!.filter((x) => x.id !== p.id);
+		salvarLeitura(leitura);
+		tratadas++;
+	}
 	for (const item of r.itens) {
 		if (item.seq <= leitura.seqWebhook!) continue;
 		const vale = item.aprovada && item.criadaEm >= agora - MAX_IDADE;
@@ -414,17 +461,8 @@ async function verificarPeloWebhook(client: Client, ligados: Guild[], marca: str
 				erroDaLeitura = { tipo: 'fora', motivo: SEM_CATALOGO, em: agora, marca };
 				break;
 			}
-			const a = await comAutor(item, client);
-			const antes = comErro.get(a.id);
-			const deramErro = await postarNosLigados(ligados, a, ctx, antes?.servidores);
+			await tratar(ligados, await comAutor(item, client), ctx, leitura);
 			tratadas++;
-			const vezes = (antes?.vezes ?? 0) + 1;
-			if (deramErro.size && vezes < MAX_TENTATIVAS) {
-				// Tento de novo na próxima rodada, só nos servidores que deram erro (a fila para aqui)
-				comErro.set(a.id, { vezes, servidores: deramErro });
-				break;
-			}
-			comErro.delete(a.id);
 		}
 		// Guardado a cada uma: se eu reiniciar no meio, as que já saíram não saem de novo
 		leitura.seqWebhook = item.seq;
@@ -476,6 +514,7 @@ export async function ligarAvaliacoes(guildId: string, ligar: boolean): Promise<
 		erroDaLeitura = null;
 	}
 	const c = lerAvaliacoesDoServidor(guildId);
+	if (ligar) apressarPendentes(guildId);
 	c.ativo = ligar;
 	c.desde = ligar ? Date.now() : null;
 	c.ultimoErro = null;
@@ -537,18 +576,18 @@ export function situacaoDosFeedbacks(guild: Guild): string {
 	return `${icone('cor_verde')} ligado${canal ? ` em ${canal}` : ''}${problema ? ` · ${icone('aviso')} com problema` : ''}`;
 }
 
-/** Para os testes: esquece a espera depois de um erro da loja e as tentativas que faltam. */
+/** Para os testes: esquece a espera depois de um erro da loja e as tentativas de mudar o visual. */
 export function _esquecerPausa() {
 	pausa = null;
-	comErro.clear();
 	tentativasDoVisual.clear();
 }
 
 export function iniciarAvaliacoes(client: Client<true>) {
 	pararAvaliacoes();
 	cliente = client;
-	primeira = setTimeout(() => void verificarAvaliacoes(), PRIMEIRA_OLHADA);
-	relogio = setInterval(() => void verificarAvaliacoes(), OLHAR_A_CADA);
+	const olhar = () => void verificarAvaliacoes().catch((e) => console.error('Feedbacks do site: erro na rodada:', e));
+	primeira = setTimeout(olhar, PRIMEIRA_OLHADA);
+	relogio = setInterval(olhar, OLHAR_A_CADA);
 }
 
 export function pararAvaliacoes() {

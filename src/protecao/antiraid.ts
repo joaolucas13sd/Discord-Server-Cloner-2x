@@ -162,6 +162,7 @@ async function contar(guild: Guild, c: Readonly<ConfigAntiRaid>, executorId: str
 	if (membro && ehImune(membro, c)) return;
 	const chavePunido = `${guild.id}:${executorId}`;
 	if (agora - (punidos.get(chavePunido) ?? 0) < MINUTO) return;
+	if (punidos.size > 200) for (const [k, em] of punidos) if (agora - em >= MINUTO) punidos.delete(k);
 	// Sem saber quem é, ainda não puni: a próxima ação dessa pessoa tenta de novo
 	if (membro !== undefined) punidos.set(chavePunido, agora);
 	const resultado = await punirExecutor(guild, c, membro, `Anti-Raid: ${PROTECOES[tipo].nome} acima do limite`);

@@ -153,11 +153,32 @@ const recusou = (q: Quem, v: Vinculo, motivo: string) =>
 
 const dormir = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms).unref());
 
+/** As mensagens com um código na tela, e o relógio que vai esconder cada um. */
+const naTela = new Map<string, NodeJS.Timeout>();
+function saiuDaTela(mensagemId: string) {
+	clearTimeout(naTela.get(mensagemId));
+	naTela.delete(mensagemId);
+}
+
 /** Mostra uma tela só para quem clicou: na mensagem que já é dele, ou numa nova. */
 async function mostrarSo(i: Componente, p: Painel) {
+	// Se havia um código nesta mensagem, ele sai da tela agora: o relógio dele não pode esconder o que vier depois
+	saiuDaTela(i.message.id);
 	if (i.deferred || i.replied) await i.editReply({ ...p, flags: FLAGS_PAINEL });
 	else if (i.message.flags.has(MessageFlags.Ephemeral)) await i.update({ ...p, flags: FLAGS_PAINEL });
 	else await i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
+}
+
+/** Mostra o código (a tela "Estamos verificando" já está lá) e marca a hora de esconder. */
+async function mostrarCodigo(i: Componente, p: Painel, v: Vinculo, some: number) {
+	const { id } = await i.editReply({ ...p, flags: FLAGS_PAINEL });
+	saiuDaTela(id);
+	const relogio = setTimeout(() => {
+		naTela.delete(id);
+		void i.editReply({ ...telaEscondido(v), flags: FLAGS_PAINEL }).catch(() => {});
+	}, Math.max(1000, some - Date.now()));
+	relogio.unref();
+	naTela.set(id, relogio);
 }
 
 async function procurar(i: Componente, q: Quem, v: Vinculo) {
@@ -218,8 +239,7 @@ async function procurar(i: Componente, q: Quem, v: Vinculo) {
 		const c = pegarCodigo(guildId, v.contaId, { id: q.clienteId, pedidoId: v.pedidoId }, desde, { repetir: true });
 		if (!c) return await mostrarSo(i, telaNaoChegou(servico, v));
 		const some = Math.min(c.venceEm, Date.now() + MOSTRAR_POR);
-		await mostrarSo(i, telaDoCodigo(servico, c, v, some));
-		setTimeout(() => void mostrarSo(i, telaEscondido(v)).catch(() => {}), Math.max(1000, some - Date.now())).unref();
+		await mostrarCodigo(i, telaDoCodigo(servico, c, v, some), v, some);
 		if (!c.repetido) {
 			void registrarEvento(q.guild, 'emails.entregue', {
 				cor: COR_DO_LOG.bom,
@@ -321,4 +341,5 @@ export function _esquecerEntregas() {
 	buscas.clear();
 	procurando.clear();
 	convidados.clear();
+	for (const id of naTela.keys()) saiuDaTela(id);
 }

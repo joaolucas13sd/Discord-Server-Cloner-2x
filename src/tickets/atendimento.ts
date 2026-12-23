@@ -23,7 +23,7 @@ import { iaConfigurada } from '../ia/provedor';
 import { mandarAoLog, registraEvento } from '../logs/registrar';
 import { dentroDoLimiteDiario, verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
-import { buscarCanal, insistir, mensagemExiste, falhaPassageira } from '../util/discord';
+import { buscarCanal, insistir, mensagemExiste, falhaPassageira, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -796,8 +796,8 @@ export function iniciarRelogioDosTickets(client: Client<true>) {
 	limparTicketsSumidos(client);
 	// Canais que ficaram para apagar quando o bot desligou
 	for (const id of servidoresComTickets()) {
-		const guild = client.guilds.cache.get(id);
-		if (guild?.available) void apagarCanaisFechados(guild).catch((e) => console.warn('Erro ao apagar os canais dos tickets fechados:', explicarErro(e)));
+		const guild = servidorPronto(client, id);
+		if (guild) void apagarCanaisFechados(guild).catch((e) => console.warn('Erro ao apagar os canais dos tickets fechados:', explicarErro(e)));
 	}
 	relogio = setInterval(() => void conferirTickets(client).catch((e) => console.warn('Erro ao conferir os tickets:', explicarErro(e))), A_CADA);
 }
@@ -810,10 +810,10 @@ export function pararRelogioDosTickets() {
 /** Tickets cujo canal foi apagado com o bot desligado: saem da lista. */
 export function limparTicketsSumidos(client: Client<true>) {
 	for (const guildId of servidoresComTickets()) {
-		const guild = client.guilds.cache.get(guildId);
-		const d = verTickets(guildId);
 		// Com o servidor fora do ar no Discord, a lista de canais vem vazia: nada foi apagado de verdade
-		if (!guild?.available || !guild.channels.cache.size || !d) continue;
+		const guild = servidorPronto(client, guildId);
+		const d = verTickets(guildId);
+		if (!guild?.channels.cache.size || !d) continue;
 		const sumidos = Object.keys(d.abertos).filter((id) => !guild.channels.cache.has(id));
 		if (!sumidos.length) continue;
 		const atual = lerTickets(guildId);
@@ -825,7 +825,7 @@ export function limparTicketsSumidos(client: Client<true>) {
 /** Fecha os tickets em que o cliente sumiu (depois de avisar) e lembra a equipe dos esquecidos. */
 export async function conferirTickets(client: Client<true> = cliente!, agora = Date.now()) {
 	for (const guildId of servidoresComTickets()) {
-		const guild = client.guilds.cache.get(guildId);
+		const guild = servidorPronto(client, guildId);
 		const d = verTickets(guildId);
 		if (!guild || !d) continue;
 		// Um ticket com problema não impede os outros

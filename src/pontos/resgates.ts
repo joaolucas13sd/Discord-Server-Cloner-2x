@@ -20,7 +20,7 @@ import { icone } from '../emojis';
 import { estado as estadoDoBot } from '../estado';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
 import { cargosDeAdmin, cargosDeSuporte, ehAdminDoBot, ehSuporte, podeUsar } from '../permissoes';
-import { buscarCanal, codigoDe, esperaDaTentativa, falhaPassageira, insistir, mandar, umaVezSo } from '../util/discord';
+import { buscarCanal, codigoDe, esperaDaTentativa, falhaPassageira, insistir, mandar, umaVezSo, servidorPronto } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { botao, campo, canalDeTexto, container, linha, rotulo, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import {
@@ -709,7 +709,7 @@ export async function tratarBotaoDaEquipe(i: ButtonInteraction<'cached'> | Modal
 
 /** Termina a entrega (ou abre o atendimento) de um resgate parado, e conta para o cliente se ele andou. */
 async function retomar(client: Client<true>, x: Resgate, cor: number): Promise<void> {
-	const guild = client.guilds.cache.get(x.guildId);
+	const guild = servidorPronto(client, x.guildId);
 	if (!guild) return;
 	try {
 		if (x.status === 'processando') {
@@ -767,7 +767,8 @@ export async function tirarCargosVencidos(client: Client<true>): Promise<number>
 	const vencidos = pontos().cargosTemporarios.filter((c) => c.expiraEm <= agora);
 	let tirados = 0;
 	for (const c of vencidos) {
-		const guild = client.guilds.cache.get(c.guildId);
+		// Com o servidor fora do ar, o cargo pareceria apagado
+		const guild = servidorPronto(client, c.guildId);
 		if (!guild) {
 			if (agora - c.expiraEm <= ESPERAR_O_SERVIDOR) continue;
 		} else {

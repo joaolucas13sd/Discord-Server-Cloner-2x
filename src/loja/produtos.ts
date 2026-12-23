@@ -14,7 +14,7 @@ import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { ConfigJogos, ConfigOutros, ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
-import { codigoDe, mandar, recusado, sumiu } from '../util/discord';
+import { codigoDe, mandar, recusado, sumiu, servidorPronto } from '../util/discord';
 import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -567,8 +567,8 @@ export async function verificarProdutos(client = cliente): Promise<void> {
 		}
 		const loja = await nomeDaLoja();
 		for (const id of servidores) {
-			const guild = client.guilds.cache.get(id);
-			if (!guild?.available) continue;
+			const guild = servidorPronto(client, id);
+			if (!guild) continue;
 			await comTrava(id, () => olharServidor(guild, cat, loja)).catch((e) => console.error(`Erro nos posts de produtos em "${guild.name}":`, e));
 		}
 	} finally {

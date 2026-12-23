@@ -3,6 +3,7 @@ import { lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../arma
 import { icone } from '../emojis';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { ID_PROTECAO } from '../protecao/ids';
+import { servidorPronto } from '../util/discord';
 import {
 	COR_PERIGO,
 	FLAGS_PAINEL,
@@ -377,8 +378,8 @@ async function backupsAutomaticos(client: Client<true>) {
 	try {
 		for (const id of servidoresComModulo(MODULO)) {
 			if (!verModulo<ConfigBackup>(id, MODULO)?.automatico) continue;
-			const guild = client.guilds.cache.get(id);
-			if (!guild?.available) continue;
+			const guild = servidorPronto(client, id);
+			if (!guild) continue;
 			const r = resumoDoBackup(id);
 			if (r && Date.now() - r.feitoEm < DIA) continue;
 			try {

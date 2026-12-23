@@ -9,7 +9,7 @@ import { buscarCatalogo, disponivel, formatarPreco, lojaConfigurada, type Catalo
 import { podeUsar } from '../permissoes';
 import type { CampoSorteavel, ConfigSorteioDiario, ProdutoSorteavel, Sorteio } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
-import { insistir, mandar } from '../util/discord';
+import { insistir, mandar, servidorPronto } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { botao, canalDeTexto, container, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -622,26 +622,29 @@ export async function verificarDiario(agora = Date.now()) {
 	verificando = true;
 	try {
 		for (const guildId of servidoresComModulo(MODULO_DIARIO)) {
-			const c = lerDiario(guildId);
-			const guild = cliente?.guilds.cache.get(guildId);
-			if (!guild || !horaDeSortear(c, agora) || sorteando.has(guildId)) continue;
-			const dia = diaDe(agora);
-			const t = tentativas.get(guildId);
-			if (t && t.dia === dia && (t.n >= MAX_TENTATIVAS || agora < t.proxima)) continue;
-			const r = await sortearDoDia(guild, { agora });
-			if (!('erro' in r)) {
-				tentativas.delete(guildId);
-				continue;
-			}
-			const n = t?.dia === dia ? t.n + 1 : 1;
-			tentativas.set(guildId, { dia, n, proxima: agora + ESPERA_NOVA_TENTATIVA });
-			console.warn(`Sorteio diário em "${guild.name}" não saiu (tentativa ${n}/${MAX_TENTATIVAS}): ${r.erro}.`);
-			if (n >= MAX_TENTATIVAS) void registrarEvento(guild, 'sorteios.diario_erro', { cor: COR_DO_LOG.ruim, linhas: [['Motivo', r.erro], ['Tentativas', n]] });
-			if (n >= MAX_TENTATIVAS) await avisarFalha(guild, r.erro).catch(() => {});
+			// Com o servidor fora do ar, o sorteio espera sem gastar uma tentativa
+			const guild = servidorPronto(cliente, guildId);
+			if (guild) await conferirServidor(guild, agora).catch((e) => console.error(`Erro no sorteio diário de "${guild.name}":`, e));
 		}
-	} catch (e) {
-		console.error('Erro no sorteio diário:', e);
 	} finally {
 		verificando = false;
 	}
+}
+
+async function conferirServidor(guild: Guild, agora: number) {
+	if (!horaDeSortear(lerDiario(guild.id), agora) || sorteando.has(guild.id)) return;
+	const dia = diaDe(agora);
+	const t = tentativas.get(guild.id);
+	if (t && t.dia === dia && (t.n >= MAX_TENTATIVAS || agora < t.proxima)) return;
+	const r = await sortearDoDia(guild, { agora }).catch((e: unknown) => {
+		console.error(`Erro no sorteio diário de "${guild.name}":`, e);
+		return { erro: explicarErro(e) };
+	});
+	if (!('erro' in r)) return void tentativas.delete(guild.id);
+	const n = t?.dia === dia ? t.n + 1 : 1;
+	tentativas.set(guild.id, { dia, n, proxima: agora + ESPERA_NOVA_TENTATIVA });
+	console.warn(`Sorteio diário em "${guild.name}" não saiu (tentativa ${n}/${MAX_TENTATIVAS}): ${r.erro}.`);
+	if (n < MAX_TENTATIVAS) return;
+	void registrarEvento(guild, 'sorteios.diario_erro', { cor: COR_DO_LOG.ruim, linhas: [['Motivo', r.erro], ['Tentativas', n]] });
+	await avisarFalha(guild, r.erro).catch((e) => console.warn(`Sorteio diário em "${guild.name}": não consegui avisar na DM: ${explicarErro(e)}`));
 }

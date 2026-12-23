@@ -40,8 +40,11 @@ function rodar(nome) {
 			clearTimeout(relogio);
 			fs.rmSync(pasta, { recursive: true, force: true });
 			const linhas = saida.trimEnd().split('\n');
-			const certo = codigo === 0;
-			console.log(`${certo ? '✅' : '❌'} ${linhas.at(-1)} (${((Date.now() - inicio) / 1000).toFixed(1)} s)`);
+			// O resumo pode não ser a última linha: os avisos do bot saem por outro caminho
+			const resumo = linhas.findLast((l) => /\d+ conferências/.test(l));
+			// Sem o resumo, ela parou no meio: não vale como certa, mesmo que o código diga que sim
+			const certo = codigo === 0 && !!resumo;
+			console.log(`${certo ? '✅' : '❌'} ${resumo ?? `${nome}: parou no meio`} (${((Date.now() - inicio) / 1000).toFixed(1)} s)`);
 			if (!certo) {
 				// As falhas, cada uma com a linha que explica
 				linhas.forEach((l, k) => {
