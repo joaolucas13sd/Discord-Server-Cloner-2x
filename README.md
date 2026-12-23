@@ -54,12 +54,18 @@ Só ficam fora os canais e cargos de uma vez só (o canal de um anúncio, de um 
 Escolher um cargo que o bot dá às pessoas pede a permissão **Gerenciar cargos** do Discord, e o cargo precisa estar abaixo do seu. O bot não dá cargos de integração nem com permissões de moderação.
 
 ### Canais
-Os canais de cada módulo e os canais dos registros. Ao lado de cada um, o bot diz o que falta: canal apagado, sem permissão, do tipo errado.
+Uma lista com uma linha por canal: os mais usados na primeira página e os outros em **Mais canais**. Um ícone de aviso marca o que precisa de atenção (canal apagado, sem permissão, do tipo errado).
+
+- **Clique aqui para redefinir algum canal**: escolha na lista, aponte o canal e pronto. **Tirar canal** deixa vazio.
+- **Criação automática**: o bot procura no servidor os canais que já servem pelo nome (como `logs-vendas` ou `compras-aprovadas`) e cria os que faltam: os de logs numa categoria que só a equipe vê, os outros visíveis para todos e só para leitura. Antes de fazer, ele mostra a lista e você desmarca o que não quiser. O que já está escolhido não muda. Você e o bot precisam da permissão **Gerenciar canais** para criar.
+- **Resetar tudo**: volta os canais para "Não definido", depois de confirmar. Nenhum canal do servidor é apagado. Ficam os que não podem ficar vazios e os que você não tem permissão para mudar.
+
+A tela **Cargos** funciona do mesmo jeito, sem os dois últimos botões.
 
 ### Registros (logs)
 Em **Configurações → Registros** você escolhe o que o bot registra e onde. **Nada é registrado até você escolher um canal** (os canais de entradas, saídas, tickets e proteção que você já usava continuam valendo).
 
-1. **Canal padrão**: recebe tudo o que não tem um canal próprio. Deixe visível só para a equipe.
+1. **Canal padrão** (na tela Canais, **Logs gerais**): recebe tudo o que não tem um canal próprio. Deixe visível só para a equipe.
 2. **Por módulo**: marque o que é registrado e, se quiser, um canal só para o módulo.
 3. **Por evento**: ligue ou desligue, escolha um canal só para ele e toque em **Enviar teste**.
 
@@ -378,7 +384,7 @@ Em **Personalizar** dá para mudar cada texto da mensagem e do formulário, a co
 - **Ícones**: troque o de cada parte por um emoji comum, um do servidor ou outro ícone do bot, ou tire.
 - **Imagem grande** e **imagem pequena** (no canto, como um logotipo): enviadas do aparelho ou por link.
 - **Botões**: a cor do botão de pedir e até 4 botões de link (o site, as regras...).
-- **Estilo**: dentro ou fora da caixa, com ou sem linhas divisórias, a barra na cor da imagem, a imagem no fim e o botão embaixo do texto.
+- **Estilo**: dentro ou fora da caixa, com ou sem linhas divisórias, a barra na cor da imagem, a imagem embaixo do texto ou no topo, e o botão embaixo ou do lado do texto. De fábrica: o texto, a imagem, uma linha e o botão cinza, sem barra de cor.
 
 **Restaurar padrão** volta tudo ao que era. Se a mensagem já estiver no canal, o bot atualiza ela sozinho. O painel mostra quantos pedidos chegaram, quantos aguardam reestoque e quantos clientes já foram avisados. O bot guarda os últimos 500 pedidos de cada servidor.
 

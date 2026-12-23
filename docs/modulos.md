@@ -42,6 +42,8 @@ Com isso o módulo já aparece em **Cargos**, **Canais**, **Registros**, no **Di
 
 - **Uma escolha, um lugar.** `ids` lê e `salvar` grava nos dados do próprio módulo. O painel do módulo usa a mesma função `definir…`: nunca guarde o mesmo canal duas vezes.
 - **Cargo que o bot dá** leva `dar: 'a quem compra'`. As telas então exigem Gerenciar cargos, recusam cargos de integração e acima da pessoa, e o Diagnóstico confere se o bot consegue dar.
+- **Nas listas**, cada escolha é uma linha com o nome curto: o `nome` sem o "Canal de", ou o `curto`. Só as mais usadas levam `principal` (a posição na primeira página, até 25); as outras ficam nas páginas seguintes.
+- **Criação automática**: um canal com `automatico: { nome, emoji, aceita, quemVe }` pode ser achado pelo nome ou criado pelo bot. `quemVe` diz quem vê o canal criado: `administradores`, `equipe` (com o suporte) ou `todos` (só leitura). Para o canal de logs do módulo, use `logsNaLista`.
 - **Coisas criadas pela equipe** (painéis, opções, horários) viram uma dependência cada, com o id delas: `canal.<id>`. O id inteiro vai no customId do menu, que tem até 100 caracteres.
 - **Só certas pessoas mudam**: `trancado` devolve o motivo, e o menu aparece desativado para as outras.
 - **`alteracoes` é uma lista do que pode aparecer.** Nunca ponha chaves, tokens, senhas nem dados de clientes. Contadores e IDs de mensagens também ficam fora.
