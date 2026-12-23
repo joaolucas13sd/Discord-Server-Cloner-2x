@@ -25,6 +25,7 @@ export type Funcao =
 	| 'pedidos'
 	| 'identificacao'
 	| 'restock'
+	| 'posvenda'
 	| 'solicitacoes'
 	| 'boas_vindas'
 	| 'automacoes'
@@ -48,6 +49,7 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	premios: { nome: 'a gestão de prêmios (Raspadinha Pix e Roleta Robux)', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	premios_pagamentos: { nome: 'os pagamentos e entregas de prêmios', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	restock: { nome: 'as Notificações de restock e a Lista de espera', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
+	posvenda: { nome: 'o Sistema de Entregas e o Sistema de Feedback', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	identificacao: { nome: 'o Sistema de Compras (identificação nos tickets)', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	solicitacoes: { nome: 'os reembolsos e garantias', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	pedidos: { nome: 'os pedidos do site (Robux, Gamepass, Roleta e Raspadinha)', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },

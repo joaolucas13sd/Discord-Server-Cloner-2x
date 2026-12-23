@@ -100,8 +100,8 @@ async function tratarPainel(i: Componente) {
 			return trocar(painelIcones({ voltar: true }));
 		case 'configuracoes':
 			if (podeUsar(i.member, 'configuracoes', i.memberPermissions)) return trocar(painelConfiguracoes(i.member, i.memberPermissions));
-			// Quem cuida de mais de um módulo escolhe qual abrir
-			if (areasDaPessoa(i.member, i.memberPermissions) > 1) return trocar(painelConfiguracoes(i.member, i.memberPermissions));
+			// Quem cuida de mais de um módulo (ou do depois da compra, que tem duas telas) escolhe qual abrir
+			if (areasDaPessoa(i.member, i.memberPermissions) > 1 || podeUsar(i.member, 'posvenda', i.memberPermissions)) return trocar(painelConfiguracoes(i.member, i.memberPermissions));
 			if (podeUsar(i.member, 'emails', i.memberPermissions)) return trocar(painelEmails(i.member));
 			if (podeUsar(i.member, 'encomendas', i.memberPermissions)) return trocar(painelEncomendas(i.member));
 			if (podeUsar(i.member, 'pedidos', i.memberPermissions)) return trocar(painelPedidos(i.member));

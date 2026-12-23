@@ -22,6 +22,8 @@ import * as clientesConsulta from './clientes/consulta';
 import * as clientesPainel from './clientes/painel';
 import * as identificacaoFluxo from './identificacao/fluxo';
 import * as identificacaoPainel from './identificacao/painel';
+import { tratarDm as tratarDmDaPosVenda } from './posvenda/botoes';
+import * as posVendaPainel from './posvenda/painel';
 import * as restockPainel from './restock/painel';
 import { tratarComponente as tratarSolicitacao } from './solicitacoes/cliques';
 import * as solicitacoes from './solicitacoes/painel';
@@ -104,6 +106,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	identificacaoFluxo,
 	identificacaoPainel,
 	restockPainel,
+	posVendaPainel,
 	clientesPainel,
 	clientesConsulta,
 	solicitacoes,
@@ -161,6 +164,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	idc: ['identificacao'],
 	rdn: ['identificacao'],
 	rst: ['restock'],
+	pve: ['posvenda'],
+	pvf: ['posvenda'],
 	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',
@@ -190,6 +195,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	// A consulta de um cliente do site (confere quem clicou e de quem é o ticket)
 	cli: 'publico',
 	slt: 'publico',
+	// Os botões das entregas e dos pedidos de avaliação, na DM (conferem de quem é o pedido)
+	pvdm: 'publico',
 	// /entregar (confere quem o dono do bot liberou)
 	etg: 'publico',
 };
@@ -273,6 +280,11 @@ async function tratar(i: Interaction) {
 		// A avaliação do atendimento (nota e comentário) chega na DM de quem abriu o ticket
 		if ((i.isButton() || i.isModalSubmit()) && i.customId.startsWith('tktdm:')) {
 			await tickets.tratarDm(i);
+			return;
+		}
+		// Os botões das entregas e dos pedidos de avaliação ficam na DM do cliente (conferem de quem é o pedido)
+		if (i.isButton() && i.customId.startsWith('pvdm:')) {
+			await tratarDmDaPosVenda(i);
 			return;
 		}
 		if (!i.inCachedGuild()) return;

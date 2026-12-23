@@ -38,7 +38,7 @@ export function oQueFaltaNoRestock(guildId: string): string[] {
 }
 
 export function resumoDoRestock(guildId: string): string {
-	if (!lerRestock(guildId).ativo) return 'desligadas';
+	if (!lerRestock(guildId).ativo) return 'desligadas (falta a parte do site)';
 	if (oQueFaltaNoRestock(guildId).length) return 'ligadas, mas falta configurar';
 	return falhaDoRestock() ? 'ligadas, mas com problema' : 'ligadas';
 }

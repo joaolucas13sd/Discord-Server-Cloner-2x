@@ -915,6 +915,35 @@ export async function buscarComprasPorEmail(email: string, maxPaginas = 3): Prom
 export const buscarCompraDetalhada = async (id: string): Promise<CompraDetalhada | null> => lerCompraDetalhada(await pedidoCru(id));
 
 /**
+ * As compras pagas ou devolvidas que mudaram depois de `depois`, da mudança mais antiga para a mais nova (a forma de
+ * sincronizar que a Ereemby documenta). O que foi entregue nunca vem. Só leitura (orders:read).
+ */
+export async function comprasAlteradas(depois: string | null, cursor: string | null = null): Promise<PaginaDaLoja<{ compra: CompraDetalhada; alteradaEm: string }>> {
+	const params: Record<string, string | number> = { payment_status: 'paid,refunded,partially_refunded,canceled_paid', order_by: 'updated_at', page_size: 100 };
+	if (depois) params.updated_after = depois;
+	if (cursor) params.cursor = cursor;
+	const pagina = await pedir<{ items?: unknown[]; next_cursor?: string | null }>('/orders', params, chaveDaLoja(), 'orders:read');
+	const itens = (pagina.items ?? []).flatMap((bruto) => {
+		const compra = lerCompraDetalhada(bruto);
+		const alteradaEm = texto((bruto as { updated_at?: unknown } | null)?.updated_at);
+		return compra && alteradaEm && Number.isFinite(Date.parse(alteradaEm)) ? [{ compra, alteradaEm }] : [];
+	});
+	return { itens, proxima: pagina.items?.length ? (pagina.next_cursor ?? null) : null };
+}
+
+/**
+ * A compra e o que foi entregue em cada item (na ordem de `compra.itens`), lidos juntos: é o que vai na DM de quem
+ * comprou. Quem chama não guarda nem registra o conteúdo.
+ */
+export async function buscarCompraComConteudo(id: string): Promise<{ compra: CompraDetalhada; conteudos: string[][] } | null> {
+	const bruto = await pedidoCru(id);
+	const compra = lerCompraDetalhada(bruto);
+	if (!compra) return null;
+	const linhas = objetos((bruto as { line_items?: unknown }).line_items);
+	return { compra, conteudos: compra.itens.map((_, n) => objetos(linhas[n]?.deliveries).flatMap((d) => (typeof d.content === 'string' && d.content.trim() ? [d.content] : []))) };
+}
+
+/**
  * O conteúdo entregue de um item (a conta, a chave, o código), para mostrar só a administradores. Quem chama não
  * guarda nem registra. Vazio = nada entregue; null = o pedido ou o item não existe.
  */

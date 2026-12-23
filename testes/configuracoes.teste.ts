@@ -26,7 +26,7 @@ conferir('configurações', async () => {
 	let r = await abrir(dono);
 	checarPainel('Configurações (dono)', r.ultimo, { emojiDoUsuario: true });
 	for (const t of ['Geral', 'Atendimento', 'Compras e entregas', 'Sistemas automatizados']) ok(r.texto.includes(`### ${t}`), `assunto: ${t}`);
-	const todos = ['cfg:cargos', 'cfg:canais', 'log:abrir', 'tema:abrir', 'cfg:fuso', 'painel:ir:tickets', 'idc:inicio', 'slc:inicio', 'eml:inicio', 'plj:inicio', 'enc:inicio', 'prm:inicio', 'rst:inicio', 'cfg:entregas', 'painel:ir:automacoes', 'painel:ir:protecao', 'cfg:diag'];
+	const todos = ['cfg:cargos', 'cfg:canais', 'log:abrir', 'tema:abrir', 'cfg:fuso', 'painel:ir:tickets', 'idc:inicio', 'slc:inicio', 'eml:inicio', 'plj:inicio', 'enc:inicio', 'prm:inicio', 'rst:inicio', 'pve:inicio', 'pvf:inicio', 'cfg:entregas', 'painel:ir:automacoes', 'painel:ir:protecao', 'cfg:diag'];
 	igual(todos.filter((id) => !idsDe(r.ultimo).includes(id)), [], 'todos os botões');
 	igual(todos.filter((id) => botaoDe(r.ultimo, id)?.disabled), [], 'o dono usa todos');
 	for (const id of todos) {

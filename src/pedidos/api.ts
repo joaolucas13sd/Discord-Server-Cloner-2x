@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lerPedido, type Pedido } from './evento';
@@ -14,6 +15,7 @@ export class ErroDosPedidos extends Error {
 	constructor(
 		mensagem: string,
 		readonly codigo: string,
+		readonly status?: number,
 	) {
 		super(mensagem);
 	}
@@ -21,6 +23,7 @@ export class ErroDosPedidos extends Error {
 
 /** O que uso do módulo da loja (rdn-loja.mjs, copiado sem mudar nada: ele assina, tenta de novo e lê os erros). */
 interface ModuloDaLoja {
+	assinar(segredo: string, id: string, momento: string, conteudo: string): string;
 	LojaRoblox: new (c: ConexaoDaLoja) => {
 		saude(): Promise<unknown>;
 		pedidos(filtro: Record<string, unknown>): Promise<unknown>;
@@ -54,6 +57,34 @@ async function chamar<T>(c: ConexaoDaLoja, pedir: (loja: InstanceType<ModuloDaLo
 		const texto = typeof message === 'string' && message.trim() && message !== `Erro ${status}` ? message.trim().slice(0, 300) : status === 404 ? 'a loja não encontrou isso' : `a loja respondeu com o erro ${status}`;
 		throw new ErroDosPedidos(texto, typeof codigo === 'string' ? codigo.slice(0, 60) : `http_${status}`);
 	}
+}
+
+/** Um POST em /v1/bot/<rota> com a mesma assinatura, para as rotas que o módulo da loja não tem. Uma tentativa só. */
+export async function chamarAssinado(c: ConexaoDaLoja, rota: string, dados: unknown): Promise<unknown> {
+	const { assinar } = await carregar();
+	const caminho = `/v1/bot/${rota}`;
+	const corpo = JSON.stringify(dados);
+	const id = `bot_${randomUUID()}`;
+	const momento = String(Math.floor(Date.now() / 1000));
+	let r: Response;
+	let resposta: { mensagem?: unknown; erro?: unknown } | null;
+	try {
+		r = await fetch(c.url + caminho, {
+			method: 'POST',
+			body: corpo,
+			headers: { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': momento, 'webhook-signature': assinar(c.segredo, id, momento, `POST ${caminho}\n${corpo}`) },
+			// Nunca sigo um redirecionamento: a assinatura iria junto
+			redirect: 'error',
+			signal: AbortSignal.timeout(10_000),
+		});
+		resposta = (await r.json().catch(() => null)) as typeof resposta;
+	} catch {
+		throw new ErroDosPedidos('o site não respondeu', 'rede');
+	}
+	if (r.ok && resposta) return resposta;
+	if (r.ok) throw new ErroDosPedidos('o site mandou uma resposta que não entendi', 'resposta', r.status);
+	const motivo = r.status === 401 ? 'o site recusou o segredo: confira se é o mesmo BOT_SEGREDO do serviço de pedidos' : typeof resposta?.mensagem === 'string' ? resposta.mensagem.trim().slice(0, 300) : `o site respondeu com o erro ${r.status}`;
+	throw new ErroDosPedidos(motivo, typeof resposta?.erro === 'string' ? resposta.erro.slice(0, 60) : `http_${r.status}`, r.status);
 }
 
 const varios = (v: unknown): Pedido[] => (Array.isArray(v) ? v : v ? [v] : []).flatMap((x) => lerPedido(x) ?? []);

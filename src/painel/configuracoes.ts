@@ -14,6 +14,9 @@ import { ID_PLJ } from '../pedidos/ids';
 import { resumoDosPedidos } from '../pedidos/painel';
 import { ID_PRM, ID_PRP } from '../premios/ids';
 import { resumoDosPremios } from '../premios/pagamentos';
+import { ID_EDM, ID_FBK } from '../posvenda/ids';
+import { resumoDasEntregas } from '../posvenda/painel-entregas';
+import { resumoDoFeedback } from '../posvenda/painel-feedback';
 import { ID_RST } from '../restock/ids';
 import { resumoDoRestock } from '../restock/painel';
 import { estado } from '../estado';
@@ -126,6 +129,8 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		{
 			nome: 'Sistemas automatizados',
 			itens: [
+				{ id: ID_EDM.inicio, emoji: 'entrega', nome: 'Sistema de Entregas', situacao: () => resumoDasEntregas(guild), ajuda: 'O produto na DM de quem comprou, assim que a loja entrega.', pode: libera('posvenda') },
+				{ id: ID_FBK.inicio, emoji: 'feedback', nome: 'Sistema de Feedback', situacao: () => resumoDoFeedback(guild), ajuda: 'O pedido de avaliação na DM, com lembretes até o cliente avaliar.', pode: libera('posvenda') },
 				{ id: `${ID_PAINEL.ir}:automacoes`, emoji: 'automacao', nome: 'Automações', situacao: () => 'mensagens automáticas, Lock-Unlock, feedbacks, convites e DM', pode: libera('automacoes') || libera('automaticas') },
 				{ id: `${ID_PAINEL.ir}:protecao`, emoji: 'escudo', nome: 'Proteção', situacao: () => 'moderação, Anti-Raid e backup', pode: libera('protecao') },
 			],
@@ -157,7 +162,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
  * escolhe qual. Devolve quantos são.
  */
 export const areasDaPessoa = (member: GuildMember, permissoes: Permissoes): number =>
-	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
+	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
 	(podeUsar(member, 'premios', permissoes) || podeUsar(member, 'premios_pagamentos', permissoes) ? 1 : 0);
 
 // ---------- Diagnóstico ----------
