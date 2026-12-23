@@ -32,7 +32,7 @@ O usuário do Roblox sai entre crases, para copiar com um toque.
 
 ### Mensagens festivas
 
-A compra paga (Robux, Gamepass, Roleta e Raspadinha) e o resultado da Roleta e da Raspadinha têm mensagens festivas. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada momento). Os textos ficam em `src/pedidos/festas.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). Pedido não localizado, cancelado ou reembolsado sai sem festa, em vermelho.
+A compra paga (Robux, Gamepass, Roleta e Raspadinha) e o resultado da Roleta e da Raspadinha têm mensagens festivas, e cada passo da entrega também: ticket aberto, em atendimento, aguardando entrega, em entrega, entregue e prêmio entregue. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada compra, resultado e entrega concluída; 12 para os passos do meio). Os textos ficam em `src/pedidos/festas.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). No canal das entregas, a mensagem mostra também o caminho do pedido, com os passos feitos marcados. Cancelado e reembolsado saem em vermelho, avisando para não entregar. Pedido não localizado sai sem festa, com o alerta.
 
 ## Status
 

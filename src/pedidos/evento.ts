@@ -134,7 +134,8 @@ export function canalDo(e: Evento): CanalDePedido | null {
 
 // ---------- Status que a equipe aplica ----------
 
-const CAMINHO: Record<Categoria, readonly string[]> = {
+/** Os passos da entrega, do primeiro ao último. */
+export const CAMINHO: Record<Categoria, readonly string[]> = {
 	robux: ['aguardando_entrega', 'em_entrega', 'entregue'],
 	gamepass: ['ticket_aberto', 'em_atendimento', 'aguardando_entrega', 'entregue'],
 	roleta: ['premio_pendente', 'em_entrega', 'premio_entregue'],

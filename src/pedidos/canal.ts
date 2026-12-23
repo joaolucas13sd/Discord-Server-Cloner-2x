@@ -9,7 +9,7 @@ import { explicarErro } from '../util/validacao';
 import { canalDe, estaLigado, eventoDoAviso, mudarPedidos, verPedidos, type Aviso } from './dados';
 import { CANAIS, NOME_DO_STATUS, ehConclusao, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
 import { ID_PLP } from './ids';
-import { aberturaDaFesta, dadosDaFesta, festaDo, type Festa } from './festas';
+import { aberturaDaFesta, dadosDaFesta, festaDaEntrega, festaDo, type Festa } from './festas';
 
 /** Os avisos nos canais: o que cada um diz, para onde vai e as novas tentativas. */
 
@@ -86,10 +86,15 @@ const emTexto = (dados: [string, string][]) => dados.map(([rotulo, valor]) => `*
 /** Para o painel e o ticket: a chave Pix sai escondida. */
 export const camposDoPedido = (p: Pedido, quando?: number) => emTexto(dadosDoPedido(p, quando));
 
-/** A compra paga e o resultado têm mensagem festiva, menos quando algo está errado com o pedido. */
+/** Os avisos do canal das entregas. */
+const ehEntrega = (e: Evento) => e.tipo.endsWith('_UPDATED') || e.tipo === 'GAMEPASS_TICKET_OPENED';
+
+/** Qual mensagem festiva usar. null = o formato simples, com o alerta: o pedido não foi localizado, ou foi pago e já está cancelado. */
 export function festaDoEvento(e: Evento): Festa | null {
 	const p = e.pedido;
-	if (!/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || naoLocalizado(p) || corDoPedido(p) === COR.vermelho) return null;
+	if (naoLocalizado(p)) return null;
+	if (ehEntrega(e)) return festaDaEntrega(p);
+	if (!/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || corDoPedido(p) === COR.vermelho) return null;
 	return festaDo(p, e.tipo.endsWith('_RESULT_GENERATED'));
 }
 
@@ -100,7 +105,7 @@ const CHAVE_DE_TESTE = '000.000.000-00';
 export function mensagemDoEvento(e: Evento, vez = 0) {
 	const [nome, t] = titulo(e);
 	const p = e.pedido;
-	const entrega = e.tipo.endsWith('_UPDATED') || e.tipo === 'GAMEPASS_TICKET_OPENED';
+	const entrega = ehEntrega(e);
 	const quando = entrega ? e.em : (p.pagoEm ?? p.criadoEm ?? e.em);
 	// Inteira só no canal da Raspadinha, onde a equipe paga; no das entregas sai escondida
 	const chave = !entrega && p.categoria === 'raspadinha' ? (e.chavePix ?? (e.teste ? CHAVE_DE_TESTE : null)) : null;
@@ -108,7 +113,7 @@ export function mensagemDoEvento(e: Evento, vez = 0) {
 	const festa = festaDoEvento(e);
 	const rotulo = `${icone(e.teste ? 'teste' : nome)} ${e.teste ? 'TESTE · ' : ''}${t}`;
 	const itens: ItemDoContainer[] = [
-		...(festa ? [...aberturaDaFesta(p, festa, vez, rotulo), texto(dadosDaFesta(dados))] : [texto(`## ${rotulo}`), separador(), texto(emTexto(dados))]),
+		...(festa ? [...aberturaDaFesta(p, festa, vez, rotulo), texto(dadosDaFesta(p, dados))] : [texto(`## ${rotulo}`), separador(), texto(emTexto(dados))]),
 		...(e.substitui ? [texto(`-# ${icone('info')} Substitui o pedido provisório #${e.substitui}.`)] : []),
 		...(e.teste ? [texto(`-# ${icone('info')} Mensagem de teste: nenhum cliente comprou nada.`)] : [linha(botao(`${ID_PLP.abrir}:${p.numero}`, 'Abrir pedido', { estilo: ButtonStyle.Primary, emoji: icone('olho') }))]),
 	];
