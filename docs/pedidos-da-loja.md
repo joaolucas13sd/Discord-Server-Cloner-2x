@@ -6,13 +6,15 @@ A loja registra o pedido, os dados do cliente e o prêmio. O bot recebe cada eve
 
 1. No serviço de pedidos (Cloudflare Worker), grave o segredo `BOT_SEGREDO` com 32 caracteres ou mais.
 2. No bot, conecte de um destes jeitos (só o dono do bot):
-   - **/painel → Configurações → Pedidos do site → Conexão com a loja → Conectar**: cole o endereço do Worker e o mesmo segredo. Ele fica cifrado e não aparece mais.
-   - ou no `.env`: `LOJA_URL` e `LOJA_SEGREDO`; depois clique em **Receber neste servidor**.
+   - **/painel → Configurações → Pedidos do site → Conexão com a loja → Conectar**: confira o endereço do Worker, que já vem preenchido, e cole o mesmo segredo. Ele fica cifrado e não aparece mais.
+   - ou na variável de ambiente `BOT_SEGREDO` (na Discloud, no arquivo `.env` da aplicação), e reinicie o bot. O endereço já vem pronto (`LOJA_URL` troca). Com o bot num servidor só, os pedidos chegam nele sozinhos; com mais de um, clique em **Receber neste servidor**.
 3. Escolha os cinco canais em **Pedidos do site** ou em **Canais → Logs de produtos**. Todos precisam ser só da equipe: em canal que @everyone vê, o bot não posta.
 4. Use **Enviar teste** em cada canal. O teste sai do bot, passa pela loja e volta como um pedido de verdade.
 5. Para o Gamepass: **Tickets → painel → opção → Pedido de Gamepass → ligar**.
 
 A hospedagem do bot não recebe requisições de fora, então o bot busca os eventos a cada 15 segundos (`GET /v1/bot/eventos`) e confirma só depois de gravar no disco. No serviço, deixe `BOT_URL` vazio.
+
+As chamadas usam o módulo da loja, `src/pedidos/rdn-loja.mjs`, sem nenhuma mudança: para atualizar, troque o arquivo.
 
 ## Os canais
 

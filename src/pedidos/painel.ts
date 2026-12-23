@@ -7,7 +7,7 @@ import { enderecoValido } from '../site/fila';
 import { COR_ATENCAO, botao, campo, canalDeTexto, container, linha, lista, maiuscula, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
 import { api } from './api';
 import { ICONE_DO_CANAL, NOME_DO_CANAL, avisarJa, porAvisar, problemaDoCanalDePedido, segundos, testesPostados, ultimoErroDosAvisos } from './canal';
-import { canalDe, conexaoDosPedidos, emAberto, estaLigado, ligarCanal, premiosCuidam, recebeAqui, receberNesteServidor, salvarCanal, salvarConexao, servidorDosPedidos, verPedidos } from './dados';
+import { ENDERECO_DA_LOJA, canalDe, conexaoDosPedidos, emAberto, estaLigado, ligarCanal, premiosCuidam, recebeAqui, receberNesteServidor, salvarCanal, salvarConexao, servidorDosPedidos, verPedidos } from './dados';
 import { CANAIS, type CanalDePedido, type Categoria } from './evento';
 import { ID_PLJ, ID_PLP } from './ids';
 import { esquecerLeitura, leituraDosPedidos, lerPedidosDaLoja } from './leitura';
@@ -131,7 +131,7 @@ function painelConexao(guild: Guild, dono: boolean, aviso?: string): Painel {
 			texto(
 				[
 					`${icone(cor)} **Situação** · ${loja}`,
-					...(c ? [`${icone('globo')} **Endereço** · \`${trecho(new URL(c.url).host, 100)}\`${c.origem === 'env' ? ' (do .env)' : ''}`] : ['-# Falta o endereço do serviço de pedidos (LOJA_URL) e o segredo (o BOT_SEGREDO dele).']),
+					...(c ? [`${icone('globo')} **Endereço** · \`${trecho(new URL(c.url).host, 100)}\`${c.origem === 'env' ? ' (das variáveis de ambiente)' : ''}`] : ['-# Falta o segredo: o mesmo BOT_SEGREDO do serviço de pedidos, na variável de ambiente BOT_SEGREDO do bot ou no botão Conectar.']),
 					...(daqui && ultimo ? [`${icone('historico')} **Último pedido** · <t:${segundos(ultimo)}:R>`] : []),
 					...(dono ? [] : [`-# ${SO_DONO()}`]),
 				].join('\n'),
@@ -153,7 +153,7 @@ const modalConectar = () =>
 		.setCustomId(`${ID_PLJ.modal}:conectar`)
 		.setTitle('Conectar a loja')
 		.addLabelComponents(
-			rotulo('Endereço do serviço de pedidos', 'O Worker da Cloudflare. Começa com https://').setTextInputComponent(campo('url', { obrigatorio: true, max: 200, dica: 'https://….workers.dev' })),
+			rotulo('Endereço do serviço de pedidos', 'O Worker da Cloudflare. Começa com https://').setTextInputComponent(campo('url', { obrigatorio: true, max: 200, dica: 'https://….workers.dev', valor: conexaoDosPedidos()?.url ?? ENDERECO_DA_LOJA })),
 			rotulo('Segredo', 'O BOT_SEGREDO do serviço. Fica cifrado e não aparece mais.').setTextInputComponent(campo('segredo', { obrigatorio: true, max: 200 })),
 		);
 

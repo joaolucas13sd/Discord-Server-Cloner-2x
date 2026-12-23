@@ -3,7 +3,7 @@ import { problemaAoSalvar, salvarPendencias } from '../armazenamento';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { ErroDosPedidos, api } from './api';
 import { _zerarAvisos, postarAvisos } from './canal';
-import { conexaoDosPedidos, estaLigado, guardarEventos, premiosCuidam, servidorDosPedidos } from './dados';
+import { conexaoDosPedidos, estaLigado, guardarEventos, premiosCuidam, receberNesteServidor, servidorDosPedidos } from './dados';
 import { canalDo, lerEvento, type Evento } from './evento';
 import { cuidarDosTickets } from './ticket';
 
@@ -106,6 +106,8 @@ export async function rodadaDosPedidos(client: Client<true>) {
 let relogio: NodeJS.Timeout | null = null;
 export function iniciarPedidos(client: Client<true>) {
 	pararPedidos();
+	// Segredo nas variáveis de ambiente e um servidor só: não há o que escolher
+	if (conexaoDosPedidos()?.origem === 'env' && !servidorDosPedidos() && client.guilds.cache.size === 1) receberNesteServidor(client.guilds.cache.first()!.id);
 	const rodar = () => void rodadaDosPedidos(client).catch((e) => console.error('Pedidos da loja:', e instanceof Error ? e.message : String(e)));
 	relogio = setInterval(rodar, ritmo.normal);
 	relogio.unref();

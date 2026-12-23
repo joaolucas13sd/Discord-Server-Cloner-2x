@@ -59,10 +59,13 @@ export const mudarPedidos = (f: (d: DadosDosPedidos) => void) => mudarModulo(GLO
 
 // ---------- Conexão ----------
 
+/** O serviço de pedidos da Rei dos Nitros (LOJA_URL troca). O endereço é público; o segredo nunca fica no código. */
+export const ENDERECO_DA_LOJA = 'https://pedidos-loja.reidosnitros.workers.dev';
+
 export function conexaoDosPedidos(): (ConexaoDaLoja & { origem: 'env' | 'painel' }) | null {
-	const url = process.env.LOJA_URL?.trim().replace(/\/+$/, '');
-	const segredo = process.env.LOJA_SEGREDO?.trim();
-	if (url && segredo) return { url, segredo, origem: 'env' };
+	const url = process.env.LOJA_URL?.trim().replace(/\/+$/, '') || ENDERECO_DA_LOJA;
+	const segredo = (process.env.BOT_SEGREDO || process.env.LOJA_SEGREDO)?.trim();
+	if (segredo) return { url, segredo, origem: 'env' };
 	const d = verPedidos();
 	const aberto = decifrar(d.segredo, USO_DO_SEGREDO);
 	return d.url && aberto ? { url: d.url, segredo: aberto, origem: 'painel' } : null;
