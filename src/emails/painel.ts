@@ -599,6 +599,7 @@ async function telaApps(i: Interacao, aviso?: string): Promise<Painel> {
 					'2. Nos tipos de conta, escolha a opção que junta **qualquer locatário e contas pessoais**.',
 					'3. Em **Autenticação**, ligue **Permitir fluxos de clientes públicos** e salve.',
 					'4. Copie o **ID do aplicativo (cliente)** da **Visão geral**, toque em **Microsoft**, aqui embaixo, e cole.',
+					`-# ${icone('info')} Apareceu “criar aplicativos fora de um diretório foi preterida”? Falta a [conta gratuita do Azure](https://azure.microsoft.com/pt-br/free/), que pede cartão e telefone para confirmar quem você é. Sem cartão, use o Google: conecte um Gmail e redirecione para ele os e-mails da outra caixa.`,
 				].join('\n'),
 			),
 			...(dono ? [] : [texto(`-# ${SO_DONO()}`)]),

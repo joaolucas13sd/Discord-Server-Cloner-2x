@@ -34,6 +34,10 @@ O app não precisa passar pela verificação do Google para poucas caixas (até 
 4. Em **Permissões de API**, adicione do Microsoft Graph, tipo **Delegada**: `Mail.Read` e `offline_access`.
 5. Copie o **ID do aplicativo (cliente)** da página **Visão geral** e cole em **E-mails → Aplicativos → Microsoft**. Não há chave secreta.
 
+**"A capacidade de criar aplicativos fora de um diretório foi preterida"**: a conta da Microsoft ainda não tem um diretório. Crie a [conta gratuita do Azure](https://azure.microsoft.com/pt-br/free/) com o mesmo login e volte ao passo 1. O cadastro pede cartão e telefone para confirmar a identidade; pode aparecer uma reserva de cerca de US$ 1, que é devolvida. O Programa para Desenvolvedores do M365, a outra opção do aviso, só aceita assinantes do Visual Studio, parceiros e clientes de suporte da Microsoft.
+
+**Sem cartão**: use o Google. Conecte um Gmail e, na caixa do Outlook, crie uma regra que **redirecione** os e-mails do serviço para ele. Cadastre a conta com o e-mail original.
+
 ### E-mail de outro provedor
 
 O bot só lê caixas do Google e da Microsoft. Se a conta usa outro provedor (um domínio próprio, por exemplo), configure nele o **encaminhamento automático** para um Gmail ou Outlook e conecte esse. Cadastre a conta com o e-mail original: o bot usa o endereço para o qual o serviço escreveu.
