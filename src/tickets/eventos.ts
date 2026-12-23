@@ -1,4 +1,5 @@
 import { MessageFlags, type Client, type DMChannel, type Guild, type Message, type NonThreadGuildBasedChannel } from 'discord.js';
+import { responderPedidoDeCodigo } from '../emails/entrega';
 import { icone } from '../emojis';
 import { anonimizar } from '../ia/anonimizar';
 import { aprender, valeAprender, type FalaParaAprender } from '../ia/aprendizado';
@@ -115,6 +116,8 @@ async function noTicket(m: Message<true>, d: Readonly<DadosTickets>, t: Readonly
 		},
 		{ logo: false },
 	);
+	// Pediu o código de verificação: o botão resolve, e a IA não precisa responder
+	if (await responderPedidoDeCodigo(m, t)) return cancelarRespostaDaIa(t.canalId);
 	if (t.ia.ligada && o?.ia && iaDisponivel(m.guildId)) agendarRespostaDaIa(m.guild, t.canalId);
 }
 

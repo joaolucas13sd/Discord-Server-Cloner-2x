@@ -13,6 +13,8 @@ import * as compras from './compras/painel';
 import * as customizar from './customizar/comando';
 import * as dm from './dm/comando';
 import { icone } from './emojis';
+import * as emails from './emails/painel';
+import { tratarEntrega } from './emails/entrega';
 import * as entregas from './entregas/comando';
 import * as estoque from './estoque/comando';
 import * as leiloes from './leilao/comando';
@@ -74,6 +76,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	tickets,
 	pontosPainel,
 	pontosCliente,
+	emails,
+	{ tratarComponente: tratarEntrega },
 	entregas,
 ];
 
@@ -116,6 +120,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer'> = {
 	iac: ['tickets'],
 	// Kiro Points: "kp" (a loja pública) e "kpr" (os botões dos resgates, que conferem a equipe) são de todos
 	kpa: ['pontos'],
+	// E-mails: "cod" (os botões do cliente no ticket) confere sozinho quem é
+	eml: ['emails'],
 };
 
 /** A função que falta para usar esse customId, ou null se a pessoa pode usar. */

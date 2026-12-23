@@ -75,8 +75,8 @@ const SERVIDOR_NOVO = 7 * 24 * 60 * 60_000;
 /** As permissões do @everyone daqui são diferentes das do backup? */
 export const mudaOEveryone = (guild: Guild, b: Pick<BackupDoServidor, 'everyone'>) => guild.roles.everyone.permissions.bitfield.toString() !== b.everyone;
 
-/** Módulos que não fazem sentido em outro servidor (mensagens e convites de lá). */
-const SO_DE_LA = ['feedbacks_alertas', 'estoque_pedidos', 'convites_dados'];
+/** Módulos que não fazem sentido em outro servidor (mensagens, convites e clientes de lá, e caixas autorizadas só para lá). */
+const SO_DE_LA = ['feedbacks_alertas', 'estoque_pedidos', 'convites_dados', 'emails'];
 
 /** Um tipo de canal que pode não existir no servidor novo (anúncios e palco pedem Comunidade): o que usar no lugar. */
 const PLANO_B: Partial<Record<number, number[]>> = {

@@ -82,6 +82,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Produtos | Avaliação que não foi postada, post publicado *, post que não saiu, loja conectada ou desconectada, divulgação enviada *, divulgação que não saiu |
 | Entregas | Produto entregue (nunca o conteúdo) |
 | Sorteios | Enviado, encerrado, cancelado, outro ganhador, prêmio que não chegou, sorteio diário que não saiu |
+| E-mails e códigos | Código entregue, código recusado, pedido ligado ou desligado, caixa conectada ou removida, falha numa caixa, contas e serviços (o código nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -97,6 +98,16 @@ Para o registro de saída mostrar a data de entrada e os cargos de quem entrou a
 
 ### Diagnóstico
 Mostra o que impede cada módulo de funcionar: um canal ou cargo apagado, uma permissão que falta, um cargo acima do cargo do bot, o último erro. O `/painel` avisa quando há algum problema.
+
+### E-mails
+O **Gerenciamento de e-mails** acompanha caixas do Gmail e do Outlook, reconhece os códigos de verificação (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os serviços que você adicionar) e entrega o código ao cliente, só para ele, dentro do ticket.
+
+- O dono da caixa autoriza na página oficial (OAuth 2.0), só para leitura. O bot nunca pede a senha.
+- A equipe liga o pedido pago do cliente à conta que ele recebeu, em **Gerenciar → Conta e códigos** no ticket. O cliente toca em **Pegar código** ou escreve que precisa do código.
+- Antes de entregar, o bot confere de novo o ticket, o prazo e o pedido na loja. Cada código vai para uma pessoa só.
+- O código nunca vai para o disco nem para os registros. O histórico mostra o serviço, a caixa, a data, o pedido e quem recebeu.
+
+O passo a passo do Google e da Microsoft e tudo o que o bot não entrega estão em [`docs/emails.md`](docs/emails.md).
 
 ### Tema da loja
 A cor de todos os ícones do bot. Na primeira vez que o dono abre o `/painel`, a escolha do tema aparece antes do painel: um banner com os ícones na cor e, embaixo, as 12 cores (Branco, Cinza, Vermelho, Laranja, Amarelo, Verde, Turquesa, Ciano, Azul, Índigo, Roxo e Rosa). Depois de escolher a cor, o bot pede a chave da API da loja na Ereemby (veja [Como configurar](#3-configurar-e-ligar)); dá para pular e conectar depois em **Produtos → Conectar loja**.
@@ -244,7 +255,7 @@ O canal se chama `🎫・assunto-0001` e começa com as boas-vindas, as resposta
 
 - **Chamar atendente**: o cliente chama a equipe (uma vez a cada 10 minutos). A IA para de responder.
 - **Assumir**: alguém da equipe pega o ticket; a mensagem passa a mostrar quem atende. Com **Assumir ao responder** (ligado por padrão), quem da equipe responder primeiro assume sozinho.
-- **Gerenciar** (só a equipe): **Largar** o ticket, **Passar para outro**, **Avisar cliente** (uma DM com o link do ticket), **Renomear**, **Adicionar pessoa** e **Tirar pessoa**, **Mudar assunto** (passa para outra opção, com os cargos e a categoria dela), **Criar call** (uma call privada do ticket), **Entregar produto**, **Resumo da IA**, **Ligar IA**/**Desligar IA**, **Transcript** e **Fechar ticket**.
+- **Gerenciar** (só a equipe): **Largar** o ticket, **Passar para outro**, **Avisar cliente** (uma DM com o link do ticket), **Renomear**, **Adicionar pessoa** e **Tirar pessoa**, **Mudar assunto** (passa para outra opção, com os cargos e a categoria dela), **Criar call** (uma call privada do ticket), **Entregar produto**, **Conta e códigos** (liga o pedido do cliente à conta que ele recebeu, veja [E-mails](#e-mails)), **Resumo da IA**, **Ligar IA**/**Desligar IA**, **Transcript** e **Fechar ticket**.
 - **Fechar**: o cliente confirma; a equipe escreve o motivo.
 
 **Entregar produto** manda na DM do cliente o produto, o conteúdo (login, senha, código, link...) e uma observação. O conteúdo vai só para o cliente: não aparece no ticket, no transcript, nos registros e não fica guardado no bot. No ticket fica só o aviso de que o produto foi entregue.
@@ -673,6 +684,7 @@ Guarda o servidor para recriar tudo se ele cair (um ataque, uma conta de staff h
 - **Restaurar**: escolha o backup e veja antes tudo o que vai ser criado. No mesmo servidor, o bot só recria o que falta. O backup de antes do último também fica guardado e aparece na lista como "backup anterior".
 - Se o servidor encolheu muito desde o último backup, **Fazer Backup** pergunta antes de trocar o completo por um menor.
 - A **Loja de Pontos** acompanha: no mesmo servidor, ela passa a usar os canais e cargos recriados; num servidor novo, ela muda para lá com as recompensas e os resgates (os saldos valem em qualquer servidor).
+- As **caixas de e-mail** e os pedidos ligados a elas não vão para outro servidor: a autorização foi dada para aquele.
 
 Para restaurar, o bot precisa da permissão **Administrador** (para criar os cargos e dar as permissões de cada canal).
 
@@ -799,7 +811,8 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | `/entregar` | O **dono do bot** e quem ele liberar em cada servidor (administradores, ou administradores e suporte) |
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
-| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM e a API de vínculos dos Kiro Points, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| E-mails e códigos (ligar pedidos, histórico) | **Administrador** e quem tiver a função liberada; conectar e remover caixas, contas, serviços e regras, só o dono do servidor e quem tem **Administrador** |
+| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM a API de vínculos dos Kiro Points e os aplicativos do Google e da Microsoft dos e-mails, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
 Em **Configurações → Cargos** dá para liberar uma função só para um cargo, sem as permissões da tabela.
 
@@ -817,7 +830,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

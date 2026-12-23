@@ -2,6 +2,8 @@ import { escapeMarkdown, type GuildMember, type PermissionsBitField } from 'disc
 import { FUSO, nomeDoFuso } from '../agendamentos/tempo';
 import { problemaAoSalvar } from '../armazenamento';
 import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
+import { ID_EML } from '../emails/ids';
+import { resumoDosEmails } from '../emails/painel';
 import { estado } from '../estado';
 import { ID_LOG } from '../logs/ids';
 import { resumoDosLogs } from '../logs/painel';
@@ -66,6 +68,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		`${icone('cargo')} **Cargos** · ${contar('cargos')}\n-# Quem usa o bot, quem atende e os cargos que eu dou ou marco, de todos os módulos.`,
 		`${icone('canal')} **Canais** · ${contar('canais')}\n-# Onde cada módulo posta, avisa e atende.`,
 		`${icone('logs')} **Registros (logs)** · ${resumoDosLogs(guild)}\n-# O que eu registro, em qual canal, e o que fica desligado.`,
+		`${icone('email')} **Gerenciamento de e-mails** · ${resumoDosEmails(guild.id)}\n-# As caixas autorizadas e os códigos de verificação dos clientes.`,
 		`${icone('aparencia')} **Tema da loja** · cor dos ícones: ${CORES_DO_TEMA[lerTemaDosIcones().cor].nome}`,
 		`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`,
 		`-# ${icone('relogio')} Fuso dos horários: ${nomeDoFuso(FUSO)} (muda no arquivo .env, em FUSO_HORARIO)`,
@@ -79,7 +82,10 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 			botao(ID_TEMA.abrir, 'Tema da loja', { emoji: icone('aparencia') }),
 			botao(ID_CFG.diagnostico, 'Diagnóstico', { emoji: icone(problemas ? 'aviso' : 'sucesso') }),
 		),
-		linha(botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })),
+		linha(
+			botao(ID_EML.inicio, 'E-mails', { emoji: icone('email'), desativado: !podeUsar(member, 'emails', permissoes) }),
+			botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') }),
+		),
 	);
 }
 

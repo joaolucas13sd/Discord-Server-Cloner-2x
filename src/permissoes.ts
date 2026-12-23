@@ -18,6 +18,7 @@ export type Funcao =
 	| 'estoque'
 	| 'produtos'
 	| 'pontos'
+	| 'emails'
 	| 'boas_vindas'
 	| 'automacoes'
 	| 'configuracoes'
@@ -34,6 +35,8 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	estoque: { nome: 'os pedidos de estoque', permissao: PermissionFlagsBits.ManageMessages, nomeDaPermissao: 'Gerenciar mensagens' },
 	produtos: { nome: 'os posts de produtos da loja', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	pontos: { nome: 'a Loja de Pontos (Kiro Points)', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
+	// Quem usa liga pedidos a contas e vê o histórico; conectar e remover caixas é só do dono e do Administrador
+	emails: { nome: 'os e-mails e códigos de verificação', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	boas_vindas: { nome: 'as boas-vindas', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	automacoes: {
 		nome: 'o Lock-Unlock, o monitor de feedbacks, o Invite Tracker e o Enviar DM',

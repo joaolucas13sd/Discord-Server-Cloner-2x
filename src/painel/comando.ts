@@ -9,9 +9,10 @@ import { painelAutomacoes } from '../automacoes/hub';
 import { configAtual, painelBoasVindas } from '../boas-vindas/comando';
 import { painelCustomizar } from '../customizar/comando';
 import { abrirFormulario } from '../dm/comando';
+import { painelEmails } from '../emails/painel';
 import { painelEstoque } from '../estoque/comando';
 import { painelProdutos } from '../loja/painel';
-import { funcoesLiberadas, painelSemPermissao } from '../permissoes';
+import { funcoesLiberadas, painelSemPermissao, podeUsar } from '../permissoes';
 import { painelProtecao } from '../protecao/hub';
 import { painelLeiloes } from '../leilao/comando';
 import { painelSorteios } from '../sorteios/comando';
@@ -92,6 +93,6 @@ async function tratarPainel(i: Componente) {
 		case 'icones':
 			return trocar(painelIcones({ voltar: true }));
 		case 'configuracoes':
-			return trocar(painelConfiguracoes(i.member, i.memberPermissions));
+			return trocar(podeUsar(i.member, 'configuracoes', i.memberPermissions) ? painelConfiguracoes(i.member, i.memberPermissions) : painelEmails(i.member));
 	}
 }

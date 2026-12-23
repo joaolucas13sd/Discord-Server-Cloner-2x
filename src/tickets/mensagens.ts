@@ -10,6 +10,8 @@ import {
 	type MessageActionRowComponentBuilder,
 } from 'discord.js';
 import { caminhoImagem, imagemExiste } from '../armazenamento';
+import { emailsEmUso } from '../emails/dados';
+import { ID_COD, ID_EML } from '../emails/ids';
 import { corDoTema, emojiDoBotao, icone } from '../emojis';
 import { botao, container, linha, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import {
@@ -112,6 +114,8 @@ export interface SituacaoDoTicket {
 	/** Os cargos que atendem (marcados ao abrir, quando a opção pede). */
 	equipe: string[];
 	marcarEquipe: boolean;
+	/** Há contas com código de verificação: mostra o botão "Código". */
+	codigos?: boolean;
 }
 
 /** A primeira mensagem do ticket: boas-vindas, as respostas do formulário e os botões. */
@@ -136,6 +140,7 @@ export function mensagemDeAbertura(t: Ticket, o: OpcaoDeTicket, s: SituacaoDoTic
 			t.assumidoPor
 				? botao(ID_TKT.assumir, 'Assumido', { estilo: ButtonStyle.Success, emoji: icone('check'), desativado: true })
 				: botao(ID_TKT.assumir, 'Assumir', { estilo: ButtonStyle.Success, emoji: icone('check') }),
+			...(s.codigos ? [botao(ID_COD.pedir, 'Código', { emoji: icone('chave') })] : []),
 			botao(ID_TKT.gerenciar, 'Gerenciar', { emoji: icone('configuracoes') }),
 			botao(ID_TKT.fechar, 'Fechar', { estilo: ButtonStyle.Danger, emoji: icone('cadeado') }),
 		),
@@ -213,7 +218,10 @@ export function painelDaEquipe(guild: Guild, t: Ticket, o: OpcaoDeTicket | undef
 				botao(a(ACAO.ia), t.ia.ligada ? 'Desligar IA' : 'Ligar IA', { emoji: icone('robo'), desativado: !iaDisponivel }),
 				botao(a(ACAO.transcript), 'Transcript', { emoji: icone('arquivo') }),
 			),
-			linha(botao(a(ACAO.fechar), 'Fechar ticket', { estilo: ButtonStyle.Danger, emoji: icone('cadeado') })),
+			linha(
+				...(emailsEmUso(guild.id) ? [botao(ID_EML.ticket, 'Conta e códigos', { emoji: icone('chave') })] : []),
+				botao(a(ACAO.fechar), 'Fechar ticket', { estilo: ButtonStyle.Danger, emoji: icone('cadeado') }),
+			),
 		] as (ReturnType<typeof container> | ReturnType<typeof linha>)[],
 		allowedMentions: { parse: [] as [] },
 	};

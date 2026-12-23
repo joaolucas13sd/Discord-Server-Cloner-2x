@@ -1,0 +1,103 @@
+# E-mails e códigos de verificação
+
+O bot acompanha caixas de e-mail autorizadas, reconhece os códigos de verificação dos serviços (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os que você adicionar) e entrega cada código ao cliente certo, dentro do ticket dele. Fica em **/painel → Configurações → E-mails**.
+
+O bot **nunca pede nem guarda a senha** do e-mail. O dono da caixa autoriza na página oficial do Google ou da Microsoft, só para leitura, e pode cancelar quando quiser.
+
+## Antes de começar
+
+- Conecte só caixas suas ou de quem autorizou você expressamente. O painel pede essa confirmação, e ela fica na auditoria.
+- Confira os termos de cada serviço: alguns não permitem dividir ou revender o acesso à conta. O bot não muda isso.
+- A chave da API da loja precisa estar conectada: antes de entregar um código, o bot confere se o pedido continua pago e se é daquele cliente.
+
+## 1. Configurar o aplicativo (uma vez, só o dono do bot)
+
+Configure o Google, a Microsoft ou os dois, conforme as caixas que você usa. É grátis.
+
+### Google (Gmail e Google Workspace)
+
+1. Entre em [console.cloud.google.com](https://console.cloud.google.com/) e crie um projeto.
+2. Em **APIs e serviços → Biblioteca**, procure **Gmail API** e toque em **Ativar**.
+3. Em **Tela de permissão OAuth** (Google Auth Platform), preencha o nome do app e o e-mail de contato e escolha o público **Externo**.
+4. Em **Acesso a dados**, adicione o escopo `https://www.googleapis.com/auth/gmail.readonly`.
+5. Em **Público-alvo**, toque em **Publicar app**. Se ele ficar em "Teste", o Google cancela a autorização a cada 7 dias.
+6. Em **Clientes → Criar cliente**, escolha **App para computador**. Copie o **ID do cliente** e a **chave secreta**.
+7. No Discord: **E-mails → Aplicativos → Google** e cole os dois. A chave fica cifrada e não aparece mais.
+
+O app não precisa passar pela verificação do Google para poucas caixas (até 100 contas). Sem ela, a tela de autorização avisa que o app não foi verificado: toque em **Avançado** e continue, porque o app é seu.
+
+### Microsoft (Outlook, Hotmail e Microsoft 365)
+
+1. Entre em [portal.azure.com](https://portal.azure.com/) → **Microsoft Entra ID → Registros de aplicativo → Novo registro**.
+2. Em **Tipos de conta com suporte**, escolha a opção que inclui **contas pessoais da Microsoft**. Não precisa de URI de redirecionamento.
+3. Em **Autenticação → Configurações avançadas**, coloque **Permitir fluxos de clientes públicos** em **Sim** e salve.
+4. Em **Permissões de API**, adicione do Microsoft Graph, tipo **Delegada**: `Mail.Read` e `offline_access`.
+5. Copie o **ID do aplicativo (cliente)** da página **Visão geral** e cole em **E-mails → Aplicativos → Microsoft**. Não há chave secreta.
+
+### E-mail de outro provedor
+
+O bot só lê caixas do Google e da Microsoft. Se a conta usa outro provedor (um domínio próprio, por exemplo), configure nele o **encaminhamento automático** para um Gmail ou Outlook e conecte esse. Cadastre a conta com o e-mail original: o bot usa o endereço para o qual o serviço escreveu.
+
+## 2. Conectar uma caixa
+
+**E-mails → Conectar caixa** (dono do servidor ou Administrador).
+
+- **Gmail**: abra o link, entre e autorize. O navegador vai para uma página `127.0.0.1` que não abre: é o esperado. Copie o endereço inteiro da barra e cole em **Colar o endereço**.
+- **Outlook**: abra a página da Microsoft, digite o código curto que o bot mostra, autorize e toque em **Já autorizei**.
+
+## 3. Cadastrar as contas
+
+Dentro da caixa, **Adicionar conta**: escolha o serviço e escreva o e-mail cadastrado nele. O bot só procura mensagens dos serviços cadastrados na caixa; as outras não são abertas nem registradas.
+
+## 4. Ligar o pedido do cliente
+
+No ticket do cliente: **Gerenciar → Conta e códigos**, escolha o pedido pago e a conta que ele recebeu. O bot avisa o cliente com o botão **Pegar código**. Também dá para ligar pela tela da conta.
+
+Se o cliente comprou sem ligar o Discord à loja, use **Outro pedido** com o ID (`ord_...`) e marque que você conferiu que é dele. Um pedido ligado na loja a outro Discord é sempre recusado.
+
+## 5. O cliente recebe o código
+
+O cliente pede o código na tela do serviço e toca no botão. O bot procura por cerca de 75 segundos e mostra o código **só para ele**. Ele também pode escrever no ticket que precisa do código: o bot responde com o botão.
+
+O bot não entrega quando:
+
+- o pedido foi reembolsado, é de outra pessoa, passou do prazo ou foi desligado;
+- a loja não respondeu e não deu para conferir;
+- a mensagem não veio mesmo do serviço (o Gmail e o Outlook conferem a assinatura);
+- a mensagem é de troca de senha, de e-mail ou de telefone, exclusão da conta ou compra;
+- há dois números que podem ser o código;
+- o cliente passou do limite por hora (**Regras**, 5 por padrão).
+
+Numa conta dividida por vários clientes, cada código vai para uma pessoa só e as buscas são uma de cada vez.
+
+**Netflix, "acesso temporário" e "residência"**: essas mensagens trazem um link, e não um código. O bot não encaminha links; a equipe resolve pela caixa.
+
+## Serviços novos
+
+Em **E-mails → Serviços** dá para adicionar um serviço (nome, domínios de onde ele escreve e tamanho do código) ou ajustar os prontos, sem mexer no código do bot. Se as mensagens de um serviço aparecem no histórico como "não veio mesmo do serviço", confira o domínio do remetente.
+
+## Segurança
+
+| O quê | Como fica |
+|---|---|
+| Senha do e-mail | Nunca é pedida |
+| Autorização da caixa e chave do Google | Cifradas (AES-256-GCM) no arquivo de dados, fora do backup do servidor |
+| Código de verificação | Só na memória, cifrado, até vencer (no máximo 30 minutos). Nunca vai para o disco, os registros ou o histórico |
+| Histórico | Serviço, caixa, data, situação, pedido e cliente. Só quem tem a função vê |
+| Auditoria | Quem conectou, removeu, ligou, desligou ou editou, e quando |
+
+A chave da cifra é criada sozinha em `data/cofre.chave`. Leve esse arquivo junto se trocar de hospedagem: sem ele, as caixas precisam ser conectadas de novo. Se preferir, defina `COFRE_CHAVE` no `.env` **antes** de conectar as caixas.
+
+## Quando algo falha
+
+| O que aparece | O que fazer |
+|---|---|
+| Precisa reconectar | A autorização venceu ou foi cancelada: **Reconectar**, na caixa. As contas e os pedidos ficam |
+| O Gmail negou o acesso | Ative a Gmail API no projeto do Google Cloud |
+| Reconecta toda semana | O app do Google está em "Teste": publique |
+| Pediu para esperar | Limite do provedor: o bot espera e volta sozinho |
+| Mais de um número parece o código | Ajuste o tamanho do código em **Serviços** |
+
+## Para quem mexe no código
+
+Tudo está em `src/emails/`: `servicos.ts` (os serviços), `leitor.ts` (acha o código), `provedores/` (um arquivo por provedor, com listar, ler, renovar e revogar), `monitor.ts` (lê as caixas), `entrega.ts` (o cliente), `conectar.ts`, `painel.ts` e `dados.ts`. Um provedor novo é um arquivo em `provedores/` com o tipo `Provedor`, mais a entrada em `PROVEDORES` (`monitor.ts`).

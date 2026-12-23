@@ -14,6 +14,7 @@ import {
 	type VoiceChannel,
 } from 'discord.js';
 import { salvarModulo } from '../armazenamento';
+import { emailsEmUso } from '../emails/dados';
 import { icone } from '../emojis';
 import { estado } from '../estado';
 import { aprender, type FalaParaAprender } from '../ia/aprendizado';
@@ -239,7 +240,7 @@ export async function abrirTicket(member: GuildMember, painelId: string, opcaoId
 
 		const fora = atual.config.horario.ligado && !dentroDoHorario(atual.config.horario, agora) ? atual.config.horario : null;
 		try {
-			const msg = await canal.send(mensagemDeAbertura(t, o, { iaAtende, foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: o.marcarEquipe }));
+			const msg = await canal.send(mensagemDeAbertura(t, o, { iaAtende, foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: o.marcarEquipe, codigos: emailsEmUso(guild.id) }));
 			mudarTicket(guild.id, canal.id, (x) => {
 				x.mensagemId = msg.id;
 			});
@@ -312,7 +313,7 @@ export async function atualizarAbertura(guild: Guild, canalId: string) {
 	const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId);
 	if (!canal || !o) return;
 	const fora = d.config.horario.ligado && !dentroDoHorario(d.config.horario) ? d.config.horario : null;
-	const msg = mensagemDeAbertura(t, o, { iaAtende: t.ia.ligada && iaDisponivel(guild.id), foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: false });
+	const msg = mensagemDeAbertura(t, o, { iaAtende: t.ia.ligada && iaDisponivel(guild.id), foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: false, codigos: emailsEmUso(guild.id) });
 	await canal.messages.edit(t.mensagemId, { components: msg.components, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
@@ -718,7 +719,7 @@ export async function refazerTicketsRestaurados(guild: Guild): Promise<number> {
 		const o = acharOpcao(acharPainel(d as DadosTickets, t.painelId), t.opcaoId) ?? { ...opcaoPadrao('Ticket'), boasVindas: 'Este ticket foi restaurado do backup.' };
 		const fora = d.config.horario.ligado && !dentroDoHorario(d.config.horario) ? d.config.horario : null;
 		const msg = await canal
-			.send(mensagemDeAbertura(t as Ticket, o, { iaAtende: t.ia.ligada && iaDisponivel(guild.id), foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: false }))
+			.send(mensagemDeAbertura(t as Ticket, o, { iaAtende: t.ia.ligada && iaDisponivel(guild.id), foraDoHorario: fora, equipe: cargosQueAtendem(guild, o), marcarEquipe: false, codigos: emailsEmUso(guild.id) }))
 			.catch(() => null);
 		if (!msg) continue;
 		mudarTicket(guild.id, t.canalId, (x) => {

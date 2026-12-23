@@ -9,6 +9,7 @@ import { retomarExclusoes } from './boas-vindas/evento';
 import { iniciarCompras, pararCompras } from './compras/canal';
 import { entrarNasCalls, pararCall } from './customizar/call';
 import { iniciarStatus, pararStatus } from './customizar/comando';
+import { iniciarEmails, pararEmails } from './emails/monitor';
 import { estado } from './estado';
 import { iniciarBase, pararBase } from './ia/conhecimento';
 import { iniciarGroq, pararGroq } from './ia/groq';
@@ -61,6 +62,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'IA (Groq)', iniciar: iniciarGroq, parar: pararGroq },
 	// Lê os pedidos aprovados na Ereemby, retoma resgates e atualiza as lojas
 	{ nome: 'Kiro Points', iniciar: iniciarPontos, parar: pararPontos },
+	{ nome: 'E-mails e códigos', iniciar: iniciarEmails, parar: pararEmails },
 	// Com o token do segundo bot no .env, confiro ele em segundo plano; e retomo as DMs que faltaram
 	{ nome: 'Enviar DM', iniciar: (c) => (retomarFilaDaDm(c), conferirSegundoBotDoEnv()) },
 ];

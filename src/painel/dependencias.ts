@@ -13,6 +13,7 @@ const ICONE_DA_FUNCAO: Record<Funcao, NomeIcone> = {
 	estoque: 'estoque',
 	produtos: 'sacola',
 	pontos: 'moedas',
+	emails: 'chave',
 	boas_vindas: 'boas_vindas',
 	automacoes: 'automacao',
 	configuracoes: 'configuracoes',
