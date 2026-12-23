@@ -175,12 +175,17 @@ async function chamar(c: ConexaoDoSite, rota: string): Promise<unknown> {
 		throw new ErroDoSite('a resposta do site chegou incompleta', 'fora');
 	}
 	if (!dados) throw new ErroDoSite('a resposta do site é grande demais', 'resposta');
-	if (r.status === 404) return null;
+	let corpo: unknown;
 	try {
-		return JSON.parse(dados.toString('utf8'));
+		corpo = JSON.parse(dados.toString('utf8'));
 	} catch {
-		throw new ErroDoSite('a resposta do site chegou incompleta', 'fora');
+		if (r.status !== 404) throw new ErroDoSite('a resposta do site chegou incompleta', 'fora');
 	}
+	if (r.status !== 404) return corpo;
+	// "Essa rota não existe" é endereço errado, e não um cliente sem conta
+	const o = objeto(corpo);
+	if (/\b(rota|route|path|endpoint|url)\b/i.test([o?.erro, o?.error, o?.code].map((v) => texto(v)?.replace(/_/g, ' ') ?? '').join(' '))) throw new ErroDoSite('o endereço da API não existe no site', 'config');
+	return null;
 }
 
 /** Tenta de novo o que pode passar sozinho (sem resposta, erro 5xx). */

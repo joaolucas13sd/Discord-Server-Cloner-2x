@@ -36,12 +36,15 @@ const padrao = (): DadosDaIntegracao => ({ ativo: false, url: null, chave: null,
 export const lerIntegracao = (): Readonly<DadosDaIntegracao> => lerModulo(GLOBAL, MODULO, padrao);
 export const mudarIntegracao = (f: (d: DadosDaIntegracao) => void) => mudarModulo(GLOBAL, MODULO, padrao, f);
 
-/** Um endereço https sem usuário, busca nem âncora, e sem a barra do fim (null = não serve). */
+/**
+ * Um endereço https sem usuário, busca nem âncora, e sem a barra do fim (null = não serve). O que vem a partir de /api
+ * sai: as rotas já começam nele, e é comum colarem o endereço de retorno do login (.../api/auth/discord/callback).
+ */
 export function lerEndereco(digitado: string): string | null {
 	try {
 		const u = new URL(digitado.trim());
 		if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || !u.hostname.includes('.')) return null;
-		return `${u.origin}${u.pathname}`.replace(/\/+$/, '');
+		return `${u.origin}${u.pathname.replace(/\/api(\/.*)?$/i, '')}`.replace(/\/+$/, '');
 	} catch {
 		return null;
 	}
@@ -66,7 +69,7 @@ const doEnv = (nome: string) => process.env[nome]?.trim() || null;
 export function conexao(): (ConexaoDoSite & { origem: 'env' | 'painel' }) | null {
 	const d = lerIntegracao();
 	const urlDoEnv = doEnv('RDN_API_URL');
-	const url = urlDoEnv ? lerEndereco(urlDoEnv) : d.url;
+	const url = lerEndereco(urlDoEnv ?? d.url ?? '');
 	const chaveDoEnv = doEnv('RDN_API_KEY');
 	const chave = chaveDoEnv ?? decifrar(d.chave, USO_DA_CHAVE);
 	return url && chave ? { url, chave, origem: chaveDoEnv ? 'env' : 'painel' } : null;

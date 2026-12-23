@@ -56,7 +56,7 @@ Accept: application/json
 
 `discord_id` é obrigatório e tem de ser o mesmo que foi pedido: se vier outro, o bot ignora a resposta.
 
-**Discord sem conta ligada:** `404` com corpo **JSON** (ex.: `{"error":"not_found"}`), ou `200` com `{"linked": false}`. Um `404` em HTML é tratado como endereço errado.
+**Discord sem conta ligada:** `404` com corpo **JSON** (ex.: `{"error":"not_found"}`), ou `200` com `{"linked": false}`. Um `404` em HTML é tratado como endereço errado. Um `404` cujo código de erro fala em rota (`rota`, `route`, `endpoint`…) também: use outro código para o cliente sem conta.
 
 ### `GET /api/integrations/discord/customers/{discord_id}/orders`
 

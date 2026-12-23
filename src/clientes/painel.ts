@@ -53,7 +53,7 @@ export function painelIntegracao(member: GuildMember, dono: boolean, aviso?: str
 				[
 					`${icone(ligada ? (falta.length || falha ? 'aviso' : 'ligar') : 'pausar')} **Integração** · ${ligada ? 'ligada' : noutro ? 'ligada em outro servidor: os dados dos clientes não aparecem aqui' : 'desligada'}`,
 					...falta.map((f) => `-# ${icone('info')} Falta ${f}.`),
-					`${icone(c ? 'cor_verde' : 'cor_vermelho')} **API do site** · ${c && daqui ? `\`${new URL(c.url).host}\` · credencial ${c.origem === 'env' ? 'do arquivo .env' : 'guardada cifrada'}` : c ? 'conectada' : 'não conectada'}`,
+					`${icone(c ? 'cor_verde' : 'cor_vermelho')} **API do site** · ${c && daqui ? `\`${c.url.replace('https://', '')}\` · credencial ${c.origem === 'env' ? 'do arquivo .env' : 'guardada cifrada'}` : c ? 'conectada' : 'não conectada'}`,
 					...(d.paginaDeConexao && daqui ? [`${icone('link')} **Página de conexão** · ${trecho(d.paginaDeConexao, 150)}`] : []),
 					...(falha ? [`${icone('aviso')} **Última falha** <t:${segundos(falha.em)}:R> · ${trecho(falha.motivo, 250)}`] : []),
 				].join('\n'),
@@ -94,7 +94,7 @@ export function painelIntegracao(member: GuildMember, dono: boolean, aviso?: str
 
 function modalConexao() {
 	const d = lerIntegracao();
-	const url = urlNoEnv() ? conexao()?.url : d.url;
+	const url = conexao()?.url ?? d.url;
 	return new ModalBuilder()
 		.setCustomId(`${ID_RDN.modal}:conexao`)
 		.setTitle('Conexão com o site')
@@ -124,7 +124,7 @@ async function testar(discordId: string): Promise<string> {
 	if (!c) return ruim('falta a URL da API ou a credencial');
 	try {
 		const r = await testarConexao(c, discordId);
-		return bom(`O site respondeu e aceitou a credencial. ${r === 'com conta' ? 'O seu Discord está ligado a uma conta.' : 'O seu Discord não está ligado a nenhuma conta do site.'}`);
+		return bom(`O site respondeu e aceitou a credencial. ${r === 'com conta' ? 'O seu Discord está ligado a uma conta.' : 'O site não achou uma conta ligada ao seu Discord. Se você já conectou, confira no site se o Discord ID é o mesmo.'}`);
 	} catch (e) {
 		return ruim(`o teste não passou: ${e instanceof ErroDoSite ? e.message : 'erro inesperado'}`);
 	}
@@ -214,7 +214,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (chave && !/^[\x21-\x7e]{8,500}$/.test(chave)) return inicio(ruim('não salvei: essa credencial não parece certa. Copie ela inteira, sem espaços'));
 	if (!chave && !chaveNoEnv() && !d.chave) return inicio(ruim('não salvei: falta a credencial'));
 	// A credencial guardada nunca vai para um endereço diferente do que ela foi criada
-	if (!chave && !chaveNoEnv() && d.url && d.url !== url) return inicio(ruim('não salvei: ao trocar a URL, cole a credencial de novo'));
+	if (!chave && !chaveNoEnv() && d.url && lerEndereco(d.url) !== url) return inicio(ruim('não salvei: ao trocar a URL, cole a credencial de novo'));
 	if (pagina && !lerPagina(pagina)) return inicio(ruim('não salvei: a página de conexão precisa ser um endereço https:// completo'));
 	await i.deferUpdate();
 	salvarConexao({ url, chave, pagina: lerPagina(pagina) }, guild.id);
