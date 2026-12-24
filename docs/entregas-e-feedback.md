@@ -49,6 +49,18 @@ Cada pessoa que entra na lista de espera vira um aviso no **canal dos administra
 - No canal o e-mail sai mascarado; inteiro, só em **Ver cliente**.
 - No disco, o e-mail fica cifrado. As inscrições encerradas saem depois de 90 dias.
 
+#### Pelo WhatsApp
+
+O bot não manda WhatsApp: quem chama o cliente é a equipe.
+
+- O site só oferece essa opção quando o canal dos administradores está escolhido e funcionando (o bot manda `"whatsapp": true` ao buscar).
+- O aviso mostra o número e se a pessoa autorizou. Sem autorização, o bot nunca pede para chamar.
+- Quando o produto volta, sai no mesmo canal **PRODUTO VOLTOU: AVISAR NO WHATSAPP**, com **Abrir conversa** (mensagem pronta), **Já avisei** e **Número sem WhatsApp**. Sai mesmo com os avisos de novas inscrições desligados.
+- O link só é usado se for do WhatsApp e do número daquele cliente. Senão, o bot abre a conversa sem a mensagem pronta.
+- Se o produto esgotar e voltar antes de alguém chamar, sai outro aviso e o anterior fecha.
+- Quando a inscrição termina, as mensagens do canal passam a mostrar só `+55 (11) 9••••-5678`. No disco, o número e o link ficam cifrados e são apagados nessa hora.
+- O número nunca vai para o console nem para o canal de registros.
+
 **Depende do site:** as rotas estão em [`pedido-lista-de-espera.md`](pedido-lista-de-espera.md). Enquanto elas não existem, o painel mostra que o site ainda não manda as inscrições.
 
 ## Entregas
@@ -78,7 +90,7 @@ Todas em `LOJA_URL`, assinadas com o `BOT_SEGREDO` pelo `src/pedidos/rdn-loja.mj
 | Sistema | Rotas (`/v1/bot/...`) |
 |---|---|
 | Restock | `restock/pegar`, `restock/resultado`, `restock/saude` |
-| Novas inscrições | `restock/inscricoes/pegar`, `confirmar`, `lista`, `detalhe`, `remover` (pedidas ao site; assinadas em `src/pedidos/api.ts`) |
+| Novas inscrições | `restock/inscricoes/pegar`, `confirmar`, `lista`, `detalhe`, `remover` e `restock/whatsapp/resultado` (assinadas em `src/pedidos/api.ts`) |
 | Entregas | `entrega/pegar`, `resultado`, `lista`, `detalhe`, `liberar`, `reenviar`, `cancelar`, `formatos`, `formato`, `saude` |
 | Feedback | `feedback/pegar`, `confirmar`, `lembrete`, `encerrar`, `avaliacoes`, `saude` |
 

@@ -41,6 +41,9 @@ export const site = {
 	semInscricoes: false,
 	inscricoes: new Map<string, Reg>(),
 	eventosDeInscricao: [] as Reg[],
+	/** O estoque do produto acabou de novo antes de a equipe chamar */
+	esgotado: false,
+	saudeDoWhatsapp: null as Reg | null,
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -102,6 +105,21 @@ const comNumeros = (x: Reg) => ({ posicao: naFila(x).indexOf(x) + 1 || null, int
 export function saiuDaLista(id: string) {
 	site.inscricoes.get(id)!.ativa = false;
 	site.eventosDeInscricao.push({ id: `iev_${hex()}`, tipo: 'INSCRICAO_ENCERRADA', inscricao: { id } });
+}
+/** Alguém deixou o WhatsApp no site. */
+export function inscreverNoWhatsapp(numero: string, mais: Reg = {}) {
+	const { whatsapp, ...resto } = mais;
+	const numero_formatado = numero.replace(/^\+55(\d\d)(\d{5})(\d{4})$/, '+55 ($1) $2-$3');
+	return inscrever(null, { canal: 'whatsapp', whatsapp: { numero, numero_formatado, autorizado: true, autorizado_em: iso(), situacao: 'esperando', link_conversa: null, ...whatsapp }, ...resto });
+}
+export const linkDaConversa = (numero: string) => `https://wa.me/${numero.slice(1)}?text=${encodeURIComponent('Oi! O Nitro Gaming voltou ao estoque.')}`;
+/** O produto voltou: a equipe precisa chamar esta pessoa. */
+export function voltouNoWhatsapp(id: string, mais: Reg = {}) {
+	const x = site.inscricoes.get(id)!;
+	Object.assign(x.whatsapp, { situacao: 'avisar', link_conversa: linkDaConversa(x.whatsapp.numero), ...mais });
+	const evento = `iev_${hex()}`;
+	site.eventosDeInscricao.push({ id: evento, tipo: 'WHATSAPP_AVISAR', inscricao: structuredClone(comNumeros(x)) });
+	return evento;
 }
 
 const falha = (status: number, erro: string, mensagem: string) => Object.assign(new Error(mensagem), { status, erro });
@@ -198,7 +216,7 @@ const rotas: Record<string, (d: any) => any> = {
 		}
 		return { ok: true };
 	},
-	'restock/inscricoes/pegar': ({ limite }) => ({ eventos: site.eventosDeInscricao.slice(0, limite) }),
+	'restock/inscricoes/pegar': ({ limite, whatsapp }) => ({ eventos: site.eventosDeInscricao.filter((e) => whatsapp === true || (e.tipo !== 'WHATSAPP_AVISAR' && e.inscricao?.canal !== 'whatsapp')).slice(0, limite) }),
 	'restock/inscricoes/confirmar': ({ ids }) => ((site.eventosDeInscricao = site.eventosDeInscricao.filter((e) => !ids.includes(e.id))), { ok: true }),
 	'restock/inscricoes/lista'({ produto_id, opcao_id, pagina, limite }) {
 		const todas = naFila({ produto: { id: produto_id, opcao_id: opcao_id ?? null } });
@@ -209,6 +227,20 @@ const rotas: Record<string, (d: any) => any> = {
 		if (!site.inscricoes.has(id)) throw falha(404, 'nao_encontrada', 'Inscrição não encontrada.');
 		return { inscricao: comNumeros(site.inscricoes.get(id)!) };
 	},
+	'restock/whatsapp/resultado'({ id, ok, motivo, atendente }) {
+		if (typeof ok !== 'boolean' || !atendente?.id || (!ok && !['sem_whatsapp', 'nao_recebe'].includes(motivo))) throw falha(400, 'dados', 'Dados inválidos.');
+		const x = site.inscricoes.get(id);
+		if (!x?.whatsapp) throw falha(404, 'nao_encontrada', 'Inscrição não encontrada.');
+		if (!x.ativa) throw falha(409, 'encerrada', 'Esta inscrição já foi encerrada.');
+		if (site.esgotado) {
+			Object.assign(x.whatsapp, { situacao: 'esperando', link_conversa: null });
+			throw falha(409, 'esgotado', 'Esgotou de novo.');
+		}
+		Object.assign(x.whatsapp, { situacao: ok ? 'avisado' : 'falhou', link_conversa: null });
+		x.avisada_por = atendente;
+		saiuDaLista(id);
+		return { ok: true };
+	},
 	'restock/inscricoes/remover'({ id, atendente }) {
 		const x = site.inscricoes.get(id);
 		if (!x?.ativa) throw falha(404, 'nao_encontrada', 'Inscrição não encontrada.');
@@ -217,7 +249,7 @@ const rotas: Record<string, (d: any) => any> = {
 	},
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
-		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha') };
+		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha'), ...(site.saudeDoWhatsapp && { whatsapp: site.saudeDoWhatsapp }) };
 	},
 };
 

@@ -26,4 +26,7 @@ export const ID_LDE = {
 	cliente: 'lde:cliente',
 	remover: 'lde:remover',
 	tirar: 'lde:tirar',
+	/** + ":<chamada>" (o produto voltou, e a equipe chama no WhatsApp) */
+	avisei: 'lde:avisei',
+	semWhatsapp: 'lde:semwpp',
 } as const;

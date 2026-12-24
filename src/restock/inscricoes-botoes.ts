@@ -8,12 +8,14 @@ import { ehAdminDoBot } from '../permissoes';
 import { buscarMembro, buscarUsuario } from '../util/membros';
 import { bom, plural, ruim, segundos } from '../util/texto';
 import { FUSO_BRASILIA, escreverData } from '../util/tempo';
-import { FLAGS_PAINEL, botao, container, encurtar, linha, lista, opcao, painel, painelConfirmar, separador, canalDeTexto, texto, type Interacao, type Painel } from '../util/ui';
+import { FLAGS_PAINEL, botao, container, encurtar, linha, lista, opcao, painel, painelConfirmar, separador, texto, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import type { Inscricao } from './dados';
 import { ID_LDE } from './ids';
-import { POR_PAGINA, buscarInscricao, buscarLista, removerInscricao, verInscricao } from './inscricoes';
-import { cru, linhaDoEmail, linhasDaData, linhasDoCliente, mensagemDaInscricao, nomeDoProduto } from './inscricoes-mensagem';
+import { POR_PAGINA, atualizarNoCanal, buscarInscricao, buscarLista, removerInscricao, responderChamada } from './inscricoes';
+import { verChamada, verInscricao } from './inscricoes-dados';
+import { cru, linhaDoEmail, linhasDaData, linhasDoCliente, linhasDoWhatsapp, nomeDoProduto, numeroDe } from './inscricoes-mensagem';
+import type { SituacaoNoWhatsapp } from './whatsapp';
 
 /** Os botões do aviso de inscrição. Só administradores do bot usam, e a resposta só aparece para quem clicou. */
 
@@ -26,9 +28,9 @@ async function painelLista(client: Client, id: string, pagina: number): Promise<
 	if (!x) return so(ruim('essa inscrição não existe mais'));
 	const r = await buscarLista(x.produto.id, x.produto.opcaoId, Math.max(0, pagina));
 	const contas = await Promise.all(r.inscricoes.map((y) => usuarioDe(client, y.pessoa)));
-	const nomeDe = (y: Inscricao, k: number) => contas[k]?.displayName ?? y.nome ?? (y.pessoa ? 'Conta do Discord' : 'Sem Discord vinculado');
+	const nomeDe = (y: Inscricao, k: number) => contas[k]?.displayName ?? y.nome ?? (y.whatsapp ? 'Pelo WhatsApp' : y.pessoa ? 'Conta do Discord' : 'Sem Discord vinculado');
 	const linhas = r.inscricoes.map((y, k) => {
-		const conta = contas[k] ? `@${cru(contas[k].username, 40)} · \`${y.pessoa}\`` : y.pessoa ? `\`${y.pessoa}\`` : '⚠️ sem Discord vinculado';
+		const conta = contas[k] ? `@${cru(contas[k].username, 40)} · \`${y.pessoa}\`` : y.pessoa ? `\`${y.pessoa}\`` : y.whatsapp ? `📱 ${numeroDe(y) ?? 'número não informado'}${y.whatsapp.autorizado ? '' : ' (sem autorização)'}` : '⚠️ sem Discord vinculado';
 		return `**${(y.posicao ?? r.pagina * POR_PAGINA + k + 1).toLocaleString('pt-BR')}.** ${cru(nomeDe(y, k), 60)}\n-# ${conta} · ${escreverData(y.em, 'comSegundos', FUSO_BRASILIA)}`;
 	});
 	return painel(
@@ -43,6 +45,13 @@ async function painelLista(client: Client, id: string, pagina: number): Promise<
 			botao(`${ID_LDE.lista}:${id}:${r.pagina + 1}`, `Próxima (${r.pagina + 1}/${r.paginas})`, { desativado: r.pagina >= r.paginas - 1 }),
 		),
 	);
+}
+
+const NO_WHATSAPP: Record<SituacaoNoWhatsapp, string> = { esperando: 'esperando o produto', avisar: 'o produto voltou: falta a equipe chamar', avisado: 'avisado pelo WhatsApp', falhou: 'não deu para avisar pelo WhatsApp', cancelada: 'fora da lista' };
+function situacaoDe({ ativa, whatsapp }: Inscricao): string {
+	const s = whatsapp?.situacao;
+	if (!s || (!ativa && (s === 'esperando' || s === 'avisar'))) return ativa ? 'esperando o produto' : 'fora da lista';
+	return NO_WHATSAPP[s];
 }
 
 async function painelCliente(guild: Guild, id: string): Promise<Painel> {
@@ -67,9 +76,9 @@ async function painelCliente(guild: Guild, id: string): Promise<Painel> {
 	}
 	return painel(
 		container([
-			texto([`## ${icone('usuario')} Cliente`, ...linhasDoCliente(x, u), linhaDoEmail(x, true), ...discord, ...compras].join('\n')),
+			texto([`## ${icone('usuario')} Cliente`, ...linhasDoCliente(x, u), ...linhaDoEmail(x, true), ...linhasDoWhatsapp(x), ...discord, ...compras].join('\n')),
 			separador(),
-			texto([`**Produto:** ${nomeDoProduto(x.produto)}`, ...linhasDaData(x.em), `**Situação:** ${x.ativa ? 'esperando o produto' : 'fora da lista'}`, `-# Inscrição \`${x.id}\` · horário de Brasília`].join('\n')),
+			texto([`**Produto:** ${nomeDoProduto(x.produto)}`, ...linhasDaData(x.em), `**Situação:** ${situacaoDe(x)}`, `-# Inscrição \`${x.id}\` · horário de Brasília`].join('\n')),
 		]),
 		linha(
 			botao(`${ID_LDE.lista}:${id}:0`, 'Ver lista de espera', { emoji: icone('usuarios') }),
@@ -86,7 +95,7 @@ async function confirmarRemocao(client: Client, id: string): Promise<Painel> {
 	return painelConfirmar({
 		titulo: 'Remover da lista de espera?',
 		emoji: icone('lixeira'),
-		linhas: [`**Cliente:** ${cru(u?.displayName ?? x.nome ?? 'sem Discord vinculado', 80)}${x.pessoa ? ` (\`${x.pessoa}\`)` : ''}`, `**Produto:** ${nomeDoProduto(x.produto)}`, '', 'A pessoa não será avisada quando este produto voltar. Só esta inscrição sai.'],
+		linhas: [`**Cliente:** ${cru(u?.displayName ?? x.nome ?? (x.whatsapp ? `WhatsApp ${numeroDe(x) ?? ''}` : 'sem Discord vinculado'), 80)}${x.pessoa ? ` (\`${x.pessoa}\`)` : ''}`, `**Produto:** ${nomeDoProduto(x.produto)}`, '', 'A pessoa não será avisada quando este produto voltar. Só esta inscrição sai.'],
 		sim: { id: `${ID_LDE.tirar}:${id}`, rotulo: 'Remover', emoji: icone('lixeira') },
 		nao: { id: `${ID_LDE.cliente}:${id}` },
 	});
@@ -99,13 +108,18 @@ async function remover(i: Interacao, id: string): Promise<Painel> {
 	// Nos registros, só o produto: quem estava esperando não aparece
 	if (estava) void registrarEvento(i.guild, 'restock.ajustes', { por: i.user.id, cor: COR_DO_LOG.atencao, linhas: [['O que mudou', 'removeu uma inscrição da lista de espera'], ['Produto', escrito(x.produto.nome, 200)]] });
 	// O aviso de onde a inscrição veio passa a mostrar que ela saiu
-	const { mensagemId, canalId } = verInscricao(id) ?? {};
-	const canal = canalDeTexto(i.guild, canalId ?? null);
-	if (mensagemId && canal) {
-		const m = await mensagemDaInscricao(i.client, x, { fim: `**❌ Removida da lista** por <@${i.user.id}>` });
-		await canal.messages.edit(mensagemId, m.completa).catch((e: unknown) => console.warn('Lista de espera: não atualizei o aviso no canal:', explicarErro(e)));
-	}
+	await atualizarNoCanal(i.guild);
 	return so(estava ? bom('Removi da lista de espera.') : ruim('essa inscrição já não estava na lista'));
+}
+
+const RESPOSTAS = { esgotado: 'Esgotou de novo. A pessoa voltou a esperar.', encerrada: 'Esta inscrição já foi encerrada.', nao_encontrada: 'Inscrição não encontrada.' } as const;
+async function resolverChamada(i: Interacao, id: string, ok: boolean): Promise<Painel> {
+	const r = await responderChamada(id, ok, { id: i.user.id, nome: i.user.username });
+	const produto = verInscricao(verChamada(id)?.inscricao ?? '')?.produto.nome;
+	// Nos registros, só o produto: nem o número nem quem é
+	if (r === 'ok') void registrarEvento(i.guild, 'restock.ajustes', { por: i.user.id, linhas: [['O que mudou', ok ? 'avisou um cliente da lista de espera no WhatsApp' : 'marcou um número da lista de espera como sem WhatsApp'], ['Produto', produto ? escrito(produto, 200) : null]] });
+	await atualizarNoCanal(i.guild);
+	return so(r !== 'ok' ? ruim(RESPOSTAS[r]) : bom(ok ? 'Marquei como avisado.' : 'Marquei como número sem WhatsApp.'));
 }
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {
@@ -133,6 +147,10 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 				return await responder(await confirmarRemocao(i.client, id));
 			case ID_LDE.tirar:
 				return await responder(await remover(i, id));
+			case ID_LDE.avisei:
+				return await responder(await resolverChamada(i, id, true));
+			case ID_LDE.semWhatsapp:
+				return await responder(await resolverChamada(i, id, false));
 		}
 		return false;
 	} catch (e) {

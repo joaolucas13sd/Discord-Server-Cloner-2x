@@ -17,7 +17,8 @@ import { dadosDaLoja } from '../vendas/catalogo';
 import { LIMITES, PADRAO_DA_MENSAGEM, lerRestock, mudarRestock, verMemoria, type Reposicao } from './dados';
 import { MOTIVOS, falhaDoRestock, recomecar, rodadaDoRestock } from './envio';
 import { ID_RST } from './ids';
-import { contarInscricoes, estadoDasInscricoes, problemaDoCanalDasInscricoes, rodadaDasInscricoes, tentarJa } from './inscricoes';
+import { estadoDasInscricoes, problemaDoCanalDasInscricoes, rodadaDasInscricoes, tentarJa } from './inscricoes';
+import { contarInscricoes } from './inscricoes-dados';
 import { mensagemDaInscricao } from './inscricoes-mensagem';
 import { VARIAVEIS, dmDeRestock } from './mensagem';
 import { atualizarSaude, saudeDoRestock } from './saude';
@@ -59,7 +60,7 @@ export function painelRestock(member: GuildMember, aviso?: string): Painel {
 			separador(),
 			texto(
 				s
-					? [`${icone('usuarios')} **Esperando** · ${emNumero(s.esperando)}`, `${icone('ampulheta')} **Na fila** · ${emNumero(s.naFila)}`, `${icone('sucesso')} **Enviados** · ${emNumero(s.enviados)}`, `${icone('aviso')} **Falhas** · ${emNumero(s.falhas)}`, `-# Contado pelo site ${quando(s.em)}`].join('\n')
+					? [`${icone('usuarios')} **Esperando** · ${emNumero(s.esperando)}`, `${icone('ampulheta')} **Na fila** · ${emNumero(s.naFila)}`, `${icone('sucesso')} **Enviados** · ${emNumero(s.enviados)}`, `${icone('aviso')} **Falhas** · ${emNumero(s.falhas)}`, ...(s.whatsapp ? [`${icone('telefone')} **Pelo WhatsApp** · ${emNumero(s.whatsapp.esperando)} esperando · ${emNumero(s.whatsapp.paraAvisar)} para avisar · ${emNumero(s.whatsapp.avisados)} avisados`] : []), `-# Contado pelo site ${quando(s.em)}`].join('\n')
 					: `-# ${falta.length ? 'Os números aparecem quando o site estiver conectado.' : 'Toque em **Atualizar** para buscar os números do site.'}`,
 			),
 			...(ultimas.length ? [separador(), texto(`### Últimas reposições\n${ultimas.map(deUma).join('\n')}`)] : []),
@@ -86,19 +87,21 @@ function painelInscricoes(guild: Guild, aviso?: string): Painel {
 	const falta = faltaDoSite(guild.id);
 	const { semRota, falhaDoSite, falhaDoAviso } = estadoDasInscricoes();
 	const canal = canalDeTexto(guild, canalInscricoes);
-	const impede = ativo ? problemaDoCanalDasInscricoes(guild) : null;
 	const n = contarInscricoes();
+	const semCanal = problemaDoCanalDasInscricoes(guild);
+	const impede = ativo || n.paraChamar ? semCanal : null;
 	const menu = new ChannelSelectMenuBuilder().setCustomId(ID_RST.canalInscricoes).setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setPlaceholder('Escolha o canal (só dos administradores)').setMinValues(0).setMaxValues(1);
 	if (canal) menu.setDefaultChannels(canal.id);
 	return painel(
 		container([
-			texto([`## ${icone('notificar')} Novas inscrições na lista de espera`, '-# Cada cliente que entra na lista de espera do site vira um aviso no **canal dos administradores**.', ...(aviso ? [aviso] : [])].join('\n')),
+			texto([`## ${icone('notificar')} Novas inscrições na lista de espera`, '-# Cada cliente que entra na lista de espera do site vira um aviso no **canal dos administradores**. Quem se inscreveu pelo WhatsApp é chamado pela equipe: quando o produto volta, o link da conversa sai no mesmo canal.', ...(aviso ? [aviso] : [])].join('\n')),
 			separador(),
 			texto(
 				[
 					`${icone(!ativo ? 'pausar' : falta.length || impede || semRota || falhaDoSite || falhaDoAviso ? 'aviso' : 'ligar')} **Avisos** · ${ativo ? 'ligados' : 'desligados'}`,
 					`${icone('canal')} **Canal** · ${canal ?? 'nenhum'}`,
 					...[...falta, ...(impede ? [impede] : [])].map((f) => `-# ${icone('info')} Falta ${f}.`),
+					...(semCanal ? [`-# ${icone('info')} Sem o canal, o site não oferece a inscrição pelo WhatsApp.`] : []),
 					...(semRota ? [`-# ${icone('info')} O site ainda não manda as inscrições para o bot. Confiro de novo a cada 10 minutos.`] : []),
 					...(falhaDoSite ? [`-# ${icone('aviso')} ${trecho(falhaDoSite.motivo, 250)} · ${quando(falhaDoSite.em)}`] : []),
 					...(falhaDoAviso && !impede ? [`-# ${icone('aviso')} O aviso não saiu: ${trecho(falhaDoAviso.motivo, 250)} · ${quando(falhaDoAviso.em)}`] : []),
@@ -106,7 +109,7 @@ function painelInscricoes(guild: Guild, aviso?: string): Painel {
 			),
 			linha(menu),
 			separador(),
-			texto(`${icone('usuarios')} **Na lista agora, das que registrei** · ${n.ativas.toLocaleString('pt-BR')}\n${icone('enviar')} **Avisos enviados** · ${n.avisadas.toLocaleString('pt-BR')}\n${icone('ampulheta')} **Esperando o canal** · ${n.faltam.toLocaleString('pt-BR')}`),
+			texto(`${icone('usuarios')} **Na lista agora, das que registrei** · ${n.ativas.toLocaleString('pt-BR')}\n${icone('enviar')} **Avisos enviados** · ${n.avisadas.toLocaleString('pt-BR')}\n${icone('ampulheta')} **Esperando o canal** · ${n.faltam.toLocaleString('pt-BR')}\n${icone('telefone')} **Para chamar no WhatsApp** · ${n.paraChamar.toLocaleString('pt-BR')}`),
 		]),
 		linha(
 			botao(ID_RST.ligarInscricoes, ativo ? 'Desligar' : 'Ligar', { estilo: ativo ? ButtonStyle.Danger : ButtonStyle.Success, emoji: icone(ativo ? 'pausar' : 'ligar') }),
@@ -134,7 +137,7 @@ async function testarInscricao(i: Componente): Promise<string> {
 	const canal = canalDeTexto(i.guild, lerRestock(i.guildId).canalInscricoes)!;
 	try {
 		const item = await buscarCatalogo().then((c) => itensDaLoja(c)[0], () => undefined);
-		const m = await mensagemDaInscricao(i.client, { id: 'exemplo', produto: { id: 'prod_exemplo', nome: item?.nome ?? 'Produto de exemplo', opcaoId: null, opcao: null, link: item?.url ?? null }, pessoa: i.user.id, nome: null, email: 'cliente@exemplo.com', em: Date.now(), posicao: 1, interessados: 1, ativa: true }, { teste: true });
+		const m = await mensagemDaInscricao(i.client, { id: 'exemplo', produto: { id: 'prod_exemplo', nome: item?.nome ?? 'Produto de exemplo', opcaoId: null, opcao: null, link: item?.url ?? null }, pessoa: i.user.id, nome: null, email: 'cliente@exemplo.com', whatsapp: null, em: Date.now(), posicao: 1, interessados: 1, ativa: true }, { teste: true });
 		await comVersaoSimples(m.completa, m.simples, (x) => canal.send(x));
 		return bom(`Mandei um exemplo em ${canal}.`);
 	} catch (e) {
@@ -247,7 +250,7 @@ async function tratarComponenteDaqui(i: Componente) {
 			const { inscricoes } = mudarRestock(guild.id, (c) => void (c.inscricoes = !c.inscricoes));
 			registrarMudanca(guild, i.user.id, `avisos de novas inscrições ${inscricoes ? 'ligados' : 'desligados'}`, inscricoes ? COR_DO_LOG.bom : COR_DO_LOG.atencao);
 			tentarJa();
-			return mostrar(i, painelInscricoes(guild, bom(inscricoes ? 'Liguei. Aviso das inscrições a partir de agora.' : 'Desliguei. As inscrições continuam registradas, sem aviso.')));
+			return mostrar(i, painelInscricoes(guild, bom(inscricoes ? 'Liguei. Aviso das inscrições a partir de agora.' : 'Desliguei. As inscrições continuam registradas, sem aviso. Os pedidos para chamar alguém no WhatsApp continuam saindo no canal.')));
 		}
 		case ID_RST.mensagem:
 			return mostrar(i, painelMensagem(guild));

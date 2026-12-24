@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ChannelType, HORA, LOJA, MINUTO, andar, cl, cliente, inscrever, podeTudo, quantas, saiuDaLista, site } from './apoio/site';
 import { DONO, SRC, banco, canal, cargo, checarPainel, client, comoJson, conferir, criarServidor, dms, erroDoDiscord, esperar, foraDoAr, idsDe, igual, membro, novoId, ok } from './apoio/discord';
 
-let ins = require(`${SRC}/restock/inscricoes`);
+let ins = require(`${SRC}/restock/inscricoes`), reg = require(`${SRC}/restock/inscricoes-dados`);
 const pedidosDoSite = require(`${SRC}/pedidos/dados`);
 const { _filasVazias } = require(`${SRC}/logs/registrar`);
 ins.ritmo.pausa = 0;
@@ -39,7 +39,7 @@ conferir('novas inscrições na lista de espera', async () => {
 			throw foraDoAr();
 		};
 	};
-	const situacao = (id: string) => ins.verInscricao(id)?.aviso;
+	const situacao = (id: string) => reg.verInscricao(id)?.aviso;
 
 	// ---------- Antes de o site ter esta parte ----------
 	await rodar();
@@ -107,7 +107,7 @@ conferir('novas inscrições na lista de espera', async () => {
 	saiuDaLista(a2);
 	const a4 = inscrever(ana.id);
 	await rodar();
-	igual([chegou(), situacao(a4), ins.verInscricao(a1).ativa], [3, 'enviado', false], 'quem saiu e entrou de novo gera um aviso novo');
+	igual([chegou(), situacao(a4), reg.verInscricao(a1).ativa], [3, 'enviado', false], 'quem saiu e entrou de novo gera um aviso novo');
 	site.inscricoes.get(a4)!.ativa = false;
 	const a5 = inscrever(ana.id);
 	await rodar();
@@ -158,10 +158,10 @@ conferir('novas inscrições na lista de espera', async () => {
 	checarPainel('Confirmar', x.ultimo, { emojiDoUsuario: true });
 	ok(/Remover da lista de espera\?/.test(x.texto) && site.inscricoes.get(lista[0])!.ativa, 'remover pede confirmação');
 	site.fora = true;
-	ok(/não deu certo/i.test((await naTela(`lde:tirar:${lista[0]}`)).texto) && ins.verInscricao(lista[0]).ativa, 'site fora: diz que não removeu');
+	ok(/não deu certo/i.test((await naTela(`lde:tirar:${lista[0]}`)).texto) && reg.verInscricao(lista[0]).ativa, 'site fora: diz que não removeu');
 	site.fora = false;
 	x = await naTela(`lde:tirar:${lista[0]}`);
-	igual([site.inscricoes.get(lista[0])!.ativa, site.inscricoes.get(lista[0])!.removida_por.id, ins.verInscricao(lista[0]).ativa, site.inscricoes.get(lista[1])!.ativa], [false, chefe.id, false, true], 'confirmado: sai só esta, e o site sabe quem tirou');
+	igual([site.inscricoes.get(lista[0])!.ativa, site.inscricoes.get(lista[0])!.removida_por.id, reg.verInscricao(lista[0]).ativa, site.inscricoes.get(lista[1])!.ativa], [false, chefe.id, false, true], 'confirmado: sai só esta, e o site sabe quem tirou');
 	ok(/Removi da lista/.test(x.texto) && comoJson(adms.mensagens.find((c: any) => comoJson(c.p).includes(lista[0])).p).includes('Removida da lista'), 'e o aviso passa a mostrar');
 	ok(/já não estava/i.test((await naTela(`lde:tirar:${lista[0]}`)).texto), 'de novo: já não estava');
 	ok(/removeu uma inscrição/.test(await registrado()) && !(await registrado()).includes(caio.id), 'no registro, sem o cliente');
@@ -250,11 +250,12 @@ conferir('novas inscrições na lista de espera', async () => {
 	ins.pararInscricoes();
 	for (const k of Object.keys(require.cache)) if (k.startsWith(path.resolve(SRC))) delete require.cache[k];
 	ins = require(`${SRC}/restock/inscricoes`);
+	reg = require(`${SRC}/restock/inscricoes-dados`);
 	ins.ritmo.pausa = 0;
 	igual(situacao(h3), 'mandando', 'o bot novo lê o que ficou no meio');
 	await rodar();
 	igual([chegou() - depois, situacao(h3)], [1, 'enviado'], 'e não manda de novo');
 	andar(91 * 24 * HORA);
-	ins.limparInscricoes();
-	ok(!ins.verInscricao(a1) && ins.verInscricao(h3), 'as encerradas saem depois de 90 dias; as ativas ficam');
+	reg.limparInscricoes();
+	ok(!reg.verInscricao(a1) && reg.verInscricao(h3), 'as encerradas saem depois de 90 dias; as ativas ficam');
 }, { errosEsperados: /Unknown|fetch failed|Lista de espera:|Inscrições|ENOSPC/ });

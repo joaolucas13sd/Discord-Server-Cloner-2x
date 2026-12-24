@@ -1,5 +1,6 @@
 import { GLOBAL, lerModulo, mudarModulo, verModulo } from '../armazenamento';
 import { recebeAqui } from '../pedidos/dados';
+import type { Whatsapp } from './whatsapp';
 
 /**
  * Notificações de restock: os ajustes de cada servidor e a memória dos avisos. O estoque, a fila e as tentativas são do
@@ -94,6 +95,8 @@ export interface Inscricao {
 	pessoa: string | null;
 	nome: string | null;
 	email: string | null;
+	/** null = a inscrição é pelo Discord. */
+	whatsapp: Whatsapp | null;
 	em: number;
 	/** null = o site não usa uma ordem. */
 	posicao: number | null;
