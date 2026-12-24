@@ -1,25 +1,27 @@
 import { mudarModulo, verModulo } from '../armazenamento';
 
 /**
- * O cargo 👑 Cliente: o que o bot sabe de cada pessoa (as compras que dão direito, se já ganhou, o que falta) e o
- * histórico. Fica no disco: uma pendência não se perde num reinício. O e-mail só entra mascarado.
+ * O cargo 👑 Cliente: o que o bot sabe de cada pessoa e o histórico. Quem decide é o site; aqui fica no disco a última
+ * decisão tratada e quem recebeu o cargo do bot (só desses ele tira). Nunca guarda o e-mail.
  */
 
 export const MODULO_CARGO = 'cargo_cliente';
 
 /**
  * com_cargo: está com ele. fora: tem direito, mas não está no servidor (ou não aceitou as regras). falta: ainda não deu
- * certo ou não foi conferido. sem_direito: as compras foram canceladas ou reembolsadas.
+ * certo. sem_direito: o site diz que não é cliente.
  */
 export type Situacao = 'com_cargo' | 'fora' | 'falta' | 'sem_direito';
-
-export interface CompraConhecida {
-	/** null = ainda não conferi. */
-	valida: boolean | null;
+export interface CompraDoCargo {
+	id: string;
 	pagoEm: number | null;
 }
-export interface PessoaComCompra {
-	compras: Record<string, CompraConhecida>;
+export interface PessoaDoCargo {
+	/** A última decisão do site que tratei. */
+	sequencia: number | null;
+	/** O cargo que o bot deu (null = nenhum, ou foi a equipe). */
+	cargoDado: string | null;
+	compra: CompraDoCargo | null;
 	situacao: Situacao;
 	motivo: string | null;
 	vezes: number;
@@ -32,11 +34,8 @@ export type Acao = 'dado' | 'tirado' | 'pendente' | 'falha';
 export interface Lance {
 	em: number;
 	acao: Acao;
-	/** null = a compra não tem dono no Discord. */
 	pessoa: string | null;
 	nome: string | null;
-	/** Mascarado. */
-	email: string | null;
 	compra: string | null;
 	pagoEm: number | null;
 	cargoId: string | null;
@@ -46,48 +45,45 @@ export interface Lance {
 }
 
 interface Dados {
-	pessoas: Record<string, PessoaComCompra>;
-	/** Compras pagas sem Discord na loja: pergunto ao site de quem são. */
-	semDono: Record<string, { pagoEm: number; vezes: number; proxima: number }>;
+	/** O site decide e o bot obedece. Desligado, só a compra que a loja mostra dá o cargo, e nada tira. */
+	automatico: boolean;
+	pessoas: Record<string, PessoaDoCargo>;
 	historico: Lance[];
-	/** Até onde já li os cancelamentos da loja. */
-	marca: string | null;
+	/** A última vez que li a lista inteira de clientes do site (null = ler agora). */
+	varridoEm: number | null;
 }
-const padrao = (): Dados => ({ pessoas: {}, semDono: {}, historico: [], marca: null });
+const padrao = (): Dados => ({ automatico: true, pessoas: {}, historico: [], varridoEm: null });
 const VAZIO = padrao();
 export const verCargo = (guildId: string): Readonly<Dados> => verModulo<Dados>(guildId, MODULO_CARGO) ?? VAZIO;
 export const mudarCargo = (guildId: string, f: (d: Dados) => void) => void mudarModulo(guildId, MODULO_CARGO, padrao, f, { logo: false });
 
-export const verPessoa = (guildId: string, id: string): Readonly<PessoaComCompra> | undefined => {
+export const verPessoa = (guildId: string, id: string): Readonly<PessoaDoCargo> | undefined => {
 	const { pessoas } = verCargo(guildId);
 	return Object.hasOwn(pessoas, id) ? pessoas[id] : undefined;
 };
-const MAX_COMPRAS = 30;
+const nova = (): PessoaDoCargo => ({ sequencia: null, cargoDado: null, compra: null, situacao: 'falta', motivo: null, vezes: 0, proxima: null, em: 0 });
+export const mudarPessoa = (guildId: string, id: string, mudanca: Partial<PessoaDoCargo>) =>
+	mudarCargo(guildId, (d) => void (d.pessoas[id] = { ...(Object.hasOwn(d.pessoas, id) ? d.pessoas[id] : nova()), ...mudanca, em: Date.now() }));
+
 const MAX_HISTORICO = 1000;
-
-export const mudarPessoa = (guildId: string, id: string, f: (p: PessoaComCompra) => void) =>
-	mudarCargo(guildId, (d) => {
-		const p = Object.hasOwn(d.pessoas, id) ? d.pessoas[id] : { compras: {}, situacao: 'falta' as const, motivo: null, vezes: 0, proxima: null, em: 0 };
-		f(p);
-		p.em = Date.now();
-		// As que valem ficam: são elas que seguram o cargo
-		const ids = Object.keys(p.compras);
-		if (ids.length > MAX_COMPRAS) {
-			const ordem = ids.sort((a, b) => Number(p.compras[b].valida !== false) - Number(p.compras[a].valida !== false) || (p.compras[b].pagoEm ?? 0) - (p.compras[a].pagoEm ?? 0));
-			for (const velha of ordem.slice(MAX_COMPRAS)) delete p.compras[velha];
-		}
-		d.pessoas[id] = p;
-	});
-export const esquecerPessoa = (guildId: string, id: string) => mudarCargo(guildId, (d) => void delete d.pessoas[id]);
-
-/** Anota para conferir na próxima volta. Nada aqui dá ou tira o cargo: quem decide é a conferência. */
-export function marcarParaConferir(guildId: string, id: string, compra?: { id: string; pagoEm?: number | null }) {
-	mudarPessoa(guildId, id, (p) => {
-		if (compra) p.compras[compra.id] = { valida: null, pagoEm: compra.pagoEm ?? p.compras[compra.id]?.pagoEm ?? null };
-		Object.assign(p, { proxima: Date.now(), vezes: 0 });
-	});
-}
-
 export const anotarLance = (guildId: string, l: Omit<Lance, 'em'>) => mudarCargo(guildId, (d) => (d.historico = [...d.historico, { ...l, em: Date.now() }].slice(-MAX_HISTORICO)));
 /** Do mais novo para o mais antigo. */
 export const historicoDe = (guildId: string, pessoa?: string): Lance[] => verCargo(guildId).historico.filter((l) => !pessoa || l.pessoa === pessoa).reverse();
+
+/** Os dados da primeira versão, em que o bot somava as compras: guardo só quem ele deu o cargo, e apago o e-mail. */
+export function arrumarDadosAntigos(guildId: string) {
+	const velho = verModulo<{ semDono?: unknown }>(guildId, MODULO_CARGO);
+	if (!velho || !('semDono' in velho)) return;
+	mudarCargo(guildId, (d) => {
+		const antigo = d as Dados & { semDono?: unknown; marca?: unknown };
+		delete antigo.semDono;
+		delete antigo.marca;
+		for (const l of d.historico) delete (l as Lance & { email?: unknown }).email;
+		for (const [id, p] of Object.entries(d.pessoas)) {
+			const ultimo = d.historico.filter((l) => l.pessoa === id && (l.acao === 'dado' || l.acao === 'tirado')).at(-1);
+			const cargoDado = p.situacao === 'com_cargo' && ultimo?.acao === 'dado' ? ultimo.cargoId : null;
+			const compra = ultimo?.compra ? { id: ultimo.compra, pagoEm: ultimo.pagoEm } : null;
+			d.pessoas[id] = { ...nova(), cargoDado, compra, situacao: p.situacao, motivo: p.motivo, em: p.em };
+		}
+	});
+}

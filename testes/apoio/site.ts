@@ -44,9 +44,18 @@ export const site = {
 	/** O estoque do produto acabou de novo antes de a equipe chamar */
 	esgotado: false,
 	saudeDoWhatsapp: null as Reg | null,
-	/** O site de antes do cargo de cliente: 404 em cargo-cliente/... */
-	semAvisosDeCompra: false,
-	avisosDeCompra: [] as Reg[],
+	/** O serviço de antes do cargo de cliente: 404 em clientes/... */
+	semClientes: false,
+	/** O segredo do bot não é o do site */
+	segredoErrado: false,
+	/** A loja não responde ao site: ele devolve o que sabia */
+	emDia: true,
+	/** Quem vinculou o Discord e as compras de cada um */
+	clientes: new Map<string, { vinculado: boolean; sequencia: number; compras: Reg[] }>(),
+	avisosDeCliente: [] as Reg[],
+	/** clientes/elegiveis: quantos por página, e em que página quebra */
+	porPagina: 500,
+	quebraNaPagina: 0,
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -250,13 +259,36 @@ const rotas: Record<string, (d: any) => any> = {
 		Object.assign(x, { ativa: false, removida_por: atendente });
 		return { ok: true };
 	},
-	'cargo-cliente/pegar': ({ limite }) => ({ eventos: site.avisosDeCompra.slice(0, Number(limite)) }),
-	'cargo-cliente/confirmar': ({ ids }) => ((site.avisosDeCompra = site.avisosDeCompra.filter((e) => !ids.includes(e.id))), { ok: true }),
+	'clientes/eventos/pegar': ({ limite }) => ({ eventos: site.avisosDeCliente.slice(0, Math.min(10, Number(limite))).map((e) => ({ ...e, cliente: clienteDoSite(e.discord_id), elegibilidade: elegibilidade(e.discord_id), ...e.forcar })) }),
+	'clientes/eventos/confirmar'({ ids }) {
+		const antes = site.avisosDeCliente.length;
+		site.avisosDeCliente = site.avisosDeCliente.filter((e) => !ids.includes(e.id));
+		return { confirmados: antes - site.avisosDeCliente.length };
+	},
+	'clientes/consultar': ({ discord_id }) => ({ cliente: { ...clienteDoSite(discord_id), vinculado_em: iso() }, elegibilidade: elegibilidade(discord_id), ultima_compra: site.clientes.get(discord_id)?.compras.at(-1) ?? null, em_dia: site.emDia }),
+	'clientes/elegiveis'({ limite, depois }) {
+		const todos = [...site.clientes.keys()].filter((id) => elegibilidade(id).elegivel);
+		const de = Number(depois ?? 0), ate = de + Math.min(Number(limite), site.porPagina);
+		if (site.quebraNaPagina && de / site.porPagina + 1 >= site.quebraNaPagina) throw falha(500, 'interno', 'x');
+		return { elegiveis: todos.slice(de, ate).map((id) => ({ discord_id: id, elegibilidade: elegibilidade(id) })), proximo: ate < todos.length ? String(ate) : null };
+	},
+	'clientes/saude': () => ({ elegiveis: [...site.clientes.keys()].filter((id) => elegibilidade(id).elegivel).length, avisos_pendentes: site.avisosDeCliente.length, falhas: 0 }),
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
 		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha'), ...(site.saudeDoWhatsapp && { whatsapp: site.saudeDoWhatsapp }) };
 	},
 };
+
+// ---------- Quem é cliente ----------
+const aprovadas = (id: string) => (site.clientes.get(id)?.vinculado ? site.clientes.get(id)!.compras.filter((c) => ['pago', 'reembolso_parcial'].includes(c.pagamento) && c.valor_centavos > 0) : []);
+function elegibilidade(id: string) {
+	const n = aprovadas(id).length;
+	return { elegivel: n > 0, motivo: n ? 'compra_aprovada' : site.clientes.get(id)?.vinculado ? 'sem_compra' : 'nao_vinculado', compras_aprovadas: n, desde: n ? iso() : null, sequencia: site.clientes.get(id)?.sequencia ?? 0 };
+}
+function clienteDoSite(id: string) {
+	const v = !!site.clientes.get(id)?.vinculado;
+	return { id_site: v ? 'cus_1' : null, discord_id: id, email: v ? 'cliente.do.site@exemplo.com' : null, vinculado: v };
+}
 
 const json = (o: any, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 async function noSite(url: URL, init: any) {
@@ -265,11 +297,11 @@ async function noSite(url: URL, init: any) {
 	const metodo = init.method ?? 'GET';
 	const h = init.headers;
 	const certa = `v1,${crypto.createHmac('sha256', SEGREDO).update(`${h['webhook-id']}.${h['webhook-timestamp']}.${metodo} ${caminho}\n${init.body ?? ''}`).digest('base64')}`;
-	if (h['webhook-signature'] !== certa) return site.assinaturaRuim++, json({ erro: 'assinatura', mensagem: 'assinatura inválida' }, 401);
+	if (site.segredoErrado || h['webhook-signature'] !== certa) return site.assinaturaRuim++, json({ erro: 'assinatura', mensagem: 'assinatura inválida' }, 401);
 	const rota = url.pathname.replace('/v1/bot/', '');
 	const f = rotas[rota];
 	if (site.semInscricoes && rota.startsWith('restock/inscricoes/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
-	if (site.semAvisosDeCompra && rota.startsWith('cargo-cliente/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
+	if (site.semClientes && rota.startsWith('clientes/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta

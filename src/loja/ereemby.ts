@@ -785,8 +785,8 @@ export interface PaginaDaLoja<T> {
  * do alterado há mais tempo para o mais recente: a forma de sincronizar que a Ereemby documenta
  * (updated_after + order_by=updated_at). Só leitura (orders:read).
  */
-export async function pedidosAlterados(depois: string | null, cursor: string | null = null, situacoes = 'paid,refunded'): Promise<PaginaDaLoja<PedidoParaPontos>> {
-	const params: Record<string, string | number> = { payment_status: situacoes, order_by: 'updated_at', page_size: 100 };
+export async function pedidosAlterados(depois: string | null, cursor: string | null = null): Promise<PaginaDaLoja<PedidoParaPontos>> {
+	const params: Record<string, string | number> = { payment_status: 'paid,refunded', order_by: 'updated_at', page_size: 100 };
 	if (depois) params.updated_after = depois;
 	if (cursor) params.cursor = cursor;
 	const pagina = await pedir<{ items?: unknown[]; next_cursor?: string | null }>('/orders', params, chaveDaLoja(), 'orders:read');

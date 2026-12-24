@@ -2,7 +2,7 @@ import type { Client, Guild, GuildMember, PartialGuildMember } from 'discord.js'
 import { registrarEntradaConvite, registrarSaidaConvite } from '../automacoes/convites';
 import { aoEntrarEnviarDm, aoSairEnviarDm } from '../automacoes/enviar-dm';
 import { aoEntrarMembro } from '../boas-vindas/evento';
-import { aoEntrarCliente } from '../clientes/cargo';
+import { aoEntrarCliente } from '../clientes/cargo-rodada';
 import { estado } from '../estado';
 import { registraEvento } from '../logs/registrar';
 import { darCargoDeMembro } from './cargo';

@@ -4,6 +4,8 @@ export const MODULO_AVISOS_DE_ESTOQUE = 'vendas_avisos';
 
 /** customIds do painel das vendas ("vnd:"): mesma permissão dos Produtos. */
 export const ID_VND = {
+	/** O site decide quem tem o cargo de cliente (liga/desliga) */
+	cargoPeloSite: 'vnd:cargosite',
 	abrir: 'vnd:abrir',
 	/** Volta para o painel de Produtos. */
 	voltar: 'vnd:voltar',

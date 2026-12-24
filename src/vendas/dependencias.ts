@@ -19,7 +19,7 @@ declararModulo({
 				id: 'cliente',
 				nome: 'Cargo de cliente',
 				principal: 3,
-				descricao: 'Dado a quem tem uma compra paga e o Discord ligado ao site. Sai se todas forem canceladas ou reembolsadas. Consulte com /cargo_cliente.',
+				descricao: 'Dado a quem vinculou o Discord no site e tem uma compra aprovada. Sai se todas forem canceladas ou reembolsadas. Consulte com /cargo_cliente.',
 				emoji: 'cargo',
 				dar: 'a quem compra',
 				ids: soIds(c.cargoId),
@@ -55,7 +55,7 @@ declararModulo({
 	logs: [
 		{ id: 'venda', nome: 'Venda aprovada', descricao: 'Cada compra paga na loja: itens, total, forma de pagamento e quem comprou (nunca o e-mail).', emoji: 'dinheiro', aoLigar: comecarRegistros },
 		{ id: 'reembolso', nome: 'Pagamento devolvido', descricao: 'Um pedido pago que a loja reembolsou: valor, cliente e quando foi pago.', emoji: 'repetir', aoLigar: comecarRegistros },
-		{ id: 'cargo', nome: 'Cargo de cliente dado ou tirado', descricao: 'Quem ganhou ou perdeu o cargo de cliente (ou ganhou o de VIP): Discord ID, compra, data da aprovação e o e-mail mascarado.', emoji: 'cargo' },
+		{ id: 'cargo', nome: 'Cargo de cliente dado ou tirado', descricao: 'Quem ganhou ou perdeu o cargo de cliente (ou ganhou o de VIP): Discord ID, compra, data da aprovação e motivo.', emoji: 'cargo' },
 		{ id: 'cargo_falha', nome: 'Cargo de cliente pendente', descricao: 'Quem tem direito e não está no servidor, e por que um cargo não foi dado.', emoji: 'aviso' },
 		{ id: 'aviso_estoque', nome: 'Aviso de estoque mandado', descricao: 'Quem foi avisado na DM de que um produto voltou.', emoji: 'notificar', desligado: true },
 	],

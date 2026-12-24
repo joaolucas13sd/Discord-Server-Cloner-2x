@@ -34,6 +34,8 @@ import {
 	type Painel,
 	opcoesDoMenu,
 } from '../util/ui';
+import { verCargo } from '../clientes/cargo-dados';
+import { ligarCargoPeloSite, rodadaDoCargo, situacaoDoSite } from '../clientes/cargo-rodada';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
 import { curto, estoqueEmTexto, plural, precoEmTexto, vitrineDasVendas, type Vitrine } from './catalogo';
 import { MAX_POSTS, PADRAO_TEXTOS_VENDAS, lerVendas, mudarVendas, posCompraLigado, type ConfigVendas } from './dados';
@@ -320,6 +322,8 @@ function painelPosCompra(guild: Guild, aviso?: string): Painel {
 		const problema = problemaDoCargoDeCliente(guild, r);
 		return problema ? [texto(`-# ${icone('aviso')} Não vou conseguir dar o cargo: ${explicarProblemaDoCargo(problema, r ? `${r}` : 'o cargo', 'a quem compra')}.`)] : [];
 	};
+	const peloSite = verCargo(guild.id).automatico !== false;
+	const site = situacaoDoSite(guild.id);
 	const itens: ItemDoContainer[] = [
 		texto(topo.join('\n')),
 		separador(),
@@ -327,9 +331,13 @@ function painelPosCompra(guild: Guild, aviso?: string): Painel {
 			`${icone('email')} **DM de agradecimento:** ${cfg.dm ? 'ligada' : 'desligada'}\n-# Os itens, o total e um botão para a loja. Nunca o que foi entregue: isso fica no site.`,
 			botao(ID_VND.dm, cfg.dm ? 'Desligar' : 'Ligar', { estilo: cfg.dm ? ButtonStyle.Secondary : ButtonStyle.Success, emoji: icone('ligar') }),
 		),
-		texto(`${icone('cargo')} **Cargo de cliente**\n-# Basta uma compra paga; sai se todas forem canceladas ou reembolsadas. Quem não está no servidor ganha ao entrar. Consulte e sincronize com **/cargo_cliente**. Vazio = não dar cargo.`),
+		texto(`${icone('cargo')} **Cargo de cliente**\n-# Basta uma compra aprovada. Quem não está no servidor ganha ao entrar. Consulte e sincronize com **/cargo_cliente**. Vazio = não dar cargo.`),
 		linha(menuDeCargo(ID_VND.cargo, cfg.cargoId)),
 		...problemaDo(cfg.cargoId),
+		secao(
+			`${icone('link')} **Cargo automático pelo site:** ${peloSite ? 'ligado' : 'desligado'}\n-# O site diz quem é cliente: Discord vinculado e uma compra que não foi cancelada nem reembolsada. Só tiro o cargo de quem eu dei.\n-# ${site.bom ? '' : `${icone('aviso')} `}${trecho(site.texto, 300)}`,
+			botao(ID_VND.cargoPeloSite, peloSite ? 'Desligar' : 'Ligar', { estilo: peloSite ? ButtonStyle.Secondary : ButtonStyle.Success, emoji: icone('ligar') }),
+		),
 		secao(
 			`${icone('coroa')} **Cargo de cliente VIP:** a partir de ${formatarPreco(cfg.vip.minimo)}\n-# Dado a quem já gastou esse valor na loja, somando todas as compras pagas (até as 100 mais novas). Confiro a cada compra; não tiro o cargo de ninguém.`,
 			botao(ID_VND.vipMinimo, 'Mudar valor', { emoji: icone('editar') }),
@@ -573,6 +581,13 @@ async function tratarPainel(i: Componente) {
 
 		case ID_VND.compra:
 			return mostrar(i, painelPosCompra(i.guild));
+		case ID_VND.cargoPeloSite: {
+			const ligar = verCargo(i.guildId).automatico === false;
+			ligarCargoPeloSite(i.guildId, ligar);
+			await i.deferUpdate();
+			if (ligar) await rodadaDoCargo(i.client);
+			return mostrar(i, painelPosCompra(i.guild, ligar ? `${icone('sucesso')} Ligado: quem já é cliente no site ganha o cargo aos poucos.` : `${icone('info')} Desligado. Ninguém perde o cargo que já tem.`));
+		}
 		case ID_VND.dm: {
 			const c = mudarPosCompra(i.guildId, (x) => (x.dm = !x.dm));
 			return mostrar(

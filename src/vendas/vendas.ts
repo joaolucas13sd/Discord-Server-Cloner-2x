@@ -1,7 +1,6 @@
 import { MessageFlags, type Client, type Guild, type GuildMember, type Message, type Role } from 'discord.js';
 import { GLOBAL, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
-import { PROBLEMA, cargoDaCompra } from '../clientes/cargo';
-import { compraSemDono } from '../clientes/cargo-rodada';
+import { cargoDaCompra } from '../clientes/cargo';
 import { ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
 import { corDoTema, icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
@@ -414,14 +413,12 @@ async function darCargoVip(guild: Guild, membro: GuildMember, vip: ConfigVendas[
  */
 export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> {
 	const cfg = lerVendas(guild.id);
-	if (!posCompraLigado(cfg)) return true;
-	if (!c.cliente.discordId) return compraSemDono(guild, c), true;
+	if (!posCompraLigado(cfg) || !c.cliente.discordId) return true;
 	try {
-		// Também vale para quem não está no servidor: a pendência fica guardada e ele tenta de novo sozinho
+		// Também vale para quem não está no servidor: a pendência fica guardada
 		const cliente = cfg.cargoId ? await cargoDaCompra(guild, c.cliente.discordId, c) : null;
-		if (cliente?.incerto && cliente.motivo) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: `${PROBLEMA}: ${cliente.motivo}` }));
 		const membro = await buscarMembro(guild, c.cliente.discordId);
-		if (!membro || membro.user.bot) return true;
+		if (!membro || membro.user.bot) return !cliente?.incerto;
 		const vip = await darCargoVip(guild, membro, cfg.vip, c);
 		const { erro } = vip;
 		const dados = [...(cliente?.mudou === 'dado' ? [`@${guild.roles.cache.get(cfg.cargoId!)?.name}`] : []), ...(vip.dado ? [vip.dado] : [])];
@@ -441,7 +438,7 @@ export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> 
 			}
 			marcarDm(c.id);
 		}
-		return !erro;
+		return !erro && !cliente?.incerto;
 	} catch (e) {
 		console.warn(`Depois da compra em "${guild.name}": ${explicarErro(e)}`);
 		return false;

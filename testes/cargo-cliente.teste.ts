@@ -1,54 +1,38 @@
-/* O cargo 👑 Cliente: dado só com uma compra paga conferida na loja e no site, pendente para quem está fora, tirado quando todas são devolvidas. */
+/* O cargo 👑 Cliente: o site decide (/v1/bot/clientes/...), o bot dá, tira só de quem ele deu, e confirma cada aviso depois que o Discord aceitou. */
 import fs from 'node:fs';
-import { ChannelType, HORA, MINUTO, andar, cl, entregaNova, iso, loja, podeTudo, quantas, site } from './apoio/site';
+import { ChannelType, DIA, HORA, MINUTO, andar, cl, iso, podeTudo, quantas, site } from './apoio/site';
 import { DONO, SRC, banco, canal, cargo, checarPainel, client, comoJson, conferir, criarServidor, erroDoDiscord, esperar, foraDoAr, idsDe, igual, membro, novoId, ok, usuario } from './apoio/discord';
 
-const cc = require(`${SRC}/clientes/cargo`), dados = require(`${SRC}/clientes/cargo-dados`), rodada = require(`${SRC}/clientes/cargo-rodada`);
-const api = require(`${SRC}/clientes/api`), vendas = require(`${SRC}/vendas/vendas`), eventos = require(`${SRC}/membros/eventos`);
+const dados = require(`${SRC}/clientes/cargo-dados`), rodada = require(`${SRC}/clientes/cargo-rodada`);
+const vendas = require(`${SRC}/vendas/vendas`), eventos = require(`${SRC}/membros/eventos`);
 const { lerVendas } = require(`${SRC}/vendas/dados`);
 const { _filasVazias } = require(`${SRC}/logs/registrar`);
-const { _paraTestar } = require(`${SRC}/util/baixar`);
-Object.assign(api.ritmo, { entreTentativas: 1, maiorEspera: 2, depoisDeCair: 0, repetida: 0 });
-_paraTestar({ procurar: async () => [{ address: '203.0.113.9', family: 4 }] });
 
-// ---------- A API de clientes do site e a lista de pedidos da loja ----------
-const contas: Record<string, { nome: string; pedidos: any[] }> = {};
-const rdn = { fora: false };
-/** O site ignora o filtro e devolve as entregas de outro pedido. */
-let entregasTrocadas: any[] | null = null;
-const json = (st: number, c: any) => new Response(JSON.stringify(c), { status: st, headers: { 'content-type': 'application/json' } });
-const deSempre = globalThis.fetch;
-globalThis.fetch = (async (u: any, init: any = {}) => {
-	const url = new URL(String(u));
-	if (url.hostname === 'contas.exemplo.com') {
-		if (rdn.fora) throw foraDoAr();
-		const m = /customers\/(\d+)(\/orders)?$/.exec(url.pathname);
-		const c = m && contas[m[1]];
-		if (!c) return json(404, { error: 'not_found' });
-		return m[2] ? json(200, { orders: c.pedidos, next_cursor: null }) : json(200, { customer: { discord_id: m[1], name: c.nome, email: `${c.nome.toLowerCase()}@exemplo.com`, connected_at: iso() } });
-	}
-	if (entregasTrocadas && url.pathname.endsWith('/entrega/lista')) return json(200, { entregas: entregasTrocadas });
-	if (url.hostname === 'api.ereemby.app' && url.pathname === '/api/v2/orders') {
-		if (loja.fora) throw foraDoAr();
-		const q = url.searchParams;
-		const [estados, dono, depois] = [q.get('payment_status')!.split(','), q.get('discord_id'), Date.parse(q.get('updated_after') ?? '')];
-		return json(200, { items: [...loja.pedidos.values()].filter((p) => estados.includes(p.payment_status) && (!dono || p.customer.discord_id === dono) && !(Date.parse(p.updated_at) <= depois)), next_cursor: null });
-	}
-	return deSempre(u, init);
-}) as any;
 let n = 0;
-/** Um pedido na loja. */
-const compra = (dono: string | null, estado = 'paid', mais: any = {}) => {
-	const id = `ord_C${++n}`;
-	loja.pedidos.set(id, { id, payment_status: estado, paid_at: estado === 'pending' ? null : iso(), updated_at: iso(), amount_total: 1500, currency: 'BRL', customer: { discord_id: dono, email: `dono${n}@exemplo.com` }, line_items: [], ...mais });
-	return id;
+/** A pessoa vincula o Discord no site (ou volta a vincular). */
+const vincular = (id: string, vinculado = true) => {
+	const c = site.clientes.get(id) ?? { vinculado, sequencia: 0, compras: [] };
+	Object.assign(c, { vinculado, sequencia: c.sequencia + 1 });
+	site.clientes.set(id, c);
 };
-const mudar = (id: string, estado: string) => Object.assign(loja.pedidos.get(id), { payment_status: estado, updated_at: iso() });
-const paga = (id: string) => {
-	const p = loja.pedidos.get(id);
-	return { id, pagoEm: Date.parse(p.paid_at), total: p.amount_total, moeda: 'BRL', metodo: 'pix', itens: [], cliente: { discordId: p.customer.discord_id, nome: null } };
+const comprar = (id: string, pagamento = 'pago', valor = 1500) => {
+	if (!site.clientes.has(id)) vincular(id);
+	const c = { id: `ord_K${++n}`, pagamento, valor_centavos: valor, criada_em: iso(), aprovada_em: pagamento === 'pago' ? iso() : null, reembolsada_em: null };
+	site.clientes.get(id)!.compras.push(c);
+	site.clientes.get(id)!.sequencia++;
+	return c;
 };
-const avisar = (tipo: string, discord_id: any, pedido: string | null) => site.avisosDeCompra.push({ id: `ccl_${++n}`, tipo, em: iso(), discord_id, pedido: pedido && { id: pedido } });
+const mudar = (id: string, c: any, pagamento: string) => {
+	c.pagamento = pagamento;
+	site.clientes.get(id)!.sequencia++;
+};
+const avisar = (id: any, tipo: string, compra: any = null, motivo = 'compra_aprovada', forcar: any = {}) => {
+	const e = { id: `cli_${++n}_0`, versao: 1, tipo: `CLIENTE_${tipo}`, categoria: 'cliente', criado_em: iso(), motivo, discord_id: id, compra: compra && { ...compra }, forcar };
+	site.avisosDeCliente.push(e);
+	return e;
+};
+/** Uma compra paga como a loja mostra ao bot. */
+const daLoja = (dono: string, total = 1500, id = `ord_L${++n}`) => ({ id, pagoEm: Date.now(), total, moeda: 'BRL', metodo: 'pix', itens: [], cliente: { discordId: dono, nome: null } });
 
 conferir('cargo de cliente', async () => {
 	const G = criarServidor('770000000000000031', 'Rei dos Nitros', DONO);
@@ -59,99 +43,103 @@ conferir('cargo de cliente', async () => {
 	const logs = podeTudo(canal(G, novoId(), 'registros', ChannelType.GuildText));
 	await require(`${SRC}/logs/dados`).definirCanalPadrao(G, logs.id);
 	require(`${SRC}/pedidos/dados`).receberNesteServidor(G.id);
-	Object.assign(process.env, { RDN_API_URL: 'https://contas.exemplo.com', RDN_API_KEY: 'credencial-de-mentira-01' });
-	require(`${SRC}/clientes/dados`).mudarIntegracao((d: any) => Object.assign(d, { ativo: true, guildId: G.id }));
+	const buscar = G.members.fetch;
+	G.members.fetch = async (o?: any) => (o?.user ? new Map(o.user.flatMap((id: string) => (G.members.cache.has(id) ? [[id, G.members.cache.get(id)]] : []))) : buscar(o));
 	const registrado = async () => (await esperar(20), await _filasVazias(), logs.mensagens.map((m: any) => comoJson(m.p)));
 	const tem = (m: any) => m.roles.cache.has(cCliente.id);
 	const novo = (mais: any[] = []) => membro(G, novoId(), mais);
-	const rodar = () => rodada.rodadaDoCargo(client);
 	const p = (m: any) => dados.verPessoa(G.id, m.id);
-	const comprar = (id: string) => vendas.depoisDaCompra(G, paga(id));
+	const rodar = async (espera = MINUTO) => (andar(espera), await rodada.rodadaDoCargo(client));
+	const lances = () => dados.historicoDe(G.id);
+	const naFila = () => site.avisosDeCliente.length;
+	const painelDaCompra = async () => cl(G, 'botao', 'vnd:compra', chefe, { efemera: true });
 
-	// ---------- Sem cargo escolhido ----------
+	// ---------- Sem cargo escolhido, e o que veio da primeira versão ----------
 	const ana = novo();
-	const a1 = compra(ana.id);
-	await comprar(a1);
-	await eventos.aoEntrar(ana);
-	ok(!p(ana) && cc.naFilaDoCargo(G.id) === 0, 'sem cargo escolhido, nada acontece');
+	const a1 = comprar(ana.id);
+	avisar(ana.id, 'COMPRA_APROVADA', a1);
+	await rodar();
+	igual([naFila(), quantas('clientes/eventos/pegar')], [1, 0], 'sem cargo escolhido, nem pergunto');
+	const antiga = novo([cCliente]), daEquipe = novo([cCliente]);
+	banco.salvarModulo(G.id, 'cargo_cliente', {
+		pessoas: Object.fromEntries([antiga, daEquipe].map((m) => [m.id, { compras: { ord_v: { valida: true, pagoEm: 1 } }, situacao: 'com_cargo', motivo: null, vezes: 0, proxima: null, em: 1 }])),
+		semDono: {}, marca: iso(), historico: [{ em: 1, acao: 'dado', pessoa: antiga.id, nome: 'x', email: 'a•••@e•••.com', compra: 'ord_v', pagoEm: 1, cargoId: cCliente.id, motivo: null, por: null }],
+	});
 	vendas.mudarPosCompra(G.id, (c: any) => (c.cargoId = cCliente.id));
+	rodada.iniciarCargoDeCliente(client);
+	igual([p(antiga).cargoDado, p(daEquipe).cargoDado, 'email' in lances()[0], dados.verCargo(G.id).automatico], [cCliente.id, null, false, true], 'dados antigos: sei quem eu dei, e o e-mail some');
+	vincular(antiga.id);
+	comprar(antiga.id);
 
 	// ---------- Compra aprovada ----------
-	contas[ana.id] = { nome: 'Ana', pedidos: [] };
-	ok(await comprar(a1), 'a compra é tratada');
-	ok(tem(ana), 'compra aprovada: ganha o cargo');
+	await rodar();
+	ok(tem(ana) && naFila() === 0, 'compra aprovada: dá o cargo e confirma');
 	let l = await registrado();
 	igual(l.length, 1, 'um registro');
-	ok([ana.id, a1, cCliente.id, 'Pagamento aprovado em', `<t:${Math.floor(paga(a1).pagoEm / 1000)}:f>`].every((t) => l[0].includes(t)) && !l[0].includes('ana@exemplo.com') && /a•+@/.test(l[0]), 'quem, compra, data, cargo e o e-mail mascarado', l[0]);
-	igual(lerVendas(G.id).contagem.cargos, 1, 'conta nas estatísticas');
-	await comprar(a1);
-	avisar('COMPRA_APROVADA', ana.id, a1);
-	avisar('COMPRA_APROVADA', ana.id, a1);
+	ok([ana.id, a1.id, cCliente.id, 'Pagamento aprovado em', 'compra aprovada'].every((t) => l[0].includes(t)) && !/@exemplo|E-mail/.test(l[0]), 'quem, compra, data, cargo e motivo, sem e-mail', l[0]);
+	avisar(ana.id, 'COMPRA_APROVADA', a1);
+	avisar(ana.id, 'COMPRA_APROVADA', a1);
 	await rodar();
-	await rodar();
-	igual([(await registrado()).length, site.avisosDeCompra.length, dados.historicoDe(G.id).length, tem(ana)], [1, 0, 1, true], 'compra repetida e avisos repetidos: nada em dobro');
-	igual(Object.keys(p(ana).compras), [a1], 'e uma compra só');
+	igual([naFila(), (await registrado()).length, lerVendas(G.id).contagem.cargos], [0, 1, 1], 'o mesmo aviso de novo: confirma e não faz nada');
+	const pegou = quantas('clientes/eventos/pegar');
+	await rodar(15_000);
+	igual(quantas('clientes/eventos/pegar'), pegou, 'pergunta uma vez por minuto');
 
-	// ---------- Pendente, inventada ou de outra pessoa ----------
+	// ---------- Reembolso, cancelamento, ordem ----------
+	const a2 = comprar(ana.id);
+	mudar(ana.id, a1, 'reembolsado');
+	avisar(ana.id, 'COMPRA_REEMBOLSADA', a1, 'reembolso');
+	await rodar();
+	ok(tem(ana) && naFila() === 0, 'reembolso com outra compra aprovada: fica');
+	avisar(ana.id, 'COMPRA_REEMBOLSADA', a1, 'reembolso', { elegibilidade: { elegivel: false, motivo: 'sem_compra', sequencia: 1 } });
+	await rodar();
+	ok(tem(ana) && naFila() === 0, 'aviso com sequência velha: confirma e ignora');
+	mudar(ana.id, a2, 'reembolsado');
+	avisar(ana.id, 'COMPRA_REEMBOLSADA', a2, 'compra_reembolsada');
+	await rodar();
+	ok(!tem(ana) && p(ana).situacao === 'sem_direito' && lances()[0].acao === 'tirado' && lances()[0].motivo === 'compra reembolsada', 'reembolso da única que sobrou: tira');
+	const antes = lances().length;
+	avisar(ana.id, 'COMPRA_CANCELADA', a2);
+	await rodar();
+	igual([lances().length, naFila()], [antes, 0], 'tirar de quem não tem não é erro nem gera registro');
+	const gratis = novo();
+	avisar(gratis.id, 'COMPRA_APROVADA', comprar(gratis.id, 'pago', 0));
+	const espera = novo();
+	avisar(espera.id, 'COMPRA_APROVADA', comprar(espera.id, 'pendente'));
+	await rodar();
+	ok(!tem(gratis) && !tem(espera) && naFila() === 0, 'o tipo não decide: de graça e pendente não dão');
+
+	// ---------- Vincular e desvincular ----------
 	const beto = novo();
-	const b1 = compra(beto.id, 'pending');
-	avisar('COMPRA_APROVADA', beto.id, b1);
-	avisar('COMPRA_APROVADA', beto.id, 'ord_inventada');
-	avisar('OUTRA_COISA', beto.id, a1);
-	avisar('COMPRA_APROVADA', Number(beto.id), a1);
+	vincular(beto.id, false);
+	comprar(beto.id);
 	await rodar();
-	ok(!tem(beto) && p(beto).proxima > Date.now(), 'um aviso não basta: a loja diz que está pendente');
-	mudar(b1, 'paid');
-	loja.pedidos.get(b1).paid_at = iso();
-	andar(2 * MINUTO);
+	ok(!tem(beto), 'comprou sem vincular: ainda não');
+	vincular(beto.id);
+	avisar(beto.id, 'ELEGIBILIDADE_ALTERADA', null, 'vinculou');
 	await rodar();
-	ok(tem(beto) && p(beto).proxima === null, 'pagou: ganha na conferência seguinte');
+	ok(tem(beto), 'vincular com compra antiga: dá');
+	vincular(beto.id, false);
+	avisar(beto.id, 'ELEGIBILIDADE_ALTERADA', null, 'desvinculado');
+	await rodar();
+	ok(!tem(beto) && /desvinculado/.test(lances()[0].motivo), 'desvincular: tira');
 
-	// ---------- Reembolsos ----------
-	const a2 = compra(ana.id);
-	await comprar(a2);
-	await rodada.lerCancelados(G);
-	andar(6 * MINUTO);
-	mudar(a1, 'refunded');
+	// ---------- Dado à mão ----------
+	vincular(daEquipe.id);
+	const e1 = comprar(daEquipe.id);
+	avisar(daEquipe.id, 'COMPRA_APROVADA', e1);
 	await rodar();
-	ok(tem(ana), 'uma devolvida e outra paga: fica');
-	andar(6 * MINUTO);
-	mudar(a2, 'partially_refunded');
-	avisar('COMPRA_CANCELADA', ana.id, a2);
+	mudar(daEquipe.id, e1, 'cancelado');
+	avisar(daEquipe.id, 'COMPRA_CANCELADA', e1, 'cancelado');
 	await rodar();
-	ok(tem(ana) && p(ana).proxima === null && p(ana).compras[a2].valida, 'devolvida em parte: fica, sem dúvida');
-	rdn.fora = true;
-	andar(6 * MINUTO);
-	mudar(a2, 'refunded');
-	await rodar();
-	ok(tem(ana) && p(ana).proxima > Date.now(), 'o site não respondeu: não tiro, confiro depois');
-	rdn.fora = false;
-	loja.fora = true;
-	andar(2 * MINUTO);
-	await rodar();
-	ok(tem(ana), 'a loja não respondeu: também não');
-	loja.fora = false;
-	andar(30 * MINUTO);
-	await rodar();
-	ok(!tem(ana) && p(ana).situacao === 'sem_direito', 'todas devolvidas: sai');
-	ok((await registrado()).at(-1)!.includes('canceladas ou reembolsadas'), 'com o motivo no registro');
-	andar(6 * MINUTO);
-	const antes = dados.historicoDe(G.id).length;
-	await rodar();
-	igual(dados.historicoDe(G.id).length, antes, 'uma vez só');
-	const a3 = compra(ana.id);
-	await comprar(a3);
-	ok(tem(ana), 'comprou de novo: volta');
+	ok(tem(daEquipe) && naFila() === 0, 'cargo dado à mão não é tirado');
 
 	// ---------- Fora do servidor ----------
 	const longe = novoId();
 	usuario(longe, 'Longe');
-	const c1 = compra(longe);
-	await comprar(c1);
-	igual([p({ id: longe }).situacao, dados.historicoDe(G.id)[0].acao], ['fora', 'pendente'], 'fora do servidor: pendência guardada');
-	const nHist = dados.historicoDe(G.id).length;
-	await comprar(compra(longe));
-	igual(dados.historicoDe(G.id).length, nHist, 'outra compra não repete a pendência');
+	avisar(longe, 'COMPRA_APROVADA', comprar(longe));
+	await rodar();
+	igual([naFila(), p({ id: longe }).situacao, lances()[0].acao], [0, 'fora', 'pendente'], 'fora do servidor: confirma e guarda a pendência');
 	const chegou: any = membro(G, longe, []);
 	chegou.pending = true;
 	await eventos.aoEntrar(chegou);
@@ -161,147 +149,195 @@ conferir('cargo de cliente', async () => {
 	ok(tem(chegou), 'aceitou as regras: ganha');
 	const calma: any = novo();
 	calma.pending = true;
-	await comprar(compra(calma.id));
-	ok(!tem(calma) && p(calma).situacao === 'fora', 'comprou antes de aceitar as regras: espera');
-	const robo = membro(G, novoId(), [], { bot: true });
-	await eventos.aoEntrar(robo);
-	igual(cc.naFilaDoCargo(G.id), 0, 'bots não entram na fila');
-
-	// Comprou antes de tudo isto, e a loja não tem o Discord: só o site sabe
-	const caio = novo();
-	const d1 = compra(null);
-	contas[caio.id] = { nome: 'Caio', pedidos: [{ id: d1, number: '1', created_at: iso(), payment_status: 'paid', delivery_status: 'delivered', total_cents: 1500, items: [] }] };
-	const curioso = novo();
-	await eventos.aoEntrar(curioso);
+	avisar(calma.id, 'COMPRA_APROVADA', comprar(calma.id));
+	await rodar();
+	ok(!tem(calma) && naFila() === 0, 'aviso de quem não aceitou as regras: espera');
+	const caio = novo(), curioso = novo();
+	comprar(caio.id);
 	await eventos.aoEntrar(caio);
-	igual(cc.naFilaDoCargo(G.id), 2, 'quem entra e não conheço vai para a fila');
-	rdn.fora = true;
-	await rodar();
-	ok(cc.naFilaDoCargo(G.id) === 2 && !tem(caio), 'site fora do ar: continuam na fila');
-	rdn.fora = false;
-	await rodar();
-	ok(tem(caio) && !tem(curioso) && !p(curioso) && cc.naFilaDoCargo(G.id) === 0, 'quem comprou ganha; quem não comprou não fica guardado');
-	mudar(d1, 'refunded');
-	igual((await cc.direitoDe(G, caio.id)).resposta, 'devolvida', 'o site ainda diz paga, mas a loja já devolveu: vale a loja');
-	const soSite = novo();
-	contas[soSite.id] = { nome: 'Eva', pedidos: [{ id: 'P-77', number: '77', created_at: iso(), payment_status: 'pending', total_cents: 1, items: [] }] };
-	igual((await cc.direitoDe(G, soSite.id)).resposta, 'nenhuma', 'pendente no site não conta');
-	contas[soSite.id].pedidos[0].payment_status = 'paid';
-	igual((await cc.direitoDe(G, soSite.id)).resposta, 'paga', 'pedido que só existe no site: vale o site');
+	await eventos.aoEntrar(curioso);
+	await eventos.aoEntrar(membro(G, novoId(), [], { bot: true }));
+	igual(rodada.naFilaDoCargo(G.id), 2, 'quem entra vai para a fila; bots não');
+	await rodar(15_000);
+	ok(tem(caio) && !tem(curioso) && !p(curioso), 'entrou depois de comprar: ganha; quem não comprou não fica guardado');
 
-	// ---------- Compra sem Discord na loja ----------
+	// ---------- O Discord fora do ar e sem permissão ----------
 	const duda = novo();
-	const e1 = compra(null), e2 = compra(null);
-	entregaNova(duda.id, ['x'], { pedido: { id: e1 } });
-	await comprar(e1);
-	await comprar(e2);
+	const dar = duda.roles.add;
+	duda.roles.add = async () => Promise.reject(foraDoAr());
+	avisar(duda.id, 'COMPRA_APROVADA', comprar(duda.id));
+	const nCanal = (await registrado()).length;
 	await rodar();
-	ok(tem(duda) && Object.keys(dados.verCargo(G.id).semDono).length === 1, 'o site diz de quem é a compra; a outra continua procurando');
-	entregasTrocadas = [{ id: 'ent_x', discord_id: curioso.id, pedido: { id: e1 } }];
-	andar(2 * MINUTO);
+	igual([naFila(), tem(duda), (await registrado()).length], [1, false, nCanal], 'Discord fora do ar: não confirma, sem alarme');
+	duda.roles.add = dar;
 	await rodar();
-	entregasTrocadas = null;
-	ok(!p(curioso) && !tem(curioso), 'a entrega de outro pedido não serve');
-	for (let k = 0; k < 7; k++) {
-		andar(31 * MINUTO);
-		await rodar();
-	}
-	igual([Object.keys(dados.verCargo(G.id).semDono).length, dados.historicoDe(G.id)[0].compra, dados.historicoDe(G.id)[0].motivo], [0, e2, 'o cliente não ligou o Discord à conta do site'], 'desiste e registra o motivo');
-
-	// ---------- O Discord não deixa ----------
-	const gabi = novo();
+	ok(tem(duda) && naFila() === 0, 'voltou: dá e confirma');
 	const alto = cargo(G, novoId(), 'Alto', 99, 0n);
 	vendas.mudarPosCompra(G.id, (c: any) => (c.cargoId = alto.id));
-	await comprar(compra(gabi.id));
-	ok(!gabi.roles.cache.has(alto.id) && p(gabi).proxima && dados.historicoDe(G.id)[0].acao === 'falha' && lerVendas(G.id).ultimoErro, 'cargo acima do bot: registra o motivo e tenta depois');
-	const falhas1 = dados.historicoDe(G.id).length;
-	andar(2 * MINUTO);
+	const [eva, gil] = [novo(), novo()];
+	avisar(eva.id, 'COMPRA_APROVADA', comprar(eva.id));
+	avisar(gil.id, 'COMPRA_APROVADA', comprar(gil.id));
+	const n2 = (await registrado()).length;
 	await rodar();
-	igual(dados.historicoDe(G.id).length, falhas1, 'o mesmo motivo não se repete no histórico');
+	await rodar();
+	igual([naFila(), (await registrado()).length - n2], [2, 1], 'cargo acima do bot: não confirma e avisa a equipe uma vez');
+	ok(/acima de/.test(lerVendas(G.id).ultimoErro.motivo), 'aparece no painel de vendas');
 	vendas.mudarPosCompra(G.id, (c: any) => (c.cargoId = cCliente.id));
-	const add = gabi.roles.add;
-	gabi.roles.add = async () => Promise.reject(erroDoDiscord(50013, 403));
-	andar(HORA);
+	const add = eva.roles.add;
+	eva.roles.add = async () => Promise.reject(erroDoDiscord(50013, 403));
 	await rodar();
-	ok(!tem(gabi) && p(gabi).proxima, 'sem permissão: não marca como dado');
-	gabi.roles.add = add;
-	andar(HORA);
+	ok(!tem(eva) && p(eva).cargoDado === null && tem(gil), 'sem permissão para uma: não conto como dado, e a outra ganha');
+	eva.roles.add = add;
 	await rodar();
-	ok(tem(gabi) && !lerVendas(G.id).ultimoErro, 'arrumou: dá sozinho e o problema some do painel');
+	ok(tem(eva) && naFila() === 0 && !lerVendas(G.id).ultimoErro, 'arrumou: dá sozinho e o problema some');
 
-	// Um aviso chega no meio da conferência
-	const lia = novo();
-	const dar = lia.roles.add;
-	lia.roles.add = async (r: any) => {
-		andar(5);
-		dados.marcarParaConferir(G.id, lia.id);
-		return dar(r);
-	};
-	await comprar(compra(lia.id));
-	ok(tem(lia) && p(lia).proxima, 'aviso no meio da conferência: confere outra vez');
-	await rodar();
-	igual(p(lia).proxima, null, 'e termina');
-
-	// ---------- Site sem as rotas e disco cheio ----------
-	site.semAvisosDeCompra = true;
-	await rodar();
-	ok(rodada.estadoDoCargo().semRota, 'site sem as rotas: sem alarme');
-	site.semAvisosDeCompra = false;
-	const pedidas = quantas('cargo-cliente/pegar');
-	await rodar();
-	igual(quantas('cargo-cliente/pegar'), pedidas, 'e só pergunto de novo depois');
-	andar(11 * MINUTO);
+	// ---------- Avisos tortos e disco cheio ----------
+	avisar(curioso.id, 'COMPRA_APROVADA', null, 'x', { elegibilidade: { elegivel: 'sim' } });
+	avisar(Number(curioso.id), 'COMPRA_APROVADA', null, 'x', { elegibilidade: { elegivel: true } });
+	avisar(null, 'COMPRA_APROVADA', null, 'x', { cliente: { discord_id: null } });
 	const hugo = novo();
-	const h1 = compra(hugo.id);
-	avisar('CONTA_VINCULADA', hugo.id, null);
+	avisar(hugo.id, 'COMPRA_APROVADA', comprar(hugo.id));
+	await rodar();
+	ok(tem(hugo) && !tem(curioso) && naFila() === 2, 'aviso torto não dá cargo nem impede os outros');
+	ok(/formato que não entendi/.test((await painelDaCompra()).texto), 'e aparece no painel');
+	const cedo = quantas('clientes/eventos/pegar');
+	await rodar();
+	igual(quantas('clientes/eventos/pegar'), cedo + 1, 'e não atrasa a leitura');
+	site.avisosDeCliente = [];
+	const iris = novo();
+	avisar(iris.id, 'COMPRA_APROVADA', comprar(iris.id));
 	const renomear = fs.renameSync;
 	(fs as any).renameSync = () => {
 		throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
 	};
-	await rodar();
+	await rodar(2 * MINUTO);
 	(fs as any).renameSync = renomear;
 	banco.salvarPendencias();
-	igual(site.avisosDeCompra.length, 1, 'não gravou no disco: não confirma');
+	igual(naFila(), 1, 'não gravou no disco: não confirma');
+	await rodar(2 * MINUTO);
+	igual([naFila(), tem(iris), p(iris).cargoDado], [0, true, cCliente.id], 'gravou: confirma, e sabe que foi ele quem deu');
+	const muitos = Array.from({ length: 23 }, () => novo());
+	for (const m of muitos) avisar(m.id, 'COMPRA_APROVADA', comprar(m.id));
 	await rodar();
-	ok(tem(hugo) && site.avisosDeCompra.length === 0 && p(hugo).compras[h1].valida, 'ligou a conta: as compras antigas valem');
+	ok(muitos.every(tem) && naFila() === 0, 'mais de 10 avisos: pega em partes');
+
+	// ---------- A lista inteira, uma vez por dia ----------
+	const listas = quantas('clientes/elegiveis');
+	await rodar(HORA);
+	igual(quantas('clientes/elegiveis'), listas, 'não lê a lista toda hora');
+	const lia = novo();
+	comprar(lia.id);
+	mudar(hugo.id, site.clientes.get(hugo.id)!.compras[0], 'reembolsado');
+	Object.assign(site, { porPagina: 5, quebraNaPagina: 3 });
+	await rodar(DIA);
+	ok(!tem(lia) && tem(hugo) && rodada.naFilaDoCargo(G.id) === 0, 'a lista falhou no meio: não mexe em ninguém');
+	site.quebraNaPagina = 0;
+	await rodar(HORA);
+	ok(tem(lia) && !tem(hugo) && tem(daEquipe) && tem(iris), 'lista inteira: dá a quem falta e tira de quem o bot deu e saiu dela');
+	mudar(iris.id, site.clientes.get(iris.id)!.compras[0], 'reembolsado');
+	site.emDia = false;
+	await rodar(DIA);
+	ok(tem(iris) && p(iris).proxima, 'o site não está em dia com a loja: não tira');
+	site.emDia = true;
+	await rodar(HORA);
+	ok(!tem(iris), 'ficou em dia: tira');
+
+	// ---------- A compra que a loja mostra ----------
+	const nina = novo();
+	ok(await vendas.depoisDaCompra(G, daLoja(nina.id)) && !tem(nina), 'o site diz que não vinculou: espera ele');
+	const otto = novo();
+	comprar(otto.id);
+	const c1 = daLoja(otto.id);
+	ok(await vendas.depoisDaCompra(G, c1) && tem(otto) && p(otto).cargoDado === cCliente.id, 'o site confirma: dá na hora, e conta como dado pelo bot');
+	const n3 = lances().length;
+	await vendas.depoisDaCompra(G, c1);
+	igual(lances().length, n3, 'a mesma compra de novo: nada');
+	site.fora = true;
+	const pia = novo(), rui = novo();
+	ok(await vendas.depoisDaCompra(G, daLoja(pia.id)) && tem(pia), 'site fora do ar: a compra que a loja mostra basta');
+	await vendas.depoisDaCompra(G, daLoja(rui.id, 0));
+	ok(!tem(rui), 'compra de graça não');
+	site.fora = false;
+
+	// ---------- Segredo errado e serviço antigo ----------
+	site.segredoErrado = true;
+	await rodar(HORA);
+	let x = await painelDaCompra();
+	checarPainel('depois da compra', x.ultimo, { emojiDoUsuario: true });
+	ok(/recusou o segredo/.test(x.texto) && tem(caio), 'segredo errado aparece no painel e ninguém perde o cargo');
+	site.segredoErrado = false;
+	site.semClientes = true;
+	await rodar(HORA);
+	x = await painelDaCompra();
+	ok(/ainda é o antigo/.test(x.texto), 'serviço antigo: diz isso em vez de erro');
+	const sol = novo();
+	await vendas.depoisDaCompra(G, daLoja(sol.id));
+	ok(tem(sol), 'e as compras da loja continuam dando');
+	const q = quantas('clientes/eventos/pegar');
+	await rodar(5 * MINUTO);
+	site.semClientes = false;
+	igual(quantas('clientes/eventos/pegar'), q, 'só pergunta de novo depois de 10 minutos');
+	await rodar(6 * MINUTO);
+	x = await painelDaCompra();
+	ok(/com direito no site/.test(x.texto) && /0 avisos esperando/.test(x.texto), 'atualizou: mostra a contagem', x.texto);
+
+	// ---------- Ligar e desligar ----------
+	x = await cl(G, 'botao', 'vnd:cargosite', chefe, { efemera: true });
+	ok(/Desligado/.test(x.texto) && dados.verCargo(G.id).automatico === false, 'desliga');
+	const teo = novo();
+	avisar(teo.id, 'COMPRA_APROVADA', comprar(teo.id));
+	await rodar(HORA);
+	igual([naFila(), tem(teo)], [1, false], 'desligado: não busca nada');
+	await eventos.aoEntrar(teo);
+	igual(rodada.naFilaDoCargo(G.id), 0, 'nem confere quem entra');
+	x = await cl(G, 'botao', 'vnd:cargosite', chefe, { efemera: true });
+	ok(/Ligado/.test(x.texto) && tem(teo), 'ligou: lê tudo na hora');
 
 	// ---------- /cargo_cliente ----------
 	const cmd = (quem: any, opcoes: any = {}) => cl(G, 'comando', 'x', quem, { commandName: 'cargo_cliente', opcoes });
-	let x = await cmd(hugo, { pessoa: ana });
-	ok(/só para os administradores/.test(x.texto) && !x.texto.includes('@exemplo.com'), 'cliente não usa');
+	const sincronizar = (id: string, quem: any = chefe) => cl(G, 'botao', `cgc:sinc:${id}`, quem, { efemera: true });
+	ok(/só para os administradores/.test((await cmd(hugo, { pessoa: ana })).texto), 'cliente não usa');
 	for (const id of ['cgc:geral:0', `cgc:sinc:${ana.id}`, 'cgc:todossim']) ok(/só para os administradores/.test((await cl(G, 'botao', id, hugo, { efemera: true })).texto), `nem clicando: ${id}`);
-	x = await cmd(chefe, { pessoa: ana });
+	x = await cmd(chefe, { pessoa: caio });
 	checarPainel('situação', x.ultimo, { emojiDoUsuario: true });
-	ok(x.adiado && /Tem direito/.test(x.texto) && x.texto.includes('ana@exemplo.com') && x.texto.includes(a3) && /Cargo tirado/.test(x.texto), 'situação, e-mail, compra e histórico', x.texto);
+	ok(x.adiado && /Tem direito/.test(x.texto) && /dado pelo bot/.test(x.texto) && /Compras aprovadas:\*\* 1/.test(x.texto) && x.texto.includes(site.clientes.get(caio.id)!.compras[0].id) && !x.texto.includes('@exemplo'), 'situação, compra e histórico, sem e-mail', x.texto);
 	ok(/Não tem direito/.test((await cmd(chefe, { id: curioso.id })).texto) && /não parece certo/.test((await cmd(chefe, { id: 'abcdefghijklmnopqr' })).texto), 'sem compra e ID torto');
-	await ana.roles.remove(cCliente.id);
-	x = await cl(G, 'botao', `cgc:sinc:${ana.id}`, chefe, { efemera: true });
-	ok(tem(ana) && /Dei o cargo/.test(x.texto) && dados.historicoDe(G.id, ana.id)[0].por === chefe.id, 'sincronizar devolve o cargo e guarda quem pediu');
-	ok(/Está certo/.test((await cl(G, 'botao', `cgc:sinc:${ana.id}`, chefe, { efemera: true })).texto), 'sincronizar de novo não muda nada');
-	x = await cl(G, 'botao', `cgc:sinc:${curioso.id}`, chefe, { efemera: true });
+	await caio.roles.remove(cCliente.id);
+	x = await sincronizar(caio.id);
+	ok(tem(caio) && /Dei o cargo/.test(x.texto) && dados.historicoDe(G.id, caio.id)[0].por === chefe.id, 'sincronizar devolve o cargo e guarda quem pediu');
+	ok(/Está certo/.test((await sincronizar(caio.id)).texto) && /dado pela equipe/.test((await sincronizar(daEquipe.id)).texto) && tem(daEquipe), 'sincronizar não mexe no que está certo nem no da equipe');
+	await sincronizar(curioso.id);
 	ok(!tem(curioso) && !p(curioso), 'sincronizar quem não comprou não dá o cargo');
-	loja.fora = true;
-	x = await cl(G, 'botao', `cgc:sinc:${curioso.id}`, chefe, { efemera: true });
-	ok(/Não consegui conferir agora/.test(x.texto), 'loja fora: diz que não sabe');
-	loja.fora = false;
+	site.fora = true;
+	ok(/Não consegui perguntar ao site/.test((await sincronizar(curioso.id)).texto), 'site fora: diz que não sabe');
+	site.fora = false;
 	x = await cmd(chefe);
 	checarPainel('geral', x.ultimo, { emojiDoUsuario: true });
-	ok(/Com o cargo pelo bot/.test(x.texto) && idsDe(x.ultimo).includes('cgc:todos'), 'visão geral');
+	ok(idsDe(x.ultimo).includes('cgc:todos'), 'visão geral');
 	checarPainel('página 2', (await cl(G, 'botao', 'cgc:geral:1', chefe, { efemera: true })).ultimo, { emojiDoUsuario: true });
-	const iris = novo();
-	compra(iris.id);
+	const uma = novo();
+	comprar(uma.id);
 	checarPainel('conferir todos?', (await cl(G, 'botao', 'cgc:todos', chefe, { efemera: true })).ultimo, { emojiDoUsuario: true });
-	igual(cc.naFilaDoCargo(G.id), 0, 'só depois de confirmar');
-	const buscar = G.members.fetch;
-	G.members.fetch = async (o?: any) => (o ? buscar.call(G.members, o) : G.members.cache);
-	await cl(G, 'botao', 'cgc:todossim', chefe, { efemera: true });
-	ok(cc.naFilaDoCargo(G.id) > 0, 'entram na fila');
-	for (let k = 0; k < 5; k++) await rodar();
-	G.members.fetch = buscar;
-	ok(tem(iris) && !tem(curioso) && !tem(chefe) && !tem(robo) && cc.naFilaDoCargo(G.id) === 0, 'quem já tinha comprado ganha; os outros não');
+	ok(!tem(uma), 'só depois de confirmar');
+	x = await cl(G, 'botao', 'cgc:todossim', chefe, { efemera: true });
+	ok(tem(uma) && /Li a lista/.test(x.texto), 'conferir todos dá a quem falta');
+
+	// ---------- Respostas que não são o que pedi ----------
+	const pedir = globalThis.fetch;
+	const responder = (rota: string, corpo: any) => (globalThis.fetch = (async (u: any, i: any) => (String(u).includes(rota) ? new Response(JSON.stringify(corpo), { status: 200 }) : pedir(u, i))) as any);
+	responder('clientes/consultar', { cliente: { discord_id: caio.id }, elegibilidade: { elegivel: true, sequencia: 1 }, em_dia: true });
+	await sincronizar(curioso.id);
+	ok(!tem(curioso), 'a resposta de outra pessoa não dá o cargo');
+	const varrido = dados.verCargo(G.id).varridoEm;
+	for (const corpo of [{ proximo: null }, { elegiveis: [] }, { elegiveis: [], proximo: 'x' }]) {
+		responder('clientes/elegiveis', corpo);
+		await rodar(DIA);
+		ok(dados.verCargo(G.id).varridoEm === varrido && tem(caio), 'lista que não entendi: não conta como lida', corpo);
+	}
+	globalThis.fetch = pedir;
 
 	// ---------- Nada de dados abertos ----------
-	const guardado = JSON.stringify(dados.verCargo(G.id)) + (await registrado()).join('');
-	ok(!/[a-z]{3,}\d*@exemplo\.com/.test(guardado), 'nenhum e-mail inteiro no disco nem no canal de registros');
+	ok(!/@exemplo|e•••/.test(JSON.stringify(dados.verCargo(G.id)) + (await registrado()).join('')), 'nenhum e-mail no disco nem no canal de registros');
 	ok(require(`${SRC}/backup/restaurar`).SO_DE_LA.includes(dados.MODULO_CARGO), 'e não vai para um servidor novo no backup');
+	rodada.pararCargoDeCliente();
 }, { errosEsperados: /fetch failed|Cargo de cliente|ENOSPC|Depois da compra/ });
