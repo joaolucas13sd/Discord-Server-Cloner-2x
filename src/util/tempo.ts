@@ -87,6 +87,8 @@ const FORMATOS = {
 	porExtenso: { dateStyle: 'long' },
 	/** 18:05 */
 	hora: { timeStyle: 'short' },
+	/** 18:05:09 */
+	horaCompleta: { timeStyle: 'medium' },
 	/** sexta-feira, 25/12, 18:05 */
 	comODia: { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' },
 	partes: { hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' },

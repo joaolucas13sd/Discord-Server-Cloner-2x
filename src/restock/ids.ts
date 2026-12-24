@@ -9,6 +9,20 @@ export const ID_RST = {
 	padrao: 'rst:padrao',
 	testar: 'rst:testar',
 	envio: 'rst:envio',
+	inscricoes: 'rst:inscricoes',
+	ligarInscricoes: 'rst:insligar',
+	testarInscricao: 'rst:instestar',
 	/** Formulários: + ":<mensagem|envio>" */
 	modal: 'rst:m',
+} as const;
+
+/** Os botões da DM de inscrição (só o dono do bot): + ":<inscrição>". */
+export const ID_LDE = {
+	/** + ":<página>" */
+	lista: 'lde:lista',
+	/** O menu da lista abre um cliente */
+	abrir: 'lde:abrir',
+	cliente: 'lde:cliente',
+	remover: 'lde:remover',
+	tirar: 'lde:tirar',
 } as const;

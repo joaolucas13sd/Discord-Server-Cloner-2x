@@ -180,7 +180,7 @@ Passo a passo e falhas: [`docs/reembolsos-e-garantias.md`](docs/reembolsos-e-gar
 
 Em `/painel` → **Configurações**. Os três seguem o contrato do site e só mandam mensagem na DM do cliente:
 
-- **Notificações de restock:** avisa quem tocou em **AVISAR QUANDO VOLTAR** no site. Começa sozinho quando os **Pedidos do site** estão conectados; o botão aparece no site depois da primeira busca do bot.
+- **Notificações de restock:** avisa quem tocou em **AVISAR QUANDO VOLTAR** no site. Começa sozinho quando os **Pedidos do site** estão conectados; o botão aparece no site depois da primeira busca do bot. Em **Novas inscrições**, o dono do bot recebe na DM cada pessoa que entra na lista de espera, com botões para ver a lista, ver o cliente e remover (depende das rotas de [`docs/pedido-lista-de-espera.md`](docs/pedido-lista-de-espera.md) no site).
 - **Sistema de Entregas:** manda o produto comprado, com os botões de avaliar, de atendimento (abre um ticket com o pedido) e do pedido. A equipe libera, reenvia, cancela e escolhe o formato de cada produto. Vem desligado.
 - **Sistema de Feedback:** pede a avaliação depois da DM da entrega e lembra a cada 5 horas até o cliente avaliar. Intervalo, máximo, primeira mensagem, texto e botão para parar são ajustáveis. Vem desligado e precisa das Entregas ligadas.
 

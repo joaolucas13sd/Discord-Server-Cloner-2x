@@ -150,6 +150,13 @@ export function podeUsar(member: GuildMember, funcao: Funcao, permissoes: Permis
 export const funcoesLiberadas = (member: GuildMember, permissoes: Permissoes = member.permissions) =>
 	(Object.keys(FUNCOES) as Funcao[]).filter((f) => podeUsar(member, f, permissoes));
 
+/** Uma pessoa só: o dono do aplicativo ou, num aplicativo de equipe, o dono da equipe. null = o Discord não respondeu. */
+export async function idDoDono(client: Client<true>): Promise<string | null> {
+	const app = client.application.owner ? client.application : await client.application.fetch().catch(() => null);
+	const dono = app?.owner;
+	return dono instanceof Team ? dono.ownerId : (dono?.id ?? null);
+}
+
 /** O dono do aplicativo do bot no Developer Portal (ou alguém da equipe dele): só ele mexe no que vale para o bot inteiro. */
 export async function ehDonoDoBot(client: Client<true>, userId: string): Promise<boolean> {
 	const app = client.application.owner ? client.application : await client.application.fetch().catch(() => null);

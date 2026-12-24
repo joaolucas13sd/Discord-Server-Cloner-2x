@@ -17,6 +17,8 @@ export interface ConfigRestock {
 	texto: string;
 	botao: string;
 	imagens: boolean;
+	/** Avisa o dono do bot, na DM dele, de cada inscrição nova na lista de espera. */
+	inscricoes: boolean;
 	/** Sites aceitos nos links, além do da loja. */
 	dominios: string[];
 }
@@ -29,7 +31,7 @@ export const PADRAO_DA_MENSAGEM = {
 export const LIMITES = { pausa: [1, 30] } as const;
 
 /** Já vem ligado: só recebe quem pediu o aviso no site, e o botão de lá só aparece quando o bot busca os avisos. */
-const padrao = (): ConfigRestock => ({ ativo: true, pausa: 2, ...PADRAO_DA_MENSAGEM, imagens: true, dominios: [] });
+const padrao = (): ConfigRestock => ({ ativo: true, pausa: 2, ...PADRAO_DA_MENSAGEM, imagens: true, inscricoes: true, dominios: [] });
 export const lerRestock = (guildId: string) => lerModulo(guildId, MODULO_RESTOCK, padrao);
 export const mudarRestock = (guildId: string, mudar: (c: ConfigRestock) => void) => mudarModulo(guildId, MODULO_RESTOCK, padrao, mudar);
 
@@ -79,4 +81,21 @@ export function limparMemoria(agora = Date.now()) {
 	mudarMemoria((d) => {
 		for (const [id] of velhos) delete d.avisos[id];
 	});
+}
+
+// ---------- As inscrições na lista de espera ----------
+
+/** Uma inscrição, como o site mandou (já conferida). */
+export interface Inscricao {
+	id: string;
+	produto: { id: string; nome: string; opcaoId: string | null; opcao: string | null; link: string | null };
+	/** null = a pessoa não ligou o Discord à conta do site. */
+	pessoa: string | null;
+	nome: string | null;
+	email: string | null;
+	em: number;
+	/** null = o site não usa uma ordem. */
+	posicao: number | null;
+	interessados: number | null;
+	ativa: boolean;
 }

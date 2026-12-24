@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lerPedido, type Pedido } from './evento';
@@ -62,6 +63,7 @@ export interface Loja {
 }
 interface ModuloDaLoja {
 	LojaRoblox: new (c: ConexaoDaLoja) => Loja;
+	assinar(segredo: string, id: string, momento: string, conteudo: string): string;
 }
 // O tsc troca import() por require() neste projeto, e o módulo da loja é ESM: assim o import() chega inteiro ao Node
 const importar = new Function('url', 'return import(url)') as (url: string) => Promise<ModuloDaLoja>;
@@ -69,10 +71,35 @@ let modulo: Promise<ModuloDaLoja> | null = null;
 const carregar = () => (modulo ??= importar(pathToFileURL(path.join(__dirname, 'rdn-loja.mjs')).href));
 
 /** Uma chamada pelo módulo da loja, com o erro num texto que a pessoa entende. */
-export async function chamar<T>(c: ConexaoDaLoja, pedir: (loja: Loja) => Promise<T>): Promise<T> {
-	const { LojaRoblox } = await carregar();
+export const chamar = <T>(c: ConexaoDaLoja, pedir: (loja: Loja) => Promise<T>): Promise<T> => traduzindo(async (m) => pedir(new m.LojaRoblox(c)));
+
+/** Uma rota de /v1/bot/ que o módulo da loja não tem, com a mesma assinatura. Uma tentativa só. */
+export const chamarAssinado = (c: ConexaoDaLoja, metodo: 'GET' | 'POST', rota: string, dados: Record<string, unknown>): Promise<unknown> =>
+	traduzindo(async ({ assinar }) => {
+		const busca = metodo === 'GET' ? new URLSearchParams(Object.entries(dados).flatMap(([k, v]) => (v === null || v === undefined ? [] : [[k, String(v)]]))).toString() : '';
+		const caminho = `/v1/bot/${rota}${busca && `?${busca}`}`;
+		const corpo = metodo === 'POST' ? JSON.stringify(dados) : '';
+		const id = `bot_${randomUUID()}`;
+		const momento = String(Math.floor(Date.now() / 1000));
+		const r = await fetch(c.url + caminho, {
+			method: metodo,
+			body: corpo || undefined,
+			headers: { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': momento, 'webhook-signature': assinar(c.segredo, id, momento, `${metodo} ${caminho}\n${corpo}`) },
+			// Nunca sigo um redirecionamento: a assinatura iria junto
+			redirect: 'error',
+			signal: AbortSignal.timeout(10_000),
+		}).catch(() => {
+			throw Object.assign(new Error(), { codigo: 'rede' });
+		});
+		const resposta = (await r.json().catch(() => null)) as { mensagem?: unknown; erro?: unknown } | null;
+		if (r.ok && resposta) return resposta;
+		throw Object.assign(new Error(typeof resposta?.mensagem === 'string' ? resposta.mensagem : ''), { codigo: resposta?.erro, status: r.ok ? undefined : r.status });
+	});
+
+async function traduzindo<T>(pedir: (m: ModuloDaLoja) => Promise<T>): Promise<T> {
+	const m = await carregar();
 	try {
-		return await pedir(new LojaRoblox(c));
+		return await pedir(m);
 	} catch (e) {
 		const { codigo, status, message } = e as { codigo?: unknown; status?: unknown; message?: unknown };
 		if (codigo === 'rede') throw new ErroDosPedidos('a loja não respondeu', 'rede');

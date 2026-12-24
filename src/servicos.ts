@@ -25,6 +25,7 @@ import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { iniciarPremios, pararPremios } from './premios/loja';
 import { iniciarPosVenda, pararPosVenda } from './posvenda/rodada';
 import { iniciarRestock, pararRestock } from './restock/envio';
+import { iniciarInscricoes, pararInscricoes } from './restock/inscricoes';
 import { iniciarFila, pararFila } from './site/fila';
 import { iniciarSolicitacoes, pararSolicitacoes } from './solicitacoes/caso';
 import { iniciarSorteioDiario, pararSorteioDiario } from './sorteios/diario';
@@ -76,6 +77,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Pedidos do site', iniciar: iniciarPedidos, parar: pararPedidos },
 	{ nome: 'Reembolsos e garantias', iniciar: iniciarSolicitacoes, parar: pararSolicitacoes },
 	{ nome: 'Notificações de restock', iniciar: iniciarRestock, parar: pararRestock },
+	{ nome: 'Inscrições na lista de espera', iniciar: iniciarInscricoes, parar: pararInscricoes },
 	{ nome: 'Entregas por DM e pedidos de avaliação', iniciar: iniciarPosVenda, parar: pararPosVenda },
 	// Depois de quem recebe: busca no Worker o que o site mandou
 	{ nome: 'Fila do site', iniciar: iniciarFila, parar: pararFila },

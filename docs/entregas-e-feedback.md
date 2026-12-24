@@ -36,6 +36,19 @@ A cada 30 segundos o bot reserva os avisos prontos e manda um de cada vez. Em **
 
 O painel mostra quantos esperam, quantos estão na fila, os enviados e as falhas, contados pelo site. Os mesmos números aparecem em **Pedidos do site**. Os registros mostram só quantidades: quem pediu o aviso nunca aparece junto do produto.
 
+### Novas inscrições
+
+Cada pessoa que entra na lista de espera vira uma mensagem na **DM do dono do bot** (o dono do aplicativo no Discord), e em nenhum canal. Fica em **Restock → Novas inscrições** e já vem ligado.
+
+- A cada 10 segundos o bot busca as inscrições novas, grava, confirma ao site e manda a DM.
+- A mesma pessoa no mesmo produto e opção não gera outro aviso, a não ser que a primeira inscrição já tenha terminado.
+- Sem Discord vinculado, a inscrição é registrada e a mensagem diz isso.
+- DM fechada ou Discord fora do ar: a inscrição fica guardada, o canal de registros avisa (sem o cliente) e o bot tenta de novo em 1, 2, 5, 10, 15 e depois 30 minutos.
+- Os botões da DM (**Ver produto**, **Ver lista de espera**, **Ver cliente**, **Remover da lista**) só funcionam para o dono. A lista e a remoção são sempre as do site.
+- No disco, o e-mail fica cifrado. As inscrições encerradas saem depois de 90 dias.
+
+**Depende do site:** as rotas estão em [`pedido-lista-de-espera.md`](pedido-lista-de-espera.md). Enquanto elas não existem, o painel mostra que o site ainda não manda as inscrições.
+
 ## Entregas
 
 Só recebe quem ligou o Discord à conta do site, com o e-mail do Discord confirmado. Os outros continuam recebendo o produto no site.
@@ -63,6 +76,7 @@ Todas em `LOJA_URL`, assinadas com o `BOT_SEGREDO` pelo `src/pedidos/rdn-loja.mj
 | Sistema | Rotas (`/v1/bot/...`) |
 |---|---|
 | Restock | `restock/pegar`, `restock/resultado`, `restock/saude` |
+| Novas inscrições | `restock/inscricoes/pegar`, `confirmar`, `lista`, `detalhe`, `remover` (pedidas ao site; assinadas em `src/pedidos/api.ts`) |
 | Entregas | `entrega/pegar`, `resultado`, `lista`, `detalhe`, `liberar`, `reenviar`, `cancelar`, `formatos`, `formato`, `saude` |
 | Feedback | `feedback/pegar`, `confirmar`, `lembrete`, `encerrar`, `avaliacoes`, `saude` |
 

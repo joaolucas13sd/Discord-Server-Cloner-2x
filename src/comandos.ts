@@ -24,6 +24,7 @@ import * as identificacaoFluxo from './identificacao/fluxo';
 import * as identificacaoPainel from './identificacao/painel';
 import { tratarDm as tratarDmDaPosVenda } from './posvenda/botoes';
 import * as posVendaPainel from './posvenda/painel';
+import { tratarDm as tratarDmDaInscricao } from './restock/inscricoes-botoes';
 import * as restockPainel from './restock/painel';
 import { tratarComponente as tratarSolicitacao } from './solicitacoes/cliques';
 import * as solicitacoes from './solicitacoes/painel';
@@ -197,6 +198,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	slt: 'publico',
 	// Os botões das entregas e dos pedidos de avaliação, na DM (conferem de quem é o pedido)
 	pvdm: 'publico',
+	// Os botões do aviso de inscrição, na DM (conferem se é o dono do bot)
+	lde: 'publico',
 	// /entregar (confere quem o dono do bot liberou)
 	etg: 'publico',
 };
@@ -285,6 +288,11 @@ async function tratar(i: Interaction) {
 		// Os botões das entregas e dos pedidos de avaliação ficam na DM do cliente (conferem de quem é o pedido)
 		if (i.isButton() && i.customId.startsWith('pvdm:')) {
 			await tratarDmDaPosVenda(i);
+			return;
+		}
+		// O aviso de uma inscrição na lista de espera chega na DM do dono do bot
+		if ((i.isButton() || i.isStringSelectMenu()) && i.customId.startsWith('lde:')) {
+			await tratarDmDaInscricao(i);
 			return;
 		}
 		if (!i.inCachedGuild()) return;

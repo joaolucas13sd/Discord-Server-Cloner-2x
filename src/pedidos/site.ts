@@ -1,4 +1,4 @@
-import { ErroDosPedidos, chamar, type Loja } from './api';
+import { ErroDosPedidos, chamar, chamarAssinado, type Loja } from './api';
 import { conexaoDosPedidos, servidorDosPedidos } from './dados';
 
 /**
@@ -6,11 +6,14 @@ import { conexaoDosPedidos, servidorDosPedidos } from './dados';
  * avisos de restock. O site decide quem recebe e quando; o bot busca, manda a DM e conta o que aconteceu.
  */
 
-export async function chamarSite<T>(pedir: (loja: Loja) => Promise<T>): Promise<T> {
+function conexao() {
 	const c = conexaoDosPedidos();
 	if (!c) throw new ErroDosPedidos('os Pedidos do site não estão conectados', 'sem_conexao');
-	return chamar(c, pedir);
+	return c;
 }
+export const chamarSite = async <T>(pedir: (loja: Loja) => Promise<T>): Promise<T> => chamar(conexao(), pedir);
+/** As rotas que o rdn-loja.mjs ainda não tem. */
+export const chamarRota = async (metodo: 'GET' | 'POST', rota: string, dados: Record<string, unknown>) => chamarAssinado(conexao(), metodo, rota, dados);
 
 /** O que falta na conexão para as filas funcionarem neste servidor (vazio = pronto). */
 export function faltaDoSite(guildId: string): string[] {

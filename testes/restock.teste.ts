@@ -154,7 +154,7 @@ conferir('avisos de restock', async () => {
 	checarPainel('Restock', x.ultimo, { emojiDoUsuario: true });
 	ok(/Esperando\*\* · 12/.test(x.texto) && /Enviados\*\* · 1[0-9]/.test(x.texto) && /Últimas reposições/.test(x.texto), 'os números do site e as últimas reposições', x.texto);
 	const ids = idsDe(x.ultimo).filter((id: string) => id.startsWith('rst:'));
-	igual(ids, ['rst:ligar', 'rst:mensagem', 'rst:envio', 'rst:atualizar'], 'os botões');
+	igual(ids, ['rst:ligar', 'rst:mensagem', 'rst:envio', 'rst:inscricoes', 'rst:atualizar'], 'os botões');
 	ok(!/NOTIFICAÇÕES DE RESTOCK/.test((await cl(G, 'botao', 'rst:ligar', sup)).texto), 'quem não tem o cargo não usa');
 	x = await cl(G, 'botao', 'plj:inicio', dono);
 	checarPainel('Pedidos do site', x.ultimo, { emojiDoUsuario: true });

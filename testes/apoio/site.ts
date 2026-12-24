@@ -37,6 +37,10 @@ export const site = {
 	reposicoes: [] as Reg[],
 	avisos: new Map<string, Reg>(),
 	formatos: [] as Reg[],
+	/** O site de antes desta parte: 404 em restock/inscricoes/... */
+	semInscricoes: false,
+	inscricoes: new Map<string, Reg>(),
+	eventosDeInscricao: [] as Reg[],
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -82,6 +86,22 @@ export function reposicao(pessoas: string[], mais: Reg = {}) {
 	const { produto, ...resto } = mais;
 	site.reposicoes.push({ id, produto: { id: 'prod_nitro', nome: 'Nitro Gaming', opcao: '1 mês', imagem: `${LOJA}/nitro.png`, link: `${LOJA}/products/nitro`, ...produto }, estoque: 7, reposto_em: iso(), avisos, ...resto });
 	return avisos.map((a) => a.id);
+}
+
+/** Alguém tocou em AVISAR QUANDO VOLTAR. `pessoa` null = sem o Discord ligado. */
+export function inscrever(pessoa: string | null, mais: Reg = {}) {
+	const id = `ins_${hex()}`;
+	const { produto, cliente: quem, ...resto } = mais;
+	const x = { id, discord_id: pessoa, produto: { id: 'prod_nitro', nome: 'Nitro Gaming', opcao_id: 'var_1', opcao: '1 mês', link: `${LOJA}/products/nitro?variant=var_1`, ...produto }, cliente: { nome: null, email: null, ...quem }, criada_em: iso(), ativa: true, ...resto };
+	site.inscricoes.set(id, x);
+	site.eventosDeInscricao.push({ id: `iev_${hex()}`, tipo: 'INSCRICAO_CRIADA', inscricao: comNumeros(x) });
+	return id;
+}
+const naFila = (x: Reg) => [...site.inscricoes.values()].filter((y) => y.ativa && y.produto?.id === x.produto?.id && y.produto?.opcao_id === x.produto?.opcao_id);
+const comNumeros = (x: Reg) => ({ posicao: naFila(x).indexOf(x) + 1 || null, interessados: naFila(x).length, ...x });
+export function saiuDaLista(id: string) {
+	site.inscricoes.get(id)!.ativa = false;
+	site.eventosDeInscricao.push({ id: `iev_${hex()}`, tipo: 'INSCRICAO_ENCERRADA', inscricao: { id } });
 }
 
 const falha = (status: number, erro: string, mensagem: string) => Object.assign(new Error(mensagem), { status, erro });
@@ -178,6 +198,23 @@ const rotas: Record<string, (d: any) => any> = {
 		}
 		return { ok: true };
 	},
+	'restock/inscricoes/pegar': ({ limite }) => ({ eventos: site.eventosDeInscricao.slice(0, limite) }),
+	'restock/inscricoes/confirmar': ({ ids }) => ((site.eventosDeInscricao = site.eventosDeInscricao.filter((e) => !ids.includes(e.id))), { ok: true }),
+	'restock/inscricoes/lista'({ produto_id, opcao_id, pagina, limite }) {
+		const todas = naFila({ produto: { id: produto_id, opcao_id: opcao_id ?? null } });
+		const [p, l] = [Number(pagina), Number(limite)];
+		return { inscricoes: todas.slice((p - 1) * l, p * l).map(comNumeros), total: todas.length, pagina: p, paginas: Math.max(1, Math.ceil(todas.length / l)) };
+	},
+	'restock/inscricoes/detalhe'({ id }) {
+		if (!site.inscricoes.has(id)) throw falha(404, 'nao_encontrada', 'Inscrição não encontrada.');
+		return { inscricao: comNumeros(site.inscricoes.get(id)!) };
+	},
+	'restock/inscricoes/remover'({ id, atendente }) {
+		const x = site.inscricoes.get(id);
+		if (!x?.ativa) throw falha(404, 'nao_encontrada', 'Inscrição não encontrada.');
+		Object.assign(x, { ativa: false, removida_por: atendente });
+		return { ok: true };
+	},
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
 		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha') };
@@ -194,6 +231,7 @@ async function noSite(url: URL, init: any) {
 	if (h['webhook-signature'] !== certa) return site.assinaturaRuim++, json({ erro: 'assinatura', mensagem: 'assinatura inválida' }, 401);
 	const rota = url.pathname.replace('/v1/bot/', '');
 	const f = rotas[rota];
+	if (site.semInscricoes && rota.startsWith('restock/inscricoes/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta
@@ -257,7 +295,7 @@ export function cliente(nome: string, guild: any = null) {
 			if (est.foraDepois.delete(id)) throw foraDoAr();
 			return m;
 		},
-		createDM: async () => ({ messages: { fetch: async () => new Collection(chegou.map((m) => [m.id, m])) } }),
+		createDM: async () => ({ messages: { fetch: async () => new Collection(chegou.map((m) => [m.id, m])), edit: async (qual: string, p: any) => Object.assign(chegou.find((m) => m.id === qual).p, p) } }),
 	});
 	if (guild) membro(guild, id, []);
 	return u;
