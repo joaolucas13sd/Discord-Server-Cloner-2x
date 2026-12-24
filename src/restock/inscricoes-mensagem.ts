@@ -8,7 +8,7 @@ import { botao, botaoLink, container, emCodigo, linha, encurtar, separador, text
 import { linkDaLoja } from '../vendas/catalogo';
 import type { Inscricao } from './dados';
 import { ID_LDE } from './ids';
-import { formatarNumero } from './whatsapp';
+import { conversaCom, formatarNumero } from './whatsapp';
 
 /** O aviso "NOVA INSCRIÇÃO NA LISTA DE ESPERA", no canal dos administradores. */
 
@@ -35,6 +35,8 @@ export function linhasDoCliente(x: Inscricao, u: User | null): string[] {
 export const numeroDe = (x: Inscricao): string | null => (x.ativa && x.whatsapp?.numero ? formatarNumero(x.whatsapp.numero) : (x.whatsapp?.mascarado ?? null));
 export const linhasDoWhatsapp = (x: Inscricao) =>
 	x.whatsapp ? [`**Número:** ${emCodigo(numeroDe(x) ?? (x.ativa ? 'o site não informou' : 'apagado'), 40)}`, `**Autorização:** ${x.whatsapp.autorizado ? 'Confirmada' : 'não confirmada: não chame esta pessoa'}`] : [];
+/** Só enquanto a inscrição vale, e só para quem autorizou: o link tem o número. */
+export const botaoDoWhatsapp = ({ ativa, whatsapp: w }: Inscricao) => (ativa && w?.autorizado && w.numero ? [botaoLink('Abrir WhatsApp', conversaCom(w.numero))] : []);
 /** Inteiro só na tela que um administrador abre; no canal, mascarado. Pelo WhatsApp, só aparece se houver. */
 export const linhaDoEmail = (x: Inscricao, inteiro: boolean) => (x.whatsapp && !x.email ? [] : [`**E-mail:** ${!x.email ? 'o site não informou' : emCodigo(inteiro ? x.email : mascararEmail(x.email), 254)}`]);
 export const linhasDaData = (em: number) => [`**Data:** ${escreverData(em, 'data', FUSO_BRASILIA)}`, `**Horário:** ${escreverData(em, 'horaCompleta', FUSO_BRASILIA)}`];
@@ -57,6 +59,7 @@ export async function mensagemDaInscricao(client: Client, x: Inscricao, { teste 
 						texto(`### 📊 LISTA DE ESPERA\n**Posição:** ${x.posicao ? `${x.posicao.toLocaleString('pt-BR')}º` : 'sem ordem definida'}\n**Interessados neste produto:** ${x.interessados?.toLocaleString('pt-BR') ?? 'o site não informou'}`),
 						separador(),
 						linha(
+							...(fim ? [] : botaoDoWhatsapp(x)),
 							...(link ? [botaoLink('Ver produto', link, emoji('link'))] : []),
 							botao(`${ID_LDE.lista}:${alvo}:0`, 'Ver lista de espera', { emoji: emoji('usuarios') }),
 							botao(`${ID_LDE.cliente}:${alvo}`, 'Ver cliente', { emoji: emoji('usuario') }),

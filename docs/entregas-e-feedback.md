@@ -54,7 +54,7 @@ Cada pessoa que entra na lista de espera vira um aviso no **canal dos administra
 O bot não manda WhatsApp: quem chama o cliente é a equipe.
 
 - O site só oferece essa opção quando o canal dos administradores está escolhido e funcionando (o bot manda `"whatsapp": true` ao buscar).
-- O aviso mostra o número e se a pessoa autorizou. Sem autorização, o bot nunca pede para chamar.
+- O aviso mostra o número, se a pessoa autorizou e o botão **Abrir WhatsApp** (também em **Ver cliente**), que abre a conversa. Sem autorização, não há botão e o bot nunca pede para chamar.
 - Quando o produto volta, sai no mesmo canal **PRODUTO VOLTOU: AVISAR NO WHATSAPP**, com **Abrir conversa** (mensagem pronta), **Já avisei** e **Número sem WhatsApp**. Sai mesmo com os avisos de novas inscrições desligados.
 - O link só é usado se for do WhatsApp e do número daquele cliente. Senão, o bot abre a conversa sem a mensagem pronta.
 - Se o produto esgotar e voltar antes de alguém chamar, sai outro aviso e o anterior fecha.

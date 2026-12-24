@@ -24,10 +24,13 @@ export const formatarNumero = (n: string) => n.replace(DO_BRASIL, '+55 ($1) $2-$
 /** +5511912345678 → +55 (11) 9••••-5678 */
 export const mascararNumero = (n: string) => (DO_BRASIL.test(n) ? n.replace(DO_BRASIL, (_, ddd: string, meio: string, fim: string) => `+55 (${ddd}) ${meio[0]}${'•'.repeat(meio.length - 1)}-${fim}`) : `+••••${n.slice(-4)}`);
 
+/** Abre a conversa, sem mensagem pronta. */
+export const conversaCom = (numero: string) => `https://wa.me/${numero.slice(1)}`;
+
 /** O link só vale se for do WhatsApp e abrir a conversa deste número. Senão, faço um sem a mensagem pronta. */
 export function linkDaConversa(link: string | null, numero: string): string {
 	const digitos = numero.slice(1);
-	const reserva = `https://wa.me/${digitos}`;
+	const reserva = conversaCom(numero);
 	if (!link || !URL.canParse(link)) return reserva;
 	const u = new URL(link);
 	const para = u.hostname === 'wa.me' ? u.pathname.slice(1) : ['api.whatsapp.com', 'web.whatsapp.com'].includes(u.hostname) ? u.searchParams.get('phone') : null;

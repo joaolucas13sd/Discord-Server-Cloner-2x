@@ -64,6 +64,8 @@ conferir('lista de espera pelo WhatsApp', async () => {
 	let t = tela();
 	for (const s of ['NOVA INSCRIÇÃO NA LISTA DE ESPERA', '📱 WHATSAPP', '+55 (11) 91234-5678', '**Autorização:** Confirmada', 'Inscrição pelo WhatsApp']) ok(t.includes(s), `traz: ${s}`, t);
 	ok(!/Sem conta do Discord|E-mail/.test(t), 'sem o alerta do Discord nem linha vazia de e-mail', t);
+	const abrir = (p: any) => comoJson(p).includes('Abrir WhatsApp') && idsDe(p).find((u: string) => u.startsWith('https://wa.me/'));
+	igual([abrir(adms.mensagens.at(-1).p), idsDe(adms.mensagens.at(-1).p).length], ['https://wa.me/5511912345678', 5], 'com o botão Abrir WhatsApp');
 	checarPainel('Aviso pelo WhatsApp', adms.mensagens.at(-1).p, { emojiDoUsuario: true });
 	const doDiscord = inscrever(novoId());
 	await rodar();
@@ -71,7 +73,9 @@ conferir('lista de espera pelo WhatsApp', async () => {
 	const semAutorizar = inscreverNoWhatsapp(EVA, { whatsapp: { autorizado: false } });
 	await rodar();
 	ok(/não confirmada: não chame/.test(tela()), 'sem autorização: diz para não chamar');
+	igual([abrir(adms.mensagens.at(-1).p), abrir((await clicar(`lde:cliente:${semAutorizar}`)).ultimo)], [false, false], 'e não tem o botão');
 	x = await clicar(`lde:cliente:${ana}`);
+	igual(abrir(x.ultimo), 'https://wa.me/5511912345678', 'Ver cliente também tem o botão');
 	checarPainel('Cliente do WhatsApp', x.ultimo, { emojiDoUsuario: true });
 	ok(x.texto.includes('+55 (11) 91234-5678') && /Confirmada/.test(x.texto) && /esperando o produto/.test(x.texto) && !/Sem conta/.test(x.texto), 'Ver cliente', x.texto);
 	x = await clicar(`lde:lista:${ana}:0`);
@@ -119,6 +123,7 @@ conferir('lista de espera pelo WhatsApp', async () => {
 	ok(t.includes(`Cliente avisado** por <@${chefe.id}>`) && !idsDe(comMarca(ev2)[0].p).length && !t.includes('wa.me'), 'a mensagem fica como avisada, sem botões', t);
 	checarPainel('Avisado', comMarca(ev2)[0].p, { emojiDoUsuario: true });
 	ok(comMarca(ana).every((m: any) => !temNumero(comoJson(m.p), ANA) && comoJson(m.p).includes('+55 (11) 9••••-5678')), 'o aviso da inscrição esconde o número');
+	ok(!abrir(comMarca(ana)[0].p), 'e perde o botão');
 	igual([reg.verInscricao(ana).whatsapp.numero, reg.verChamada(ev2).link], [null, null], 'e ele some do disco');
 	ok(/Esta inscrição já foi encerrada/.test((await clicar(`lde:avisei:${ev2}`)).texto), 'de novo: já foi encerrada');
 	await rodar();

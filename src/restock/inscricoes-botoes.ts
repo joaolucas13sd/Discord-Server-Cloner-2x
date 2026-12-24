@@ -14,7 +14,7 @@ import type { Inscricao } from './dados';
 import { ID_LDE } from './ids';
 import { POR_PAGINA, atualizarNoCanal, buscarInscricao, buscarLista, removerInscricao, responderChamada } from './inscricoes';
 import { verChamada, verInscricao } from './inscricoes-dados';
-import { cru, linhaDoEmail, linhasDaData, linhasDoCliente, linhasDoWhatsapp, nomeDoProduto, numeroDe } from './inscricoes-mensagem';
+import { botaoDoWhatsapp, cru, linhaDoEmail, linhasDaData, linhasDoCliente, linhasDoWhatsapp, nomeDoProduto, numeroDe } from './inscricoes-mensagem';
 import type { SituacaoNoWhatsapp } from './whatsapp';
 
 /** Os botões do aviso de inscrição. Só administradores do bot usam, e a resposta só aparece para quem clicou. */
@@ -81,6 +81,7 @@ async function painelCliente(guild: Guild, id: string): Promise<Painel> {
 			texto([`**Produto:** ${nomeDoProduto(x.produto)}`, ...linhasDaData(x.em), `**Situação:** ${situacaoDe(x)}`, `-# Inscrição \`${x.id}\` · horário de Brasília`].join('\n')),
 		]),
 		linha(
+			...botaoDoWhatsapp(x),
 			botao(`${ID_LDE.lista}:${id}:0`, 'Ver lista de espera', { emoji: icone('usuarios') }),
 			botao(`${ID_LDE.remover}:${id}`, 'Remover da lista', { estilo: ButtonStyle.Danger, emoji: icone('lixeira'), desativado: !x.ativa }),
 		),
