@@ -4,17 +4,18 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { ErroDosPedidos, type Atendente } from '../pedidos/api';
 import { conexaoDosPedidos, recebeAqui, servidorDosPedidos } from '../pedidos/dados';
 import { chamarRota, dataDe, escrita, idDoSite, objeto, objetos, pessoaDe, type Objeto } from '../pedidos/site';
-import { idDoDono } from '../permissoes';
+import { canalPublico } from '../encomendas/canal';
+import { problemaDoCanal } from '../util/canais';
 import { cifrar, decifrar } from '../util/cofre';
-import { codigoDe, esperaDaTentativa, servidorPronto } from '../util/discord';
-import { mandarDm } from '../util/dm';
+import { codigoDe, comVersaoSimples, esperaDaTentativa, falhaPassageira, mandar, servidorPronto } from '../util/discord';
+import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { lerRestock, type Inscricao } from './dados';
-import { dmDaInscricao, marcaDaInscricao } from './inscricoes-dm';
+import { marcaDaInscricao, mensagemDaInscricao } from './inscricoes-mensagem';
 
 /**
  * Quem entra na lista de espera do site ("AVISAR QUANDO VOLTAR"). O bot busca cada inscrição nova, guarda no disco,
- * confirma ao site e só então avisa o dono do bot, na DM dele e em nenhum outro lugar. A lista de verdade é a do site:
+ * confirma ao site e só então avisa no canal dos administradores, e em nenhum outro lugar. A lista de verdade é a do site:
  * aqui fica o registro do que chegou e do que já foi avisado.
  */
 
@@ -26,9 +27,10 @@ export interface InscricaoGuardada extends Omit<Inscricao, 'email'> {
 	email: string | null;
 	/** falta → mandando → enviado. repetida e desligado não avisam. */
 	aviso: 'falta' | 'mandando' | 'enviado' | 'repetida' | 'desligado';
-	/** Quando comecei a mandar, se não sei no que deu: antes de repetir, procuro na DM. */
+	/** Quando comecei a mandar, se não sei no que deu: antes de repetir, procuro no canal. */
 	tentando?: number;
 	mensagemId?: string;
+	canalId?: string;
 	fimEm?: number;
 }
 
@@ -143,7 +145,7 @@ const estado = {
 	semRota: false,
 	proximaLeitura: 0,
 	falhaDoSite: null as { vezes: number; em: number; motivo: string } | null,
-	falhaDaDm: null as { vezes: number; em: number; motivo: string; proxima: number } | null,
+	falhaDoAviso: null as { vezes: number; em: number; motivo: string; proxima: number } | null,
 };
 export const estadoDasInscricoes = (): Readonly<typeof estado> => estado;
 /** Os testes encurtam. */
@@ -227,37 +229,63 @@ async function buscarNovas(guild: Guild): Promise<void> {
 	}
 }
 
-// ---------- Avisar o dono ----------
+// ---------- Avisar no canal ----------
+
+/** O que impede de avisar no canal agora (null = nada). Os avisos têm dados de clientes: canal aberto não serve. */
+export function problemaDoCanalDasInscricoes(guild: Guild): string | null {
+	const id = lerRestock(guild.id).canalInscricoes;
+	const canal = canalDeTexto(guild, id);
+	return (
+		problemaDoCanal(guild, id, { escolher: 'escolher o canal dos administradores', precisa: ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] }) ??
+		(canal && canalPublico(guild, canal) ? 'deixar o canal só para os administradores: hoje quem não é da equipe vê, e o aviso tem dados do cliente' : null)
+	);
+}
+
+/** Posta o aviso e devolve o ID da mensagem. `desde`: comecei antes e não sei no que deu, então procuro primeiro. */
+async function postar(guild: Guild, canalId: string, g: Readonly<InscricaoGuardada>, desde?: number): Promise<string> {
+	const canal = canalDeTexto(guild, canalId)!;
+	if (desde) {
+		const ultimas = await canal.messages.fetch({ limit: 100, cache: false });
+		const ja = ultimas.find((m) => m.author.id === guild.client.user.id && JSON.stringify(m.components.map((c) => c.toJSON())).includes(marcaDaInscricao(g.id)));
+		if (ja) return ja.id;
+	}
+	const m = await mensagemDaInscricao(guild.client, abrir(g));
+	// Uma tentativa só: se falhar, a próxima rodada procura no canal antes de repetir
+	return (await comVersaoSimples(m.completa, m.simples, (x) => mandar(canal, x, { codigo: codigoDe('inscricao', g.id), vezes: 0 }))).id;
+}
 
 async function avisar(guild: Guild, pode: () => boolean): Promise<void> {
-	if (Date.now() < (estado.falhaDaDm?.proxima ?? 0) || !lerRestock(guild.id).inscricoes) return;
-	const client = guild.client as Client<true>;
-	const falhou = (motivo: string, fechada: boolean) => {
-		const vezes = (estado.falhaDaDm?.vezes ?? 0) + 1;
-		estado.falhaDaDm = { vezes, em: Date.now(), motivo, proxima: Date.now() + esperaDaTentativa(vezes) };
+	if (Date.now() < (estado.falhaDoAviso?.proxima ?? 0)) return;
+	const falhou = (motivo: string, passageira: boolean) => {
+		const vezes = (estado.falhaDoAviso?.vezes ?? 0) + 1;
+		estado.falhaDoAviso = { vezes, em: Date.now(), motivo, proxima: Date.now() + esperaDaTentativa(vezes) };
 		// Sem o cliente nem o produto: o canal de registros não recebe inscrições
-		if (vezes === (fechada ? 1 : 3)) problema(guild, 'Não consegui avisar o dono do bot de uma inscrição', COR_DO_LOG.ruim, motivo, 'A inscrição está guardada e o aviso sai quando a DM funcionar.');
+		if (vezes === (passageira ? 3 : 1)) problema(guild, 'Não consegui avisar de uma inscrição na lista de espera', COR_DO_LOG.ruim, motivo, 'A inscrição está guardada e o aviso sai quando o canal funcionar.');
 	};
-	for (const g of listar().filter((x) => x.aviso === 'falta' || x.aviso === 'mandando').sort((a, b) => a.em - b.em)) {
-		if (!pode()) return;
-		const dono = await idDoDono(client);
-		if (!dono) return falhou('o Discord não disse quem é o dono do bot', false);
-		const dm = await dmDaInscricao(client, abrir(g));
-		// Anoto antes de mandar: se o bot cair agora, a próxima vez procura a mensagem na DM antes de repetir
-		const desde = g.tentando;
-		mudarInscricao(g.id, (x) => void Object.assign(x, { aviso: 'mandando', tentando: desde ?? Date.now() }));
-		if (problemaAoSalvar()) return falhou('não consigo gravar no disco: não mando nenhum aviso assim, para não repetir depois', false);
-		const foi = await mandarDm(client, guild, dono, dm, { codigo: codigoDe('inscricao', g.id), marca: marcaDaInscricao(g.id), desde });
-		if (!foi.ok) {
+	for (const { id } of listar().filter((x) => x.aviso === 'falta' || x.aviso === 'mandando').sort((a, b) => a.em - b.em)) {
+		const { inscricoes, canalInscricoes } = lerRestock(guild.id);
+		// Sem canal escolhido não é uma falha: ficam guardadas até alguém escolher
+		if (!pode() || !inscricoes || !canalInscricoes) return;
+		const g = verInscricao(id)!;
+		const impede = problemaDoCanalDasInscricoes(guild);
+		if (impede) return falhou(impede, false);
+		// Anoto antes de mandar: se o bot cair agora, a próxima vez procura a mensagem no canal antes de repetir
+		const mesmoCanal = g.canalId === canalInscricoes;
+		mudarInscricao(id, (x) => void Object.assign(x, { aviso: 'mandando', canalId: canalInscricoes, tentando: (mesmoCanal && g.tentando) || Date.now() }));
+		if (problemaAoSalvar()) return falhou('não consigo gravar no disco: não mando nenhum aviso assim, para não repetir depois', true);
+		try {
+			const mensagemId = await postar(guild, canalInscricoes, g, mesmoCanal ? g.tentando : undefined);
+			mudarInscricao(id, (x) => {
+				Object.assign(x, { aviso: 'enviado', mensagemId });
+				delete x.tentando;
+			});
+		} catch (e) {
+			const passageira = falhaPassageira(e);
 			// O Discord recusou: tenho certeza de que não chegou
-			if (foi.tipo !== 'passageira') mudarInscricao(g.id, (x) => void delete x.tentando);
-			return falhou(foi.tipo === 'fechada' ? 'a DM do dono está fechada para mim' : foi.motivo, foi.tipo !== 'passageira');
+			if (!passageira) mudarInscricao(id, (x) => void delete x.tentando);
+			return falhou(explicarErro(e), passageira);
 		}
-		mudarInscricao(g.id, (x) => {
-			Object.assign(x, { aviso: 'enviado', mensagemId: foi.mensagemId });
-			delete x.tentando;
-		});
-		estado.falhaDaDm = null;
+		estado.falhaDoAviso = null;
 		await new Promise((pronto) => setTimeout(pronto, ritmo.pausa));
 	}
 }
@@ -286,7 +314,7 @@ export function rodadaDasInscricoes(c = cliente): Promise<void> {
 /** Pediram agora (ligaram ou tocaram em Atualizar): não espero a próxima tentativa. */
 export function tentarJa() {
 	Object.assign(estado, { proximaLeitura: 0 });
-	if (estado.falhaDaDm) estado.falhaDaDm.proxima = 0;
+	if (estado.falhaDoAviso) estado.falhaDoAviso.proxima = 0;
 }
 export const contarInscricoes = () => {
 	const todas = listar();
@@ -296,7 +324,7 @@ export const contarInscricoes = () => {
 export function iniciarInscricoes(c: Client<true>) {
 	pararInscricoes();
 	cliente = c;
-	Object.assign(estado, { semRota: false, proximaLeitura: 0, falhaDoSite: null, falhaDaDm: null });
+	Object.assign(estado, { semRota: false, proximaLeitura: 0, falhaDoSite: null, falhaDoAviso: null });
 	relogio = setInterval(() => void rodadaDasInscricoes(), ritmo.rodada);
 	relogio.unref();
 }

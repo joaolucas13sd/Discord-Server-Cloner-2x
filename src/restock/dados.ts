@@ -17,8 +17,9 @@ export interface ConfigRestock {
 	texto: string;
 	botao: string;
 	imagens: boolean;
-	/** Avisa o dono do bot, na DM dele, de cada inscrição nova na lista de espera. */
+	/** Avisa os administradores de cada inscrição nova na lista de espera. */
 	inscricoes: boolean;
+	canalInscricoes: string | null;
 	/** Sites aceitos nos links, além do da loja. */
 	dominios: string[];
 }
@@ -31,7 +32,7 @@ export const PADRAO_DA_MENSAGEM = {
 export const LIMITES = { pausa: [1, 30] } as const;
 
 /** Já vem ligado: só recebe quem pediu o aviso no site, e o botão de lá só aparece quando o bot busca os avisos. */
-const padrao = (): ConfigRestock => ({ ativo: true, pausa: 2, ...PADRAO_DA_MENSAGEM, imagens: true, inscricoes: true, dominios: [] });
+const padrao = (): ConfigRestock => ({ ativo: true, pausa: 2, ...PADRAO_DA_MENSAGEM, imagens: true, inscricoes: true, canalInscricoes: null, dominios: [] });
 export const lerRestock = (guildId: string) => lerModulo(guildId, MODULO_RESTOCK, padrao);
 export const mudarRestock = (guildId: string, mudar: (c: ConfigRestock) => void) => mudarModulo(guildId, MODULO_RESTOCK, padrao, mudar);
 

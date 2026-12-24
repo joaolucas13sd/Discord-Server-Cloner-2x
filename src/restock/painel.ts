@@ -1,4 +1,4 @@
-import { ButtonStyle, ModalBuilder, type Guild, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
+import { ButtonStyle, ChannelSelectMenuBuilder, ChannelType, ModalBuilder, type Guild, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
 import { icone } from '../emojis';
 import { ID_LOG } from '../logs/ids';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
@@ -7,18 +7,18 @@ import { itensDaLoja, temEstoque } from '../loja/itens';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { ID_PLJ } from '../pedidos/ids';
 import { faltaDoSite } from '../pedidos/site';
-import { ehDonoDoBot, podeUsar } from '../permissoes';
+import { podeUsar } from '../permissoes';
 import { comVersaoSimples } from '../util/discord';
 import { naoRecebeDm } from '../util/membros';
 import { bom, plural, ruim, segundos, voltarPara } from '../util/texto';
-import { botao, campo, container, encurtar, lerInteiro, linha, mostrar, painel, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
+import { botao, campo, canalDeTexto, container, encurtar, lerInteiro, linha, mostrar, painel, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { dadosDaLoja } from '../vendas/catalogo';
 import { LIMITES, PADRAO_DA_MENSAGEM, lerRestock, mudarRestock, verMemoria, type Reposicao } from './dados';
 import { MOTIVOS, falhaDoRestock, recomecar, rodadaDoRestock } from './envio';
 import { ID_RST } from './ids';
-import { contarInscricoes, estadoDasInscricoes, rodadaDasInscricoes, tentarJa } from './inscricoes';
-import { dmDaInscricao } from './inscricoes-dm';
+import { contarInscricoes, estadoDasInscricoes, problemaDoCanalDasInscricoes, rodadaDasInscricoes, tentarJa } from './inscricoes';
+import { mensagemDaInscricao } from './inscricoes-mensagem';
 import { VARIAVEIS, dmDeRestock } from './mensagem';
 import { atualizarSaude, saudeDoRestock } from './saude';
 
@@ -82,43 +82,63 @@ export function painelRestock(member: GuildMember, aviso?: string): Painel {
 // ---------- Novas inscrições ----------
 
 function painelInscricoes(guild: Guild, aviso?: string): Painel {
-	const { inscricoes: ativo } = lerRestock(guild.id);
+	const { inscricoes: ativo, canalInscricoes } = lerRestock(guild.id);
 	const falta = faltaDoSite(guild.id);
-	const { semRota, falhaDoSite, falhaDaDm } = estadoDasInscricoes();
+	const { semRota, falhaDoSite, falhaDoAviso } = estadoDasInscricoes();
+	const canal = canalDeTexto(guild, canalInscricoes);
+	const impede = ativo ? problemaDoCanalDasInscricoes(guild) : null;
 	const n = contarInscricoes();
+	const menu = new ChannelSelectMenuBuilder().setCustomId(ID_RST.canalInscricoes).setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setPlaceholder('Escolha o canal (só dos administradores)').setMinValues(0).setMaxValues(1);
+	if (canal) menu.setDefaultChannels(canal.id);
 	return painel(
 		container([
-			texto([`## ${icone('notificar')} Novas inscrições na lista de espera`, '-# Cada cliente que entra na lista de espera do site vira uma mensagem na **DM do dono do bot**, e em nenhum outro lugar.', ...(aviso ? [aviso] : [])].join('\n')),
+			texto([`## ${icone('notificar')} Novas inscrições na lista de espera`, '-# Cada cliente que entra na lista de espera do site vira um aviso no **canal dos administradores**.', ...(aviso ? [aviso] : [])].join('\n')),
 			separador(),
 			texto(
 				[
-					`${icone(!ativo ? 'pausar' : falta.length || semRota || falhaDoSite || falhaDaDm ? 'aviso' : 'ligar')} **Avisos** · ${ativo ? 'ligados' : 'desligados'}`,
-					...falta.map((f) => `-# ${icone('info')} Falta ${f}.`),
+					`${icone(!ativo ? 'pausar' : falta.length || impede || semRota || falhaDoSite || falhaDoAviso ? 'aviso' : 'ligar')} **Avisos** · ${ativo ? 'ligados' : 'desligados'}`,
+					`${icone('canal')} **Canal** · ${canal ?? 'nenhum'}`,
+					...[...falta, ...(impede ? [impede] : [])].map((f) => `-# ${icone('info')} Falta ${f}.`),
 					...(semRota ? [`-# ${icone('info')} O site ainda não manda as inscrições para o bot. Confiro de novo a cada 10 minutos.`] : []),
 					...(falhaDoSite ? [`-# ${icone('aviso')} ${trecho(falhaDoSite.motivo, 250)} · ${quando(falhaDoSite.em)}`] : []),
-					...(falhaDaDm ? [`-# ${icone('aviso')} O aviso não chegou: ${trecho(falhaDaDm.motivo, 250)} · ${quando(falhaDaDm.em)}`] : []),
+					...(falhaDoAviso && !impede ? [`-# ${icone('aviso')} O aviso não saiu: ${trecho(falhaDoAviso.motivo, 250)} · ${quando(falhaDoAviso.em)}`] : []),
 				].join('\n'),
 			),
+			linha(menu),
 			separador(),
-			texto(`${icone('usuarios')} **Na lista agora, das que registrei** · ${n.ativas.toLocaleString('pt-BR')}\n${icone('enviar')} **Avisos enviados** · ${n.avisadas.toLocaleString('pt-BR')}\n${icone('ampulheta')} **Esperando a DM** · ${n.faltam.toLocaleString('pt-BR')}`),
+			texto(`${icone('usuarios')} **Na lista agora, das que registrei** · ${n.ativas.toLocaleString('pt-BR')}\n${icone('enviar')} **Avisos enviados** · ${n.avisadas.toLocaleString('pt-BR')}\n${icone('ampulheta')} **Esperando o canal** · ${n.faltam.toLocaleString('pt-BR')}`),
 		]),
 		linha(
 			botao(ID_RST.ligarInscricoes, ativo ? 'Desligar' : 'Ligar', { estilo: ativo ? ButtonStyle.Danger : ButtonStyle.Success, emoji: icone(ativo ? 'pausar' : 'ligar') }),
-			botao(ID_RST.testarInscricao, 'Testar na minha DM', { emoji: icone('teste') }),
+			botao(ID_RST.testarInscricao, 'Enviar teste', { emoji: icone('teste'), desativado: !canal }),
 			botao(`${ID_RST.inscricoes}:agora`, 'Atualizar', { emoji: icone('repetir'), desativado: falta.length > 0 }),
 			voltarPara(ID_RST.inicio),
 		),
 	);
 }
 
+/** Escolhe (ou tira) o canal, por aqui ou por Configurações → Canais. Devolve o aviso. */
+export function definirCanalDasInscricoes(guild: Guild, id: string | null): string {
+	mudarRestock(guild.id, (c) => void (c.canalInscricoes = id));
+	if (!id) return bom('Tirei o canal. As inscrições ficam guardadas até você escolher outro.');
+	const impede = problemaDoCanalDasInscricoes(guild);
+	if (impede) return ruim(`escolhi <#${id}>, mas não vou postar ali ainda: falta ${impede}`);
+	tentarJa();
+	void rodadaDasInscricoes(guild.client);
+	return bom(`As novas inscrições chegam em <#${id}>.${lerRestock(guild.id).inscricoes ? '' : ' Agora ligue os avisos em Restock → Novas inscrições.'}`);
+}
+
 async function testarInscricao(i: Componente): Promise<string> {
+	const impede = problemaDoCanalDasInscricoes(i.guild);
+	if (impede) return ruim(`o teste não saiu: falta ${impede}`);
+	const canal = canalDeTexto(i.guild, lerRestock(i.guildId).canalInscricoes)!;
 	try {
 		const item = await buscarCatalogo().then((c) => itensDaLoja(c)[0], () => undefined);
-		const dm = await dmDaInscricao(i.client, { id: 'exemplo', produto: { id: 'prod_exemplo', nome: item?.nome ?? 'Produto de exemplo', opcaoId: null, opcao: null, link: item?.url ?? null }, pessoa: i.user.id, nome: null, email: 'cliente@exemplo.com', em: Date.now(), posicao: 1, interessados: 1, ativa: true }, { teste: true });
-		await comVersaoSimples(dm.completa, dm.simples, (x) => i.user.send(x));
-		return bom('Mandei um exemplo na sua DM.');
+		const m = await mensagemDaInscricao(i.client, { id: 'exemplo', produto: { id: 'prod_exemplo', nome: item?.nome ?? 'Produto de exemplo', opcaoId: null, opcao: null, link: item?.url ?? null }, pessoa: i.user.id, nome: null, email: 'cliente@exemplo.com', em: Date.now(), posicao: 1, interessados: 1, ativa: true }, { teste: true });
+		await comVersaoSimples(m.completa, m.simples, (x) => canal.send(x));
+		return bom(`Mandei um exemplo em ${canal}.`);
 	} catch (e) {
-		return ruim(naoRecebeDm(e) ? 'não consegui: a sua DM está fechada para mim' : `o teste não saiu: ${explicarErro(e)}`);
+		return ruim(`o teste não saiu: ${explicarErro(e)}`);
 	}
 }
 
@@ -218,18 +238,16 @@ async function tratarComponenteDaqui(i: Componente) {
 			tentarJa();
 			await rodadaDasInscricoes(i.client);
 			return mostrar(i, painelInscricoes(guild));
-		case ID_RST.ligarInscricoes:
-		case ID_RST.testarInscricao: {
-			// A mensagem vai para a DM do dono, com os dados do cliente: só ele decide
-			if (!(await ehDonoDoBot(i.client, i.user.id))) return mostrar(i, painelInscricoes(guild, ruim('só o dono do bot mexe nestes avisos')));
-			if (i.customId === ID_RST.testarInscricao) {
-				await i.deferUpdate();
-				return mostrar(i, painelInscricoes(guild, await testarInscricao(i)));
-			}
+		case ID_RST.canalInscricoes:
+			return i.isChannelSelectMenu() ? mostrar(i, painelInscricoes(guild, definirCanalDasInscricoes(guild, i.values[0] ?? null))) : undefined;
+		case ID_RST.testarInscricao:
+			await i.deferUpdate();
+			return mostrar(i, painelInscricoes(guild, await testarInscricao(i)));
+		case ID_RST.ligarInscricoes: {
 			const { inscricoes } = mudarRestock(guild.id, (c) => void (c.inscricoes = !c.inscricoes));
 			registrarMudanca(guild, i.user.id, `avisos de novas inscrições ${inscricoes ? 'ligados' : 'desligados'}`, inscricoes ? COR_DO_LOG.bom : COR_DO_LOG.atencao);
 			tentarJa();
-			return mostrar(i, painelInscricoes(guild, bom(inscricoes ? 'Liguei. Você recebe as inscrições a partir de agora.' : 'Desliguei. As inscrições continuam registradas, sem aviso.')));
+			return mostrar(i, painelInscricoes(guild, bom(inscricoes ? 'Liguei. Aviso das inscrições a partir de agora.' : 'Desliguei. As inscrições continuam registradas, sem aviso.')));
 		}
 		case ID_RST.mensagem:
 			return mostrar(i, painelMensagem(guild));

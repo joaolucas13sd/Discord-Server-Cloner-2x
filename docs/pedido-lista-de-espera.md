@@ -1,6 +1,6 @@
 # Pedido para o chat do site: inscrições da lista de espera
 
-O bot já está pronto para avisar o dono, na DM do Discord, de cada pessoa que entra na lista de espera ("AVISAR QUANDO VOLTAR"). Falta o serviço de pedidos (Cloudflare Worker) mandar essas inscrições. Hoje o contrato só traz os totais (`restock/saude`) e quem deve ser avisado quando o produto volta (`restock/pegar`).
+O bot já está pronto para avisar, num canal do Discord só dos administradores, cada pessoa que entra na lista de espera ("AVISAR QUANDO VOLTAR"). Falta o serviço de pedidos (Cloudflare Worker) mandar essas inscrições. Hoje o contrato só traz os totais (`restock/saude`) e quem deve ser avisado quando o produto volta (`restock/pegar`).
 
 **O que fazer:** acrescentar as cinco rotas abaixo ao serviço que já existe, com a tabela de inscrições que ele já usa. Não crie outro serviço, outra lista nem outro segredo, e não mude as rotas atuais.
 
@@ -31,7 +31,7 @@ O bot já está pronto para avisar o dono, na DM do Discord, de cada pessoa que 
 | `id` | Fixo e único por inscrição. Até 60 letras, números, `_` ou `-` |
 | `criada_em` | Data e hora da inscrição, em ISO com fuso (UTC). O bot converte para Brasília |
 | `discord_id` | Texto, não número. `null` se a pessoa não vinculou o Discord |
-| `cliente.nome`, `cliente.email` | `null` se não houver. O e-mail vai completo: só o dono vê, na DM |
+| `cliente.nome`, `cliente.email` | `null` se não houver. O e-mail vai completo: o bot mascara no canal e só mostra inteiro ao administrador que clicar em **Ver cliente** |
 | `produto.id` | O ID do produto na loja. `opcao_id` e `opcao` são `null` se não houver variação |
 | `produto.link` | Página do produto, no domínio da loja |
 | `posicao` | Lugar na fila deste produto e opção, a partir de 1. `null` se não houver ordem |
@@ -78,7 +78,7 @@ Recebe `{ "id": "ins_0f3c9a", "atendente": { "id": "ID do Discord", "nome": "usu
 
 ## Como conferir
 
-1. Entre na lista de espera de um produto esgotado com uma conta que tem o Discord vinculado: a DM chega em até 15 segundos.
+1. Entre na lista de espera de um produto esgotado com uma conta que tem o Discord vinculado: o aviso chega no canal em até 15 segundos.
 2. Entre de novo no mesmo produto: não chega outra.
-3. Entre com uma conta sem Discord: a DM chega e diz que não há conta vinculada.
-4. Na DM, use **Ver lista de espera**, **Ver cliente** e **Remover da lista**, e confira que só essa inscrição saiu do site.
+3. Entre com uma conta sem Discord: o aviso chega e diz que não há conta vinculada.
+4. No aviso, use **Ver lista de espera**, **Ver cliente** e **Remover da lista**, e confira que só essa inscrição saiu do site.

@@ -11,12 +11,13 @@ export const ID_RST = {
 	envio: 'rst:envio',
 	inscricoes: 'rst:inscricoes',
 	ligarInscricoes: 'rst:insligar',
+	canalInscricoes: 'rst:inscanal',
 	testarInscricao: 'rst:instestar',
 	/** Formulários: + ":<mensagem|envio>" */
 	modal: 'rst:m',
 } as const;
 
-/** Os botões da DM de inscrição (só o dono do bot): + ":<inscrição>". */
+/** Os botões do aviso de inscrição (só administradores): + ":<inscrição>". */
 export const ID_LDE = {
 	/** + ":<página>" */
 	lista: 'lde:lista',

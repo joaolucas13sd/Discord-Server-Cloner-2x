@@ -1,22 +1,21 @@
-import { ButtonStyle, MessageFlags, type ButtonInteraction, type Client, type StringSelectMenuInteraction } from 'discord.js';
+import { ButtonStyle, MessageFlags, type Client, type Guild } from 'discord.js';
 import { buscarFicha, situacaoDoPedido } from '../clientes/api';
 import { integracaoAqui } from '../clientes/dados';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
-import { servidorDosPedidos } from '../pedidos/dados';
-import { idDoDono } from '../permissoes';
-import { servidorPronto } from '../util/discord';
+import { recebeAqui } from '../pedidos/dados';
+import { ehAdminDoBot } from '../permissoes';
 import { buscarMembro, buscarUsuario } from '../util/membros';
 import { bom, plural, ruim, segundos } from '../util/texto';
 import { FUSO_BRASILIA, escreverData } from '../util/tempo';
-import { FLAGS_PAINEL, botao, container, encurtar, linha, lista, opcao, painel, painelConfirmar, separador, texto, type Painel } from '../util/ui';
+import { FLAGS_PAINEL, botao, container, encurtar, linha, lista, opcao, painel, painelConfirmar, separador, canalDeTexto, texto, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import type { Inscricao } from './dados';
 import { ID_LDE } from './ids';
 import { POR_PAGINA, buscarInscricao, buscarLista, removerInscricao, verInscricao } from './inscricoes';
-import { cru, dmDaInscricao, linhaDoEmail, linhasDaData, linhasDoCliente, nomeDoProduto } from './inscricoes-dm';
+import { cru, linhaDoEmail, linhasDaData, linhasDoCliente, mensagemDaInscricao, nomeDoProduto } from './inscricoes-mensagem';
 
-/** Os botões da DM de inscrição. Só o dono do bot usa: a mensagem pode ter sido encaminhada. */
+/** Os botões do aviso de inscrição. Só administradores do bot usam, e a resposta só aparece para quem clicou. */
 
 const so = (t: string): Painel => painel(container([texto(t)]));
 const usuarioDe = (client: Client, id: string | null) => (id ? buscarUsuario(client, id).catch(() => null) : Promise.resolve(null));
@@ -46,14 +45,13 @@ async function painelLista(client: Client, id: string, pagina: number): Promise<
 	);
 }
 
-async function painelCliente(client: Client, id: string): Promise<Painel> {
+async function painelCliente(guild: Guild, id: string): Promise<Painel> {
 	const x = await buscarInscricao(id);
 	if (!x) return so(ruim('essa inscrição não existe mais'));
-	const guild = servidorPronto(client, servidorDosPedidos());
-	const u = await usuarioDe(client, x.pessoa);
+	const u = await usuarioDe(guild.client, x.pessoa);
 	const discord: string[] = [];
 	const compras: string[] = [];
-	if (x.pessoa && guild) {
+	if (x.pessoa) {
 		const m = await buscarMembro(guild, x.pessoa).catch(() => undefined);
 		if (u) discord.push(`**Conta criada em:** <t:${segundos(u.createdTimestamp)}:d>`);
 		if (m !== undefined) discord.push(`**No servidor:** ${m ? `sim${m.joinedTimestamp ? `, desde <t:${segundos(m.joinedTimestamp)}:d>` : ''}` : 'não'}`);
@@ -69,7 +67,7 @@ async function painelCliente(client: Client, id: string): Promise<Painel> {
 	}
 	return painel(
 		container([
-			texto([`## ${icone('usuario')} Cliente`, ...linhasDoCliente(x, u), linhaDoEmail(x), ...discord, ...compras].join('\n')),
+			texto([`## ${icone('usuario')} Cliente`, ...linhasDoCliente(x, u), linhaDoEmail(x, true), ...discord, ...compras].join('\n')),
 			separador(),
 			texto([`**Produto:** ${nomeDoProduto(x.produto)}`, ...linhasDaData(x.em), `**Situação:** ${x.ativa ? 'esperando o produto' : 'fora da lista'}`, `-# Inscrição \`${x.id}\` · horário de Brasília`].join('\n')),
 		]),
@@ -94,32 +92,34 @@ async function confirmarRemocao(client: Client, id: string): Promise<Painel> {
 	});
 }
 
-async function remover(i: ButtonInteraction | StringSelectMenuInteraction, id: string): Promise<Painel> {
+async function remover(i: Interacao, id: string): Promise<Painel> {
 	const x = await buscarInscricao(id);
 	if (!x) return so(ruim('essa inscrição não existe mais'));
 	const estava = await removerInscricao(id, { id: i.user.id, nome: i.user.username });
-	const guild = servidorPronto(i.client, servidorDosPedidos());
 	// Nos registros, só o produto: quem estava esperando não aparece
-	if (guild && estava) void registrarEvento(guild, 'restock.ajustes', { por: i.user.id, cor: COR_DO_LOG.atencao, linhas: [['O que mudou', 'removeu uma inscrição da lista de espera'], ['Produto', escrito(x.produto.nome, 200)]] });
-	// A DM de onde a inscrição veio passa a mostrar que ela saiu
-	const mensagemId = verInscricao(id)?.mensagemId;
-	if (mensagemId) {
-		const dm = await dmDaInscricao(i.client, x, { fim: '**❌ Removida da lista**' });
-		await i.user
-			.createDM()
-			.then((c) => c.messages.edit(mensagemId, { components: dm.completa.components }))
-			.catch(() => undefined);
+	if (estava) void registrarEvento(i.guild, 'restock.ajustes', { por: i.user.id, cor: COR_DO_LOG.atencao, linhas: [['O que mudou', 'removeu uma inscrição da lista de espera'], ['Produto', escrito(x.produto.nome, 200)]] });
+	// O aviso de onde a inscrição veio passa a mostrar que ela saiu
+	const { mensagemId, canalId } = verInscricao(id) ?? {};
+	const canal = canalDeTexto(i.guild, canalId ?? null);
+	if (mensagemId && canal) {
+		const m = await mensagemDaInscricao(i.client, x, { fim: `**❌ Removida da lista** por <@${i.user.id}>` });
+		await canal.messages.edit(mensagemId, m.completa).catch((e: unknown) => console.warn('Lista de espera: não atualizei o aviso no canal:', explicarErro(e)));
 	}
 	return so(estava ? bom('Removi da lista de espera.') : ruim('essa inscrição já não estava na lista'));
 }
 
-export async function tratarDm(i: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
+export async function tratarComponente(i: Interacao): Promise<boolean> {
+	if (!i.customId.startsWith('lde:')) return false;
 	const [prefixo, acao, doBotao = '', pagina = '0'] = i.customId.split(':');
-	// O clique na DM abre uma mensagem à parte; dentro dela, a tela troca
-	if (i.message.flags.has(MessageFlags.Ephemeral)) await i.deferUpdate();
+	// O clique no canal abre uma mensagem à parte; dentro dela, a tela troca
+	if (i.message?.flags.has(MessageFlags.Ephemeral)) await i.deferUpdate();
 	else await i.deferReply({ flags: MessageFlags.Ephemeral });
-	const responder = async (p: Painel) => void (await i.editReply({ ...p, flags: FLAGS_PAINEL }));
-	if ((await idDoDono(i.client)) !== i.user.id) return responder(so(ruim('esse botão é só do dono do bot')));
+	const responder = async (p: Painel) => {
+		await i.editReply({ ...p, flags: FLAGS_PAINEL });
+		return true;
+	};
+	if (!ehAdminDoBot(i.member, i.memberPermissions)) return responder(so(ruim('esse botão é só dos administradores')));
+	if (!recebeAqui(i.guildId)) return responder(so(ruim('este servidor não recebe mais os Pedidos do site')));
 	const id = i.isStringSelectMenu() ? i.values[0] : doBotao;
 	if (id === 'exemplo') return responder(so(`${icone('info')} Esta mensagem é só um teste. Numa inscrição de verdade, este botão funciona.`));
 	try {
@@ -128,12 +128,13 @@ export async function tratarDm(i: ButtonInteraction | StringSelectMenuInteractio
 				return await responder(await painelLista(i.client, id, Number.parseInt(pagina, 10) || 0));
 			case ID_LDE.abrir:
 			case ID_LDE.cliente:
-				return await responder(await painelCliente(i.client, id));
+				return await responder(await painelCliente(i.guild, id));
 			case ID_LDE.remover:
 				return await responder(await confirmarRemocao(i.client, id));
 			case ID_LDE.tirar:
 				return await responder(await remover(i, id));
 		}
+		return false;
 	} catch (e) {
 		return responder(so(ruim(`não deu certo: ${explicarErro(e)}`)));
 	}

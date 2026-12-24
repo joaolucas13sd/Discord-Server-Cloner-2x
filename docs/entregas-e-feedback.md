@@ -38,13 +38,15 @@ O painel mostra quantos esperam, quantos estão na fila, os enviados e as falhas
 
 ### Novas inscrições
 
-Cada pessoa que entra na lista de espera vira uma mensagem na **DM do dono do bot** (o dono do aplicativo no Discord), e em nenhum canal. Fica em **Restock → Novas inscrições** e já vem ligado.
+Cada pessoa que entra na lista de espera vira um aviso no **canal dos administradores**. Escolha o canal em **Restock → Novas inscrições** (ou em **Configurações → Canais**, que também cria um só para administradores). Já vem ligado; sem canal escolhido, as inscrições ficam guardadas.
 
-- A cada 10 segundos o bot busca as inscrições novas, grava, confirma ao site e manda a DM.
+- A cada 10 segundos o bot busca as inscrições novas, grava, confirma ao site e posta o aviso.
 - A mesma pessoa no mesmo produto e opção não gera outro aviso, a não ser que a primeira inscrição já tenha terminado.
 - Sem Discord vinculado, a inscrição é registrada e a mensagem diz isso.
-- DM fechada ou Discord fora do ar: a inscrição fica guardada, o canal de registros avisa (sem o cliente) e o bot tenta de novo em 1, 2, 5, 10, 15 e depois 30 minutos.
-- Os botões da DM (**Ver produto**, **Ver lista de espera**, **Ver cliente**, **Remover da lista**) só funcionam para o dono. A lista e a remoção são sempre as do site.
+- Canal que quem não é da equipe vê não serve: o bot não posta e o painel diz por quê.
+- Sem permissão no canal ou Discord fora do ar: a inscrição fica guardada, o canal de registros avisa (sem o cliente) e o bot tenta de novo em 1, 2, 5, 10, 15 e depois 30 minutos.
+- **Ver lista de espera**, **Ver cliente** e **Remover da lista** só funcionam para administradores, e a resposta só aparece para quem clicou. A lista e a remoção são sempre as do site.
+- No canal o e-mail sai mascarado; inteiro, só em **Ver cliente**.
 - No disco, o e-mail fica cifrado. As inscrições encerradas saem depois de 90 dias.
 
 **Depende do site:** as rotas estão em [`pedido-lista-de-espera.md`](pedido-lista-de-espera.md). Enquanto elas não existem, o painel mostra que o site ainda não manda as inscrições.

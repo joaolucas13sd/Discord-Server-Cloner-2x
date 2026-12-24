@@ -1,5 +1,6 @@
 import { ButtonStyle, MessageFlags, escapeMarkdown, type Client, type User } from 'discord.js';
 import { corDoTema, icone } from '../emojis';
+import { mascararEmail } from '../identificacao/verificacao';
 import { buscarUsuario } from '../util/membros';
 import { FUSO_BRASILIA, escreverData } from '../util/tempo';
 import { botao, botaoLink, container, emCodigo, linha, encurtar, separador, texto } from '../util/ui';
@@ -7,7 +8,7 @@ import { linkDaLoja } from '../vendas/catalogo';
 import type { Inscricao } from './dados';
 import { ID_LDE } from './ids';
 
-/** A DM "NOVA INSCRIÇÃO NA LISTA DE ESPERA", que só o dono do bot recebe. */
+/** O aviso "NOVA INSCRIÇÃO NA LISTA DE ESPERA", no canal dos administradores. */
 
 /** O texto que só este aviso tem: é por ele que acho a mensagem se o bot cair no meio do envio. */
 export const marcaDaInscricao = (id: string) => `Inscrição ${id}`;
@@ -25,10 +26,11 @@ export function linhasDoCliente(x: Inscricao, u: User | null): string[] {
 	if (!u) return [`**Nome:** o Discord não informou`, `**ID:** \`${x.pessoa}\``, ...doSite];
 	return [`**Nome:** ${cru(u.displayName, 80)}`, `**Usuário:** @${cru(u.username, 40)}`, `**ID:** \`${x.pessoa}\``];
 }
-export const linhaDoEmail = (x: Inscricao) => `**E-mail:** ${x.email ? emCodigo(x.email, 254) : 'o site não informou'}`;
+/** Inteiro só na tela que um administrador abre; no canal, mascarado. */
+export const linhaDoEmail = (x: Inscricao, inteiro: boolean) => `**E-mail:** ${!x.email ? 'o site não informou' : emCodigo(inteiro ? x.email : mascararEmail(x.email), 254)}`;
 export const linhasDaData = (em: number) => [`**Data:** ${escreverData(em, 'data', FUSO_BRASILIA)}`, `**Horário:** ${escreverData(em, 'horaCompleta', FUSO_BRASILIA)}`];
 
-export async function dmDaInscricao(client: Client, x: Inscricao, { teste = false, fim = null as string | null } = {}) {
+export async function mensagemDaInscricao(client: Client, x: Inscricao, { teste = false, fim = null as string | null } = {}) {
 	const [u, link] = await Promise.all([x.pessoa ? buscarUsuario(client, x.pessoa).catch(() => null) : null, linkDoProduto(x)]);
 	const montar = (rico: boolean) => {
 		const emoji = (nome: Parameters<typeof icone>[0]) => (rico ? icone(nome) : undefined);
@@ -39,7 +41,7 @@ export async function dmDaInscricao(client: Client, x: Inscricao, { teste = fals
 					[
 						texto(`## 📥 NOVA INSCRIÇÃO NA LISTA DE ESPERA${fim ? `\n${fim}` : ''}`),
 						separador(),
-						texto(['### 👤 CLIENTE', ...linhasDoCliente(x, u), linhaDoEmail(x)].join('\n')),
+						texto(['### 👤 CLIENTE', ...linhasDoCliente(x, u), linhaDoEmail(x, false)].join('\n')),
 						texto(`### 🛒 PRODUTO DESEJADO\n**Produto:** ${nomeDoProduto(x.produto)}\n**ID:** \`${x.produto.id}\``),
 						texto(['### 📅 DATA E HORÁRIO', ...linhasDaData(x.em), '**Fuso horário:** Brasília (GMT-3)'].join('\n')),
 						texto(`### 📊 LISTA DE ESPERA\n**Posição:** ${x.posicao ? `${x.posicao.toLocaleString('pt-BR')}º` : 'sem ordem definida'}\n**Interessados neste produto:** ${x.interessados?.toLocaleString('pt-BR') ?? 'o site não informou'}`),
