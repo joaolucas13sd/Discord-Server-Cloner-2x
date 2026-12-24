@@ -1,5 +1,7 @@
 import { MessageFlags, type Client, type Guild, type GuildMember, type Message, type Role } from 'discord.js';
 import { GLOBAL, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
+import { PROBLEMA, cargoDaCompra } from '../clientes/cargo';
+import { compraSemDono } from '../clientes/cargo-rodada';
 import { ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
 import { corDoTema, icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
@@ -412,16 +414,20 @@ async function darCargoVip(guild: Guild, membro: GuildMember, vip: ConfigVendas[
  */
 export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> {
 	const cfg = lerVendas(guild.id);
-	if (!posCompraLigado(cfg) || !c.cliente.discordId) return true;
+	if (!posCompraLigado(cfg)) return true;
+	if (!c.cliente.discordId) return compraSemDono(guild, c), true;
 	try {
+		// Também vale para quem não está no servidor: a pendência fica guardada e ele tenta de novo sozinho
+		const cliente = cfg.cargoId ? await cargoDaCompra(guild, c.cliente.discordId, c) : null;
+		if (cliente?.incerto && cliente.motivo) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: `${PROBLEMA}: ${cliente.motivo}` }));
 		const membro = await buscarMembro(guild, c.cliente.discordId);
 		if (!membro || membro.user.bot) return true;
-		const cargos = [cfg.cargoId ? await darCargo(guild, membro, cfg.cargoId, 'cargo de cliente') : null, await darCargoVip(guild, membro, cfg.vip, c)];
-		const erro = cargos.find((x) => x?.erro)?.erro;
-		const dados = cargos.flatMap((x) => x?.dado ?? []);
-		if (dados.length) void registrarEvento(guild, 'vendas.cargo', { cor: COR_DO_LOG.bom, pessoa: membro.user, linhas: [['Ganhou', escrito(dados.join(' e '))], ['Pedido', `\`${c.id}\``]] });
+		const vip = await darCargoVip(guild, membro, cfg.vip, c);
+		const { erro } = vip;
+		const dados = [...(cliente?.mudou === 'dado' ? [`@${guild.roles.cache.get(cfg.cargoId!)?.name}`] : []), ...(vip.dado ? [vip.dado] : [])];
+		if (vip.dado) void registrarEvento(guild, 'vendas.cargo', { cor: COR_DO_LOG.bom, pessoa: membro.user, linhas: [['Ganhou', escrito(vip.dado)], ['Pedido', `\`${c.id}\``]] });
 		// O mesmo problema se repete a cada tentativa: registro só quando ele muda
-		if (erro && erro !== cfg.ultimoErro?.motivo) void registrarEvento(guild, 'vendas.cargo', { titulo: 'Cargo de cliente não foi dado', cor: COR_DO_LOG.ruim, pessoa: membro.user, linhas: [['Motivo', erro], ['Pedido', `\`${c.id}\``]] });
+		if (erro && erro !== cfg.ultimoErro?.motivo) void registrarEvento(guild, 'vendas.cargo_falha', { titulo: 'Cargo de cliente VIP não foi dado', cor: COR_DO_LOG.ruim, pessoa: membro.user, linhas: [['Motivo', erro], ['Pedido', `\`${c.id}\``]] });
 		if (erro) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: erro }));
 		if (cfg.dm && !jaTeveDm(c.id)) {
 			try {

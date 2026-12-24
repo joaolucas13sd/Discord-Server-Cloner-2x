@@ -327,7 +327,7 @@ function painelPosCompra(guild: Guild, aviso?: string): Painel {
 			`${icone('email')} **DM de agradecimento:** ${cfg.dm ? 'ligada' : 'desligada'}\n-# Os itens, o total e um botão para a loja. Nunca o que foi entregue: isso fica no site.`,
 			botao(ID_VND.dm, cfg.dm ? 'Desligar' : 'Ligar', { estilo: cfg.dm ? ButtonStyle.Secondary : ButtonStyle.Success, emoji: icone('ligar') }),
 		),
-		texto(`${icone('cargo')} **Cargo de cliente**\n-# Dado a quem comprou. Deixe vazio para não dar cargo.`),
+		texto(`${icone('cargo')} **Cargo de cliente**\n-# Basta uma compra paga; sai se todas forem canceladas ou reembolsadas. Quem não está no servidor ganha ao entrar. Consulte e sincronize com **/cargo_cliente**. Vazio = não dar cargo.`),
 		linha(menuDeCargo(ID_VND.cargo, cfg.cargoId)),
 		...problemaDo(cfg.cargoId),
 		secao(

@@ -6,6 +6,7 @@ import { conferirSegundoBotDoEnv } from './automacoes/segundo-bot';
 import { iniciarAvaliacoes, pararAvaliacoes } from './avaliacoes/canal';
 import { iniciarBackups, pararBackups } from './backup/painel';
 import { pararExclusoes, retomarExclusoes } from './boas-vindas/evento';
+import { iniciarCargoDeCliente, pararCargoDeCliente } from './clientes/cargo-rodada';
 import { iniciarCompras, pararCompras } from './compras/canal';
 import { entrarNasCalls, pararCall } from './customizar/call';
 import { iniciarStatus, pararStatus } from './customizar/comando';
@@ -62,6 +63,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Canal de compras', iniciar: iniciarCompras, parar: pararCompras },
 	{ nome: 'Feedbacks do site', iniciar: iniciarAvaliacoes, parar: pararAvaliacoes },
 	{ nome: 'Vendas no Discord', iniciar: iniciarVendas, parar: pararVendas },
+	{ nome: 'Cargo de cliente', iniciar: iniciarCargoDeCliente, parar: pararCargoDeCliente },
 	{ nome: 'Registros das vendas', iniciar: iniciarRegistrosDasVendas, parar: pararRegistrosDasVendas },
 	{ nome: 'Atualizações do site', iniciar: iniciarAtualizacoes, parar: pararAtualizacoes },
 	{ nome: 'Backup', iniciar: iniciarBackups, parar: pararBackups },

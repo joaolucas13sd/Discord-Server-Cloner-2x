@@ -44,6 +44,9 @@ export const site = {
 	/** O estoque do produto acabou de novo antes de a equipe chamar */
 	esgotado: false,
 	saudeDoWhatsapp: null as Reg | null,
+	/** O site de antes do cargo de cliente: 404 em cargo-cliente/... */
+	semAvisosDeCompra: false,
+	avisosDeCompra: [] as Reg[],
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -247,6 +250,8 @@ const rotas: Record<string, (d: any) => any> = {
 		Object.assign(x, { ativa: false, removida_por: atendente });
 		return { ok: true };
 	},
+	'cargo-cliente/pegar': ({ limite }) => ({ eventos: site.avisosDeCompra.slice(0, Number(limite)) }),
+	'cargo-cliente/confirmar': ({ ids }) => ((site.avisosDeCompra = site.avisosDeCompra.filter((e) => !ids.includes(e.id))), { ok: true }),
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
 		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha'), ...(site.saudeDoWhatsapp && { whatsapp: site.saudeDoWhatsapp }) };
@@ -264,6 +269,7 @@ async function noSite(url: URL, init: any) {
 	const rota = url.pathname.replace('/v1/bot/', '');
 	const f = rotas[rota];
 	if (site.semInscricoes && rota.startsWith('restock/inscricoes/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
+	if (site.semAvisosDeCompra && rota.startsWith('cargo-cliente/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta

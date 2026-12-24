@@ -17,6 +17,16 @@ export const ID_RDN = {
 	modal: 'rdn:m',
 } as const;
 
+/** O cargo de cliente (/cargo_cliente): só administradores. */
+export const ID_CGC = {
+	/** + ":<página>" */
+	geral: 'cgc:geral',
+	/** + ":<Discord ID>" */
+	sincronizar: 'cgc:sinc',
+	todos: 'cgc:todos',
+	todosSim: 'cgc:todossim',
+} as const;
+
 export const ID_CLI = {
 	/** + ":<Discord ID>:<página>" */
 	pagina: 'cli:pag',

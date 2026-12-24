@@ -18,6 +18,7 @@ import * as emails from './emails/painel';
 import { tratarEntrega } from './emails/entrega';
 import { tratarAviso } from './encomendas/canal';
 import * as encomendas from './encomendas/painel';
+import * as clientesCargo from './clientes/cargo-comando';
 import * as clientesConsulta from './clientes/consulta';
 import * as clientesPainel from './clientes/painel';
 import * as identificacaoFluxo from './identificacao/fluxo';
@@ -61,7 +62,7 @@ import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, fecharTodos, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, fecharTodos, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -111,6 +112,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	posVendaPainel,
 	clientesPainel,
 	clientesConsulta,
+	clientesCargo,
 	solicitacoes,
 	{ tratarComponente: tratarSolicitacao },
 	pedidosPainel,
@@ -196,6 +198,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	tkf: 'publico',
 	// A consulta de um cliente do site (confere quem clicou e de quem é o ticket)
 	cli: 'publico',
+	// O cargo de cliente (confere se é administrador)
+	cgc: 'publico',
 	slt: 'publico',
 	// Os botões das entregas e dos pedidos de avaliação, na DM (conferem de quem é o pedido)
 	pvdm: 'publico',

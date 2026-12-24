@@ -11,6 +11,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensage
 | `/dm user:@pessoa` | Envia uma mensagem no privado de alguém do servidor |
 | `/entregar` | Entrega um produto da loja na DM de alguém, tirando do estoque |
 | `/cliente` | Mostra à equipe o cadastro e as compras de um cliente no site, pela pessoa ou pelo Discord ID |
+| `/cargo_cliente` | Mostra se um cliente tem direito ao cargo de cliente, sincroniza e mostra o histórico. Só administradores |
 | `/close_all_tickets` | Fecha todos os tickets abertos, depois de confirmar. Só administradores |
 | `/loja` | A loja de Kiro Points só para você, com o seu saldo |
 | `/extrato` | O extrato dos seus Kiro Points |
@@ -598,6 +599,11 @@ No painel (**/painel → Produtos → Vendas no Discord**):
 - **Avisos de estoque**: ligados ou desligados. Desligados, os pedidos que já existem ficam guardados.
 - **Postar produto**: o post de um produto só, no canal que você escolher, com as opções, o estoque, o botão **Detalhes e cupom** e o link do site. São até 25 posts; o menu **Apagar um post de produto** tira do canal.
 - **Depois da compra**: uma **DM de agradecimento** (os itens, o total e o botão da loja) um **cargo de cliente** e um **cargo de cliente VIP** (para quem já gastou o valor que você escolher; as compras devolvidas não contam) para quem compra com o Discord ligado na conta da loja e está no servidor. Só contam as compras aprovadas depois de ligar, e cada compra ganha uma DM só. Os cargos precisam ficar abaixo do cargo do bot e não podem ter permissões de moderação.
+  - **Cargo de cliente:** antes de dar ou tirar, o bot pergunta na hora à loja e à [API de clientes do site](docs/integracao-clientes.md). Basta uma compra paga; pendente não conta. O cargo sai quando **todas** as compras são canceladas ou reembolsadas (reembolso parcial mantém). Se alguém não responde, nada muda e ele tenta de novo sozinho.
+  - Quem comprou e não está no servidor fica pendente e ganha o cargo ao entrar (ou ao aceitar as regras). Quem já tinha comprado antes de ligar também é conferido ao entrar.
+  - **`/cargo_cliente`** (só administradores): a situação de uma pessoa, se ela tem direito, **Sincronizar cargo**, o histórico e **Conferir todos os membros**, para dar o cargo a quem comprou antes.
+  - Os registros são **Cargo de cliente dado ou tirado** e **Cargo de cliente pendente**: nome, Discord ID, compra, data da aprovação, cargo, motivo e o e-mail mascarado (inteiro, só no comando).
+  - Para o cargo sair também em compras que só o site conhece, e na hora em que a pessoa liga o Discord, o site precisa das rotas de [`docs/pedido-cargo-cliente.md`](docs/pedido-cargo-cliente.md). Sem elas, as compras e os reembolsos vêm da loja.
 - **Aparência**: o título e a frase de abertura da vitrine (com `{loja}` e `{qtd}`), o texto do botão do site e a cor (vazio = a cor do [Tema da loja](#tema-da-loja)).
 - **Prévia** (só você vê), **Estatísticas** (as compras aprovadas no site hoje, em 7 e em 30 dias, o ticket médio, os mais vendidos e quantas compras tinham o Discord ligado) e **Pausar** (a vitrine e os posts avisam e não abrem os produtos; **Minhas compras** e **Meus avisos** continuam, e o site vende normalmente).
 - **Produtos novos**: os posts automáticos de cada produto novo na loja (o antigo "Produtos").
@@ -920,6 +926,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Ver a chave PIX, assumir, concluir e recusar um reembolso ou uma garantia | Os cargos responsáveis por aquele tipo e quem administra os Reembolsos e garantias |
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
+| `/cargo_cliente` (situação, sincronização e histórico do cargo de cliente) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cliente` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |
