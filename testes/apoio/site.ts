@@ -56,6 +56,10 @@ export const site = {
 	/** clientes/elegiveis: quantos por página, e em que página quebra */
 	porPagina: 500,
 	quebraNaPagina: 0,
+	/** O serviço de antes dos streamings: 404 em streamings/... */
+	semStreamings: false,
+	avisosDeStreaming: [] as Reg[],
+	recusadosDeStreaming: [] as Reg[],
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -273,6 +277,15 @@ const rotas: Record<string, (d: any) => any> = {
 		return { elegiveis: todos.slice(de, ate).map((id) => ({ discord_id: id, elegibilidade: elegibilidade(id) })), proximo: ate < todos.length ? String(ate) : null };
 	},
 	'clientes/saude': () => ({ elegiveis: [...site.clientes.keys()].filter((id) => elegibilidade(id).elegivel).length, avisos_pendentes: site.avisosDeCliente.length, falhas: 0 }),
+	'streamings/eventos/pegar': ({ limite }) => ({ eventos: site.avisosDeStreaming.slice(0, Math.min(10, limite)) }),
+	'streamings/eventos/confirmar'({ ids, recusados }) {
+		if (!Array.isArray(ids) || !Array.isArray(recusados)) throw falha(400, 'dados', 'Dados inválidos.');
+		const antes = site.avisosDeStreaming.length;
+		site.recusadosDeStreaming.push(...recusados);
+		site.avisosDeStreaming = site.avisosDeStreaming.filter((e) => !ids.includes(e.id) && !recusados.some((r: any) => r.id === e.id));
+		return { confirmados: ids.length, recusados: antes - site.avisosDeStreaming.length - ids.length };
+	},
+	'streamings/saude': () => ({ pendentes: site.avisosDeStreaming.length, recusados: site.recusadosDeStreaming.length }),
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
 		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha'), ...(site.saudeDoWhatsapp && { whatsapp: site.saudeDoWhatsapp }) };
@@ -302,6 +315,7 @@ async function noSite(url: URL, init: any) {
 	const f = rotas[rota];
 	if (site.semInscricoes && rota.startsWith('restock/inscricoes/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
 	if (site.semClientes && rota.startsWith('clientes/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
+	if (site.semStreamings && rota.startsWith('streamings/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta

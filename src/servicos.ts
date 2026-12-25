@@ -24,6 +24,7 @@ import { iniciarProdutos, pararProdutos } from './loja/produtos';
 import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
 import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { iniciarPremios, pararPremios } from './premios/loja';
+import { iniciarStreamings, pararStreamings } from './streamings/rodada';
 import { iniciarPosVenda, pararPosVenda } from './posvenda/rodada';
 import { iniciarRestock, pararRestock } from './restock/envio';
 import { iniciarInscricoes, pararInscricoes } from './restock/inscricoes';
@@ -81,6 +82,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Notificações de restock', iniciar: iniciarRestock, parar: pararRestock },
 	{ nome: 'Inscrições na lista de espera', iniciar: iniciarInscricoes, parar: pararInscricoes },
 	{ nome: 'Entregas por DM e pedidos de avaliação', iniciar: iniciarPosVenda, parar: pararPosVenda },
+	{ nome: 'Administração de streamings', iniciar: iniciarStreamings, parar: pararStreamings },
 	// Depois de quem recebe: busca no Worker o que o site mandou
 	{ nome: 'Fila do site', iniciar: iniciarFila, parar: pararFila },
 	// Com o token do segundo bot no .env, confiro ele em segundo plano; e retomo as DMs que faltaram

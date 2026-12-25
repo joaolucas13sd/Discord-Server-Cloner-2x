@@ -546,7 +546,7 @@ export async function clicar(
 	const i: any = {
 		customId,
 		commandName: op.commandName,
-		options: { getString: (n: string) => op.opcoes?.[n] ?? null, getUser: (n: string) => op.opcoes?.[n]?.user ?? null, getInteger: (n: string) => op.opcoes?.[n] ?? null },
+		options: { getString: (n: string) => op.opcoes?.[n] ?? null, getUser: (n: string) => op.opcoes?.[n]?.user ?? null, getInteger: (n: string) => op.opcoes?.[n] ?? null, getSubcommand: () => op.opcoes?.sub, getFocused: () => op.opcoes?.foco ?? '' },
 		guild: g,
 		guildId: g.id,
 		channelId: op.channelId ?? null,

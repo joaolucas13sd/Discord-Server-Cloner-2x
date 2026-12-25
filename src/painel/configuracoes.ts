@@ -19,6 +19,8 @@ import { resumoDasEntregas } from '../posvenda/painel-entregas';
 import { resumoDoFeedback } from '../posvenda/painel-feedback';
 import { ID_RST } from '../restock/ids';
 import { resumoDoRestock } from '../restock/painel';
+import { ID_STM } from '../streamings/ids';
+import { resumoDosStreamings } from '../streamings/painel';
 import { estado } from '../estado';
 import { ID_LOG } from '../logs/ids';
 import { resumoDosLogs } from '../logs/painel';
@@ -131,6 +133,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 			itens: [
 				{ id: ID_EDM.inicio, emoji: 'entrega', nome: 'Sistema de Entregas', situacao: () => resumoDasEntregas(guild), ajuda: 'O produto na DM de quem comprou, assim que o site libera.', pode: libera('posvenda') },
 				{ id: ID_FBK.inicio, emoji: 'feedback', nome: 'Sistema de Feedback', situacao: () => resumoDoFeedback(guild), ajuda: 'O pedido de avaliação na DM, com lembretes até o cliente avaliar.', pode: libera('posvenda') },
+				{ id: ID_STM.inicio, emoji: 'calendario', nome: 'Streamings', rotulo: 'Administração de streamings', situacao: () => resumoDosStreamings(guild.id), ajuda: 'O prazo de cada assinatura e a DM nos últimos 7 dias.', pode: libera('streamings') },
 				{ id: `${ID_PAINEL.ir}:automacoes`, emoji: 'automacao', nome: 'Automações', situacao: () => 'mensagens automáticas, Lock-Unlock, feedbacks, convites e DM', pode: libera('automacoes') || libera('automaticas') },
 				{ id: `${ID_PAINEL.ir}:protecao`, emoji: 'escudo', nome: 'Proteção', situacao: () => 'moderação, Anti-Raid e backup', pode: libera('protecao') },
 			],
@@ -162,7 +165,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
  * escolhe qual. Devolve quantos são.
  */
 export const areasDaPessoa = (member: GuildMember, permissoes: Permissoes): number =>
-	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
+	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
 	(podeUsar(member, 'premios', permissoes) || podeUsar(member, 'premios_pagamentos', permissoes) ? 1 : 0);
 
 // ---------- Diagnóstico ----------

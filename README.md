@@ -189,6 +189,27 @@ O conteúdo entregue nunca fica no banco, nos registros nem nas telas da equipe.
 
 Passo a passo: [`docs/entregas-e-feedback.md`](docs/entregas-e-feedback.md).
 
+### Administração de streamings
+**Configurações → Streamings** controla o prazo de cada assinatura vendida no site. Vem desligada; ao ligar, o bot cria o canal privado `📺・admin-streamings` se você não escolheu outro.
+
+- **Compras:** o site manda cada compra aprovada, reembolsada ou cancelada pela mesma conexão dos **Pedidos do site**. Cada unidade vira uma assinatura de 30 dias, com um código próprio (`ST-0001`). O contrato está em [`docs/streamings-site.md`](docs/streamings-site.md).
+- **Canal da equipe:** assinatura nova, renovação, pedido de renovação, vencimento, aviso que não chegou, mudança de data e cancelamento. Os cartões têm o e-mail do cliente, então o bot não escreve ali se todo mundo vê o canal.
+- **Aviso na DM:** um por dia, nos últimos 7 dias, a partir da hora escolhida (horário de Brasília). Depois de um tempo desligado, sai só o do dia. O botão **SOLICITAR RENOVAÇÃO** abre um ticket com o streaming já escrito.
+- **Renovação:** a compra do mesmo cliente e do mesmo produto soma os dias na assinatura certa e recomeça os avisos. As outras assinaturas não mudam. Se a compra não era renovação, um botão no canal separa.
+- **Situações:** 🟢 ativa, 🟡 próxima do vencimento, 🔴 vencida, 🔵 renovada e ⚫ cancelada.
+
+| Comando | O que faz |
+|---|---|
+| `/streaming buscar` | Procura por código, pedido, produto, nome, e-mail ou ID do Discord |
+| `/streaming listar` | Lista por situação, em páginas |
+| `/streaming adicionar` | Registra uma assinatura à mão |
+| `/streaming renovar` | Soma 30 dias, ou quantos você escrever |
+| `/streaming cancelar` | Cancela e para os avisos |
+| `/streaming vencimento` | Muda a data |
+| `/streaming cliente` | As assinaturas de um cliente; em cada uma, **Histórico** mostra as compras e os avisos |
+
+O nome e o e-mail ficam cifrados no disco e fora do backup do servidor.
+
 ### Encomendas do site
 Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).
 
@@ -926,6 +947,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Consultar um pedido e trocar a compra no ticket (Sistema de Compras) | Quem atende o ticket ou, se houver cargos escolhidos, só eles e quem configura o sistema |
 | Ver a chave PIX, assumir, concluir e recusar um reembolso ou uma garantia | Os cargos responsáveis por aquele tipo e quem administra os Reembolsos e garantias |
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
+| Administração de streamings (painel, canal e `/streaming`) | **Administrador**, ou os cargos com a função **administração de streamings** |
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cargo_cliente` (situação, sincronização e histórico do cargo de cliente) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cliente` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |

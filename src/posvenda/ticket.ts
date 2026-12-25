@@ -2,10 +2,10 @@ import type { Guild, GuildMember } from 'discord.js';
 import { identifica } from '../identificacao/dados';
 import { iniciarIdentificacao } from '../identificacao/fluxo';
 import { abrirTicket, problemaParaAbrir } from '../tickets/atendimento';
-import { acharOpcao, acharPainel, verTickets, type DadosTickets, type OpcaoDeTicket, type PainelDeTicket } from '../tickets/dados';
+import { verTickets, type DadosTickets, type OpcaoDeTicket, type PainelDeTicket, type Ticket } from '../tickets/dados';
 import { lerEntregas } from './dados';
 
-/** O botão Atendimento da entrega: abre um ticket de verdade, já com o pedido escrito, no assunto que a equipe escolheu. */
+/** Os botões das DMs que abrem um ticket de verdade, já com o motivo escrito, no assunto que a equipe escolheu. */
 
 interface Assunto {
 	painel: PainelDeTicket;
@@ -16,28 +16,26 @@ export function assuntosDoAtendimento(guild: Guild): Assunto[] {
 	const d = verTickets(guild.id) as DadosTickets | undefined;
 	return (d?.paineis ?? []).flatMap((painel) => painel.opcoes.filter((o) => !o.gamepass).map((opcao) => ({ painel, opcao })));
 }
-export function opcaoDoAtendimento(guild: Guild): Assunto | null {
+/** O assunto escolhido; sem escolha (ou se ele sumiu), o que combina com `preferir`, o que trata de compras ou o primeiro. */
+export function escolherAssunto(guild: Guild, ticket: { painelId: string; opcaoId: string } | null, preferir?: RegExp): Assunto | null {
 	const todos = assuntosDoAtendimento(guild);
-	const { ticket } = lerEntregas(guild.id);
-	if (ticket) {
-		const d = verTickets(guild.id) as DadosTickets | undefined;
-		const painel = d && acharPainel(d, ticket.painelId);
-		const opcao = acharOpcao(painel, ticket.opcaoId);
-		if (painel && opcao && !opcao.gamepass) return { painel, opcao };
-	}
-	// Sem escolha: de preferência o assunto que já trata de compras
-	return todos.find((x) => x.opcao.compras) ?? todos[0] ?? null;
+	const certo = ticket && todos.find((x) => x.painel.id === ticket.painelId && x.opcao.id === ticket.opcaoId);
+	return certo || (preferir && todos.find((x) => preferir.test(x.opcao.nome))) || (todos.find((x) => x.opcao.compras) ?? todos[0] ?? null);
 }
+export const opcaoDoAtendimento = (guild: Guild) => escolherAssunto(guild, lerEntregas(guild.id).ticket);
 
-/** Abre o ticket do pedido e devolve o link do canal, ou por que não deu. */
-export async function abrirAtendimento(membro: GuildMember, pedido: { id: string; nome: string }): Promise<{ link: string } | { erro: string }> {
+/** Abre um ticket já com as respostas escritas e devolve o link do canal, ou por que não deu. */
+export async function abrirComRespostas(membro: GuildMember, assunto: Assunto | null, respostas: Ticket['respostas']): Promise<{ link: string } | { erro: string }> {
 	const { guild } = membro;
-	const assunto = opcaoDoAtendimento(guild);
 	if (!assunto) return { erro: 'o atendimento não está disponível agora' };
 	const problema = problemaParaAbrir(guild, membro.id);
 	if (problema) return { erro: problema };
-	const r = await abrirTicket(membro, assunto.painel.id, assunto.opcao.id, [{ pergunta: 'Pedido', resposta: `${pedido.nome.slice(0, 150)} (${pedido.id})` }]);
+	const r = await abrirTicket(membro, assunto.painel.id, assunto.opcao.id, respostas);
 	if ('erro' in r) return r;
 	if (identifica(guild.id, assunto.opcao)) void iniciarIdentificacao(guild, r.canal.id, null);
 	return { link: `https://discord.com/channels/${guild.id}/${r.canal.id}` };
 }
+
+/** O botão da entrega: abre o ticket do pedido. */
+export const abrirAtendimento = (membro: GuildMember, pedido: { id: string; nome: string }) =>
+	abrirComRespostas(membro, opcaoDoAtendimento(membro.guild), [{ pergunta: 'Pedido', resposta: `${pedido.nome.slice(0, 150)} (${pedido.id})` }]);

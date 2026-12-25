@@ -14,6 +14,7 @@ import { painelEncomendas } from '../encomendas/painel';
 import { painelEstoque } from '../estoque/comando';
 import { painelIdentificacao } from '../identificacao/painel';
 import { painelRestock } from '../restock/painel';
+import { painelStreamings } from '../streamings/painel';
 import { painelPedidos } from '../pedidos/painel';
 import { painelDeEntrada } from '../premios/painel';
 import { painelProdutos } from '../loja/painel';
@@ -107,6 +108,7 @@ async function tratarPainel(i: Componente) {
 			if (podeUsar(i.member, 'pedidos', i.memberPermissions)) return trocar(painelPedidos(i.member));
 			if (podeUsar(i.member, 'identificacao', i.memberPermissions)) return trocar(painelIdentificacao(i.member));
 			if (podeUsar(i.member, 'restock', i.memberPermissions)) return trocar(painelRestock(i.member));
+			if (podeUsar(i.member, 'streamings', i.memberPermissions)) return trocar(painelStreamings(i.member));
 			return trocar(podeUsar(i.member, 'solicitacoes', i.memberPermissions) ? painelSolicitacoes(i.member) : painelDeEntrada(i.member));
 	}
 }

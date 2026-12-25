@@ -52,6 +52,9 @@ import * as protecao from './protecao/hub';
 import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
+import { tratarDmDeStreaming } from './streamings/avisos';
+import * as streaming from './streamings/comando';
+import * as streamingsPainel from './streamings/painel';
 import * as tema from './tema/painel';
 import * as tickets from './tickets/comando';
 import * as fecharTodos from './tickets/fechar-todos';
@@ -62,7 +65,7 @@ import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, fecharTodos, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, fecharTodos, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -110,6 +113,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	restockPainel,
 	inscricoes,
 	posVendaPainel,
+	streamingsPainel,
 	clientesPainel,
 	clientesConsulta,
 	clientesCargo,
@@ -170,6 +174,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	rst: ['restock'],
 	pve: ['posvenda'],
 	pvf: ['posvenda'],
+	stm: ['streamings'],
 	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',
@@ -203,6 +208,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	slt: 'publico',
 	// Os botões das entregas e dos pedidos de avaliação, na DM (conferem de quem é o pedido)
 	pvdm: 'publico',
+	// O botão do aviso de vencimento, na DM (confere de quem é a assinatura)
+	stdm: 'publico',
 	// Os botões do aviso de inscrição na lista de espera (conferem se é administrador)
 	lde: 'publico',
 	// /entregar (confere quem o dono do bot liberou)
@@ -295,11 +302,16 @@ async function tratar(i: Interaction) {
 			await tratarDmDaPosVenda(i);
 			return;
 		}
+		// O botão do aviso de vencimento também fica na DM
+		if (i.isButton() && i.customId.startsWith('stdm:')) {
+			await tratarDmDeStreaming(i);
+			return;
+		}
 		if (!i.inCachedGuild()) return;
 
-		// A lista que aparece enquanto a pessoa escreve (só o /entregar tem)
+		// A lista que aparece enquanto a pessoa escreve
 		if (i.isAutocomplete()) {
-			if (i.commandName === entregas.data.name) await entregas.autocompletar(i);
+			for (const c of [entregas, streaming]) if (i.commandName === c.data.name) await c.autocompletar(i);
 			return;
 		}
 		if (i.isChatInputCommand()) {
