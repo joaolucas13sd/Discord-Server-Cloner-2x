@@ -58,8 +58,10 @@ export const site = {
 	quebraNaPagina: 0,
 	/** O serviço de antes destas filas: 404 em <fila>/... */
 	semFila: '',
-	avisosDe: { streamings: [], presentes: [], 'olho-de-deus': [] } as Record<string, Reg[]>,
-	recusadosDe: { streamings: [], presentes: [], 'olho-de-deus': [] } as Record<string, Reg[]>,
+	avisosDe: { streamings: [], presentes: [], olho: [] } as Record<string, Reg[]>,
+	/** olho/saude: a última auditoria que o site fez */
+	auditadoEm: null as string | null,
+	recusadosDe: { streamings: [], presentes: [], olho: [] } as Record<string, Reg[]>,
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -292,7 +294,8 @@ const rotas: Record<string, (d: any) => any> = {
 	'clientes/saude': () => ({ elegiveis: [...site.clientes.keys()].filter((id) => elegibilidade(id).elegivel).length, avisos_pendentes: site.avisosDeCliente.length, falhas: 0 }),
 	...filaDeAvisos('streamings'),
 	...filaDeAvisos('presentes'),
-	...filaDeAvisos('olho-de-deus'),
+	...filaDeAvisos('olho'),
+	'olho/saude': () => ({ pendentes: site.avisosDe.olho.length, recusados: site.recusadosDe.olho.length, ultima_auditoria_em: site.auditadoEm, vivo_em: iso() }),
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
 		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha'), ...(site.saudeDoWhatsapp && { whatsapp: site.saudeDoWhatsapp }) };

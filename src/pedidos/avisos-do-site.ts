@@ -39,7 +39,7 @@ export function criarLeitorDeAvisos<T extends object>(fila: Fila<T>) {
 		falha: null as { em: number; motivo: string } | null,
 		lidoEm: null as number | null,
 		recusados: 0,
-		saude: null as { pendentes: number | null; recusados: number | null } | null,
+		saude: null as { pendentes: number | null; recusados: number | null; resposta: Objeto } | null,
 		vezes: 0,
 		proxima: 0,
 		proximaSaude: 0,
@@ -85,8 +85,9 @@ export function criarLeitorDeAvisos<T extends object>(fila: Fila<T>) {
 			await lerTudo(guild);
 			if (agora >= estado.proximaSaude) {
 				estado.proximaSaude = agora + ritmo.saude;
-				const t = lerTotais(await chamarRota('GET', `${fila.rota}/saude`, {}).catch(() => ({})));
-				estado.saude = { pendentes: total(t, 'pendentes'), recusados: total(t, 'recusados') };
+				const resposta = objeto(await chamarRota('GET', `${fila.rota}/saude`, {}).catch(() => ({})));
+				const t = lerTotais(resposta);
+				estado.saude = { pendentes: total(t, 'pendentes'), recusados: total(t, 'recusados'), resposta };
 			}
 			if (estado.falha) registrar(guild, { titulo: 'O site voltou a responder', cor: COR_DO_LOG.bom });
 			if (estado.semRota || !estado.lidoEm) console.log(`${fila.nome}: lendo os avisos do site.`);

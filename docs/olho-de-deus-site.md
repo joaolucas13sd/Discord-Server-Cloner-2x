@@ -1,84 +1,63 @@
 # Olho de Deus: o que o site manda para o bot
 
-O módulo Olho de Deus do site vigia as páginas e as funções dele. O bot recebe o resultado e mostra na mesma central em que mostra os problemas do próprio bot (`src/olho/`). É a mesma conexão da [administração de streamings](streamings-site.md) e dos [presentes](presentes-site.md): mesmo endereço, mesma assinatura das rotas `/v1/bot/...` e mesmo `BOT_SEGREDO`. Não precisa de segredo novo nem de URL no bot.
+O formato é o que o site definiu, e o bot segue (`src/olho/`). O site audita tudo uma vez por hora e confere o que impede vender a cada 5 minutos. **Ele decide o que é problema, a gravidade e quando avisar; o bot só publica.**
 
-O bot busca uma vez por minuto. O site só guarda os avisos numa fila até o bot confirmar.
+É a mesma conexão dos [presentes](presentes-site.md) e das [streamings](streamings-site.md): mesmo endereço, mesma assinatura e mesmo `BOT_SEGREDO`, com uma busca por minuto.
 
-## Rotas que o site precisa ter
+## Rotas
 
 | Rota | Corpo | Resposta |
 |---|---|---|
-| `POST /v1/bot/olho-de-deus/eventos/pegar` | `{ "limite": 10 }` | `{ "eventos": [ ... ] }`, até 10, do mais antigo ao mais novo |
-| `POST /v1/bot/olho-de-deus/eventos/confirmar` | `{ "ids": ["odd_..."], "recusados": [{ "id": "odd_...", "motivo": "formato" }] }` | `{ "confirmados": 1, "recusados": 1 }` |
-| `GET /v1/bot/olho-de-deus/saude` | | `{ "pendentes": 0, "recusados": 0 }` |
+| `POST /v1/bot/olho/eventos/pegar` | `{ "limite": 10 }` | `{ "eventos": [ ... ] }` |
+| `POST /v1/bot/olho/eventos/confirmar` | `{ "ids": ["olh_..."], "recusados": [{ "id": "olh_...", "motivo": "formato" }] }` | igual às outras filas |
+| `GET /v1/bot/olho/saude` | | `{ "pendentes": 0, "recusados": 0, "ultima_auditoria_em": "...", "vivo_em": "..." }` |
 
-- Buscar não tira da fila: o aviso volta até ser confirmado ou recusado.
-- O bot confirma depois de gravar no disco.
-- `ids` e `recusados` vêm sempre, e um pode estar vazio.
-- Enquanto o site não tiver as rotas (`404`), o bot diz isso no painel, mostra o site como "sem auditoria" e tenta de novo a cada 10 minutos.
+- O bot confirma depois de gravar no disco. Se um canal falhar, o aviso espera no bot.
+- Os últimos 1.000 `id` ficam no disco: um repetido não sai de novo, nem depois de reiniciar.
+- `404` = o site ainda não tem as rotas: o bot tenta de novo a cada 10 minutos.
 
-## Um problema
+## Eventos
 
-Mande na hora em que o site percebe, e de novo cada vez que ele se repetir.
+Todos têm `id` (`olh_` + 32 hex), `versao`, `tipo`, `criado_em`, `sistema`, `problema` e `auditoria` (um dos dois últimos é `null`).
 
-```json
-{
-  "id": "odd_42dae0f28bd3406b87675cce40c750c6",
-  "versao": 1,
-  "tipo": "PROBLEMA",
-  "criado_em": "2026-12-25T02:10:05.000Z",
-  "problema": {
-    "id": "checkout-pagamento",
-    "area": "Checkout",
-    "descricao": "O botão de pagar não responde",
-    "gravidade": "CRITICO",
-    "detectado_em": "2026-12-25T02:10:00.000Z",
-    "origem": "Auditoria da página /checkout",
-    "causas": ["A função de pagamento respondeu erro 500 nas 3 tentativas"],
-    "solucoes": ["Ver o log do Worker de pagamentos nesse horário"]
-  }
-}
-```
-
-| Campo | Regra |
+| `tipo` | O que o bot faz |
 |---|---|
-| `id` | único por aviso, até 60 letras, números, `_` ou `-`. Um `id` repetido não conta duas vezes |
-| `problema.id` | **sempre o mesmo para o mesmo problema** (mesmas regras de `id`). É por ele que o bot soma na ocorrência aberta em vez de criar outra |
-| `area`, `descricao` | obrigatórias, até 100 e 500 caracteres |
-| `gravidade` | `CRITICO`, `ALTO`, `MEDIO` ou `BAIXO` |
-| `detectado_em` | obrigatória, em UTC (o bot mostra em horário de Brasília), dos últimos 30 dias |
-| `origem` | pode ser `null`. Onde foi visto |
-| `causas`, `solucoes` | até 5 frases de 200 caracteres cada. Só o que o site comprovou. Vazias, o bot escreve que o site não informou |
+| `OLHO_PROBLEMA` | publica em `🌐・logs-site` e, se for `critico`, também em `🔴・alertas-criticos` |
+| `OLHO_ATUALIZADO` | edita a mensagem do problema e publica um aviso curto. Virou `critico`? Sai também nos alertas críticos |
+| `OLHO_RESOLVIDO` | edita a mensagem para "Resolvido" e publica a recuperação em `✅・sistemas-restaurados` |
+| `OLHO_AUDITORIA` | publica o relatório em `🛡️・olho-de-deus` |
 
-Não mande e-mail, telefone, CPF, tokens nem links com dados de cliente. O bot ainda apaga o que reconhecer, mas a proteção começa no site.
+Os avisos saem na ordem em que chegaram. Depois de horas parado, sai só o último relatório. Uma piora ou recuperação de um problema que o bot nunca recebeu também é publicada.
 
-## Um problema resolvido
+### `problema`
 
-```json
-{ "id": "odd_...", "versao": 1, "tipo": "RESOLVIDO", "criado_em": "...", "problema": { "id": "checkout-pagamento", "resolvido_em": "2026-12-25T02:40:00.000Z", "como": "O pagamento de teste interno voltou a responder" } }
-```
-
-O bot fecha a ocorrência, calcula o tempo parado (de `detectado_em` até `resolvido_em`) e avisa em `✅・sistemas-restaurados`. `como` pode ser `null`. Um `resolvido_em` mais velho que o último `PROBLEMA` do mesmo `problema.id` é ignorado: ele já voltou a acontecer.
-
-## A auditoria de cada hora
-
-```json
-{ "id": "odd_...", "versao": 1, "tipo": "AUDITORIA", "criado_em": "...", "auditoria": { "em": "2026-12-25T03:00:00.000Z", "proxima_em": "2026-12-25T04:00:00.000Z", "paginas": 14, "funcionalidades": 32, "problemas": 0 } }
-```
-
-- Os números são os reais da auditoria. Um que o site não tem vai como `null`, e o relatório diz "o site não informou".
-- O relatório geral só diz **TODOS OS SISTEMAS OPERACIONAIS** se a última auditoria do site tem menos de 2 horas e não há problema aberto de nenhum lado.
-- Depois de receber a primeira, o bot avisa se ficar mais de 2 horas sem outra.
-
-## Motivos de recusa
-
-| Motivo | O que está errado |
+| Campo | Como o bot usa |
 |---|---|
-| `tipo_invalido` | outro `tipo` |
-| `formato` | falta o bloco `auditoria` |
-| `problema_invalido` | falta `problema.id`, `area` ou `descricao`, ou o `id` tem outros caracteres |
-| `gravidade_invalida` | não é uma das quatro |
-| `data_invalida` | falta a data, ela não é uma data, está no futuro ou tem mais de 30 dias |
-| `numero_invalido` | `paginas`, `funcionalidades` ou `problemas` não é um inteiro de 0 em diante nem `null` |
+| `id`, `titulo`, `gravidade` | obrigatórios. Gravidade: `critico`, `alto`, `medio` ou `baixo` |
+| `gravidade_anterior` | no `OLHO_ATUALIZADO`: "de ALTO para CRÍTICO" |
+| `area`, `alvo`, `tipo`, `codigo_erro` | podem faltar. Um `tipo` novo é aceito |
+| `pagina` | só `https://`, sem o que vem depois do `?` |
+| `descricao`, `causa`, `sugestao` | até 700, 400 e 400 caracteres. `null` = a linha não aparece |
+| `evidencias` | as 6 primeiras, `{ "nome", "valor" }` |
+| `aberto_em`, `visto_em`, `vezes`, `reaberturas` | aparecem na mensagem ou no histórico do painel |
+| `resolvido_em`, `duracao_s` | no `OLHO_RESOLVIDO`. Sem `duracao_s`, conto de `aberto_em` até `resolvido_em` |
 
-Depois de corrigir, mande de novo com outro `id`.
+### `auditoria`
+
+O bot usa `fim_em`, `completa`, `passos_pulados`, `situacao` (`ok`, `atencao`, `alerta`, `critico`; obrigatória), `paginas_verificadas`, `funcionalidades_verificadas`, `problemas` e `monitor_bloqueado`. Um número que falta aparece como "o site não informou".
+
+- Dois relatórios seguidos sem nenhum problema: o bot edita a última mensagem em vez de publicar outra.
+- O relatório geral do bot só diz **TODOS OS SISTEMAS OPERACIONAIS** com uma auditoria do site `ok`, completa, sem bloqueio e com menos de 90 minutos.
+- Mais de 90 minutos sem auditoria (pelo último relatório ou por `ultima_auditoria_em`): o bot avisa uma vez que o monitor do site parou, e uma vez quando volta.
+
+## Recusa
+
+O único motivo é `formato`: outro `tipo` de evento, problema sem `id`, `titulo` ou `gravidade` válida, ou auditoria sem `situacao` válida.
+
+## Segurança
+
+- Todo texto do site sai escapado e cortado, e nunca menciona ninguém. O único cargo marcado é o escolhido no painel, uma vez por problema.
+- O site já tira os dados de clientes. O bot ainda apaga e-mails, CPF, senhas e chaves que reconhecer.
+- Só escreve em canal que `@everyone` não vê.
+
+Vem desligado: ligue em **/painel → Configurações → Olho de Deus**. Desligado, o bot não busca, e os avisos esperam no site.

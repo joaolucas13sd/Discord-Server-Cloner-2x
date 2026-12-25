@@ -13,7 +13,7 @@ import { diagnosticarErro } from './diagnostico';
 import { integracoesUsadas } from './integracoes';
 import { inventario } from './inventario';
 import { limpar, resumoDe, type Evidencia, type TipoDaFalha } from './sinais';
-import { estadoDoSite } from './site';
+import { estadoDoSite, ultimaDoSite } from './site';
 
 /**
  * O que o Olho de Deus confere sozinho. Nada aqui manda mensagem, chama cliente ou muda dado de verdade: só leio o
@@ -146,17 +146,17 @@ export function conferirRecursos(m = medir()): Achado[] {
 }
 
 /** O site: consigo falar com ele, e as auditorias dele estão chegando? */
-const SILENCIO = 130 * MINUTO;
+const SILENCIO = 90 * MINUTO;
 export function conferirSite(guildId: string, agora = Date.now()): Achado[] {
-	const { falha } = estadoDoSite();
-	const { site } = verDados(guildId);
+	const { falha, semRota } = estadoDoSite();
+	const ultima = ultimaDoSite(verDados(guildId).site);
 	const fora: Achado[] = [];
 	if (falha && agora - falha.em > 5 * MINUTO) {
 		const e = erroDe(limpar(falha.motivo));
 		fora.push(achado({ chave: 'site:comunicacao', area: 'Integração com o site', problema: 'O bot não consegue buscar os avisos do Olho de Deus do site.', gravidade: 'alto', evidencias: [e.mensagem], ...diagnosticarErro(e) }));
 	}
-	if (site && !falha && agora - site.em > SILENCIO)
-		fora.push(achado({ chave: 'site:silencio', origem: 'site', area: 'Auditoria do site', problema: 'O site parou de mandar as auditorias. Sem elas, não dá para dizer que ele está funcionando.', gravidade: 'alto', evidencias: ['A fila do site responde, mas nenhuma auditoria chegou em mais de 2 horas.'], causas: ['A tarefa de auditoria do site parou ou está falhando.'], solucoes: ['Confira a tarefa agendada do Olho de Deus no site.'] }));
+	if (ultima && !falha && !semRota && agora - ultima > SILENCIO)
+		fora.push(achado({ chave: 'site:silencio', origem: 'site', area: 'Auditoria do site', problema: 'O Olho de Deus do site parou. Sem as auditorias, não dá para dizer que o site está funcionando.', gravidade: 'alto', evidencias: ['A fila do site responde, mas a última auditoria tem mais de 90 minutos.'], causas: ['A tarefa de auditoria do site parou ou está falhando.'], solucoes: ['Confira a tarefa agendada do Olho de Deus no site.'] }));
 	return fora;
 }
 

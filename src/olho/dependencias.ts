@@ -1,8 +1,8 @@
 import { declararModulo, erroGuardado, soIds } from '../registro/registro';
-import { CANAIS, problemaDoDestino } from './canal';
+import { CANAIS, problemaDoDestino } from './destinos';
 import { DESTINOS, MODULO_OLHO, lerConfig } from './dados';
 import { ID_ODD } from './ids';
-import { definirCanal } from './painel';
+import { definirCanal, definirCargo } from './painel';
 import { estadoDoSite } from './site';
 
 declararModulo({
@@ -12,6 +12,21 @@ declararModulo({
 	ordem: 39,
 	funcao: 'olho',
 	abrir: ID_ODD.inicio,
+	cargos: (guild) => {
+		const { cargo, mencionar, canais } = lerConfig(guild.id);
+		return [
+			{
+				id: 'aviso',
+				nome: 'Cargo marcado nos problemas graves',
+				descricao: `Marcado ${mencionar === 'alto' ? 'nos problemas críticos e altos' : 'só nos problemas críticos'} do Olho de Deus. Relatórios e recuperações nunca marcam ninguém.`,
+				emoji: 'notificar' as const,
+				vazio: 'ninguém é marcado',
+				mencionarEm: { canalId: canais.criticos },
+				ids: soIds(cargo),
+				salvar: ([id]: string[]) => definirCargo(guild, id ?? null),
+			},
+		];
+	},
 	canais: (guild) => {
 		const { ativo, canais } = lerConfig(guild.id);
 		return DESTINOS.map((d) => ({
@@ -35,6 +50,6 @@ declararModulo({
 		{ id: 'ajustes', nome: 'Ajustes', descricao: 'Quem ligou ou desligou.', emoji: 'configuracoes' },
 	],
 	logsNaLista: { curto: 'Ajustes do Olho de Deus' },
-	alteracoes: [{ dados: MODULO_OLHO, campos: { ativo: 'Olho de Deus', recuperar: 'Recuperação automática', 'canais.central': 'Canal da central', 'canais.criticos': 'Canal dos alertas críticos', 'canais.site': 'Canal do site', 'canais.bot': 'Canal do bot', 'canais.restaurados': 'Canal dos restaurados' } }],
+	alteracoes: [{ dados: MODULO_OLHO, campos: { ativo: 'Olho de Deus', recuperar: 'Recuperação automática', relatorios: 'Relatórios das auditorias', cargo: 'Cargo marcado nos problemas graves', mencionar: 'Gravidade que marca o cargo', 'canais.central': 'Canal da central', 'canais.criticos': 'Canal dos alertas críticos', 'canais.site': 'Canal do site', 'canais.bot': 'Canal do bot', 'canais.restaurados': 'Canal dos restaurados' } }],
 	problemas: (guild) => (lerConfig(guild.id).ativo ? [...erroGuardado(estadoDoSite().falha, 'Avisos do site'), ...erroGuardado(lerConfig(guild.id).erroDoCanal, 'Canais do Olho de Deus')] : []),
 });

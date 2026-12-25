@@ -225,7 +225,7 @@ O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
 
 | Canal | O que recebe |
 |---|---|
-| `🛡️・olho-de-deus` | O relatório geral de cada auditoria |
+| `🛡️・olho-de-deus` | O relatório de cada auditoria: o geral do bot e o do site |
 | `🔴・alertas-criticos` | Os problemas críticos, na hora |
 | `🌐・logs-site` | Os problemas do site |
 | `🤖・logs-bot` | Os problemas do bot |
@@ -238,7 +238,8 @@ O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
 - **Recuperação automática:** liga de novo um serviço que falhou (até 5 vezes) ou uma tarefa que parou (até 2). Registrar os comandos de novo e reiniciar o bot só com a autorização da equipe, pelo botão da ocorrência. Dados, configurações e código nunca são alterados.
 - **Dados:** e-mails, telefones, CPF, IDs, tokens e links com chave são apagados antes de guardar e de mostrar.
 - **O que ele não vê:** com o bot desligado ninguém avisa. Quando ele volta, mostra quanto tempo ficou fora.
-- **Site:** o que ele precisa mandar está em [`docs/olho-de-deus-site.md`](docs/olho-de-deus-site.md). Sem uma auditoria recente dele, o relatório não diz que está tudo operacional.
+- **Site:** ele decide o que é problema e a gravidade, e o bot publica na ordem: o problema, a piora, a recuperação e o relatório. Se o monitor do site ficar mais de 90 minutos sem auditar, o bot avisa. O formato está em [`docs/olho-de-deus-site.md`](docs/olho-de-deus-site.md).
+- **Avisos:** em **Avisos** você escolhe o cargo marcado nos problemas críticos (ou também nos altos) e liga ou desliga os relatórios. Relatórios e recuperações nunca marcam ninguém.
 
 ### Encomendas do site
 Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).

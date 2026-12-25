@@ -20,9 +20,14 @@ export interface ConfigOlho {
 	canais: Record<Destino, string | null>;
 	/** Religar sozinho o que é seguro (um serviço que não ligou ou uma tarefa que parou). */
 	recuperar: boolean;
+	/** Mandar os relatórios das auditorias (o meu e o do site). Os avisos de problema não dependem disto. */
+	relatorios: boolean;
+	/** Quem marcar nos problemas graves, e a partir de qual gravidade. */
+	cargo: string | null;
+	mencionar: 'critico' | 'alto';
 	erroDoCanal: { em: number; motivo: string } | null;
 }
-const padrao = (): ConfigOlho => ({ ativo: false, canais: { central: null, criticos: null, site: null, bot: null, restaurados: null }, recuperar: true, erroDoCanal: null });
+const padrao = (): ConfigOlho => ({ ativo: false, canais: { central: null, criticos: null, site: null, bot: null, restaurados: null }, recuperar: true, relatorios: true, cargo: null, mencionar: 'critico', erroDoCanal: null });
 export const lerConfig = (guildId: string) => lerModulo(guildId, MODULO_OLHO, padrao);
 export const mudarConfig = (guildId: string, mudar: (c: ConfigOlho) => void) => mudarModulo(guildId, MODULO_OLHO, padrao, mudar);
 /** O servidor da central: um só, porque o que é vigiado é o bot inteiro. */
@@ -52,6 +57,49 @@ export interface Achado {
 	evidencia?: Evidencia;
 }
 
+/** Um problema como o site mandou. A gravidade e a contagem são dele. */
+export interface ProblemaDoSite {
+	id: string;
+	gravidade: Gravidade;
+	anterior: Gravidade | null;
+	area: string;
+	alvo: string | null;
+	pagina: string | null;
+	tipo: string;
+	titulo: string;
+	descricao: string | null;
+	codigo: string | null;
+	evidencias: { nome: string; valor: string }[];
+	causa: string | null;
+	sugestao: string | null;
+	abertoEm: number;
+	vistoEm: number;
+	vezes: number;
+	reaberturas: number;
+	resolvidoEm: number | null;
+	/** Quanto durou (ms). */
+	duracao: number | null;
+}
+export interface MensagemNoCanal {
+	canalId: string;
+	id: string;
+}
+/** Um aviso do site esperando para ir aos canais. */
+export interface Publicacao {
+	/** O ID do aviso. */
+	id: string;
+	tipo: 'problema' | 'atualizado' | 'resolvido' | 'auditoria';
+	ocorrencia: string | null;
+	problema: ProblemaDoSite | null;
+	auditoria: AuditoriaDoSite | null;
+	/** Quem da equipe encerrou, quando não foi o site. */
+	por?: string;
+	/** Em quais canais comecei a mandar: se caí no meio, procuro antes de repetir. */
+	comecados: Destino[];
+	/** Os passos que já terminei. */
+	feitos: string[];
+}
+
 export interface Ocorrencia extends Omit<Achado, 'evidencia'> {
 	id: string;
 	abertaEm: number;
@@ -67,7 +115,9 @@ export interface Ocorrencia extends Omit<Achado, 'evidencia'> {
 	/** O que tentei fazer sozinho. */
 	recuperacoes: { em: number; oQue: string; certo: boolean }[];
 	/** A mensagem em cada canal. */
-	mensagens: Partial<Record<Destino, { canalId: string; id: string }>>;
+	mensagens: Partial<Record<Destino, MensagemNoCanal>>;
+	/** Veio do site: quem confere, soma e encerra é ele. */
+	doSite?: ProblemaDoSite;
 	/** Comecei a mandar para este canal: se caí no meio, procuro antes de repetir. */
 	mandando?: Partial<Record<Destino, number>>;
 	/** Mudou algo que as mensagens ainda não mostram. */
@@ -76,11 +126,16 @@ export interface Ocorrencia extends Omit<Achado, 'evidencia'> {
 }
 
 export interface AuditoriaDoSite {
+	/** Quando terminou. */
 	em: number;
-	proxima: number | null;
+	completa: boolean;
+	pulados: number | null;
+	situacao: 'ok' | 'atencao' | 'alerta' | 'critico';
 	paginas: number | null;
 	funcionalidades: number | null;
-	problemas: number | null;
+	problemas: Record<Gravidade | 'total', number | null>;
+	/** A loja está bloqueando o monitor. */
+	bloqueado: boolean;
 }
 export interface Auditoria {
 	em: number;
@@ -116,9 +171,15 @@ export interface DadosDoOlho {
 	site: AuditoriaDoSite | null;
 	/** Os avisos do site que já li: um repetido não conta duas vezes. */
 	vistos: string[];
+	/** Os avisos do site que ainda não foram para os canais, na ordem. */
+	publicar: Publicacao[];
+	/** As mensagens de cada problema aberto no site, pelo ID dele. */
+	mensagensDoSite: Record<string, Partial<Record<Destino, MensagemNoCanal>>>;
+	/** O último relatório do site no canal. `calmo` = sem nenhum problema. */
+	relatorioDoSite: (MensagemNoCanal & { calmo: boolean }) | null;
 }
-const vazio = (): DadosDoOlho => ({ numero: 0, ocorrencias: [], auditoria: null, proxima: null, relatorio: null, historico: [], inventario: [], site: null, vistos: [] });
-export const verDados = (guildId: string): Readonly<DadosDoOlho> => verModulo<DadosDoOlho>(guildId, MODULO_OLHO_DADOS) ?? vazio();
+const vazio = (): DadosDoOlho => ({ numero: 0, ocorrencias: [], auditoria: null, proxima: null, relatorio: null, historico: [], inventario: [], site: null, vistos: [], publicar: [], mensagensDoSite: {}, relatorioDoSite: null });
+export const verDados = (guildId: string): Readonly<DadosDoOlho> => ({ ...vazio(), ...verModulo<DadosDoOlho>(guildId, MODULO_OLHO_DADOS) });
 export const mudarDados = (guildId: string, mudar: (d: DadosDoOlho) => void, { logo = false } = {}) => mudarModulo(guildId, MODULO_OLHO_DADOS, vazio, mudar, { logo });
 
 export const abertas = (guildId: string): Readonly<Ocorrencia>[] =>
@@ -165,7 +226,7 @@ function limparAntigas(d: DadosDoOlho, agora: number) {
  * Conta um problema. Se ele já tem uma ocorrência aberta, só soma; se foi resolvida há pouco, reabre a mesma.
  * Devolve o ID, ou null quando já há ocorrências abertas demais.
  */
-export function anotarProblema(guildId: string, a: Achado, { em = Date.now(), vezes = 1 } = {}): string | null {
+export function anotarProblema(guildId: string, a: Achado, { em = Date.now(), vezes = 1, semLimite = false } = {}): string | null {
 	let id: string | null = null;
 	mudarDados(guildId, (d) => {
 		const { evidencia: _, ...achado } = a;
@@ -173,7 +234,7 @@ export function anotarProblema(guildId: string, a: Achado, { em = Date.now(), ve
 		const mesmas = d.ocorrencias.filter((o) => o.chave === a.chave);
 		const existente = mesmas.find((o) => !o.resolvida) ?? mesmas.find((o) => o.resolvida && em - o.resolvida.em < VOLTA_EM);
 		if (!existente) {
-			if (d.ocorrencias.filter((o) => !o.resolvida).length >= MAX_ABERTAS) return;
+			if (!semLimite && d.ocorrencias.filter((o) => !o.resolvida).length >= MAX_ABERTAS) return;
 			id = `OLHO-${String(++d.numero).padStart(4, '0')}`;
 			d.ocorrencias.push({ ...achado, id, abertaEm: em, ultimaEm: em, vezes, horas: { [hora]: vezes }, piorando: false, voltou: 0, resolvida: null, recuperacoes: [], mensagens: {}, mudou: false, editadaEm: 0 });
 			limparAntigas(d, em);

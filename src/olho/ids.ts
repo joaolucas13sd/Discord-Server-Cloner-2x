@@ -11,6 +11,11 @@ export const ID_ODD = {
 	sistemas: 'odd:sistemas',
 	canais: 'odd:canais',
 	canal: 'odd:canal',
+	/** Quem é marcado e os relatórios. */
+	avisos: 'odd:avisos',
+	cargo: 'odd:cargo',
+	mencionar: 'odd:mencionar',
+	relatorios: 'odd:relatorios',
 	criarCanais: 'odd:criarcanais',
 	/** Nas mensagens dos canais: responde só para quem clicou. O ID da ocorrência vem depois. */
 	abrir: 'odd:abrir',

@@ -15,8 +15,14 @@ const { Collection, PermissionFlagsBits: P, PermissionsBitField } = require('dis
 /** Inventada, e em pedaços: a conferência de segredos do repositório não a confunde com uma de verdade. */
 const CHAVE_FALSA = ['sk', 'live', 'abcdef1234567890abcd'].join('_');
 let n = 0;
-const aviso = (tipo: string, corpo: any) => ({ id: `odd_${++n}`, versao: 1, tipo, criado_em: iso(), ...corpo });
-const problema = (id: string, mais: any = {}) => aviso('PROBLEMA', { problema: { id, area: 'Checkout', descricao: 'O botão de pagar não responde', gravidade: 'ALTO', detectado_em: iso(), origem: 'auditoria', causas: ['A função de pagamento devolveu erro 500'], solucoes: ['Ver o log do Worker de pagamentos'], ...mais } });
+/** Um aviso como o site manda (docs/olho-de-deus-site.md). */
+const aviso = (tipo: string, corpo: any) => ({ id: `olh_${String(++n).padStart(32, 'a')}`, versao: 1, tipo, criado_em: iso(), sistema: 'OLHO DE DEUS', problema: null, auditoria: null, ...corpo });
+const oProblema = (id: string, mais: any = {}) => ({ id, gravidade: 'alto', area: 'Pagamentos', alvo: 'Checkout', pagina: 'https://www.reidosnitros.com.br/cart?email=x', tipo: 'pagamento_pix', titulo: `O Pix não está disponível (${id})`, descricao: 'O botão some da tela.', codigo_erro: 'HTTP 503', evidencias: [{ nome: 'Endereço', valor: '/cart' }], causa: 'A função de pagamento respondeu erro', sugestao: 'Ver o log do Worker', aberto_em: iso(), visto_em: iso(), vezes: 1, reaberturas: 0, resolvido_em: null, duracao_s: null, ...mais });
+const problema = (id: string, mais: any = {}) => aviso('OLHO_PROBLEMA', { problema: oProblema(id, mais) });
+const piorou = (id: string, mais: any = {}) => aviso('OLHO_ATUALIZADO', { problema: oProblema(id, { gravidade: 'critico', gravidade_anterior: 'alto', vezes: 4, ...mais }) });
+const resolvido = (id: string, mais: any = {}) => aviso('OLHO_RESOLVIDO', { problema: oProblema(id, { resolvido_em: iso(), duracao_s: 720, ...mais }) });
+const auditoria = (mais: any = {}) => aviso('OLHO_AUDITORIA', { auditoria: { id: `aud_${n}`, inicio_em: iso(Date.now() - 60_000), fim_em: iso(), completa: true, passos_pulados: 0, situacao: 'ok', paginas_verificadas: 61, funcionalidades_verificadas: 141, verificacoes_certas: 200, problemas: { critico: 0, alto: 0, medio: 0, baixo: 0, total: 0 }, novos: 0, resolvidos: 0, monitor_bloqueado: false, ...mais } });
+const COM_DOIS = { situacao: 'atencao', problemas: { critico: 0, alto: 0, medio: 1, baixo: 1, total: 2 } };
 
 conferir('olho de deus', async () => {
 	const G = criarServidor('770000000000000077', 'Rei dos Nitros', DONO);
@@ -42,6 +48,9 @@ conferir('olho de deus', async () => {
 	const daChave = (chave: string) => D.verDados(G.id).ocorrencias.filter((o: any) => o.chave === chave);
 	const doCanal = (d: string): any[] => G.channels.cache.get(D.lerConfig(G.id).canais[d]).mensagens;
 	const textos = (d: string): string[] => doCanal(d).map((m) => comoJson(m.p ?? m));
+	const gerais = () => textos('central').filter((t) => t.includes('RELATÓRIO GERAL'));
+	const doSite = () => textos('central').filter((t) => t.includes('Site Rei Dos Nitros'));
+	const marcados = (d: string) => doCanal(d).filter((m) => (m.p ?? m).allowedMentions?.roles?.length).length;
 	const faltam = (t: string, partes: string[]) => partes.filter((p) => !t.includes(p));
 
 	// Tudo configurado, como num servidor de verdade
@@ -81,17 +90,18 @@ conferir('olho de deus', async () => {
 	igual([local().ultimaFalha.tipo, local().ultimaFalha.codigo], ['rede', 'ECONNREFUSED'], 'um servidor fora do ar é falha de rede');
 
 	// ---------- Desligado, permissão e ligar ----------
-	site.avisosDe['olho-de-deus'].push(problema('p_cedo'));
+	site.avisosDe.olho.push(problema('p_cedo'));
 	S.ouvirSinais((s: any) => M.receberSinal(s));
 	S.notar('erro', ['Tickets: deu errado', new TypeError('x')]);
 	await volta();
-	igual([quantas('olho-de-deus/eventos/pegar'), D.verDados(G.id).ocorrencias.length], [0, 0], 'vem desligado: não busca e não anota');
+	igual([quantas('olho/eventos/pegar'), D.verDados(G.id).ocorrencias.length], [0, 0], 'vem desligado: não busca e não anota');
 	ok(!/OLHO DE DEUS/.test((await cl(G, 'botao', 'odd:inicio', sup)).texto), 'só a administração abre o painel');
 	checarPainel('Olho de Deus desligado', (await cl(G, 'botao', 'odd:inicio', chefe)).ultimo, { emojiDoUsuario: true });
 	const criados: any[] = [];
 	const criar = G.channels.create;
 	G.channels.create = async (o: any) => { const c = await criar(o); criados.push(o); return o.type === ChannelType.GuildText ? podeTudo(c) : c; };
 	const velho = canal(G, novoId(), 'logs-bot', ChannelType.GuildText);
+	let q = 0;
 	let x = await cl(G, 'botao', 'odd:ligar', chefe);
 	igual(criados.filter((o) => o.type === ChannelType.GuildText).map((o) => o.name), ['🛡️・olho-de-deus', '🔴・alertas-criticos', '🌐・logs-site', '🤖・logs-bot', '✅・sistemas-restaurados'], 'cria os cinco canais do documento');
 	ok(criados.filter((o) => o.type === ChannelType.GuildText).every((o) => o.permissionOverwrites.find((w: any) => w.id === G.id).deny.includes(P.ViewChannel) && o.permissionOverwrites.find((w: any) => w.id === cAdm.id).allow.includes(P.ViewChannel)), 'fechados para todos e abertos para a administração');
@@ -112,47 +122,143 @@ conferir('olho de deus', async () => {
 	ok(total > 8 && relatorio.includes(`${total} de ${total} registrados no Discord`), 'os comandos conferidos são os do Discord');
 
 	// ---------- O aviso do site que esperava ----------
-	igual([site.avisosDe['olho-de-deus'].length, textos('site').length], [0, 1], 'o que esperava no site chega e é confirmado');
-	igual(faltam(textos('site')[0], ['🛡️ OLHO DE DEUS — PROBLEMA DETECTADO', '**Sistema:** Site', '**Área afetada:** Checkout', '**Problema:** O botão de pagar não responde', '**Gravidade:** ALTO', '**Identificador:** OLHO-0001', '**Detectado em:**', '**Possível causa:**', 'erro 500', '**Solução recomendada:**', '**Status:** 🔴 PROBLEMA IDENTIFICADO.']), [], 'o alerta segue o modelo');
-	checarPainel('Alerta', doCanal('site')[0].p, { emojiDoUsuario: true });
+	const fila = () => site.avisosDe.olho;
+	igual([fila().length, textos('site').length], [0, 1], 'o que esperava no site chega e é confirmado');
+	igual(faltam(textos('site')[0], ['🟠 OLHO DE DEUS — PROBLEMA ALTO', '**O Pix não está disponível (p\\\\_cedo)**', '**Área:** Pagamentos · **Página ou função:** Checkout', '**Tipo:** `pagamento_pix` · **Código:** `HTTP 503`', '<https://www.reidosnitros.com.br/cart>', '**Descrição:** O botão some da tela.', '• Endereço: /cart', '**Possível causa:** A função', '**Sugestão de correção:** Ver o log', '**Data e hora:** <t:', ':F>', '**Status:** 🔴 Aberto']), [], 'o aviso segue o formato do site');
+	checarPainel('Problema do site', doCanal('site')[0].p, { emojiDoUsuario: true });
 	igual([textos('criticos').length, textos('bot').length], [0, 0], 'um problema do site que não é crítico fica só no canal dele');
 
-	// ---------- Repetição, crítico, resolvido ----------
-	const fila = () => site.avisosDe['olho-de-deus'];
-	const repetido = problema('p_cedo');
-	fila().push(repetido);
+	// ---------- 1. O mesmo ID ----------
+	const cedo = problema('p_cedo2');
+	fila().push(cedo, structuredClone(cedo));
 	await volta();
-	igual([textos('site').length, daChave('site:problema:p_cedo')[0].vezes], [1, 2], 'o mesmo problema atualiza a ocorrência em vez de criar outra mensagem');
-	ok(/\*\*Ocorrências:\*\* 2/.test(textos('site')[0]), 'e a mensagem conta as vezes');
-	fila().push(repetido);
+	fila().push(structuredClone(cedo));
 	await volta();
-	igual(daChave('site:problema:p_cedo')[0].vezes, 2, 'o mesmo aviso (mesmo ID) não conta duas vezes');
-	fila().push(problema('p_fora', { area: 'Página inicial', descricao: 'O site não abre', gravidade: 'CRITICO', causas: [], solucoes: [] }));
+	M.esquecerMemoria();
+	fila().push(structuredClone(cedo));
 	await volta();
-	igual([textos('criticos').length, textos('site').length], [1, 2], 'um crítico vai também para os alertas críticos');
-	ok(/O site não informou uma causa/.test(textos('criticos')[0]), 'sem causa do site, diz que ele não informou');
-	const antesDeResolver = Date.now();
-	andar(20 * MINUTO);
-	fila().push(aviso('RESOLVIDO', { problema: { id: 'p_fora', resolvido_em: iso(), como: 'O servidor voltou' } }));
-	await volta();
-	igual(textos('restaurados').length, 1, 'o que se resolveu aparece em sistemas-restaurados');
-	igual(faltam(textos('restaurados')[0], ['✅ OLHO DE DEUS — SISTEMA RESTAURADO', 'O site não abre', '**Tempo de indisponibilidade:** 2', 'minutos', 'O servidor voltou', '🟢 RESOLVIDO']), [], 'com o tempo parado');
-	ok(Date.now() > antesDeResolver && /🟢 RESOLVIDO em/.test(textos('criticos')[0]) && botoesDe(doCanal('criticos')[0].p).length === 0, 'e o alerta de antes fica verde, sem botões');
-	fila().push(aviso('RESOLVIDO', { problema: { id: 'p_cedo', resolvido_em: iso(Date.now() - 60 * MINUTO) } }));
-	await volta();
-	igual(daChave('site:problema:p_cedo')[0].resolvida, null, 'um "resolvido" mais velho que o último problema não vale');
-	fila().push(problema('p_fora', { area: 'Página inicial', descricao: 'O site não abre', gravidade: 'CRITICO' }));
-	await volta();
-	igual([daChave('site:problema:p_fora').length, daChave('site:problema:p_fora')[0].voltou, textos('criticos').length], [1, 1, 2], 'voltou logo depois: é a mesma ocorrência, com um alerta novo');
+	igual(textos('site').length, 2, 'o mesmo ID várias vezes, e depois de reiniciar: uma mensagem só');
+	ok(JSON.stringify(JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR!, 'dados.json'), 'utf8'))).includes(cedo.id), 'os IDs já lidos ficam no disco');
 
-	// ---------- Avisos que não servem ----------
-	const recusas = site.recusadosDe['olho-de-deus'];
-	fila().push(aviso('OUTRO', {}), problema('p x'), problema('p_g', { gravidade: 'GRAVE' }), problema('p_d', { detectado_em: 'ontem' }), aviso('AUDITORIA', { auditoria: { em: iso(), paginas: -1 } }), aviso('AUDITORIA', {}));
+	// ---------- 2. Problema, piora e recuperação ----------
+	const cEquipe = cargo(G, novoId(), 'Plantão', 3, 0n);
+	x = await cl(G, 'botao', 'odd:avisos', chefe);
+	checarPainel('Avisos do Olho de Deus', x.ultimo, { emojiDoUsuario: true });
+	await cl(G, 'cargos', 'odd:cargo', chefe, { values: [G.id] });
+	igual(D.lerConfig(G.id).cargo, null, '@everyone não pode ser o cargo marcado');
+	await cl(G, 'cargos', 'odd:cargo', chefe, { values: [cEquipe.id] });
+	igual(D.lerConfig(G.id).cargo, cEquipe.id, 'escolhe o cargo');
+	fila().push(problema('p_fora', { area: 'Navegação', alvo: 'Página inicial', titulo: 'O site não abre', causa: null, sugestao: null, codigo_erro: null, evidencias: [], pagina: null }));
 	await volta();
-	igual(recusas.map((r) => r.motivo), ['tipo_invalido', 'problema_invalido', 'gravidade_invalida', 'data_invalida', 'numero_invalido', 'formato'], 'o que não serve é recusado com o motivo');
-	fila().push(problema('p_dados', { descricao: `Falhou para maria@exemplo.com com a chave ${CHAVE_FALSA} @everyone` }));
+	igual([textos('site').length, textos('criticos').length, marcados('site')], [3, 0, 0], 'alto: só no canal do site e, no padrão, sem marcar ninguém');
+	ok(!/Possível causa|Sugestão|Código|Evidências|Endereço/.test(textos('site')[2]), 'o que o site não sabe não aparece');
+	fila().push(piorou('p_fora', { titulo: 'O site não abre' }));
 	await volta();
-	ok(!/maria@exemplo|abcdef1234567890/.test(textos('site').at(-1)!) && doCanal('site').at(-1)!.p.allowedMentions.parse.length === 0, 'dados de cliente e chaves que o site mandar não aparecem');
+	igual([textos('site').length, textos('criticos').length, marcados('criticos'), marcados('site')], [4, 1, 1, 0], 'piorou para crítico: um aviso curto, o alerta crítico, e o cargo marcado uma vez só');
+	ok(/🔴 OLHO DE DEUS — PROBLEMA CRÍTICO/.test(textos('site')[2]) && /FICOU MAIS GRAVE/.test(textos('site')[3]) && /de ALTO para CRÍTICO/.test(textos('site')[3]), 'e a mensagem original é editada');
+	igual([daChave('site:problema:p_fora')[0].gravidade, daChave('site:problema:p_fora')[0].vezes], ['critico', 4], 'a gravidade e a contagem são as do site');
+	fila().push(resolvido('p_fora', { titulo: 'O site não abre' }));
+	await volta();
+	ok(/✅ OLHO DE DEUS — PROBLEMA RESOLVIDO/.test(textos('site')[2]) && /🟢 Resolvido em/.test(textos('site')[2]) && /🟢 Resolvido em/.test(textos('criticos')[0]), 'a mensagem original termina como Resolvido, nos dois canais');
+	igual([textos('restaurados').length, marcados('restaurados')], [1, 0], 'a recuperação sai em sistemas-restaurados, sem marcar ninguém');
+	igual(faltam(textos('restaurados')[0], ['✅ OLHO DE DEUS — PROBLEMA RESOLVIDO', '**O site não abre** · durou 12 minutos']), [], 'com quanto durou, pelo site');
+	checarPainel('Recuperação do site', doCanal('restaurados')[0].p, { emojiDoUsuario: true });
+	igual([Object.keys(D.verDados(G.id).mensagensDoSite).includes('p_fora'), D.verDados(G.id).publicar.length], [false, 0], 'e nada fica para trás na fila');
+	fila().push(problema('p_fora', { titulo: 'O site não abre', gravidade: 'critico', reaberturas: 1 }));
+	await volta();
+	igual([daChave('site:problema:p_fora').length, daChave('site:problema:p_fora')[0].voltou, textos('criticos').length, textos('site').length], [1, 1, 2, 5], 'voltou: uma mensagem nova, na mesma ocorrência');
+	ok(/voltou \(1 vez\)/.test(textos('site')[4]) && /🟢 Resolvido em/.test(textos('site')[2]), 'e a antiga continua como Resolvido');
+	await cl(G, 'botao', 'odd:mencionar', chefe);
+	fila().push(problema('p_alto'));
+	await volta();
+	igual(marcados('site'), 1, 'com a opção ligada, o alto também marca');
+	await cl(G, 'botao', 'odd:mencionar', chefe);
+	fila().push(piorou('p_nunca_visto'), resolvido('p_nem_este'));
+	await volta();
+	ok(/PROBLEMA CRÍTICO/.test(textos('site').at(-1)!) && /p\\\\_nem\\\\_este/.test(textos('restaurados').at(-1)!), 'uma piora ou uma recuperação do que nunca vi também é publicada');
+
+	// ---------- 4 e 6. Tipo desconhecido, menções e Markdown ----------
+	fila().push(problema('p_novo', { tipo: 'coisa_do_futuro', titulo: 'Algo que o bot não conhece' }));
+	await volta();
+	ok(/Algo que o bot não conhece/.test(textos('site').at(-1)!) && /`coisa_do_futuro`/.test(textos('site').at(-1)!), 'um tipo desconhecido é publicado com o título');
+	fila().push(problema('p_texto', { titulo: `@everyone <@&${cEquipe.id}> **negrito** [clique](https://golpe.com)`, area: '# grande', descricao: `maria@exemplo.com, 123.456.789-09, senha: abc123 e ${CHAVE_FALSA}`, tipo: '`fuga` @here', evidencias: [{ nome: 'x', valor: '||spoiler||' }] }));
+	await volta();
+	const sujo = textos('site').at(-1)!;
+	const mencoes = doCanal('site').at(-1)!.p.allowedMentions;
+	ok(!mencoes.roles?.length && mencoes.parse?.length === 0, 'texto com @everyone ou um cargo não menciona ninguém', mencoes);
+	ok(!sujo.includes(' **negrito**') && sujo.includes('\\\\[clique](') && !sujo.includes('||spoiler||') && !sujo.includes('``fuga'), 'e o Markdown sai como texto', sujo.slice(0, 700));
+	ok(!/maria@exemplo|123\.456|abc123|abcdef1234567890/.test(sujo), 'um dado de cliente ou uma chave que escapasse do site não aparece');
+	const longo = 'á_*'.repeat(2000);
+	fila().push(problema('p_longo', { titulo: longo, descricao: longo, area: longo, alvo: longo, causa: longo, sugestao: longo, tipo: longo, codigo_erro: longo, evidencias: Array.from({ length: 30 }, () => ({ nome: longo, valor: longo })) }));
+	await volta();
+	checarPainel('Problema enorme', doCanal('site').at(-1)!.p, { emojiDoUsuario: true });
+	x = await cl(G, 'botao', `odd:ver:${daChave('site:problema:p_texto')[0].id}`, chefe);
+	ok(!x.texto.includes(' **negrito**') && !x.texto.includes('||spoiler||'), 'no histórico também');
+
+	// ---------- O que não dá para ler ----------
+	const recusas = site.recusadosDe.olho;
+	const antesDasRecusas = textos('site').length;
+	fila().push(aviso('OUTRO', {}), problema('p x'), problema('p_g', { gravidade: 'grave' }), problema('p_t', { titulo: '' }), aviso('OLHO_AUDITORIA', {}), auditoria({ situacao: 'boa' }), aviso('OLHO_PROBLEMA', {}));
+	await volta();
+	igual([recusas.map((r) => r.motivo), textos('site').length, fila().length], [Array(7).fill('formato'), antesDasRecusas, 0], 'só o que não dá para ler é recusado, com o motivo do contrato');
+	fila().push(problema('p_vazio', { aberto_em: null, visto_em: null, area: null, alvo: null, vezes: null, evidencias: null, pagina: 'javascript:alert(1)' }));
+	await volta();
+	ok(textos('site').length === antesDasRecusas + 1 && !/javascript|Endereço/.test(textos('site').at(-1)!), 'o que falta não impede de publicar');
+
+	// ---------- O canal com problema ----------
+	const canalDoSite = G.channels.cache.get(D.lerConfig(G.id).canais.site);
+	canalDoSite.permissionsFor = () => new PermissionsBitField(PermissionsBitField.All);
+	const criticosAntes = textos('criticos').length, siteAntes = textos('site').length, voltasAntes = textos('restaurados').length;
+	fila().push(problema('p_preso', { gravidade: 'critico', titulo: 'Preso' }), piorou('p_preso', { titulo: 'Preso de novo' }));
+	await volta();
+	igual([textos('site').length, textos('criticos').length], [siteAntes, criticosAntes + 1], 'canal que todo mundo vê: não escreve nele, e os outros continuam');
+	fila().push(resolvido('p_preso', { titulo: 'Preso de novo' }));
+	await volta();
+	podeTudo(canalDoSite);
+	await volta(31 * MINUTO); await volta();
+	igual([textos('site').length, textos('criticos').length, textos('restaurados').length], [siteAntes + 2, criticosAntes + 1, voltasAntes + 1], 'arrumado: sai tudo o que esperava, na ordem e sem repetir');
+	ok(/Preso/.test(textos('site')[siteAntes]) && /🟢 Resolvido em/.test(textos('site')[siteAntes]) && /MAIS GRAVE/.test(textos('site')[siteAntes + 1]), 'e a original já termina como Resolvido');
+	canalDoSite.falharEnvio = (p: any) => { canalDoSite.falharEnvio = undefined; canalDoSite.send(p); return Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' }); };
+	fila().push(problema('p_perdida', { titulo: 'A resposta se perde' }));
+	await volta(); await volta(2 * MINUTO); await volta(5 * MINUTO);
+	igual(textos('site').filter((t) => /A resposta se perde/.test(t)).length, 1, 'a resposta do Discord se perdeu depois de enviar: não manda duas vezes');
+	canalDoSite.falharEdicao = Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' });
+	fila().push(resolvido('p_perdida', { titulo: 'A resposta se perde' }));
+	await volta();
+	igual(D.verDados(G.id).publicar.length, 1, 'a edição falhou: continua na fila');
+	canalDoSite.falharEdicao = undefined;
+	await volta(2 * MINUTO); await volta(5 * MINUTO);
+	igual([D.verDados(G.id).publicar.length, textos('restaurados').filter((t) => /A resposta se perde/.test(t)).length], [0, 1], 'e termina depois, com uma recuperação só');
+
+	// ---------- 5. Horas desligado ----------
+	const canalDosCriticos = G.channels.cache.get(D.lerConfig(G.id).canais.criticos);
+	const enviar = canalDosCriticos.send;
+	const enviados: any[] = [];
+	canalDosCriticos.send = async (p: any) => (enviados.push(p), enviar.call(canalDosCriticos, p));
+	const antes5 = { site: textos('site').length, central: doSite().length };
+	for (let k = 1; k <= 3; k++) fila().push(problema(`p_h${k}`, { titulo: `Hora ${k}`, gravidade: ['baixo', 'critico', 'medio'][k - 1] }), auditoria({ ...COM_DOIS, paginas_verificadas: 50 + k }));
+	fila().push(resolvido('p_h2', { titulo: 'Hora 2', gravidade: 'critico' }));
+	await volta();
+	igual(textos('site').slice(antes5.site).map((t) => /Hora (\d)/.exec(t)?.[1]), ['1', '2', '3'], 'ao voltar, publica os problemas na ordem em que aconteceram');
+	igual([doSite().length - antes5.central, /verificadas:\*\* 53/.test(doSite().at(-1)!)], [1, true], 'e só o último relatório');
+	canalDosCriticos.send = enviar;
+	igual([enviados.length, enviados.filter((p) => p.allowedMentions.roles?.length).length], [1, 0], 'um crítico que já passou sai, mas não chama ninguém');
+
+	// ---------- 3. O relatório do site ----------
+	const rel = doSite().at(-1)!;
+	igual(faltam(rel, ['🛡️ OLHO DE DEUS — AUDITORIA CONCLUÍDA', '**Sistema:** Site Rei Dos Nitros', '**Páginas verificadas:** 53 · **Funcionalidades verificadas:** 141', '**Problemas encontrados:** 2', '**Críticos:** 0 · **Altos:** 0 · **Médios:** 1 · **Baixos:** 1', '**Status geral:** 🟡 ATENÇÃO']), [], 'o relatório segue o formato do site');
+	fila().push(auditoria({ completa: false, passos_pulados: 7, monitor_bloqueado: true, situacao: 'alerta' }));
+	await volta();
+	igual(faltam(doSite().at(-1)!, ['AUDITORIA INCOMPLETA', 'Auditoria incompleta: 7 verificações puladas', 'A loja está bloqueando o monitor', '🟠 PROBLEMA IMPORTANTE']), [], 'incompleta e bloqueada: diz as duas coisas');
+	await cl(G, 'botao', 'odd:relatorios', chefe);
+	q = doSite().length;
+	fila().push(auditoria(COM_DOIS), problema('p_sem_rel', { titulo: 'Sem relatório' }));
+	await volta();
+	await cl(G, 'botao', 'odd:auditar', chefe);
+	igual([doSite().length, /Sem relatório/.test(textos('site').at(-1)!), D.verDados(G.id).site.situacao, D.verDados(G.id).relatorio], [q, true, 'atencao', null], 'relatórios desligados: os avisos de problema continuam');
+	await cl(G, 'botao', 'odd:relatorios', chefe);
+	checarPainel('Relatório do site', doCanal('central').filter((m) => comoJson(m.p).includes('Site Rei Dos Nitros')).at(-1)!.p, { emojiDoUsuario: true });
+
 	site.segredoErrado = true;
 	await volta(); await volta(6 * MINUTO); await volta(10 * MINUTO);
 	ok(daChave('site:comunicacao')[0] && !daChave('site:comunicacao')[0].resolvida, 'o site recusando o segredo vira ocorrência');
@@ -163,38 +269,64 @@ conferir('olho de deus', async () => {
 	// ---------- A auditoria do site ----------
 	for (const o of abertas()) await cl(G, 'botao', `odd:resolversim:${o.id}`, chefe);
 	igual(abertas().length, 0, 'a equipe marca como resolvida');
-	ok(/marcada como resolvida por/.test(textos('restaurados').at(-1)!) && /marcou como resolvida/.test(await registrado()), 'e fica registrado quem marcou');
-	fila().push(aviso('AUDITORIA', { auditoria: { em: iso(), proxima_em: iso(Date.now() + HORA), paginas: 14, funcionalidades: 32, problemas: 0 } }));
-	const relatorios = textos('central').length;
+	await volta();
+	await volta();
+	ok(/Marcado como resolvido por/.test(textos('restaurados').at(-1)!) && /marcou como resolvida/.test(await registrado()), 'e fica registrado quem marcou');
+	q = textos('restaurados').length;
+	fila().push(resolvido('p_texto'));
+	await volta();
+	igual([textos('restaurados').length, fila().length], [q, 0], 'o site confirma depois o que a equipe já encerrou: não anuncio de novo');
+	fila().push(auditoria({ paginas_verificadas: 14, funcionalidades_verificadas: 32 }));
+	const relatorios = gerais().length;
+	q = doSite().length;
+	await volta();
+	fila().push(auditoria({ paginas_verificadas: 15 }));
+	await volta();
+	igual([doSite().length, /verificadas:\*\* 15/.test(doSite().at(-1)!)], [q + 1, true], 'dois relatórios seguidos sem nenhum problema: o segundo atualiza a mesma mensagem');
+	fila().push(auditoria({ completa: false, passos_pulados: 1 }));
 	await volta();
 	await cl(G, 'botao', 'odd:auditar', chefe);
-	const r2 = textos('central').at(-1)!;
-	igual(textos('central').length > relatorios, true, 'Auditar agora manda um relatório');
+	ok(!/TODOS OS SISTEMAS/.test(gerais().at(-1)!) && /COM RESSALVAS/.test(gerais().at(-1)!), 'auditoria incompleta não prova que está tudo certo');
+	fila().push(auditoria({ paginas_verificadas: 14, funcionalidades_verificadas: 32 }));
+	await volta();
+	igual(doSite().length, q + 3, 'depois de uma incompleta, a próxima é uma mensagem nova');
+	await cl(G, 'botao', 'odd:auditar', chefe);
+	const r2 = gerais().at(-1)!;
+	igual(gerais().length > relatorios, true, 'Auditar agora manda um relatório');
 	igual(faltam(r2, ['**Status:** 🟢 Operacional', '**Páginas verificadas:** 14', '**Funcionalidades verificadas:** 32', '🟢 TODOS OS SISTEMAS OPERACIONAIS']), [], 'com tudo certo dos dois lados: todos os sistemas operacionais');
 
 	// ---------- De hora em hora ----------
 	const proxima = D.verDados(G.id).proxima;
 	igual(proxima - D.verDados(G.id).auditoria.em, HORA, 'a próxima fica marcada para 60 minutos depois');
-	let q = textos('central').length;
+	q = gerais().length;
 	andar(proxima - Date.now() - 2 * MINUTO);
 	await volta(MINUTO);
-	igual(textos('central').length, q, 'antes da hora, não audita');
+	igual(gerais().length, q, 'antes da hora, não audita');
 	await volta(MINUTO + 30_000);
-	igual([textos('central').length, D.verDados(G.id).proxima], [q + 1, proxima + HORA], 'na hora, audita sozinho, e o minuto não escorrega');
+	igual([gerais().length, D.verDados(G.id).proxima], [q + 1, proxima + HORA], 'na hora, audita sozinho, e o minuto não escorrega');
 	for (let k = 0; k < 125; k++) await volta(MINUTO);
-	igual(textos('central').length, q + 3, 'em mais 125 minutos, mais duas');
+	igual(gerais().length, q + 3, 'em mais 125 minutos, mais duas');
 	const guardado = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR!, 'dados.json'), 'utf8'));
 	ok(JSON.stringify(guardado).includes(String(D.verDados(G.id).proxima)), 'a hora da próxima está no disco: reiniciar não a perde');
 	andar(5 * HORA);
 	M.esquecerMemoria();
-	q = textos('central').length;
+	q = gerais().length;
 	await volta();
-	igual([textos('central').length, D.verDados(G.id).proxima - Date.now() > 58 * MINUTO], [q + 1, true], 'ficou desligado e perdeu a hora: audita ao voltar, uma vez só');
-	ok(daChave('site:silencio')[0] && /SEM AUDITORIA RECENTE|FALHA/.test(textos('central').at(-1)!) && !/TODOS OS SISTEMAS/.test(textos('central').at(-1)!), 'o site parou de mandar auditorias: avisa e não diz que está tudo certo');
-	igual([L.auditoriaRecente({ em: Date.now() - 3 * HORA }), L.auditoriaRecente({ em: Date.now() - 2 * HORA })], [false, true], 'uma auditoria do site vale por duas horas');
-	fila().push(aviso('AUDITORIA', { auditoria: { em: iso(), proxima_em: null, paginas: 14, funcionalidades: 32, problemas: 0 } }));
+	igual([gerais().length, D.verDados(G.id).proxima - Date.now() > 58 * MINUTO], [q + 1, true], 'ficou desligado e perdeu a hora: audita ao voltar, uma vez só');
+	ok(daChave('site:silencio')[0] && /SEM AUDITORIA RECENTE|FALHA/.test(gerais().at(-1)!) && !/TODOS OS SISTEMAS/.test(gerais().at(-1)!), 'o site parou de mandar auditorias: avisa e não diz que está tudo certo');
+	igual([L.auditoriaRecente({ em: Date.now() - 91 * MINUTO }), L.auditoriaRecente({ em: Date.now() - 89 * MINUTO })], [false, true], 'uma auditoria do site vale por 90 minutos');
+	igual(textos('site').filter((t) => /Olho de Deus do site parou/.test(t)).length, 1, 'avisa uma vez só que o monitor do site parou');
+	fila().push(auditoria());
 	await volta(); await volta(); await volta();
 	igual(abertas().map((o: any) => o.chave), [], 'e isso passa quando ela volta');
+	igual(textos('restaurados').filter((t) => /Olho de Deus do site parou/.test(t)).length, 1, 'com um aviso só da volta');
+	andar(80 * MINUTO);
+	site.auditadoEm = iso();
+	await volta(6 * MINUTO); await volta(6 * MINUTO); await volta();
+	igual(daChave('site:silencio').filter((o: any) => !o.resolvida).length, 0, 'a saúde do site também diz quando foi a última auditoria');
+	site.auditadoEm = null;
+	fila().push(auditoria());
+	await volta();
 
 	// ---------- Comandos e botões ----------
 	x = await cl(G, 'botao', 'painel:inicio', chefe, { recusa: new Error('estourou aqui'), comErro: true });
@@ -307,7 +439,7 @@ conferir('olho de deus', async () => {
 	ok(/\/painel/.test(semComando?.problema), 'um comando que sumiu do Discord é percebido', semComando);
 	noDiscord = erroDoDiscord(0, 500);
 	await cl(G, 'botao', 'odd:auditar', chefe);
-	ok(!daChave('comandos')[0].resolvida && /Não consegui conferir/.test(textos('central').at(-1)!), 'sem resposta do Discord, diz que não conferiu e não dá como resolvido');
+	ok(!daChave('comandos')[0].resolvida && /Não consegui conferir/.test(gerais().at(-1)!), 'sem resposta do Discord, diz que não conferiu e não dá como resolvido');
 	noDiscord = I.inventario.comandos().filter((c: string) => c !== 'painel');
 	igual(registros, 0, 'e não registra de novo sem autorização');
 	x = await cl(G, 'botao', `odd:corrigir:${semComando.id}`, chefe);
@@ -326,7 +458,7 @@ conferir('olho de deus', async () => {
 	noDiscord = I.inventario.comandos();
 	await cl(G, 'botao', 'odd:auditar', chefe);
 	ok(/deixou de escutar: messageCreate/.test(daChave('eventos')[0]?.problema), 'um evento sem ninguém ouvindo');
-	ok(/Entrou no monitoramento:\*\* Comando \/novidade/.test(textos('central').at(-1)!), 'um comando novo entra sozinho no monitoramento');
+	ok(/Entrou no monitoramento:\*\* Comando \/novidade/.test(gerais().at(-1)!), 'um comando novo entra sozinho no monitoramento');
 	I.declararInventario({ comandos: nomesDeAntes });
 	ouvintes.messageCreate = 1;
 	await cl(G, 'botao', 'odd:auditar', chefe);
@@ -413,7 +545,7 @@ conferir('olho de deus', async () => {
 	for (const o of abertas()) D.resolver(G.id, o.id, 'teste');
 	await volta(); await volta(); await volta();
 	q = textos('site').length;
-	for (let k = 0; k < 23; k++) fila().push(problema(`p_muitos_${k}`, { gravidade: 'BAIXO' }));
+	for (let k = 0; k < 23; k++) fila().push(problema(`p_muitos_${k}`, { gravidade: 'baixo' }));
 	await volta();
 	const naPrimeira = textos('site').length - q;
 	await volta(); await volta();
@@ -440,7 +572,7 @@ conferir('olho de deus', async () => {
 	C.iniciarOlho(client);
 	C.pararOlho();
 	igual(JSON.parse(fs.readFileSync(sinal, 'utf8')).desligando, true, 'desligar deixa anotado que foi de propósito');
-	site.semFila = 'olho-de-deus';
+	site.semFila = 'olho';
 	await volta(HORA);
 	ok(L.estadoDoSite().semRota && /o site ainda não manda os avisos/.test((await cl(G, 'botao', 'odd:inicio', chefe)).texto) && !daChave('site:comunicacao').some((o: any) => !o.resolvida), 'site sem estas rotas: diz isso, e não é uma falha');
 	await cl(G, 'botao', 'odd:ligar', chefe);

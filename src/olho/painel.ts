@@ -1,4 +1,4 @@
-import { ButtonStyle, ChannelSelectMenuBuilder, ChannelType, type Guild } from 'discord.js';
+import { ButtonStyle, ChannelSelectMenuBuilder, ChannelType, RoleSelectMenuBuilder, type Guild } from 'discord.js';
 import type { GuildMember } from 'discord.js';
 import { icone } from '../emojis';
 import { ID_LOG } from '../logs/ids';
@@ -8,17 +8,19 @@ import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { podeUsar } from '../permissoes';
 import { modulosDeclarados } from '../registro/registro';
 import { tarefasLigadas } from '../util/acompanhar';
+import { problemaDaMencao } from '../util/canais';
 import { bom, caber, emPartes, plural, ruim, segundos, voltarPara } from '../util/texto';
 import { FLAGS_PAINEL_NOVO, botao, canalDeTexto, container, encurtar, linha, lista, mostrar, opcao, painel, painelConfirmar, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
 import { explicarErro, formatarDuracao } from '../util/validacao';
-import { CANAIS, canaisFaltando, mandarAosCanais, mandarJa, problemaDoDestino, rodadaDoOlho } from './canal';
+import { mandarAosCanais, rodadaDoOlho } from './canal';
 import { DESTINOS, abertas, lerConfig, mudarConfig, mudarDados, ocorrenciaDe, resolver, resolvidas, servidorDaCentral, verDados, type Destino, type Ocorrencia } from './dados';
+import { CANAIS, canaisFaltando, mandarJa, problemaDoDestino } from './destinos';
 import { ID_ODD } from './ids';
 import { integracoes, integracoesUsadas } from './integracoes';
 import { inventario } from './inventario';
-import { NOME_DA_GRAVIDADE, dataEHora, duracao, situacaoDe, situacaoGeral } from './mensagens';
+import { BOLA, NOME_DA_GRAVIDADE, dataEHora, duracao, situacaoDe, situacaoGeral } from './mensagens';
 import { auditar, auditoriaRodando, baterPonto, corrigir } from './motor';
-import { buscarJa, situacaoDoSite } from './site';
+import { buscarJa, encerrarDoSite, situacaoDoSite } from './site';
 
 /** Olho de Deus (/painel → Configurações → Olho de Deus): a central que vigia o bot e recebe os avisos do site. */
 
@@ -29,7 +31,6 @@ export function resumoDoOlho(guildId: string): string {
 }
 
 const quando = (em: number) => `<t:${segundos(em)}:R>`;
-const CORES = { critico: '🔴', alto: '🟠', medio: '🟡', baixo: '🔵' } as const;
 
 export function painelOlho(member: GuildMember, aviso?: string): Painel {
 	const { guild } = member;
@@ -62,6 +63,7 @@ export function painelOlho(member: GuildMember, aviso?: string): Painel {
 				botao(`${ID_ODD.lista}:abertas:0`, 'Ocorrências', { emoji: icone('logs') }),
 				botao(`${ID_ODD.sistemas}:0`, 'Sistemas', { emoji: icone('olho') }),
 				botao(ID_ODD.canais, 'Canais', { emoji: icone('canal') }),
+				botao(ID_ODD.avisos, 'Avisos', { emoji: icone('notificar') }),
 				botao(ID_ODD.recuperar, `Recuperação: ${c.recuperar ? 'desligar' : 'ligar'}`, { emoji: icone('automacao') }),
 			),
 		]),
@@ -82,7 +84,7 @@ function painelLista(guild: Guild, quais: 'abertas' | 'resolvidas', pagina: numb
 	const paginas = emPartes(todas, POR_PAGINA);
 	const p = Math.min(Math.max(pagina, 0), Math.max(paginas.length - 1, 0));
 	const desta = paginas[p] ?? [];
-	const linhas = desta.map((o) => `${o.resolvida ? '🟢' : CORES[o.gravidade]} **${o.id}** · ${o.origem === 'site' ? 'Site' : 'Bot'} · ${trecho(o.area, 60)}\n-# ${trecho(o.problema, 160)}\n-# ${o.resolvida ? `Resolvida ${quando(o.resolvida.em)}` : `Desde ${quando(o.abertaEm)}`} · ${plural(o.vezes, 'vez', 'vezes')}${o.piorando && !o.resolvida ? ' · piorando' : ''}`);
+	const linhas = desta.map((o) => `${o.resolvida ? '🟢' : BOLA[o.gravidade]} **${o.id}** · ${o.origem === 'site' ? 'Site' : 'Bot'} · ${trecho(o.area, 60)}\n-# ${trecho(o.problema, 160)}\n-# ${o.resolvida ? `Resolvida ${quando(o.resolvida.em)}` : `Desde ${quando(o.abertaEm)}`} · ${plural(o.vezes, 'vez', 'vezes')}${o.piorando && !o.resolvida ? ' · piorando' : ''}`);
 	return painel(
 		container([
 			texto([`## ${icone('logs')} Ocorrências ${quais}`, `-# ${todas.length ? `${plural(todas.length, 'ocorrência', 'ocorrências')}${paginas.length > 1 ? ` · página ${p + 1} de ${paginas.length}` : ''}` : quais === 'abertas' ? 'Nenhum problema aberto agora.' : 'Nada foi resolvido nos últimos 30 dias.'}`].join('\n')),
@@ -105,6 +107,8 @@ function painelOcorrencia(o: Readonly<Ocorrencia>, { noPainel }: { noPainel: boo
 		...(o.vezes > 1 ? [[o.ultimaEm, 'última vez que aconteceu'] as [number, string]] : []),
 		...(o.resolvida ? [[o.resolvida.em, `resolvida: ${escrito(o.resolvida.como, 200)}`] as [number, string]] : []),
 	];
+	// O texto do site é dado: sai sem formatação. O meu usa negrito
+	const deFora = (t: string) => (o.doSite ? escrito(t, 400) : t);
 	const horas = Object.entries(o.horas).sort(([a], [b]) => Number(b) - Number(a)).slice(0, 6).map(([h, n]) => `${dataEHora(Number(h) * 3_600_000).slice(-5)}: ${n}`);
 	const link = (d: Destino) => (o.mensagens[d] ? `[${CANAIS[d].nome}](https://discord.com/channels/${servidorDaCentral()}/${o.mensagens[d]!.canalId}/${o.mensagens[d]!.id})` : null);
 	const links = DESTINOS.flatMap((d) => link(d) ?? []);
@@ -113,18 +117,18 @@ function painelOcorrencia(o: Readonly<Ocorrencia>, { noPainel }: { noPainel: boo
 			texto(
 				caber(
 					[
-						`## ${o.resolvida ? '🟢' : CORES[o.gravidade]} ${o.id}`,
+						`## ${o.resolvida ? '🟢' : BOLA[o.gravidade]} ${o.id}`,
 						`**${escrito(o.area, 100)}** · ${o.origem === 'site' ? 'Site' : 'Bot'} · gravidade ${NOME_DA_GRAVIDADE[o.gravidade].toLowerCase()}`,
 						escrito(o.problema, 500),
 						'### Histórico',
 						...marcos.sort(([a], [b]) => a - b).map(([em, t]) => `• ${dataEHora(em)}: ${t}`),
 						`• Total: ${plural(o.vezes, 'vez', 'vezes')}${o.voltou ? `; voltou ${plural(o.voltou, 'vez', 'vezes')} depois de resolvida` : ''}${o.piorando && !o.resolvida ? '; **piorando**' : ''}`,
-						...(o.tipo === 'evento' && horas.length ? [`• Por hora (de Brasília): ${horas.join(' · ')}`] : []),
+						...(o.tipo === 'evento' && !o.doSite && horas.length ? [`• Por hora (de Brasília): ${horas.join(' · ')}`] : []),
 						...(o.resolvida ? [`• Tempo parado: ${o.resolvida.parado === null ? 'não dá para medir neste caso' : duracao(o.resolvida.parado)}`] : []),
 						'### Possível causa',
-						...o.causas.map((x) => `• ${x}`),
+						...o.causas.map((x) => `• ${deFora(x)}`),
 						'### O que fazer',
-						...o.solucoes.map((x) => `• ${x}`),
+						...o.solucoes.map((x) => `• ${deFora(x)}`),
 						...(o.evidencias.length ? ['### Evidência', ...o.evidencias.map((x) => `• ${escrito(x, 300)}`)] : []),
 						...(links.length ? [`-# Mensagens: ${links.join(' · ')}`] : []),
 					],
@@ -205,6 +209,35 @@ function painelCanais(guild: Guild, aviso?: string): Painel {
 	);
 }
 
+// ---------- Avisos ----------
+
+function painelAvisos(guild: Guild, aviso?: string): Painel {
+	const c = lerConfig(guild.id);
+	const menu = new RoleSelectMenuBuilder().setCustomId(ID_ODD.cargo).setPlaceholder('Ninguém é marcado').setMinValues(0).setMaxValues(1);
+	if (c.cargo && guild.roles.cache.has(c.cargo)) menu.setDefaultRoles(c.cargo);
+	const problema = problemaDaMencao(guild, c.cargo, c.canais.criticos);
+	return painel(
+		container([
+			texto([`## ${icone('notificar')} Avisos do Olho de Deus`, '-# Vale para os problemas do bot e do site. Relatórios e recuperações nunca marcam ninguém.', ...(aviso ? [aviso] : [])].join('\n')),
+			separador(),
+			texto(`**Cargo marcado** · ${c.mencionar === 'alto' ? 'nos problemas críticos e altos' : 'só nos problemas críticos'}${problema ? `\n-# ${icone('aviso')} ${problema}.` : ''}`),
+			linha(menu),
+			linha(botao(ID_ODD.mencionar, c.mencionar === 'alto' ? 'Marcar só nos críticos' : 'Marcar também nos altos', { emoji: icone('notificar') })),
+			separador(),
+			texto(`**Relatórios das auditorias** · ${c.relatorios ? 'ligados' : 'desligados: as auditorias continuam, e os avisos de problema também'}`),
+			linha(botao(ID_ODD.relatorios, c.relatorios ? 'Desligar os relatórios' : 'Ligar os relatórios', { emoji: icone(c.relatorios ? 'pausar' : 'ligar') })),
+		]),
+		linha(voltarPara(ID_ODD.inicio)),
+	);
+}
+
+/** Escolhe (ou tira) quem é marcado, por aqui ou por Configurações → Cargos. */
+export function definirCargo(guild: Guild, id: string | null): string {
+	if (id === guild.id) return ruim('não marco @everyone: escolha um cargo da equipe');
+	mudarConfig(guild.id, (c) => void (c.cargo = id));
+	return bom(id ? `Marco <@&${id}> nos problemas graves.` : 'Não marco mais ninguém.');
+}
+
 /** Escolhe (ou tira) um canal, por aqui ou por Configurações → Canais. */
 export function definirCanal(guild: Guild, d: Destino, id: string | null): string {
 	mudarConfig(guild.id, (c) => {
@@ -280,7 +313,7 @@ async function tratarOcorrencia(i: Interacao, acao: string, id: string): Promise
 			await responder(
 				painelConfirmar({
 					titulo: corrigindo ? 'Autorizar a correção?' : 'Marcar como resolvida?',
-					linhas: [`**${o.id}** · ${trecho(o.area, 80)}`, corrigindo ? O_QUE_FAZ[o.correcao!.tipo] : o.tipo === 'estado' ? 'Se o problema continuar, abro de novo na próxima conferência.' : 'Se voltar a acontecer, abro de novo.'],
+					linhas: [`**${o.id}** · ${trecho(o.area, 80)}`, corrigindo ? O_QUE_FAZ[o.correcao!.tipo] : o.doSite ? 'Quem confere este problema é o site. Isto encerra só aqui: ele volta a aparecer se o site avisar de novo.' : o.tipo === 'estado' ? 'Se o problema continuar, abro de novo na próxima conferência.' : 'Se voltar a acontecer, abro de novo.'],
 					sim: { id: `${corrigindo ? ID_ODD.corrigirSim : ID_ODD.resolverSim}:${o.id}`, rotulo: corrigindo ? 'Autorizar' : 'Marcar', estilo: corrigindo ? ButtonStyle.Primary : ButtonStyle.Success, emoji: icone('sucesso') },
 					nao: { id: ID_ODD.cancelar, rotulo: 'Cancelar' },
 					emoji: icone('aviso'),
@@ -290,7 +323,8 @@ async function tratarOcorrencia(i: Interacao, acao: string, id: string): Promise
 	} else if (acao === ID_ODD.resolverSim) {
 		await mostrar(i, recado(o ? bom(`Marquei ${o.id} como resolvida.`) : ruim(SUMIU)));
 		if (o && !o.resolvida) {
-			resolver(i.guild.id, id, `marcada como resolvida por ${i.user.username}`, { medir: o.tipo === 'estado' });
+			if (o.doSite) encerrarDoSite(i.guild.id, o, i.user.username);
+			else resolver(i.guild.id, id, `marcada como resolvida por ${i.user.username}`, { medir: o.tipo === 'estado' });
 			void registrarEvento(i.guild, 'olho.correcoes', { por: i.user.id, cor: COR_DO_LOG.bom, linhas: [['Ocorrência', o.id], ['O que fez', 'marcou como resolvida']] });
 			void mandarAosCanais(i.guild);
 		}
@@ -355,6 +389,23 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 		case ID_ODD.canal:
 			if (i.isChannelSelectMenu() && (DESTINOS as readonly string[]).includes(a)) await mostrar(i, painelCanais(i.guild, definirCanal(i.guild, a as Destino, i.values[0] ?? null)));
 			break;
+		case ID_ODD.avisos:
+			await mostrar(i, painelAvisos(i.guild));
+			break;
+		case ID_ODD.cargo:
+			if (i.isRoleSelectMenu()) await mostrar(i, painelAvisos(i.guild, definirCargo(i.guild, i.values[0] ?? null)));
+			break;
+		case ID_ODD.mencionar: {
+			const c = mudarConfig(i.guild.id, (x) => void (x.mencionar = x.mencionar === 'alto' ? 'critico' : 'alto'));
+			await mostrar(i, painelAvisos(i.guild, bom(c.mencionar === 'alto' ? 'Marco nos críticos e nos altos.' : 'Marco só nos críticos.')));
+			break;
+		}
+		case ID_ODD.relatorios: {
+			const c = mudarConfig(i.guild.id, (x) => void (x.relatorios = !x.relatorios));
+			registrarAjuste(i, `relatórios das auditorias ${c.relatorios ? 'ligados' : 'desligados'}`, c.relatorios);
+			await mostrar(i, painelAvisos(i.guild, bom(c.relatorios ? 'Liguei os relatórios.' : 'Desliguei os relatórios. Os avisos de problema continuam.')));
+			break;
+		}
 		case ID_ODD.criarCanais:
 			await i.deferUpdate();
 			await mostrar(i, painelCanais(i.guild, await criarOsQueFaltam(i).then(() => bom('Os cinco canais estão prontos.'), (e: unknown) => ruim(`não consegui criar os canais: ${explicarErro(e)}`))));

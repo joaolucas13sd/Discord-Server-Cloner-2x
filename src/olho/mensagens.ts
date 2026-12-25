@@ -11,7 +11,8 @@ import { auditoriaRecente } from './site';
 
 export const NOME_DA_GRAVIDADE: Record<Gravidade, string> = { critico: 'CRÍTICO', alto: 'ALTO', medio: 'MÉDIO', baixo: 'BAIXO' };
 export const COR_DA_GRAVIDADE: Record<Gravidade, number> = { critico: 0xed4245, alto: 0xe67e22, medio: 0xfee75c, baixo: 0x5865f2 };
-const VERDE = 0x57f287;
+export const BOLA: Record<Gravidade, string> = { critico: '🔴', alto: '🟠', medio: '🟡', baixo: '🔵' };
+export const VERDE = 0x57f287;
 /** Uma linha em branco com risco, como no modelo. */
 const RISCO = '━━━━━━━━━━━━━━━━━━━━';
 
@@ -24,7 +25,7 @@ const caberNaMensagem = (itens: string[]): string => {
 	const t = itens.join('\n');
 	return t.length <= 3900 ? t : `${t.slice(0, 3700)}…\n${itens.at(-1)}`;
 };
-const mensagem = (itens: string[], cor: number, botoes: ButtonBuilder[] = []): MessageCreateOptions => ({
+export const mensagem = (itens: string[], cor: number, botoes: ButtonBuilder[] = []): MessageCreateOptions => ({
 	flags: MessageFlags.IsComponentsV2,
 	allowedMentions: { parse: [] },
 	components: [container([texto(caberNaMensagem(itens)), ...(botoes.length ? [separador(), linha(...botoes)] : [])], cor)],
@@ -104,7 +105,9 @@ export function situacaoDe(problemas: readonly Readonly<Ocorrencia>[]): { bola: 
 export const situacaoGeral = (problemas: readonly Readonly<Ocorrencia>[], site: AuditoriaDoSite | null): string => {
 	const s = situacaoDe(problemas);
 	if (problemas.length) return `${s.bola} ${{ '🔴': 'FALHA CRÍTICA EM ANDAMENTO', '🟠': 'HÁ SISTEMAS COM FALHA', '🟡': 'OPERACIONAL, COM PONTOS DE ATENÇÃO' }[s.bola]}`;
-	return auditoriaRecente(site) ? '🟢 TODOS OS SISTEMAS OPERACIONAIS' : '🟢 BOT OPERACIONAL · ⚪ SITE SEM AUDITORIA RECENTE';
+	if (!auditoriaRecente(site)) return '🟢 BOT OPERACIONAL · ⚪ SITE SEM AUDITORIA RECENTE';
+	// Uma auditoria pela metade, bloqueada ou com ressalvas não prova que está tudo certo
+	return site!.situacao === 'ok' && site!.completa && !site!.bloqueado ? '🟢 TODOS OS SISTEMAS OPERACIONAIS' : '🟢 BOT OPERACIONAL · 🟡 AUDITORIA DO SITE COM RESSALVAS';
 };
 
 export const marcaDoRelatorio = (a: Auditoria) => `Auditoria ${new Date(a.em).toISOString()}`;
@@ -134,8 +137,8 @@ export function mensagemDoRelatorio(a: Auditoria, problemas: readonly Readonly<O
 						`**Status:** ${recente || doSite.length ? `${s.bola} ${s.texto}` : '⚪ Sem auditoria recente'}`,
 						`**Páginas verificadas:** ${conta(site.paginas, '')}`,
 						`**Funcionalidades verificadas:** ${conta(site.funcionalidades, '')}`,
-						`**Problemas encontrados:** ${doSite.length || conta(site.problemas, '')}`,
-						`-# Última auditoria do site: ${dataEHora(site.em)}`,
+						`**Problemas encontrados:** ${doSite.length || conta(site.problemas.total, '')}`,
+						`-# Última auditoria do site: ${dataEHora(site.em)}${site.completa ? '' : ' (incompleta)'}${site.bloqueado ? ' · a loja está bloqueando o monitor' : ''}`,
 					]
 				: ['**Status:** ⚪ Nenhuma auditoria recebida', `-# ${situacaoDoSite}`]),
 			'',
