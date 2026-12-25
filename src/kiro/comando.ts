@@ -5,7 +5,7 @@ import { podeUsar } from '../permissoes';
 import { ruim } from '../util/texto';
 import { FLAGS_PAINEL_NOVO, container, painel, texto } from '../util/ui';
 import { atenderInteracao, formularioDaPergunta } from './conversa';
-import { kiroLigado, nomeDoKiro } from './dados';
+import { kiroLigado, nomeDoKiro, verKiro } from './dados';
 import { porQueParou } from './painel';
 
 /** /kiro: a conversa particular com a IA. Qualquer pessoa usa; o que ela pode pedir depende do nível dela. */
@@ -23,8 +23,8 @@ export async function executar(i: ChatInputCommandInteraction<'cached'>) {
 	const nome = nomeDoKiro(i.guildId);
 	const avisar = (t: string) => i.reply({ ...painel(container([texto(t)])), flags: FLAGS_PAINEL_NOVO });
 	if (!kiroLigado(i.guildId)) {
-		const motivo = podeUsar(i.member, 'kiro', i.memberPermissions) ? `: ${porQueParou(i.guildId).join(' · ')}. Veja em **/painel → Kiro**` : ' neste servidor agora. Se precisar de ajuda, abra um ticket';
-		return avisar(`${icone('pausar')} ${nome} está desligado${motivo}.`);
+		if (!podeUsar(i.member, 'kiro', i.memberPermissions)) return avisar(`${icone('pausar')} ${nome} está desligado neste servidor agora. Se precisar de ajuda, abra um ticket.`);
+		return avisar(`${icone('pausar')} ${nome} está ${verKiro(i.guildId).ativo ? `parado: ${porQueParou(i.guildId).join(' · ')}. Veja` : 'desligado. Ligue'} em **/painel → Kiro**.`);
 	}
 	const pergunta = i.options.getString('pergunta')?.trim() ?? '';
 	const imagem = i.options.getAttachment('imagem');

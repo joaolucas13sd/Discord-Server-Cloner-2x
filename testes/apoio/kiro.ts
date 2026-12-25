@@ -166,7 +166,8 @@ export const ultimoPedido = () => ia.pedidos.at(-1)!;
 export const tudoParaAIa = () => JSON.stringify(ia.pedidos.map((p) => p.corpo.messages));
 async function groq(url: any, init: any = {}): Promise<Response> {
 	const u = String(url);
-	if (/\/models$/.test(u)) return json({ data: [{ id: 'openai/gpt-oss-120b', active: true }] });
+	// O que responde e o que vê imagens
+	if (/\/models$/.test(u)) return json({ data: [{ id: 'openai/gpt-oss-120b', active: true }, { id: 'qwen/qwen3.8-27b', active: true }] });
 	if (!u.startsWith('https://api.groq.com/')) return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), { headers: { 'content-type': 'image/png' } });
 	const corpo = JSON.parse(String(init.body));
 	const pedido: PedidoAIa = { sistema: String(corpo.messages[0]?.content ?? ''), falas: corpo.messages.slice(1), corpo };

@@ -1,9 +1,10 @@
 import { ChannelType, type Client, type Guild, type GuildMember } from 'discord.js';
 import { canalDoGrupo, definirCanalDoGrupo } from '../logs/dados';
-import { criarCanal, nomeSimples, visivelParaTodos } from '../painel/canais-automaticos';
+import { criarCanal, nomeSimples } from '../painel/canais-automaticos';
 import { moduloDeclarado, type CanalAutomatico } from '../registro/registro';
 import { explicarErro } from '../util/validacao';
 import { MODULO_KIRO, kiroLigado, mudarKiro, verKiro } from './dados';
+import { audienciaDe } from './niveis';
 import { ferramentasDeclaradas } from './registro';
 
 /** O canal onde fica registrado tudo o que o Kiro faz: privado, da administração. Preparo uma vez; depois, a equipe escolhe. */
@@ -13,9 +14,9 @@ export const CANAL_DO_KIRO: CanalAutomatico = { nome: 'logs-kiro', emoji: '🧠'
 /** O canal escolhido para os registros do Kiro (null = nenhum só dele). */
 export const canalDosRegistros = (guildId: string): string | null => canalDoGrupo(guildId, moduloDeclarado(MODULO_KIRO)!);
 
-/** Usa o canal privado que já tem esse nome, ou cria um. */
+/** Usa o canal que já tem esse nome, se só a administração vê (os registros contam o que cada um consultou), ou cria um. */
 export async function prepararCanal(guild: Guild, quem: GuildMember, motivo?: string): Promise<string> {
-	const pronto = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && nomeSimples(c.name) === nomeSimples(CANAL_DO_KIRO.nome) && !visivelParaTodos(guild, c));
+	const pronto = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && nomeSimples(c.name) === nomeSimples(CANAL_DO_KIRO.nome) && audienciaDe(c) <= 2);
 	const canal = pronto ?? (await criarCanal(CANAL_DO_KIRO, quem, quem.permissions, motivo));
 	definirCanalDoGrupo(guild, moduloDeclarado(MODULO_KIRO)!, canal.id);
 	mudarKiro(guild.id, (c) => void (c.canalCriado = true));

@@ -730,6 +730,11 @@ export function topico(g: any, pai: any, inicial: any, o: any) {
 
 
 /** A mensagem que o bot mandou (como o discord.js devolve). */
+// Não vem no índice do discord.js, mas é como ele lê cada mensagem
+const { createComponent } = require(path.join(path.dirname(require.resolve('discord.js')), 'util/Components.js'));
+/** Os componentes como o Discord devolve numa mensagem (e não como o bot monta). */
+const recebidos = (componentes: any[] = []): any[] => componentes.map((x) => createComponent(typeof x.toJSON === 'function' ? x.toJSON() : x));
+
 export function mensagemDoBot(c: any, p: any) {
 	const id = novoId();
 	const m: any = {
@@ -740,7 +745,7 @@ export function mensagemDoBot(c: any, p: any) {
 		guildId: c.guild.id,
 		content: p.content ?? '',
 		flags: new MessageFlagsBitField(p.flags ?? 0),
-		components: p.components ?? [],
+		components: recebidos(p.components),
 		embeds: [],
 		attachments: new Collection((p.files ?? []).map((f: any, k: number) => [String(k), { name: f.name, url: `https://cdn.discordapp.com/attachments/1/2/${f.name}`, size: 100, contentType: 'text/html' }])),
 		author: { id: BOT_ID, bot: true, username: 'botteste', displayName: 'BotTeste', displayAvatarURL: () => `https://cdn.discordapp.com/avatars/${BOT_ID}/bot.png` },
@@ -759,7 +764,7 @@ export function mensagemDoBot(c: any, p: any) {
 		},
 		edit: async (q: any) => {
 			m.p = { ...m.p, ...q };
-			if (q.components) m.components = q.components;
+			if (q.components) m.components = recebidos(q.components);
 			m.editada = (m.editada ?? 0) + 1;
 			return m;
 		},
