@@ -102,9 +102,10 @@ export function situacaoDe(problemas: readonly Readonly<Ocorrencia>[]): { bola: 
 	if (!pior) return { bola: '🟢', texto: 'Operacional' };
 	return { critico: { bola: '🔴', texto: 'Falha crítica' }, alto: { bola: '🟠', texto: 'Com falhas' }, medio: { bola: '🟡', texto: 'Operacional, com problemas' }, baixo: { bola: '🟡', texto: 'Operacional, com avisos' } }[pior];
 }
-export const situacaoGeral = (problemas: readonly Readonly<Ocorrencia>[], site: AuditoriaDoSite | null): string => {
+export const situacaoGeral = (problemas: readonly Readonly<Ocorrencia>[], site: AuditoriaDoSite | null, silenciados = 0): string => {
 	const s = situacaoDe(problemas);
 	if (problemas.length) return `${s.bola} ${{ '🔴': 'FALHA CRÍTICA EM ANDAMENTO', '🟠': 'HÁ SISTEMAS COM FALHA', '🟡': 'OPERACIONAL, COM PONTOS DE ATENÇÃO' }[s.bola]}`;
+	if (silenciados) return '🟡 OPERACIONAL, COM PROBLEMAS SILENCIADOS PELA EQUIPE';
 	if (!auditoriaRecente(site)) return '🟢 BOT OPERACIONAL · ⚪ SITE SEM AUDITORIA RECENTE';
 	// Uma auditoria pela metade, bloqueada ou com ressalvas não prova que está tudo certo
 	return site!.situacao === 'ok' && site!.completa && !site!.bloqueado ? '🟢 TODOS OS SISTEMAS OPERACIONAIS' : '🟢 BOT OPERACIONAL · 🟡 AUDITORIA DO SITE COM RESSALVAS';
@@ -120,7 +121,7 @@ export interface Recursos {
 }
 const conta = (n: number | null, um: string) => (n === null ? 'o site não informou' : `${n}${um}`);
 
-export function mensagemDoRelatorio(a: Auditoria, problemas: readonly Readonly<Ocorrencia>[], site: AuditoriaDoSite | null, situacaoDoSite: string, proxima: number | null, r: Recursos): MessageCreateOptions {
+export function mensagemDoRelatorio(a: Auditoria, problemas: readonly Readonly<Ocorrencia>[], site: AuditoriaDoSite | null, situacaoDoSite: string, proxima: number | null, r: Recursos, silenciados: readonly Readonly<Ocorrencia>[] = []): MessageCreateOptions {
 	const [doSite, doBot] = [problemas.filter((o) => o.origem === 'site'), problemas.filter((o) => o.origem === 'bot')];
 	const s = situacaoDe(doSite);
 	const b = situacaoDe(doBot);
@@ -153,13 +154,14 @@ export function mensagemDoRelatorio(a: Auditoria, problemas: readonly Readonly<O
 			`**Recursos:** ${r.memoriaMB} MB de memória${r.limiteMB ? ` de ${r.limiteMB} MB` : ''}${r.ping === null ? '' : ` · latência ${r.ping} ms`}${r.resposta === null ? '' : ` · API do Discord ${r.resposta} ms em média`}`,
 			`**Problemas encontrados:** ${doBot.length}`,
 			...(principais.length ? ['', '**Problemas abertos**', ...principais, ...(problemas.length > 8 ? [`-# …e mais ${problemas.length - 8}. Veja todos no painel.`] : [])] : []),
+			...(silenciados.length ? ['', `🔕 **Marcados como resolvidos, mas continuam:** ${silenciados.slice(0, 8).map((o) => `${o.id} (${escrito(o.area, 60)})`).join(', ')}`] : []),
 			...(a.novos.length ? ['', `🆕 **Entrou no monitoramento:** ${escrito(a.novos.join(', '), 300)}`] : []),
 			...(a.sairam.length ? [`➖ **Saiu do bot:** ${escrito(a.sairam.join(', '), 300)}`] : []),
 			...(a.semConferir.length ? [`⚠️ **Não consegui conferir:** ${escrito(a.semConferir.join(', '), 300)}`] : []),
 			RISCO,
 			`**Última auditoria:** ${dataEHora(a.em)}`,
 			`**Próxima auditoria:** ${proxima ? dataEHora(proxima) : 'não marcada'}`,
-			`**Status geral:** ${situacaoGeral(problemas, site)}`,
+			`**Status geral:** ${situacaoGeral(problemas, site, silenciados.length)}`,
 			'-# Não executo comandos nem mando mensagens de teste: o uso real e os erros de verdade mostram se eles funcionam.',
 			`-# ${marcaDoRelatorio(a)} · horário de Brasília`,
 		],

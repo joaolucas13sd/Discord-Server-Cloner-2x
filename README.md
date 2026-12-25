@@ -235,6 +235,7 @@ O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
 - **O tempo todo:** a conexão com o Discord, o disco onde ficam os dados, os serviços e as tarefas que rodam sozinhos, as APIs de fora, os comandos, botões e menus que dão erro ou demoram, os erros do console, a memória e o processador. A cada 5 minutos, os canais, cargos e permissões de cada módulo.
 - **A cada 60 minutos:** tudo isso de novo, os comandos registrados no Discord, os eventos que o bot escuta e um teste de gravação no disco. Módulos e comandos novos entram sozinhos. Nada disso manda mensagem a clientes nem muda dados.
 - **Sem repetir:** um problema que volta soma na mesma ocorrência (`OLHO-0001`), e a mensagem dela é atualizada. Se ele acontece cada vez mais, aparece como piorando.
+- **Marcar como resolvida:** vale por 24 horas, mesmo que o problema continue. Ele só volta aos canais se piorar, ou se passar e acontecer de novo depois de mais de 1 hora. Enquanto isso, aparece no painel e no relatório como marcado, mas ainda acontecendo.
 - **Causa e solução:** saem do erro que aconteceu. Quando ele não basta para saber, o alerta diz isso.
 - **Recuperação automática:** liga de novo um serviço que falhou (até 5 vezes) ou uma tarefa que parou (até 2). Registrar os comandos de novo e reiniciar o bot só com a autorização da equipe, pelo botão da ocorrência. Dados, configurações e código nunca são alterados.
 - **Dados:** e-mails, telefones, CPF, IDs, tokens e links com chave são apagados antes de guardar e de mostrar.

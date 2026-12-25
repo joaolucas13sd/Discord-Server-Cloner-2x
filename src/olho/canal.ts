@@ -4,8 +4,9 @@ import { repetir } from '../util/acompanhar';
 import { falhaPassageira, servidorPronto, sumiu } from '../util/discord';
 import { FLAGS_PAINEL, canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { abertas, lerConfig, mudarDados, mudarOcorrencia, ocorrenciaDe, resolvidas, servidorDaCentral, verDados, type Destino, type Ocorrencia } from './dados';
+import { abertas, lerConfig, mudarDados, mudarOcorrencia, ocorrenciaDe, resolvidas, servidorDaCentral, silenciadas, verDados, type Destino, type Ocorrencia } from './dados';
 import { comMencao, mandarJa, mandarUmaVez, noCanal } from './destinos';
+import { memoriaEmUso } from './memoria';
 import { limiteDeMemoria, medirAtraso, pararDeMedir } from './verificacoes';
 import { marcaDo, marcaDoRelatorio, mensagemDaVolta, mensagemDoProblema, mensagemDoRelatorio, type Recursos } from './mensagens';
 import { baterPonto, conferirAVolta, esquecerMemoria, receberSinal, vigiar } from './motor';
@@ -66,7 +67,7 @@ function recursos(client: Client): Recursos {
 	const d = enderecosUsados().find((e) => e.host === 'discord.com');
 	const limite = limiteDeMemoria();
 	const mb = (n: number) => Math.round(n / 1024 / 1024);
-	return { memoriaMB: mb(process.memoryUsage.rss()), limiteMB: limite && mb(limite), ping: client.ws.ping > 0 ? Math.round(client.ws.ping) : null, resposta: d?.respostas ? Math.round(d.tempo / d.respostas) : null };
+	return { memoriaMB: mb(memoriaEmUso()), limiteMB: limite && mb(limite), ping: client.ws.ping > 0 ? Math.round(client.ws.ping) : null, resposta: d?.respostas ? Math.round(d.tempo / d.respostas) : null };
 }
 
 async function esvaziar(guild: Guild): Promise<void> {
@@ -100,7 +101,7 @@ async function esvaziar(guild: Guild): Promise<void> {
 		const marca = marcaDoRelatorio(auditoria);
 		const jaComecei = !!relatorio.desde;
 		if (!jaComecei) mudarDados(guild.id, (d) => void (d.relatorio && (d.relatorio.desde = Date.now())), { logo: true });
-		await mandarUmaVez(canal, 'central', mensagemDoRelatorio(auditoria, abertas(guild.id), site, situacaoDoSite(guild.id).texto, proxima, recursos(guild.client)), marca, jaComecei);
+		await mandarUmaVez(canal, 'central', mensagemDoRelatorio(auditoria, abertas(guild.id), site, situacaoDoSite(guild.id).texto, proxima, recursos(guild.client), silenciadas(guild.id)), marca, jaComecei);
 	});
 	if (saiu) mudarDados(guild.id, (d) => void (d.relatorio?.em === relatorio.em && (d.relatorio = null)), { logo: true });
 }

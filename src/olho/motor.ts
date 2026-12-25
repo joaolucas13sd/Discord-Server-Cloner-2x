@@ -5,7 +5,7 @@ import { conectado } from '../conexao';
 import { tarefasLigadas } from '../util/acompanhar';
 import { esperaDaTentativa } from '../util/discord';
 import { explicarErro } from '../util/validacao';
-import { abertas, anotarProblema, atualizarProblema, lerConfig, mudarDados, mudarOcorrencia, ocorrenciaDe, resolver, servidorDaCentral, verDados, type Achado, type Auditoria, type Gravidade, type Ocorrencia } from './dados';
+import { abertas, anotarProblema, atualizarProblema, lerConfig, mudarDados, mudarOcorrencia, ocorrenciaDe, resolver, servidorDaCentral, silenciado, verDados, type Achado, type Auditoria, type Gravidade, type Ocorrencia } from './dados';
 import { diagnosticarErro, evidenciasDe } from './diagnostico';
 import { integracoes, integracoesUsadas } from './integracoes';
 import { inventario } from './inventario';
@@ -115,6 +115,7 @@ export function conciliar(guildId: string, grupo: Grupo, achados: Achado[], agor
 			atualizarProblema(guildId, aberta.id, a);
 			continue;
 		}
+		if (silenciado(guildId, a, grupo, agora)) continue;
 		let em = agora;
 		if (precisaConfirmar(a.chave)) {
 			const desde = suspeitas.get(a.chave);

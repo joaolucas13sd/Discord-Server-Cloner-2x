@@ -112,6 +112,8 @@ export interface Ocorrencia extends Omit<Achado, 'evidencia'> {
 	/** Quantas vezes voltou depois de resolvida. */
 	voltou: number;
 	resolvida: { em: number; como: string; /** Quanto ficou fora do ar (ms); null = não dá para medir. */ parado: number | null } | null;
+	/** A equipe marcou como resolvida: enquanto for o mesmo problema, não aviso de novo. `visto` = a última vez que ele apareceu. */
+	silencio?: { ate: number; visto: number };
 	/** O que tentei fazer sozinho. */
 	recuperacoes: { em: number; oQue: string; certo: boolean }[];
 	/** A mensagem em cada canal. */
@@ -244,7 +246,7 @@ export function anotarProblema(guildId: string, a: Achado, { em = Date.now(), ve
 		const antes = existente.gravidade;
 		// Uma piora já anotada não é desfeita por um aviso igual ao primeiro
 		Object.assign(existente, achado, { gravidade: existente.resolvida ? a.gravidade : maisGrave(antes, a.gravidade) });
-		if (existente.resolvida) Object.assign(existente, { resolvida: null, voltou: existente.voltou + 1, abertaEm: em, mensagens: {}, mandando: {}, recuperacoes: [], piorando: false });
+		if (existente.resolvida) Object.assign(existente, { resolvida: null, silencio: undefined, voltou: existente.voltou + 1, abertaEm: em, mensagens: {}, mandando: {}, recuperacoes: [], piorando: false });
 		existente.vezes += vezes;
 		existente.ultimaEm = Math.max(existente.ultimaEm, em);
 		existente.horas[hora] = (existente.horas[hora] ?? 0) + vezes;
@@ -270,10 +272,31 @@ export function atualizarProblema(guildId: string, id: string, a: Achado) {
 	mudarOcorrencia(guildId, id, (x) => void Object.assign(x, { problema: a.problema, gravidade: a.gravidade, evidencias: a.evidencias, causas: a.causas, solucoes: a.solucoes, ultimaEm: Date.now(), mudou: x.mudou || importa }));
 }
 
-export function resolver(guildId: string, id: string, como: string, { em = Date.now(), medir = true } = {}) {
+/** Quanto dura o silêncio de "Marcar como resolvida". Se o problema continuar depois disso, aviso mais uma vez. */
+export const SILENCIO_DA_EQUIPE = DIA;
+/** Sumiu por mais tempo que isto e voltou: é outra vez, e merece um aviso. (A auditoria só confere de hora em hora.) */
+const sumiuPor = (grupo: string | undefined) => (grupo === 'auditoria' ? 3 * HORA : HORA);
+
+/** A equipe já marcou este mesmo problema como resolvido, e ele continua igual? */
+export function silenciado(guildId: string, a: Achado, grupo: string, agora = Date.now()): boolean {
+	const o = resolvidas(guildId).find((x) => x.chave === a.chave);
+	const s = o?.silencio;
+	if (!o || !s || agora >= s.ate || agora - s.visto > sumiuPor(grupo) || maisGrave(o.gravidade, a.gravidade) !== o.gravidade) return false;
+	// Basta anotar de vez em quando: a conferência é de minuto em minuto
+	if (s.visto === o.resolvida!.em || agora - s.visto > 10 * 60_000) mudarOcorrencia(guildId, o.id, (x) => void (x.silencio = { ...s, visto: agora }));
+	return true;
+}
+/** Os que a equipe marcou como resolvidos e que continuam acontecendo: sem aviso, mas à vista no painel e no relatório. */
+export const silenciadas = (guildId: string, agora = Date.now()): Readonly<Ocorrencia>[] =>
+	resolvidas(guildId).filter((o) => o.silencio && agora < o.silencio.ate && o.silencio.visto > o.resolvida!.em && agora - o.silencio.visto <= sumiuPor(o.conferidoPor));
+/** O que o bot tenta arrumar sozinho precisa continuar aberto para ele tentar. */
+export const podeSilenciar = (o: Pick<Ocorrencia, 'tipo' | 'correcao' | 'doSite'>) => o.tipo === 'estado' && !o.doSite && o.correcao?.tipo !== 'servico';
+
+export function resolver(guildId: string, id: string, como: string, { em = Date.now(), medir = true, silenciar = false } = {}) {
 	mudarOcorrencia(guildId, id, (o) => {
 		if (o.resolvida) return;
 		o.resolvida = { em, como, parado: medir ? Math.max(0, em - o.abertaEm) : null };
+		if (silenciar) o.silencio = { ate: em + SILENCIO_DA_EQUIPE, visto: em };
 		o.mudou = true;
 	});
 }

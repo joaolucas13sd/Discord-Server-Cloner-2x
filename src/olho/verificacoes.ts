@@ -12,6 +12,7 @@ import { verDados, type Achado, type Gravidade } from './dados';
 import { diagnosticarErro } from './diagnostico';
 import { integracoesUsadas } from './integracoes';
 import { inventario } from './inventario';
+import { memoriaEmUso } from './memoria';
 import { limpar, resumoDe, type Evidencia, type TipoDaFalha } from './sinais';
 import { estadoDoSite, ultimaDoSite } from './site';
 
@@ -129,7 +130,7 @@ export function medir(agora = Date.now()): Medida {
 	const cpu = antes && agora > antes.em ? (uso.user - antes.uso.user + uso.system - antes.uso.system) / 1000 / (agora - antes.em) : null;
 	const atraso = recursos.atraso ? Math.round(recursos.atraso.max / 1e6) : null;
 	recursos.atraso?.reset();
-	return { memoria: process.memoryUsage.rss(), limite: limiteDeMemoria(), cpu, atraso };
+	return { memoria: memoriaEmUso(), limite: limiteDeMemoria(), cpu, atraso };
 }
 const VEZES = 5;
 export function conferirRecursos(m = medir()): Achado[] {

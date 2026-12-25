@@ -13,7 +13,7 @@ import { bom, caber, emPartes, plural, ruim, segundos, voltarPara } from '../uti
 import { FLAGS_PAINEL_NOVO, botao, canalDeTexto, container, encurtar, linha, lista, mostrar, opcao, painel, painelConfirmar, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
 import { explicarErro, formatarDuracao } from '../util/validacao';
 import { mandarAosCanais, rodadaDoOlho } from './canal';
-import { DESTINOS, abertas, lerConfig, mudarConfig, mudarDados, ocorrenciaDe, resolver, resolvidas, servidorDaCentral, verDados, type Destino, type Ocorrencia } from './dados';
+import { DESTINOS, abertas, lerConfig, mudarConfig, mudarDados, ocorrenciaDe, podeSilenciar, resolver, resolvidas, servidorDaCentral, silenciadas, verDados, type Destino, type Ocorrencia } from './dados';
 import { CANAIS, canaisFaltando, mandarJa, problemaDoDestino } from './destinos';
 import { ID_ODD } from './ids';
 import { integracoes, integracoesUsadas } from './integracoes';
@@ -41,6 +41,7 @@ export function painelOlho(member: GuildMember, aviso?: string): Painel {
 	const doBot = situacaoDe(lista.filter((o) => o.origem === 'bot'));
 	const faltam = c.ativo ? canaisFaltando(guild) : [];
 	const a = d.auditoria;
+	const quietos = silenciadas(guild.id);
 	return painel(
 		container([
 			texto(['## 🛡️ OLHO DE DEUS', '-# Vigio o bot o tempo todo, faço uma auditoria completa a cada hora e recebo os avisos do site.', ...(aviso ? [aviso] : [])].join('\n')),
@@ -48,9 +49,10 @@ export function painelOlho(member: GuildMember, aviso?: string): Painel {
 			texto(
 				[
 					`${icone(!c.ativo ? 'pausar' : faltam.length ? 'aviso' : 'ligar')} **Monitoramento** · ${c.ativo ? 'ligado' : 'desligado'}`,
-					...(c.ativo && a ? [`${doBot.bola} **Bot** · ${doBot.texto}`, `${icone('info')} **Geral** · ${situacaoGeral(lista, d.site)}`] : []),
+					...(c.ativo && a ? [`${doBot.bola} **Bot** · ${doBot.texto}`, `${icone('info')} **Geral** · ${situacaoGeral(lista, d.site, quietos.length)}`] : []),
 					`${icone('globo')} **Site** · ${site.texto}${d.site ? ` · última auditoria ${quando(d.site.em)}` : ''}`,
 					`${icone('aviso')} **Problemas abertos** · ${lista.length}${lista.length ? ` (${(['critico', 'alto', 'medio', 'baixo'] as const).flatMap((g) => { const n = lista.filter((o) => o.gravidade === g).length; return n ? [`${n} ${NOME_DA_GRAVIDADE[g].toLowerCase()}`] : []; }).join(', ')})` : ''}`,
+					...(quietos.length ? [`${icone('pausar')} **Marcados como resolvidos, mas continuam** · ${quietos.slice(0, 5).map((o) => o.id).join(', ')}`] : []),
 					`${icone('relogio')} **Última auditoria** · ${a ? `${dataEHora(a.em)} (${quando(a.em)})` : 'nenhuma ainda'}`,
 					...(c.ativo ? [`${icone('agendar')} **Próxima auditoria** · ${d.proxima ? `${dataEHora(d.proxima)} (${quando(d.proxima)})` : 'em instantes'}`] : []),
 					`${icone('automacao')} **Recuperação automática** · ${c.recuperar ? 'ligada: ligo de novo um serviço ou uma tarefa que parou' : 'desligada: só aviso'}`,
@@ -313,7 +315,7 @@ async function tratarOcorrencia(i: Interacao, acao: string, id: string): Promise
 			await responder(
 				painelConfirmar({
 					titulo: corrigindo ? 'Autorizar a correção?' : 'Marcar como resolvida?',
-					linhas: [`**${o.id}** · ${trecho(o.area, 80)}`, corrigindo ? O_QUE_FAZ[o.correcao!.tipo] : o.doSite ? 'Quem confere este problema é o site. Isto encerra só aqui: ele volta a aparecer se o site avisar de novo.' : o.tipo === 'estado' ? 'Se o problema continuar, abro de novo na próxima conferência.' : 'Se voltar a acontecer, abro de novo.'],
+					linhas: [`**${o.id}** · ${trecho(o.area, 80)}`, corrigindo ? O_QUE_FAZ[o.correcao!.tipo] : o.doSite ? 'Quem confere este problema é o site. Isto encerra só aqui: ele volta a aparecer se o site avisar de novo.' : podeSilenciar(o) ? 'Não aviso de novo sobre ele por 24 horas, a não ser que piore, ou que passe e volte depois de mais de 1 hora.' : o.tipo === 'estado' ? 'Eu ainda estou tentando arrumar isto: se continuar, abro de novo na próxima conferência.' : 'Se voltar a acontecer, abro de novo.'],
 					sim: { id: `${corrigindo ? ID_ODD.corrigirSim : ID_ODD.resolverSim}:${o.id}`, rotulo: corrigindo ? 'Autorizar' : 'Marcar', estilo: corrigindo ? ButtonStyle.Primary : ButtonStyle.Success, emoji: icone('sucesso') },
 					nao: { id: ID_ODD.cancelar, rotulo: 'Cancelar' },
 					emoji: icone('aviso'),
@@ -324,7 +326,7 @@ async function tratarOcorrencia(i: Interacao, acao: string, id: string): Promise
 		await mostrar(i, recado(o ? bom(`Marquei ${o.id} como resolvida.`) : ruim(SUMIU)));
 		if (o && !o.resolvida) {
 			if (o.doSite) encerrarDoSite(i.guild.id, o, i.user.username);
-			else resolver(i.guild.id, id, `marcada como resolvida por ${i.user.username}`, { medir: o.tipo === 'estado' });
+			else resolver(i.guild.id, id, `marcada como resolvida por ${i.user.username}`, { medir: o.tipo === 'estado', silenciar: podeSilenciar(o) });
 			void registrarEvento(i.guild, 'olho.correcoes', { por: i.user.id, cor: COR_DO_LOG.bom, linhas: [['Ocorrência', o.id], ['O que fez', 'marcou como resolvida']] });
 			void mandarAosCanais(i.guild);
 		}

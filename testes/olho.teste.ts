@@ -417,6 +417,53 @@ conferir('olho de deus', async () => {
 	V._zerarRecursos();
 	igual([1, 2, 3, 4, 5, 6].map(() => V.conferirRecursos({ ...medida, limite: null }).length).at(-1), 0, 'sem saber o limite, não inventa uma porcentagem');
 
+	// A memória do jeito que a hospedagem conta: o RSS somava os arquivos em cache e dava 126 MB num plano de 100
+	const arquivos = (a: Record<string, string>) => (c: string) => a[c.replace('/sys/fs/cgroup/', '')] ?? null;
+	const { memoriaEmUso } = require(`${SRC}/olho/memoria`);
+	const MB = 1024 * 1024;
+	igual(memoriaEmUso(arquivos({ 'memory.max': `${100 * MB}\n`, 'memory.current': `${95 * MB}\n`, 'memory.stat': `anon ${60 * MB}\nfile ${30 * MB}\ninactive_file ${23 * MB}\n` })) / MB, 72, 'contêiner novo (cgroup v2): sem o cache parado');
+	igual(memoriaEmUso(arquivos({ 'memory/memory.limit_in_bytes': `${100 * MB}`, 'memory/memory.usage_in_bytes': `${90 * MB}`, 'memory/memory.stat': `inactive_file 5\ntotal_inactive_file ${20 * MB}\n` })) / MB, 70, 'contêiner antigo (cgroup v1)');
+	igual(memoriaEmUso(arquivos({ 'memory.max': 'max\n', 'memory.current': `${900 * MB}`, '/proc/self/status': 'VmRSS:\t 130000 kB\nRssAnon:\t 61440 kB\nRssFile:\t 67536 kB\nRssShmem:\t 1024 kB\n' })) / MB, 61, 'sem limite no contêiner: só a memória do próprio bot, sem os arquivos do programa');
+	igual(memoriaEmUso(arquivos({ 'memory/memory.limit_in_bytes': '9223372036854771712', 'memory/memory.usage_in_bytes': `${900 * MB}`, '/proc/self/status': 'RssAnon:\t 51200 kB\n' })) / MB, 50, 'um limite gigante é a máquina inteira, e não o plano');
+	ok(memoriaEmUso(() => null) > 10 * MB, 'sem nenhum dos dois, usa o número do Node');
+
+	// ---------- "Marcar como resolvida" vale mesmo que o problema continue ----------
+	ping = 2500;
+	await volta(); await volta();
+	const aLenta = daChave('latencia').find((o: any) => !o.resolvida);
+	ok(aLenta, 'a conexão está lenta de novo');
+	const pergunta = await cl(G, 'botao', `odd:resolver:${aLenta.id}`, chefe);
+	ok(/Não aviso de novo sobre ele por 24 horas/.test(comoJson(pergunta.ultimo)), 'a confirmação diz por quanto tempo fico quieto', comoJson(pergunta.ultimo).slice(0, 300));
+	await cl(G, 'botao', `odd:resolversim:${aLenta.id}`, chefe);
+	await volta(1);
+	const quantos = () => [textos('bot').length, textos('restaurados').length];
+	const quietos = quantos();
+	for (let k = 0; k < 12; k++) await volta();
+	igual([quantos(), daChave('latencia').filter((o: any) => !o.resolvida).length], [quietos, 0], 'o problema continua, mas ninguém recebe outra mensagem');
+	igual(D.silenciadas(G.id).map((o: any) => o.id), [aLenta.id], 'eu continuo vendo');
+	const comQuieto = await cl(G, 'botao', 'odd:inicio', chefe);
+	ok(comoJson(comQuieto.ultimo).includes(`continuam** · ${aLenta.id}`), 'e o painel diz');
+	checarPainel('Olho de Deus com um silenciado', comQuieto.ultimo, { emojiDoUsuario: true });
+	await cl(G, 'botao', 'odd:auditar', chefe);
+	ok(gerais().at(-1)!.includes('Marcados como resolvidos, mas continuam') && !/TODOS OS SISTEMAS/.test(gerais().at(-1)!), 'o relatório não finge que está tudo certo');
+	igual([/SILENCIADOS/.test(X.situacaoGeral([], null, 1)), /SILENCIADOS/.test(X.situacaoGeral([], null, 0))], [true, false], 'nem o status geral');
+	const doAchado = (gravidade: string) => ({ ...aLenta, gravidade });
+	ok(D.silenciado(G.id, doAchado(aLenta.gravidade), 'sempre') && !D.silenciado(G.id, doAchado('critico'), 'sempre'), 'se piorar, aviso');
+	for (let k = 0; k < 31; k++) await volta(50 * MINUTO);
+	igual(daChave('latencia').filter((o: any) => !o.resolvida).length, 1, 'depois de 24 horas ainda acontecendo, aviso mais uma vez');
+	const depoisDoDia = daChave('latencia').find((o: any) => !o.resolvida);
+	await cl(G, 'botao', `odd:resolversim:${depoisDoDia.id}`, chefe);
+	await volta(1);
+	ping = 45;
+	await volta(); await volta(61 * MINUTO);
+	igual(D.silenciadas(G.id).length, 0, 'passou: já não aparece como silenciado');
+	ping = 2500;
+	await volta(); await volta();
+	igual(daChave('latencia').filter((o: any) => !o.resolvida).length, 1, 'passou e voltou horas depois: é outra vez, e aviso');
+	ping = 45;
+	await volta(); await volta();
+	ok(!D.podeSilenciar({ tipo: 'estado', correcao: { tipo: 'servico', nome: 'x' } }) && !D.podeSilenciar({ tipo: 'evento' }), 'o que ainda tento religar, ou um erro novo, não fica em silêncio');
+
 	// ---------- Módulos ----------
 	const doTicket = D.lerConfig(G.id).canais.central;
 	const inexistente = novoId();
