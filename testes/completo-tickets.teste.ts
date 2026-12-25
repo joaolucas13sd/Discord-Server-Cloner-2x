@@ -761,6 +761,9 @@ const esperarIa = (ms = ESPERA_IA * 4) => esperar(ms);
 
 	// ---------- Canal de dúvidas ----------
 	console.log('Canal de dúvidas');
+	// Com o Kiro ligado, quem responde aqui é ele (testes/kiro-conversa.teste.ts). Isto é o que acontece com ele desligado
+	const ligarKiro = (sim: boolean) => require(`${SRC}/kiro/dados`).mudarKiro(g.id, (c: any) => void (c.ativo = sim));
+	ligarKiro(false);
 	// "Responder todas as mensagens" vem ligado (até nos dados da versão anterior, sem o campo); primeiro os testes do modo de só perguntas
 	{
 		const daVersaoAnterior = ia();
@@ -1039,6 +1042,7 @@ const esperarIa = (ms = ESPERA_IA * 4) => esperar(ms);
 	x.uso = { dia: iaDados.hoje(), pedidos: 0 };
 	x.limites.porDia = 400;
 	iaDados.salvarIa(g.id, x);
+	ligarKiro(true);
 
 	// ---------- Lições ----------
 	console.log('Lições');

@@ -26,6 +26,7 @@ require(`${SRC}/util/baixar`)._paraTestar({ procurar: async () => [{ address: '2
 export const banco = require(`${SRC}/armazenamento`);
 export const { tratarInteracao } = require(`${SRC}/comandos`);
 export const { aoMensagemTickets } = require(`${SRC}/tickets/eventos`);
+const { aoMensagemKiro } = require(`${SRC}/kiro/mencao`);
 
 export let falhas = 0;
 export let checagens = 0;
@@ -163,7 +164,29 @@ export const falharVezes = (vezes: number, erro: () => Error) => () => (vezes-- 
 
 export const TIPOS_DE_TEXTO = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice]);
 
-export function criarServidor(id: string, nome: string, donoId: string, op: { features?: string[]; criadoHa?: number; botAdmin?: boolean } = {}) {
+/**
+ * O que a pessoa (ou o cargo) pode num canal, pelas regras do Discord: quem administra pode tudo; senão, as permissões dos
+ * cargos, as mudanças do canal para @everyone, as dos cargos dela e, por último, as dela. Sem ver o canal, não pode nada.
+ */
+export function permissoesNoCanal(c: any, quem: any): PermissionsBitField {
+	const g = c.guild;
+	const alvo = typeof quem === 'string' ? (g.members.cache.get(quem) ?? g.roles.cache.get(quem)) : quem;
+	if (!alvo) return new PermissionsBitField(0n);
+	const cargos: any[] = alvo.roles ? [...alvo.roles.cache.values()] : [alvo];
+	const todos = g.roles.cache.get(g.id);
+	let bits: bigint = [todos, ...cargos].reduce((n, r) => n | r.permissions.bitfield, 0n);
+	if (alvo.id === g.ownerId || bits & PermissionFlagsBits.Administrator) return new PermissionsBitField(PermissionsBitField.All);
+	const mudar = (tirar: bigint, dar: bigint) => (bits = (bits & ~tirar) | dar);
+	const do_ = (id: string) => c.permissionOverwrites.cache.get(id);
+	const aplicar = (lista: any[]) => mudar(lista.reduce((n, o) => n | o.deny.bitfield, 0n), lista.reduce((n, o) => n | o.allow.bitfield, 0n));
+	aplicar([do_(g.id)].filter(Boolean));
+	aplicar(cargos.filter((r) => r.id !== g.id).map((r) => do_(r.id)).filter(Boolean));
+	if (alvo.roles) aplicar([do_(alvo.id)].filter(Boolean));
+	return new PermissionsBitField(bits & PermissionFlagsBits.ViewChannel ? bits : 0n);
+}
+
+/** `permissoesReais`: os canais calculam o que cada pessoa e cargo pode (sem isto, todos podem tudo). */
+export function criarServidor(id: string, nome: string, donoId: string, op: { features?: string[]; criadoHa?: number; botAdmin?: boolean; permissoesReais?: boolean } = {}) {
 	const roles = new Collection<string, any>();
 	const canais = new Collection<string, any>();
 	const membros = new Collection<string, any>();
@@ -182,7 +205,11 @@ export function criarServidor(id: string, nome: string, donoId: string, op: { fe
 		afkChannelId: null,
 		afkTimeout: 300,
 		systemChannelId: null,
+		rulesChannelId: null,
+		description: null,
+		premiumSubscriptionCount: 0,
 		memberCount: 10,
+		permissoesReais: !!op.permissoesReais,
 		emojis: { cache: new Collection<string, any>(), fetch: async () => new Collection<string, any>() },
 		invites: { cache: new Collection<string, any>(), fetch: async () => new Collection<string, any>() },
 		icone: null as string | null,
@@ -257,11 +284,26 @@ export function criarServidor(id: string, nome: string, donoId: string, op: { fe
 			get me() {
 				return membros.get(BOT_ID);
 			},
-			fetch: async (mid?: any) => (typeof mid === 'string' ? membros.get(mid) : membros),
+			fetch: async (mid?: any) => {
+				if (typeof mid === 'string') return membros.get(mid);
+				const quais = mid?.user;
+				if (Array.isArray(quais)) return membros.filter((m: any) => quais.includes(m.id));
+				if (typeof quais !== 'string') return membros;
+				talvezFalhar(g.falharMembro, quais);
+				const m = membros.get(quais);
+				if (!m) throw new DiscordAPIError({ code: 10007, message: 'Unknown Member' }, 10007, 404, 'GET', '/x', {});
+				return m;
+			},
+			/** Como no Discord: pelo começo do nome de usuário ou do apelido. */
+			search: async ({ query, limit = 1 }: { query: string; limit?: number }) => {
+				const comeca = (n: string | null | undefined) => !!n?.toLowerCase().startsWith(query.toLowerCase());
+				const achados = [...membros.values()].filter((m: any) => comeca(m.user.username) || comeca(m.user.globalName) || comeca(m.displayName));
+				return new Collection(achados.slice(0, limit).map((m: any) => [m.id, m]));
+			},
 		},
 	};
 	cargo(g, id, '@everyone', 0, PermissionFlagsBits.ViewChannel | PermissionFlagsBits.SendMessages);
-	const cargoBot = cargo(g, novoId(), 'BotTeste', 50, op.botAdmin === false ? PermissionFlagsBits.ManageChannels | PermissionFlagsBits.ManageRoles : PermissionFlagsBits.Administrator, true);
+	const cargoBot = cargo(g, novoId(), 'BotTeste', 50, op.botAdmin === false ? PermissionFlagsBits.ManageChannels | PermissionFlagsBits.ManageRoles : PermissionFlagsBits.Administrator, true, { tags: { botId: BOT_ID } });
 	membro(g, BOT_ID, [cargoBot], { bot: true, botRole: cargoBot });
 	membro(g, donoId, []);
 	client.guilds.cache.set(id, g);
@@ -282,6 +324,7 @@ export function cargo(g: any, id: string, nome: string, posicao: number, bits: b
 		permissions: new PermissionsBitField(bits),
 		members: new Collection(),
 		criadoCom: extra,
+		tags: extra.tags ?? null,
 		toString: () => `<@&${id}>`,
 		comparePositionTo(o: any) {
 			return this.position - o.position;
@@ -379,6 +422,9 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		client,
 		rawPosition: op.posicao ?? g.channels.cache.filter((x: any) => x.type === tipo).size,
 		parentId: op.parentId ?? null,
+		get parent() {
+			return (c.parentId && g.channels.cache.get(c.parentId)) || null;
+		},
 		topic: o.topic ?? null,
 		nsfw: !!o.nsfw,
 		rateLimitPerUser: o.rateLimitPerUser ?? 0,
@@ -439,7 +485,7 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		isDMBased: () => false,
 		isTextBased: () => TIPOS_DE_TEXTO.has(tipo),
 		toString: () => `<#${id}>`,
-		permissionsFor: () => new PermissionsBitField(PermissionsBitField.All),
+		permissionsFor: (quem: any) => (g.permissoesReais ? permissoesNoCanal(c, quem) : new PermissionsBitField(PermissionsBitField.All)),
 		delete: async () => {
 			g.channels.cache.delete(id);
 			// Como no Discord: os canais de uma categoria apagada ficam soltos
@@ -587,7 +633,7 @@ export async function clicar(
 	const i: any = {
 		customId,
 		...(op.commandName ? { commandName: op.commandName } : {}),
-		options: { getString: (n: string) => op.opcoes?.[n] ?? null, getUser: (n: string) => op.opcoes?.[n]?.user ?? null, getInteger: (n: string) => op.opcoes?.[n] ?? null, getSubcommand: () => op.opcoes?.sub, getFocused: () => op.opcoes?.foco ?? '' },
+		options: { getString: (n: string) => op.opcoes?.[n] ?? null, getAttachment: (n: string) => op.opcoes?.[n] ?? null, getUser: (n: string) => op.opcoes?.[n]?.user ?? null, getInteger: (n: string) => op.opcoes?.[n] ?? null, getSubcommand: () => op.opcoes?.sub, getFocused: () => op.opcoes?.foco ?? '' },
 		guild: g,
 		guildId: g.id,
 		channelId: op.channelId ?? null,
@@ -612,6 +658,7 @@ export async function clicar(
 		users: new Collection((op.usuarios ?? []).map((u: any) => [u.id, u.user ?? u])),
 		members: new Collection((op.usuarios ?? []).filter((u: any) => u.user).map((u: any) => [u.id, u])),
 		isModalSubmit: () => tipo === 'modal',
+		isMessageComponent: () => tipo !== 'modal' && tipo !== 'comando',
 		isAnySelectMenu: () => ['lista', 'canais', 'cargos', 'usuarios'].includes(tipo),
 		isCommand: () => tipo === 'comando',
 		isFromMessage: () => tipo === 'modal',
@@ -718,7 +765,7 @@ export function mensagemDoBot(c: any, p: any) {
 	return m;
 }
 
-/** Alguém escreve no canal: a mensagem entra no canal e o evento MessageCreate dos tickets roda. */
+/** Alguém escreve no canal: a mensagem entra no canal e o evento MessageCreate roda, na ordem do bot (tickets e Kiro). */
 export async function escrever(c: any, quem: any, texto: string, op: { imagens?: { nome: string; url: string; tamanho?: number }[]; responde?: any; semEvento?: boolean } = {}) {
 	const id = novoId();
 	const m: any = {
@@ -753,6 +800,7 @@ export async function escrever(c: any, quem: any, texto: string, op: { imagens?:
 	if (op.semEvento) return m;
 	const antes = errosNoConsole.length;
 	await aoMensagemTickets(m);
+	await aoMensagemKiro(m);
 	ok(errosNoConsole.length === antes, `mensagem "${texto.slice(0, 30)}": erro no console: ${errosNoConsole.slice(antes).join(' | ')}`);
 	return m;
 }
