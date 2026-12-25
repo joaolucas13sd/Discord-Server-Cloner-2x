@@ -282,6 +282,11 @@ conferir('a migração (banidos do principal)', async () => {
 		igual([todas.map((p) => situacaoDe(x.id, p)), estaAutorizada(g.id, todas[0].id)], [Array(8).fill('pendente'), true], 'e elas voltam para a fila');
 		igual((await clique(dona, ID_MIG.banidas, { resto: ['liberarsim'] })).t.includes('Liberei'), false, 'dois cliques não fazem duas vezes');
 		igual((await clique(dona, ID_MIG.banidas, { resto: ['qualquer'] })).t.includes('sem o convite'), false, 'um botão estranho só mostra a lista');
+		// A equipe mudou de ideia
+		igual(botoes(await clique(dona, ID_MIG.pessoas, { resto: ['banida', 0, 0] })), [['Deixar sem convite', false]], 'liberadas, dá para voltar atrás');
+		await clique(dona, ID_MIG.banidas, { resto: ['manter'] });
+		igual([todas.map((p) => situacaoDe(x.id, p)), estaAutorizada(g.id, todas[0].id)], [Array(8).fill('banida'), false], 'e elas ficam sem o convite de novo');
+		await clique(dona, ID_MIG.banidas, { resto: ['liberarsim'] });
 		const feitos = eventos.listarEventos(g.id, { tipo: 'admin', porPagina: 50 }).eventos.map((e: any) => `${e.por} ${e.detalhe}`);
 		ok(feitos.includes(`${dona.id} deixou sem convite 8 pessoas banidas do servidor principal`) && feitos.includes(`${dona.id} liberou o convite de 8 pessoas banidas do servidor principal`), 'as duas decisões ficam no histórico, com quem decidiu', feitos.slice(0, 6));
 		// A leitura seguinte não desfaz a decisão

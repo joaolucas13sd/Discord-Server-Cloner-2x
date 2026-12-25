@@ -385,11 +385,19 @@ conferir(
 			const saiu = await tocar(alma, 'verif:sairsim', { efemera: true });
 			ok(/Conta desvinculada/.test(textos(saiu.r.ultimo)), 'e confirma', textos(saiu.r.ultimo));
 			igual([situacao(alma), tem(alma, cargos.verificado), tem(alma, cargos.naoVerificado)], ['desvinculada', false, true], 'perde o cargo e volta para a restrição');
+			igual([contas.contaDe(g.id, alma.id).saiu_por, contas.contaDe(g.id, alma.id).saiu_em > 0], [alma.id, true], 'fica guardado quando saiu, e por quem');
 			ok(tiposDe(alma.id).includes('desvinculada') && (await registros()).some((l) => l.includes('Conta desvinculada') && l.includes(alma.id)), 'tudo registrado');
 			const de_novo = await tocar(alma, 'verif:sairsim', { efemera: true });
 			ok(/não estava vinculada/.test(textos(de_novo.r.ultimo)), 'desvincular de novo não faz nada');
 			await verificar(alma);
 			igual([situacao(alma), contas.contaDe(g.id, alma.id).vezes], ['ativa', 2], 'e ela pode voltar quando quiser');
+			igual([contas.contaDe(g.id, alma.id).saiu_por, contas.contaDe(g.id, alma.id).saiu_em], [null, null], 'sem ficar com a saída antiga anotada');
+			// A conta de quem saiu fica 90 dias, para a equipe poder consultar
+			const breve = cliente('Breve');
+			await verificar(breve), await acoes.desvincular(g, breve.id, breve.id);
+			const { saiu_em } = contas.contaDe(g.id, breve.id);
+			igual([contas.limparDesvinculadas(saiu_em + 90 * DIA), situacao(breve)], [0, 'desvinculada'], 'com 90 dias, ainda está lá');
+			igual([contas.limparDesvinculadas(saiu_em + 90 * DIA + 1), contas.contaDe(g.id, breve.id), situacao(alma)], [1, null, 'ativa'], 'depois disso, some sozinha, sem mexer em quem está verificado');
 			const porque = await tocar(alma, 'verif:porque');
 			ok(/login oficial do Discord/.test(textos(porque.r.ultimo)), '"Por que verificar?" explica');
 			dados.mudarConfig(g.id, (x: any) => (x.naEntrada = false));
@@ -422,6 +430,20 @@ conferir(
 			igual(await acoes.vencer(client), 2, 'os dois vencem');
 			ok(tem(cida, cargos.verificado) && situacao(cida) === 'expirada', 'se o servidor preferir, o cargo fica');
 			dados.mudarConfig(g.id, (x: any) => Object.assign(x, { validade: null, tirarAoVencer: true }));
+
+			// A validade mudou depois: conta da última verificação de cada um, e vence no instante marcado (num servidor só para isto)
+			const so = '900000000000000050', dito = { id: '610000000000000900', nome: 'dito', apelido: null };
+			contas.registrarConta(so, dito, null);
+			andar(20 * DIA);
+			contas.registrarConta(so, dito, null);
+			igual(contas.aplicarValidade(so, 30), 1, 'a validade nova vale para quem já se verificou');
+			const { ultima, primeira, vale_ate } = contas.contaDe(so, dito.id);
+			igual([ultima - primeira >= 20 * DIA, vale_ate - ultima], [true, 30 * DIA], 'contando da última verificação, e não da primeira');
+			igual([contas.vencerContas(vale_ate - 1), contas.vencerContas(vale_ate).map((c: any) => c.pessoa)], [[], [dito.id]], 'vence na hora marcada, nem antes nem depois');
+			contas.registrarConta(so, dito, 30);
+			contas.aplicarValidade(so, null);
+			igual([contas.contaDe(so, dito.id).situacao, contas.contaDe(so, dito.id).vale_ate], ['ativa', null], 'e tirar a validade tira o prazo');
+			contas.apagarDadosDaPessoa(so, dito.id);
 		}
 
 		// ---------- Dois servidores ----------

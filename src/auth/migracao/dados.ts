@@ -299,19 +299,24 @@ export const passarPessoa = (migracao: number, pessoa: string, de: readonly Situ
 
 /**
  * Convites que ninguém deve mais usar: o de uma migração cancelada, o de quem revogou e o que foi trocado por outro. Saem
- * da ficha da pessoa na hora e ficam só o código e o servidor, até eu conseguir apagá-los no Discord.
+ * da ficha da pessoa na hora e ficam só o código e o servidor, até eu conseguir apagá-los no Discord. Devolve quantos
+ * ainda valiam.
  */
 export const soltarConvites = (migracao: number, pessoa: string | null = null, agora = Date.now()): number =>
 	transacao(() => {
-		rodar(
+		const valiam = rodar(
 			`INSERT INTO convites_soltos (codigo, reserva, ate) SELECT p.convite, m.reserva, p.convite_ate FROM migracao_pessoas p JOIN migracoes m ON m.id = p.migracao
 			WHERE p.migracao = ?1 AND (?2 IS NULL OR p.pessoa = ?2) AND p.convite IS NOT NULL AND p.convite_ate > ?3 AND m.cenario IS NULL ON CONFLICT DO NOTHING`,
 			migracao,
 			pessoa,
 			agora,
 		);
-		return rodar('UPDATE migracao_pessoas SET convite = NULL WHERE migracao = ?1 AND (?2 IS NULL OR pessoa = ?2) AND convite IS NOT NULL', migracao, pessoa);
+		rodar('UPDATE migracao_pessoas SET convite = NULL WHERE migracao = ?1 AND (?2 IS NULL OR pessoa = ?2) AND convite IS NOT NULL', migracao, pessoa);
+		return valiam;
 	});
+/** Todos os desta pessoa: o de uma migração anterior do mesmo servidor ainda pode estar valendo. */
+export const soltarTodosDela = (guildId: string, pessoa: string): number =>
+	todos<{ migracao: number }>('SELECT migracao FROM migracao_pessoas WHERE pessoa = ? AND convite IS NOT NULL AND migracao IN (SELECT id FROM migracoes WHERE guild = ?)', pessoa, guildId).reduce((n, x) => n + soltarConvites(x.migracao, pessoa), 0);
 /** Um convite que nem chegou à ficha de alguém. */
 export const soltarCodigo = (codigo: string, reserva: string, ate: number) => rodar('INSERT INTO convites_soltos (codigo, reserva, ate) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', codigo, reserva, ate);
 export const convitesSoltos = (limite: number): { codigo: string; reserva: string; ate: number }[] => todos('SELECT * FROM convites_soltos ORDER BY ate LIMIT ?', limite);
@@ -387,7 +392,7 @@ export const limparMigracoes = (agora = Date.now()): number =>
 
 /** Apaga o que a migração sabe da pessoa neste servidor (o convite que ainda vale fica só como um código para eu apagar no Discord). */
 export function apagarDaMigracao(guildId: string, pessoa: string): number {
-	for (const { migracao } of todos<{ migracao: number }>('SELECT migracao FROM migracao_pessoas WHERE pessoa = ? AND migracao IN (SELECT id FROM migracoes WHERE guild = ?)', pessoa, guildId)) soltarConvites(migracao, pessoa);
+	soltarTodosDela(guildId, pessoa);
 	esquecerBanida(guildId, pessoa);
 	return rodar('DELETE FROM autorizacoes WHERE guild = ? AND pessoa = ?', guildId, pessoa) + rodar('DELETE FROM migracao_pessoas WHERE pessoa = ? AND migracao IN (SELECT id FROM migracoes WHERE guild = ?)', pessoa, guildId);
 }

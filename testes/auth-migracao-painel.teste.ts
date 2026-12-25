@@ -1,7 +1,8 @@
 /* O painel da migração de emergência: quem pode o quê, o servidor reserva, começar com confirmação, a simulação, as pessoas, o relatório, a mensagem e os ajustes, no servidor e na DM. */
-import { DONO, botaoDe, botoesDe, campoDoModal, camposDoModal, client, comoJson, conferir, criarServidor, efemera, idsDe, igual, membro, menusDe, ok, textos, usuario, usuarios } from './apoio/discord';
+import { ChannelType } from 'discord.js';
+import { DONO, botaoDe, botoesDe, campoDoModal, camposDoModal, canal, client, comoJson, conferir, criarServidor, efemera, idsDe, igual, membro, menusDe, ok, textos, usuario, usuarios } from './apoio/discord';
 import { DIA, DONA, acoes, andar, bancoDoAuth, canais, cargos, cliente, contas, equipe, eventos, g, mod, outro, registros, tiposDe } from './apoio/auth-mundo';
-import { ID_MIG, autorizada, caixa, clique, convites, convitesDe, derrubar, discord, levantar, ligarDm, m, montarMigracao, passar, r, responder, situacaoDe, ultimaDm, verificada, volta } from './apoio/auth-migracao';
+import { ID_MIG, P, autorizada, caixa, cargo, clique, convites, convitesDe, derrubar, discord, entrarEm, levantar, ligarDm, m, montarMigracao, passar, r, responder, situacaoDe, ultimaDm, usarConvite, verificada, volta } from './apoio/auth-migracao';
 
 const { adm, dona, dono, liberado, suporte } = equipe;
 const cfg = () => m.dados.lerReserva(g.id);
@@ -29,9 +30,6 @@ conferir('o painel da migração', async () => {
 	mod('registro/registro').carregarRegistro();
 	const resp = cliente('Responsável'), intruso = cliente('Intruso');
 	for (const p of [resp, intruso]) ligarDm(p.id);
-	const doReserva = membro(r, usuario('600000000000000030', 'Adm Do Reserva').id, []);
-	ligarDm(doReserva.id);
-	const admDoOutro = membro(outro, adm.id, []);
 
 	// ---------- Do painel do Auth ----------
 	{
@@ -48,19 +46,29 @@ conferir('o painel da migração', async () => {
 		const cheio = criarServidor('900000000000000005', 'Tem O Próprio Reserva', DONA);
 		m.dados.mudarReserva(cheio.id, (c: any) => (c.servidorId = outro.id));
 		criarServidor('900000000000000006', 'De Outra Pessoa', '600000000000000040');
+		// Num, ela é só um membro; no outro, administra sem ser a dona
+		const soMembro = criarServidor('900000000000000007', 'Só Membro', '600000000000000040'), administra = criarServidor('900000000000000008', 'Administra', '600000000000000040');
+		membro(soMembro, DONA, [cargo(soMembro, '840000000000000092', 'Quase tudo', 9, P.ManageGuild | P.ManageRoles)]);
+		membro(administra, DONA, [cargo(administra, '840000000000000093', 'Adm', 9, P.Administrator)]);
+		await clique(dona, ID_MIG.comecar);
+		igual(cfg().conferido, null, 'sem reserva, não há conferência para guardar');
 		let t = await clique(dona, ID_MIG.reserva);
 		const link = botoesDe(t.ultimo).find((b) => b.url)?.url;
 		igual(link, `https://discord.com/oauth2/authorize?client_id=${client.user.id}&scope=bot+applications.commands&permissions=8`, 'o link para me adicionar no servidor novo é o oficial');
-		igual(menusDe(t.ultimo)[0].options.map((x: any) => x.value).sort(), [outro.id, r.id].sort(), 'só aparecem os servidores da pessoa em que eu estou: nem o próprio, nem o de outra, nem um que já tem o seu reserva');
+		igual(menusDe(t.ultimo)[0].options.map((x: any) => x.value).sort(), [outro.id, r.id, administra.id].sort(), 'só aparecem os servidores que a pessoa administra e em que eu estou: nem o próprio, nem o de outra, nem um que já tem o seu reserva');
 		igual(menusDe((await clique(adm, ID_MIG.reserva)).ultimo).length, 0, 'para quem não é dono de nenhum, nenhum');
 		t = await lista(dona, ID_MIG.escolher, [r.id]);
 		ok(/Usar Reserva da Loja como reserva\?/.test(t.t) && /Nada é enviado aos clientes agora/.test(t.t) && !cfg().servidorId, 'escolher pede confirmação e explica o que muda', t.t);
 		// O que chega por um botão alterado
 		const antes = estado();
-		for (const [id, por] of [['900000000000000006', 'de outra pessoa'], [cheio.id, 'que já tem o seu'], [g.id, 'o próprio principal'], ['900000000000000099', 'em que não estou'], ['', 'nenhum']]) {
+		for (const [id, por] of [['900000000000000006', 'de outra pessoa'], [soMembro.id, 'em que é só um membro'], [cheio.id, 'que já tem o seu'], [g.id, 'o próprio principal'], ['900000000000000099', 'em que não estou'], ['', 'nenhum']]) {
 			const x = await clique(dona, ID_MIG.escolherSim, { resto: [id] });
 			ok(estado() === antes && !/reserva escolhido/i.test(x.t), `não dá para escolher um servidor ${por}`, x.t);
 		}
+		m.dados.mudarReserva(outro.id, (c: any) => (c.servidorId = g.id));
+		ok(!menusDe((await clique(dona, ID_MIG.reserva)).ultimo).length && /este servidor é o reserva de outro/i.test((await clique(dona, ID_MIG.escolherSim, { resto: [r.id] })).t) && !cfg().servidorId, 'e quem é o reserva de outro não escolhe um para si: um servidor não pode ser as duas coisas');
+		m.dados.mudarReserva(outro.id, (c: any) => (c.servidorId = null));
+		for (const s of [soMembro, administra]) client.guilds.cache.delete(s.id);
 		discord.dmFechada.add(dona.id);
 		const paineis = canais.verificar;
 		igual(await mod('auth/paineis').publicarPainel(g, paineis.id), null, 'o painel de verificação está publicado');
@@ -82,6 +90,11 @@ conferir('o painel da migração', async () => {
 		m.dados.mudarReserva(g.id, (c: any) => ((c.responsaveis = [resp.id]), (c.conferido = { em: Date.now(), graves: 0, avisos: 0, restrito: true })));
 		const p = await autorizada('Alguém');
 		const x = m.motor.comecar(client, g.id, { motivo: 'teste', por: dona.id });
+		// Administradores de verdade, só que de outro servidor
+		const [admDaqui, admDeLa] = [cargo(r, '840000000000000090', 'Adm do reserva', 30, P.Administrator), cargo(outro, '840000000000000091', 'Adm do outro', 30, P.Administrator)];
+		const doReserva = membro(r, usuario('600000000000000030', 'Adm Do Reserva').id, [admDaqui]);
+		ligarDm(doReserva.id);
+		const admDoOutro = membro(outro, adm.id, [admDeLa]);
 		const PESSOAS: [nome: string, quem: any, nivel: number, op: any][] = [
 			['um cliente', intruso, 0, {}],
 			['o suporte', suporte, 0, {}],
@@ -89,13 +102,15 @@ conferir('o painel da migração', async () => {
 			['quem administra outro servidor', admDoOutro, 0, { em: outro }],
 			['quem administra só o reserva', doReserva, 0, { em: r }],
 			['quem administra o principal, na DM', adm, 0, { em: null }],
-			['quem administra o principal, de outro servidor', r.members.cache.get(adm.id) ?? membro(r, adm.id, []), 0, { em: r }],
+			['quem administra o principal, de outro servidor', membro(r, adm.id, [admDaqui]), 0, { em: r }],
 			['quem administra', adm, 1, {}],
 			['quem tem o cargo da função', liberado, 1, {}],
 			['quem o dono escolheu', resp, 2, {}],
 			['quem o dono escolheu, na DM', resp, 2, { em: null }],
 			['quem o dono escolheu, no reserva', membro(r, resp.id, []), 2, { em: r }],
 		];
+		const { podeUsar } = mod('permissoes');
+		igual([doReserva, admDoOutro].map((q) => podeUsar(q, 'auth')), [true, true], 'os dois mandam mesmo no servidor deles');
 		const antes = estado();
 		for (const [nome, quem, nivel, op] of PESSOAS) {
 			const passaram: string[] = [];
@@ -109,6 +124,7 @@ conferir('o painel da migração', async () => {
 			igual(passaram, [], `${nome} (nível ${nivel}): nada acima do nível responde`);
 		}
 		igual(estado(), antes, 'e nada mudou');
+		for (const [s, c] of [[r, admDaqui], [outro, admDeLa]]) s.roles.cache.delete(c.id);
 		for (const [nome, quem, nivel, op] of [...PESSOAS, ['a dona', dona, 3, {}], ['a dona, na DM', dona, 3, { em: null }], ['o dono do bot, na DM', dono, 3, { em: null }]] as typeof PESSOAS) if (nivel) ok(/## .*Migração de emergência/.test((await clique(quem, ID_MIG.inicio, op)).t), `${nome} abre o painel`);
 		// O que aparece para cada um
 		const [t1, t2] = [await clique(adm, ID_MIG.inicio), await clique(resp, ID_MIG.inicio)];
@@ -140,13 +156,19 @@ conferir('o painel da migração', async () => {
 		const p = await autorizada('Primeira'), q = await autorizada('Segunda');
 		t = await clique(resp, ID_MIG.comecar);
 		ok(cfg().conferido?.graves > 0 && !idsDe(t.ultimo).includes(`mig:confirmar:${g.id}`), 'com a estrutura incompleta, também não', t.t);
+		const ordem = ['**Cargos**', '**Atendimento**', '**Convites**'].map((x) => t.t.indexOf(x));
+		ok(ordem[0] > 0 && ordem[0] < ordem[1] && ordem[1] < ordem[2], 'primeiro o que impede, depois os avisos, e no fim o que está certo', t.t);
 		t = await enviar(resp, ID_MIG.confirmarSalvar, { motivo: 'caiu', palavra: 'MIGRAR' });
 		ok(/Não comecei: o servidor reserva não está pronto/.test(t.t) && !aberta(), 'nem mandando o formulário direto: a estrutura é conferida de novo na hora', t.t);
 
 		// Completa o que falta (a cópia de verdade está em outra conferência)
-		const { canal, cargo } = await import('./apoio/discord');
 		for (const c of g.roles.cache.values()) if (c.id !== g.id && !c.managed && ![...r.roles.cache.values()].some((x: any) => x.name === c.name)) cargo(r, `84${c.id.slice(2)}`, c.name, c.position, c.permissions.bitfield);
 		for (const c of g.channels.cache.values()) if (![...r.channels.cache.values()].some((x: any) => x.name === c.name)) canal(r, `83${c.id.slice(2)}`, c.name, c.type);
+		for (const x of [p, q]) await responder(x, false);
+		t = await clique(resp, ID_MIG.comecar);
+		igual([cfg().conferido.graves, /Ainda não dá para começar/.test(t.t), /ninguém autorizou receber o convite ainda/i.test(t.t), idsDe(t.ultimo).includes(`mig:confirmar:${g.id}`)], [0, true, true, false], 'com tudo pronto lá, mas ninguém autorizado, também não dá');
+		ok(/Não comecei: ninguém autorizou receber o convite ainda/.test((await enviar(resp, ID_MIG.confirmarSalvar, { motivo: 'caiu', palavra: 'MIGRAR' })).t) && !aberta(), 'nem mandando o formulário direto');
+		for (const x of [p, q]) await responder(x), (caixa(x).length = 0);
 		t = await clique(resp, ID_MIG.comecar);
 		ok(/Confira antes de confirmar/.test(t.t) && /2 pessoas que autorizaram\*\* recebem o convite na DM, uma por vez \(a cada 10 segundos/.test(t.t) && /servidor principal está no ar/.test(t.t), 'pronto, mostra o que vai acontecer e avisa que o principal está no ar', t.t);
 		igual(cfg().conferido.graves, 0, 'e a conferência fica guardada');
@@ -169,6 +191,19 @@ conferir('o painel da migração', async () => {
 		const x = aberta();
 		igual([x?.motivo, x?.por, x?.reserva], ['o servidor foi invadido', resp.id, r.id], 'com o motivo e a palavra, começa');
 		ok(/Comecei/.test(t.t) && /Migração \d+ · em andamento/.test(t.t) && /\*\*2\*\* na fila/.test(t.t) && /0%/.test(t.t), 'e a tela já mostra o andamento', t.t);
+		ok(/A fila termina em menos de 1 minuto\./.test(t.t), 'com o tempo que falta para a fila acabar', t.t);
+		// Quando o Discord pede calma
+		m.dados.passarMigracao(x.id, ['andando'], { espera: 'o Discord pediu para ir mais devagar', proxima: Date.now() + 60_000 });
+		t = await clique(resp, ID_MIG.inicio);
+		ok(/Esperando até <t:\d+:t>: o Discord pediu para ir mais devagar/.test(t.t) && !/A fila termina/.test(t.t), 'se estou esperando, digo até quando e por quê, sem prometer um tempo', t.t);
+		ok(/\*\*Esperando\*\* · o Discord pediu/.test((await clique(resp, ID_MIG.relatorio, { resto: [x.id] })).t), 'no relatório também');
+		m.dados.passarMigracao(x.id, ['andando'], { situacao: 'pausada', espera: 'não posso criar convites' });
+		t = await clique(resp, ID_MIG.inicio);
+		ok(/Parei sozinho: não posso criar convites/.test(t.t), 'e se parei sozinho, digo o que falta', t.t);
+		m.dados.passarMigracao(x.id, ['pausada'], { situacao: 'andando', espera: null, proxima: 0 });
+		m.dados.mudarReserva(g.id, (c: any) => (c.ritmo = 60));
+		ok(/A fila termina em cerca de 2 minutos\./.test((await clique(resp, ID_MIG.inicio)).t), 'o tempo acompanha o ritmo');
+		m.dados.mudarReserva(g.id, (c: any) => (c.ritmo = 10));
 		ok(/Não comecei: já há uma migração andando/.test((await enviar(dona, ID_MIG.confirmarSalvar, { motivo: 'x', palavra: 'MIGRAR' })).t), 'uma segunda não começa por cima');
 		await volta();
 		ok(/o servidor foi invadido/.test(ultimaDm(p)), 'o motivo chega ao cliente');
@@ -191,6 +226,7 @@ conferir('o painel da migração', async () => {
 		const y = m.motor.comecar(client, g.id, { motivo: 'outra', por: dona.id });
 		for (const acao of ['pausar', 'cancelarSim', 'encerrarSim', 'cancelar', 'encerrar', 'repetir']) await clique(dona, ID_MIG[acao], { resto: [x.id] });
 		igual(aberta().situacao, 'andando', 'um botão da migração anterior não para a nova');
+		for (const acao of ['cancelar', 'encerrar']) ok(/ela já tinha mudado de situação/.test((await clique(dona, ID_MIG[acao], { resto: [x.id] })).t), `${acao} uma que já acabou: digo que ela já mudou, sem perguntar nada`);
 		m.dados.mudarReserva(outro.id, (c: any) => (c.servidorId = r.id));
 		await clique(dona, ID_MIG.cancelarSim, { principal: outro.id, resto: [y.id] });
 		igual(aberta().situacao, 'andando', 'nem o de outro servidor');
@@ -224,7 +260,9 @@ conferir('o painel da migração', async () => {
 		// Os controles de uma simulação são de quem a acompanha
 		ok(/Pausei/.test((await clique(adm, ID_MIG.pausar, { resto: [f.id] })).t) && aberta(true).situacao === 'pausada', 'a simulação também pausa');
 		await passar(10);
-		ok(/Continuo de onde parei/.test((await clique(adm, ID_MIG.retomar, { resto: [f.id] })).t), 'e continua');
+		t = await clique(adm, ID_MIG.retomar, { resto: [f.id] });
+		ok(/Continuo de onde parei/.test(t.t), 'e continua');
+		ok(!botaoDe(t.ultimo, `mig:pausar:${g.id}:${f.id}`).disabled && !botaoDe(t.ultimo, `mig:cancelar:${g.id}:${f.id}`).disabled, 'com os botões acesos para quem só acompanha');
 		ok(negado((await clique(intruso, ID_MIG.pausar, { resto: [f.id] })).t), 'mas não para qualquer pessoa');
 		await passar(60);
 		const nf = m.relatorio.numerosDe(m.dados.migracaoDe(f.id));
@@ -238,6 +276,8 @@ conferir('o painel da migração', async () => {
 		t = await clique(adm, ID_MIG.pessoas, { resto: ['sem_entrega', 0, f.id] });
 		ok(/Pessoa de teste/.test(t.t) && !t.t.includes(p.id), 'as pessoas de teste aparecem como teste', t.t);
 		ok(!menusDe(t.ultimo)[0].options.some((o: any) => o.value === 'autorizou'), 'sem misturar com as autorizações de verdade');
+		t = await clique(adm, ID_MIG.pessoas, { resto: ['autorizou', 0, f.id] });
+		ok(/Já migraram: /.test(t.t) && !t.t.includes(p.id), 'nem pedindo essa lista por um botão alterado', t.t);
 		const semNinguem = m.motor.comecar(client, outro.id, { motivo: 'x', por: dona.id, cenario: 'certo' });
 		igual(m.dados.listarPessoas(semNinguem.id, m.relatorio.TODAS).total, 20, 'sem ninguém autorizado, a simulação usa pessoas de teste');
 		m.motor.cancelar(client, semNinguem.id, dona.id);
@@ -278,7 +318,12 @@ conferir('o painel da migração', async () => {
 		t = await clique(adm, ID_MIG.pessoas, { resto: ['fila', 0, 0] });
 		ok(/Na fila: 21/.test(t.t) && /esperando a vez/i.test(t.t), 'a fila', t.t.slice(0, 200));
 		t = await clique(adm, ID_MIG.pessoas, { resto: ['convidado', 0, x.id] });
-		ok(/Com o convite na mão: 2/.test(t.t) && /Recebeu <t:/.test(t.t), 'quem está com o convite', t.t.slice(0, 300));
+		ok(/Com o convite na mão: 2/.test(t.t) && /Recebeu <t:/.test(t.t) && /vale até <t:/.test(t.t), 'quem está com o convite', t.t.slice(0, 300));
+		const linhasDe = async (qual: string) => (await clique(adm, ID_MIG.exportar, { resto: [qual, x.id] })).respostas[0].files[0].attachment.toString('utf8').trimEnd().split('\r\n');
+		const naMao = await linhasDe('convidado');
+		ok(naMao.length === 3 && naMao.slice(1).every((l: string) => l.includes('Com o convite na mão')), 'a planilha de uma lista tem só quem está nela', naMao);
+		const opcoes = async (id: any) => menusDe((await clique(adm, ID_MIG.pessoas, { resto: ['chegou', 0, id] })).ultimo)[0].options.map((o: any) => o.value);
+		igual([(await opcoes(0)).includes('saiu'), (await opcoes(x.id)).includes('saiu'), (await opcoes(0)).includes('revogou')], [false, true, true], 'quem saiu de uma migração aparece na lista dela; fora dela, já há a de quem revogou');
 		const todos = (await clique(adm, ID_MIG.exportar, { resto: ['tudo', x.id] })).respostas[0].files[0];
 		ok(todos.name.startsWith(`migracao-${x.id}-`) && todos.attachment.toString('utf8').trimEnd().split('\r\n').length === 24, 'a planilha da migração inteira');
 		ok(!convites.some((c) => todos.attachment.toString('utf8').includes(c.codigo)), 'sem os códigos dos convites');
@@ -287,10 +332,46 @@ conferir('o painel da migração', async () => {
 		await passar(10);
 		t = await clique(resp, ID_MIG.relatorio, { resto: [x.id] });
 		ok(/DM fechada/.test(t.t) && idsDe(t.ultimo).includes(`mig:repetir:${g.id}:${x.id}`), 'o relatório oferece tentar de novo', t.t);
+		const semEntrega = await linhasDe('sem_entrega');
+		const { motivo } = m.dados.pessoaDa(x.id, muitas[2].id);
+		ok(motivo && semEntrega.length === 2 && semEntrega[1].includes(muitas[2].id) && semEntrega[1].split(';').at(-1) === `"${motivo}"`, 'e a planilha diz por que não chegou', semEntrega);
+		ok((await clique(adm, ID_MIG.relatorio)).t.includes(`Migração ${x.id}`), 'o botão Relatório do painel abre o da última migração');
+		ok(String((await clique(adm, ID_MIG.exportar, { resto: ['sem_entrega', '0'] })).respostas[0].files[0].name).startsWith(`migracao-${x.id}`), 'e exportar a lista do painel também usa a última');
 		discord.dmFechada.clear();
 		t = await clique(resp, ID_MIG.repetir, { resto: [x.id] });
 		ok(/1 pessoa voltou para a fila/.test(t.t) && situacaoDe(x.id, muitas[2]) === 'pendente', 'e ela volta para a fila', t.t);
 		ok(/Não havia ninguém para tentar de novo/.test((await clique(resp, ID_MIG.repetir, { resto: [x.id] })).t), 'uma vez só');
+		// Depois que ela acaba, não há mais o que comandar
+		discord.dmFechada.add(muitas[2].id);
+		await passar(300, 5);
+		discord.dmFechada.clear();
+		igual(situacaoDe(x.id, muitas[2]), 'dm_fechada', '(uma pessoa ficou sem receber)');
+		andar(8 * DIA);
+		t = await clique(adm, ID_MIG.pessoas, { resto: ['convidado', 0, x.id] });
+		ok(/o convite venceu/.test(t.t) && !/vale até/.test(t.t), 'um convite vencido aparece como vencido', t.t.slice(0, 300));
+		m.motor.encerrar(client, x.id, dona.id);
+		t = await clique(dona, ID_MIG.relatorio, { resto: [x.id] });
+		igual([/1 sem entrega/.test(t.t), idsDe(t.ultimo).filter((k) => /^mig:(pausar|retomar|encerrar|cancelar|repetir):/.test(k))], [true, []], 'o relatório de uma que acabou não tem botões de comandar');
+		limpar();
+	}
+
+	// ---------- Os números do relatório ----------
+	{
+		bancoDoAuth.rodar('DELETE FROM autorizacoes');
+		const [a, b, c, d] = [await autorizada('Entra Um'), await autorizada('Entra Dois'), await autorizada('Não Entra'), await autorizada('Revoga')];
+		const x = m.motor.comecar(client, g.id, { motivo: 'um *motivo* com [link](golpe)', por: resp.id });
+		await passar(60, 5);
+		for (const p of [a, b]) ok(await usarConvite(p, convitesDe(p)[0]), '(a pessoa entra pelo convite)');
+		await responder(d, false);
+		const n = m.relatorio.numerosDe(m.dados.migracaoDe(x.id));
+		igual([n.autorizados, n.notificacoes, n.entradas, n.comConvite, n.pendencias, n.revogadas, n.taxa], [4, 4, 2, 1, 1, 1, 66], 'dois de três: 66%. Quem revogou não conta contra, e 66,7% não vira 67%');
+		igual(m.relatorio.numerosDe({ id: x.id, elegiveis: 1 }).elegiveis, 4, 'quem se verificou e autorizou depois do começo também conta entre os elegíveis');
+		const t = await clique(resp, ID_MIG.relatorio, { resto: [x.id] });
+		ok(t.t.includes(`por <@${resp.id}>`) && !/pela recuperação automática/.test(t.t), 'o relatório diz quem começou', t.t);
+		ok(t.t.includes('um \\*motivo\\* com \\[link') && !t.t.includes('*motivo* com [link]('), 'e o motivo aparece como foi escrito, sem virar formatação nem link', t.t);
+		const y = m.dados.criarMigracao({ guild: outro.id, reserva: r.id, cenario: null, motivo: 'x', por: null, elegiveis: 0 }, [a.id]);
+		ok(m.relatorio.linhasDoRelatorio(y, { principal: 'a', reserva: 'b' }).join('\n').includes('pela recuperação automática'), 'ou que foi a recuperação automática');
+		m.motor.cancelar(client, y.id, dona.id);
 		limpar();
 	}
 
@@ -307,7 +388,11 @@ conferir('o painel da migração', async () => {
 		ok(!/segredo do outro/.test((await clique(adm, ID_MIG.relatorio, { resto: [alheia.id] })).t), 'o relatório de outro servidor não abre aqui');
 		m.motor.cancelar(client, alheia.id, dona.id);
 		for (let k = 0; k < 12; k++) m.motor.cancelar(client, m.motor.comecar(client, g.id, { motivo: `v${k}`, por: dona.id, cenario: 'falhas' }).id, dona.id);
-		ok(/página 2 de/.test((await clique(adm, ID_MIG.historico, { resto: [1] })).t), 'com páginas');
+		const queda = m.dados.abrirIncidente(g.id, 'fora', Date.now() - 3 * 3_600_000);
+		m.dados.mudarIncidente(queda.id, { fim: Date.now() });
+		const [p1, p2] = [(await clique(adm, ID_MIG.historico, { resto: [0] })).t, (await clique(adm, ID_MIG.historico, { resto: [1] })).t];
+		ok(/página 2 de/.test(p2), 'com páginas');
+		ok(/Quedas do servidor principal/.test(p1) && /voltou depois de 3 horas/.test(p1) && !/Quedas do servidor principal/.test(p2), 'as quedas aparecem na primeira', p1.slice(-500));
 	}
 
 	// ---------- A mensagem ----------
@@ -361,6 +446,8 @@ conferir('o painel da migração', async () => {
 		igual(cfg().ritmo, 30, 'mas não para um valor que não está na lista');
 		t = await lista(dona, ID_MIG.sozinho, ['6']);
 		ok(cfg().sozinho === 6 && /por 6 horas/.test(t.t), 'a recuperação automática', t.t);
+		await lista(dona, ID_MIG.sozinho, ['5']);
+		igual(cfg().sozinho, 6, 'um tempo que não está na lista não muda nada');
 		await lista(dona, ID_MIG.sozinho, ['nunca']);
 		igual(cfg().sozinho, null, 'e desliga');
 		// O texto do pedido
@@ -378,6 +465,7 @@ conferir('o painel da migração', async () => {
 		ok(/Bots não comandam/.test(t.t), 'e digo que o bot ficou de fora', t.t);
 		igual([caixa(novo).length, caixa(resp).length, caixa(dona).length], [1, 0, 1], 'a pessoa nova recebe o botão na DM, e o dono fica sabendo que o dono do bot mudou a lista');
 		igual(idsDe(caixa(novo)[0].p), [`mig:abrir:${g.id}`], 'o botão abre a migração');
+		igual(caixa(novo)[0].p.allowedMentions, { parse: [] }, 'e a mensagem não marca ninguém');
 		ok(/Migração de emergência/.test((await clique(novo, ID_MIG.abrir, { em: null })).t), 'e funciona na DM');
 		await clique(dona, ID_MIG.responsaveis, { usuarios: [] }, 'usuarios');
 		igual(cfg().responsaveis, [], 'e dá para tirar todos');
@@ -395,8 +483,20 @@ conferir('o painel da migração', async () => {
 		ok(menu.options[0].value === 'nenhum' && menu.options.length > 2, 'dá para escolher o canal que abre com o convite', menu.options.map((x: any) => x.label));
 		t = await lista(resp, ID_MIG.canal, ['830000000000000002']);
 		igual(cfg().canalId, '830000000000000002', 'fica guardado');
+		const call = canal(r, '830000000000000090', 'Call do reserva', ChannelType.GuildVoice);
+		for (const [id, porque] of [[canais.geral.id, 'de outro servidor'], [call.id, 'de voz'], ['830000000000000099', 'que não existe']]) {
+			t = await lista(resp, ID_MIG.canal, [id]);
+			ok(/Não consigo criar convites nesse canal agora/.test(t.t) && cfg().canalId === '830000000000000002', `um canal ${porque} não serve`, t.t);
+		}
 		await lista(resp, ID_MIG.canal, ['nenhum']);
 		igual(cfg().canalId, null, 'ou eu escolho');
+		// Com mais canais do que cabem no menu
+		const muitos = Array.from({ length: 30 }, (_, k) => canal(r, `8300000000000001${String(k).padStart(2, '0')}`, `canal-${k}`, ChannelType.GuildText));
+		await lista(resp, ID_MIG.canal, [muitos[29].id]);
+		const cheio = menusDe((await clique(resp, ID_MIG.reserva)).ultimo)[0];
+		igual([cheio.options.length, cheio.options.filter((x: any) => x.default).map((x: any) => x.value)], [25, [muitos[29].id]], 'o escolhido aparece sempre, mesmo que nem todos caibam');
+		await lista(resp, ID_MIG.canal, ['nenhum']);
+		for (const x of [...muitos, call]) r.channels.cache.delete(x.id);
 	}
 
 	// ---------- Sem o servidor principal ----------
@@ -404,7 +504,9 @@ conferir('o painel da migração', async () => {
 		const p = await autorizada('Sem Principal');
 		await m.estrutura.conferirReserva(client, g.id);
 		await mod('backup/fazer').fazerBackup(g, dona.id);
-		const { entrarEm } = await import('./apoio/auth-migracao');
+		const noReserva = r.channels.cache.get('830000000000000002');
+		mod('logs/dados').definirCanalPadrao(r, noReserva.id);
+		noReserva.mensagens.length = 0;
 		derrubar(g, 'removido');
 		let t = await clique(resp, ID_MIG.abrir, { em: null });
 		ok(/Rei Dos Nitros/.test(t.t) && /não consigo ver agora/.test(t.t), 'sem o servidor principal, o painel abre na DM e ainda sabe o nome dele', t.t);
@@ -416,8 +518,10 @@ conferir('o painel da migração', async () => {
 		await entrarEm(outro, p, { aviso: false });
 		await passar(15);
 		igual(convitesDe(p).length, 1, 'quem ainda tem um servidor em comum comigo recebe');
-		ok((await registros(r.channels.cache.get('830000000000000001'))).length >= 0, 'os registros não quebram sem o principal');
 		await clique(resp, ID_MIG.cancelarSim, { em: null, resto: [aberta().id] });
+		const la = await registros(noReserva);
+		ok(la.some((x) => /Migração/.test(x) && x.includes('Rei Dos Nitros') && x.includes('cancelada')), 'sem o principal, os registros vão para o canal de log do reserva', la);
+		mod('logs/dados').definirCanalPadrao(r, null);
 		// Deixar de usar, quando o principal se foi, é assumir como principal
 		t = await clique(dona, ID_MIG.deixar, { em: null });
 		ok(/virou o servidor principal\?/.test(t.t) && /Backup → Restaurar/.test(t.t), 'com o principal perdido, explico como o reserva assume', t.t);
@@ -434,11 +538,27 @@ conferir('o painel da migração', async () => {
 		limpar();
 		let t = await clique(dona, ID_MIG.deixar);
 		ok(/Deixar de usar este servidor\?/.test(t.t) && /não apago nada/.test(t.t), 'deixar de usar pede confirmação', t.t);
+		m.dados.mudarReserva(g.id, (c: any) => Object.assign(c, { canalId: '830000000000000002', banidosEm: Date.now(), conferido: { em: Date.now(), graves: 0, avisos: 0, restrito: true } }));
 		t = await clique(dona, ID_MIG.deixarSim);
-		igual([cfg().servidorId, cfg().canalId, cfg().conferido, cfg().pedir], [null, null, null, false], 'e limpa a escolha');
+		igual([cfg().servidorId, cfg().canalId, cfg().conferido, cfg().banidosEm, cfg().pedir], [null, null, null, null, false], 'e limpa a escolha');
+		ok(/escolha primeiro o servidor reserva/i.test((await clique(dona, ID_MIG.pedir)).t) && !cfg().pedir, 'sem ele, não dá para pedir autorização: a pessoa precisa saber o que está autorizando');
 		ok(/não é mais o reserva/.test(t.t) && !comoJson(canais.verificar.mensagens.at(-1).p).includes('verif:reserva'), 'o botão some do painel de verificação', t.t);
 		ok(m.dados.estaAutorizada(g.id, p.id), 'quem já tinha autorizado continua autorizado');
 		igual(r.channels.cache.size > 2, true, 'e o servidor continua como estava');
+	}
+
+	// ---------- O banco fechado ----------
+	{
+		bancoDoAuth.fecharBanco();
+		const quebraram = [];
+		for (const [nome, acao] of Object.entries(ID_MIG) as [string, string][])
+			for (const quem of [dona, intruso]) {
+				const x = await clique(quem, acao, { resto: ['1'] });
+				if (!/banco do Auth está fechado/.test(x.t) || !/Reiniciar processos/.test(x.t) || !efemera(x.respostas[0])) quebraram.push(`${nome}: ${x.t.slice(0, 80)}`);
+			}
+		igual(quebraram, [], 'com o banco fechado, todo botão explica o que houve, em vez de falhar');
+		ok(botaoDe(mod('auth/painel').painelAuth(adm), `mig:inicio:${g.id}`).disabled, 'e o painel do Auth apaga o botão');
+		ok(bancoDoAuth.abrirBanco() && /Migração de emergência/.test((await clique(dona, ID_MIG.inicio)).t), 'aberto de novo, tudo volta');
 	}
 
 	// ---------- Tudo no tamanho máximo ----------

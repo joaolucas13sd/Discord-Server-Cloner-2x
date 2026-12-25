@@ -1,5 +1,5 @@
 /* A migração de emergência, do lado do cliente e por dentro: a autorização, os convites, as DMs, quem entrou, e tudo o que pode dar errado no caminho. */
-import { botaoDe, botoesDe, client, comoJson, conferir, efemera, erroDoDiscord, errosNoConsole, falharVezes, idsDe, igual, ok, textos, usuarios } from './apoio/discord';
+import { ate, botaoDe, botoesDe, client, comoJson, conferir, efemera, erroDoDiscord, errosNoConsole, falharVezes, idsDe, igual, ok, textos, usuarios } from './apoio/discord';
 import { DIA, HORA, MINUTO, acoes, andar, bancoDoAuth, canais, cliente, contas, dados, equipe, g, mod, noDisco, outro, registros, tiposDe, tocar, verificar } from './apoio/auth-mundo';
 import { autorizada, caixa, cliqueNaDm, conviteDe, convites, convitesDe, derrubar, discord, entrarEm, levantar, ligarDm, m, minuto, montarMigracao, passar, r, responder, sairDe, situacaoDe, ultimaDm, usarConvite, verificada, volta } from './apoio/auth-migracao';
 
@@ -24,6 +24,12 @@ const limpar = () => {
 	m.motor._esquecerPedidosDeConvite();
 };
 const recebeu = (...p: any[]) => p.map((x) => caixa(x).length);
+/** O que o histórico diz desta migração. */
+const avisosDe = (id: number, o: string): string[] =>
+	mod('auth/eventos')
+		.listarEventos(g.id, { tipo: 'migracao', porPagina: 500 })
+		.eventos.map((e: any) => String(e.detalhe))
+		.filter((d: string) => d.startsWith(`migração ${id}: ${o}`));
 
 conferir('a migração (cliente e motor)', async () => {
 	await montarMigracao();
@@ -86,6 +92,11 @@ conferir('a migração (cliente e motor)', async () => {
 		igual([auto(duda).resposta, auto(duda).por], ['revogada', adm.id], 'se foi a equipe, fica escrito quem');
 		contas.registrarConta(g.id, { id: duda.id, nome: 'duda', apelido: 'Duda' }, null);
 		igual(m.dados.estaAutorizada(g.id, duda.id), false, 'verificar de novo não reativa uma autorização antiga');
+
+		// Um botão que ficou aberto de antes de desvincular
+		await acoes.desvincular(g, duda.id, duda.id);
+		await responder(duda);
+		igual([auto(duda).resposta, contas.contaDe(g.id, duda.id).situacao], ['revogada', 'desvinculada'], 'sem a conta vinculada, um botão antigo não autoriza nada');
 
 		// Uma pessoa não responde por outra, e o servidor também conta
 		igual([m.dados.estaAutorizada(outro.id, ana.id), m.dados.estaAutorizada(g.id, ana.id)], [false, true], 'a autorização de um servidor não vale em outro');
@@ -257,6 +268,16 @@ conferir('a migração (cliente e motor)', async () => {
 		caixa(primeira).length = 0;
 		await passar(30);
 		igual([situacaoDe(y.id, chegou), situacaoDe(y.id, primeira), recebeu(outraVez, chegou, primeira)], ['notificada', 'notificada', [1, 1, 1]], 'quem autoriza durante a migração também recebe, uma vez só');
+		// Desvincular a conta no meio
+		const [doChegou] = convitesDe(chegou);
+		await acoes.desvincular(g, chegou.id, chegou.id);
+		await m.motor.apagarConvites(client);
+		igual([situacaoDe(y.id, chegou), conviteDe(doChegou)!.apagado], ['revogou', true], 'quem desvincula a conta sai da migração, e o convite dela deixa de valer');
+		// A autorização foi guardada, e o bot parou antes de pôr a pessoa na fila
+		const fora = verificada('Fora Da Fila');
+		m.dados.guardarResposta(g.id, fora.id, true);
+		igual(situacaoDe(y.id, fora), undefined, 'autorizada, mas fora da fila');
+		ok(/Você já tinha autorizado/.test(await responder(fora)) && situacaoDe(y.id, fora) === 'pendente', 'tocar de novo em Autorizar põe a pessoa na fila');
 		limpar();
 	}
 
@@ -398,11 +419,16 @@ conferir('a migração (cliente e motor)', async () => {
 		for (const p of [a, b, c, d]) caixa(p).length = 0;
 		const y = iniciar();
 		discord.falharConvite = () => erroDoDiscord(0, 503);
-		await passar(4);
+		await volta();
+		await passar(1);
+		igual([agora(y.id).seguidas, agora(y.id).espera], [2, null], 'duas falhas ainda podem ser só com aquelas pessoas');
+		await passar(1);
 		igual([agora(y.id).espera, agora(y.id).situacao, agora(y.id).proxima > Date.now()], ['o Discord não está respondendo', 'andando', true], 'três pessoas seguidas sem resposta é o Discord: espero');
 		const tentativas = m.dados.pessoaDa(y.id, d.id).tentativas;
 		await passar(20);
 		igual(m.dados.pessoaDa(y.id, d.id).tentativas, tentativas, 'sem gastar as tentativas de ninguém');
+		await passar(900, 5);
+		igual(avisosDe(y.id, 'esperando').length, 1, 'e o registro sai uma vez, não a cada tentativa');
 		discord.falharConvite = undefined;
 		await passar(900, 5);
 		igual([recebeu(a, b, c, d), agora(y.id).espera], [[1, 1, 1, 1], null], 'quando ele volta, todos recebem, uma vez cada');
@@ -413,8 +439,11 @@ conferir('a migração (cliente e motor)', async () => {
 		discord.falharDm = (id) => (id === nunca.id ? erroDoDiscord(0, 500) : undefined);
 		const z = iniciar();
 		await passar(3 * 3600, 20);
-		igual([situacaoDe(z.id, nunca), situacaoDe(z.id, sempre), tiposDe(nunca.id).includes('convite_falhou')], ['falhou', 'notificada', true], 'depois de seis falhas com a mesma pessoa eu desisto dela, e registro');
+		igual([situacaoDe(z.id, nunca), m.dados.pessoaDa(z.id, nunca.id).tentativas, situacaoDe(z.id, sempre), tiposDe(nunca.id).includes('convite_falhou')], ['falhou', 6, 'notificada', true], 'depois de seis falhas com a mesma pessoa eu desisto dela, e registro');
 		ok(m.dados.pessoaDa(z.id, nunca.id).convite === null, 'e solto o convite dela');
+		repetirAsFalhas(client, z.id, adm.id);
+		await volta();
+		igual([situacaoDe(z.id, nunca), m.dados.pessoaDa(z.id, nunca.id).tentativas], ['pendente', 1], 'tentar de novo dá a ela as seis tentativas outra vez');
 		limpar();
 
 		// A DM pode ter saído mesmo com o erro: o Discord recebe o mesmo código e não repete
@@ -438,6 +467,16 @@ conferir('a migração (cliente e motor)', async () => {
 		igual(recebeu(a, b), [0, 0], 'por meia hora, nenhuma mensagem');
 		await passar(120, 5);
 		igual(recebeu(a, b), [1, 1], 'e depois eu continuo sozinho');
+		limpar();
+
+		for (const p of [a, b]) await responder(p), (caixa(p).length = 0);
+		discord.falharDm = falharVezes(1, () => erroDoDiscord(40003, 429));
+		const k = iniciar();
+		await volta();
+		pausar(client, k.id, adm.id), retomar(client, k.id, adm.id);
+		igual([agora(k.id).espera, agora(k.id).proxima, agora(k.id).seguidas], [null, 0, 0], 'se a equipe retoma, não espero o que faltava');
+		await volta();
+		igual(recebeu(a, b), [0, 1], 'e a fila anda na hora, a começar por quem ainda não tentei');
 		limpar();
 
 		await responder(a);
@@ -531,6 +570,18 @@ conferir('a migração (cliente e motor)', async () => {
 			}
 		ok(aceitos > 20, 'há textos assim que o painel aceita', aceitos);
 		igual(ruins, [], 'todo texto que o painel aceita vira uma mensagem que o Discord aceita');
+
+		// O nome de quem recebe é escrito por ela: não pode virar um link nem formatação
+		const dados = { migracao: 1, servidor: 'Loja', reserva: 'Loja 2', pessoa: '**Ana** [clique](https://golpe.example)', motivo: 'caiu', fora: false, convite: { codigo: 'x', ate: Date.now() }, autorizouEm: Date.now(), principalId: '1', aviso: m.dados.avisoPadrao() };
+		const { completa, simples } = mensagemDoConvite(dados);
+		for (const [nome, p] of [['completa', completa], ['simples', simples()]] as const) ok(textos(p).includes('Olá, \\*\\*Ana\\*\\* \\[clique]'), `na mensagem ${nome}, o nome aparece como foi escrito`, textos(p));
+		igual([/<a?:\w+:\d+>/.test(comoJson(completa)), /<a?:\w+:\d+>/.test(comoJson(simples())), botoesDe(simples()).some((b) => b.emoji)], [true, false, false], 'a versão simples não depende de nenhum ícone: é ela que vai se o Discord recusar um');
+		igual(botoesDe(simples()).map((b) => b.url ?? b.custom_id), botoesDe(completa).map((b) => b.url ?? b.custom_id), 'e tem os mesmos botões');
+
+		// O comprovante só fala da página se ela existir
+		const comprovante = (pagina: string | null) => textos(m.mensagens.comprovante({ principalId: g.id, servidor: 'Loja', em: Date.now(), pagina }));
+		ok(comprovante('https://loja.example/auth/contingencia').includes('Se eu não responder, abra https://loja.example/auth/contingencia'), 'o comprovante diz onde ir se eu não responder');
+		ok(!/Se eu não responder/.test(comprovante(null)) && !/null|undefined/.test(comprovante(null)), 'e não fala da página se ela estiver desligada');
 	}
 
 	// ---------- Um erro meu com uma pessoa ----------
@@ -559,6 +610,7 @@ conferir('a migração (cliente e motor)', async () => {
 		await rodarPor(600);
 		Object.defineProperty(g, 'name', { configurable: true, writable: true, enumerable: true, value: nome });
 		igual([situacaoDe(x.id, estragada), recebeu(estragada, depois), m.dados.motivosDasFalhas(x.id)[0]?.motivo], ['falhou', [0, 1], 'tive um erro interno ao preparar este convite'], 'depois de três tentativas ela aparece no relatório, com o motivo');
+		igual(m.dados.pessoaDa(x.id, estragada.id).tentativas, 3, 'três, nem mais nem menos');
 		igual(convitesDe(estragada).length + convites.filter((c) => c.o.targetUsersFile?.[0] === estragada.id && !c.apagado && !m.dados.convitesSoltos(20).some((s: any) => s.codigo === c.codigo)).length, 0, 'e nenhum convite dela fica solto');
 		limpar();
 	}
@@ -631,6 +683,252 @@ conferir('a migração (cliente e motor)', async () => {
 		limpar();
 	}
 
+	// ---------- A mensagem que talvez tenha saído ----------
+	{
+		// O Discord entregou a DM, e a resposta dele se perdeu
+		const a = await autorizada('Resposta Perdida');
+		const x = iniciar();
+		const u = usuarios.get(a.id);
+		const enviar = u.send;
+		let vezes = 0;
+		u.send = async (p: any) => {
+			vezes++;
+			await enviar(p);
+			throw erroDoDiscord(0, 502);
+		};
+		await volta();
+		igual([situacaoDe(x.id, a), vezes, recebeu(a)], ['pendente', 1, [1]], 'o Discord entregou, mas eu não soube');
+		// Antes de eu conseguir procurar, outra falha; e a equipe ainda pausa e retoma
+		const buscar = r.members.fetch;
+		r.members.fetch = async () => {
+			throw erroDoDiscord(0, 503);
+		};
+		await passar(120, 5);
+		igual(m.dados.pessoaDa(x.id, a.id).tentativas, 2, 'da segunda vez, nem consegui ver se ela já tinha entrado');
+		r.members.fetch = buscar;
+		pausar(client, x.id, adm.id), retomar(client, x.id, adm.id);
+		await passar(3600, 20);
+		igual([situacaoDe(x.id, a), vezes, recebeu(a)], ['notificada', 1, [1]], 'antes de mandar outra eu procuro na DM: ela não recebe duas vezes');
+		u.send = enviar;
+		// O convite foi trocado: a mensagem antiga leva a um que não vale mais, e não conta como entregue
+		m.dados.passarPessoa(x.id, a.id, ['notificada'], { situacao: 'pendente', convite_ate: Date.now() + DIA, tentar_em: 0 });
+		await passar(12);
+		igual([situacaoDe(x.id, a), recebeu(a), new Set(convitesDe(a)).size], ['notificada', [2], 2], 'com o convite trocado, a mensagem nova sai');
+		m.dados.passarPessoa(x.id, a.id, ['notificada'], { situacao: 'pendente', convite_ate: Date.now() + DIA, tentar_em: 0 });
+		discord.falharDm = falharVezes(1, () => erroDoDiscord(0, 502));
+		await passar(3600, 20);
+		igual([situacaoDe(x.id, a), recebeu(a), new Set(convitesDe(a)).size], ['notificada', [3], 3], 'mesmo depois de uma falha: a que eu procuro é a que leva ao convite de agora');
+		limpar();
+
+		// Entrou pelo convite que eu não sabia se tinha chegado
+		const b = await autorizada('Entrou Sem Eu Ver');
+		const y = iniciar();
+		const v = usuarios.get(b.id);
+		const mandar = v.send;
+		v.send = async (p: any) => {
+			await mandar(p);
+			throw erroDoDiscord(0, 502);
+		};
+		await volta();
+		conviteDe(convitesDe(b)[0])!.usos++;
+		await entrarEm(r, b, { aviso: false });
+		await passar(120, 5);
+		v.send = mandar;
+		igual([situacaoDe(y.id, b), tiposDe(b.id).at(-1), contas.contaDe(r.id, b.id)?.situacao], ['entrou', 'entrou', 'ativa'], 'quem entrou por ele conta como entrada, e não como quem já estava lá');
+		limpar();
+	}
+
+	// ---------- Dois convites ao mesmo tempo, não ----------
+	{
+		const p = await autorizada('Pediu Na Hora');
+		const x = iniciar();
+		const u = usuarios.get(p.id);
+		const enviar = u.send;
+		let noMeio: any;
+		u.send = async (k: any) => {
+			noMeio = await m.motor.conviteParaQuemPediu(client, g.id, p.id);
+			return enviar(k);
+		};
+		await volta();
+		u.send = enviar;
+		const dela = convites.filter((c) => c.o.targetUsersFile?.[0] === p.id).length;
+		igual([noMeio, recebeu(p), dela, await usarConvite(p, convitesDe(p)[0])], [{ recusa: 'enviando' }, [1], 1, true], 'quem pede no segundo em que a DM está saindo não ganha outro, e o da DM funciona');
+		igual(situacaoDe(x.id, p), 'entrou', 'e entra por ele');
+		limpar();
+
+		// Ao contrário: a fila chega na pessoa enquanto o Discord cria o convite que ela pediu
+		const q = await autorizada('A Fila Chegou');
+		const y = iniciar();
+		const v = usuarios.get(q.id);
+		const mandar = v.send;
+		const criar = r.invites.create;
+		let soltar = () => {};
+		const segura = new Promise<void>((k) => (soltar = k));
+		v.send = async (k: any) => (await segura, mandar(k));
+		r.invites.create = async (...a: any[]) => {
+			r.invites.create = criar;
+			const k = await criar(...a);
+			void volta();
+			await ate(() => situacaoDe(y.id, q) === 'enviando', 2000);
+			return k;
+		};
+		const pedido = await m.motor.conviteParaQuemPediu(client, g.id, q.id);
+		soltar();
+		await volta();
+		v.send = mandar;
+		await m.motor.apagarConvites(client);
+		igual([pedido, situacaoDe(y.id, q), recebeu(q)], [{ recusa: 'enviando' }, 'notificada', [1]], 'se a fila chega nela ao mesmo tempo, vale o convite da DM');
+		igual([convites.filter((c) => c.o.targetUsersFile?.[0] === q.id && !c.apagado).length, await usarConvite(q, convitesDe(q)[0])], [1, true], 'sobra um convite só, e é o que ela recebeu');
+		limpar();
+
+		// O bot parou no meio desta pessoa, e a equipe encerrou a migração antes de eu voltar a ela
+		const s = await autorizada('Ficou No Meio');
+		const z = iniciar();
+		m.dados.passarPessoa(z.id, s.id, ['pendente'], { situacao: 'enviando', convite: 'Conv0001', convite_ate: Date.now() + 7 * DIA });
+		encerrar(client, z.id, adm.id);
+		igual((await m.motor.conviteParaQuemPediu(client, g.id, s.id)).recusa, 'enviando', 'no primeiro minuto, a mensagem ainda pode estar saindo');
+		andar(2 * MINUTO);
+		ok('convite' in (await m.motor.conviteParaQuemPediu(client, g.id, s.id)), 'depois disso, ela pede e recebe');
+		limpar();
+	}
+
+	// ---------- O que protege mesmo quando algo se perde no caminho ----------
+	{
+		const base = await autorizada('Base'), solta = await autorizada('Solta');
+		const { elegiveis } = m.dados.contarAutorizacoes(g.id);
+		// O bot parou entre desvincular a conta e anotar a revogação
+		contas.desvincularConta(g.id, solta.id, solta.id);
+		igual([auto(solta).resposta, m.dados.estaAutorizada(g.id, solta.id), m.dados.autorizadas(g.id), m.dados.contarAutorizacoes(g.id).elegiveis], ['aceita', false, [base.id], elegiveis - 1], 'sem a conta vinculada a autorização não vale, mesmo que a revogação não tenha sido anotada');
+
+		// A autorização é conferida de novo na hora de cada pessoa
+		const semValer = (id: string) => bancoDoAuth.rodar("UPDATE autorizacoes SET resposta = 'revogada' WHERE pessoa = ?", id);
+		let x = iniciar();
+		semValer(base.id);
+		const total = convites.length;
+		await volta();
+		igual([situacaoDe(x.id, base), recebeu(base), convites.length], ['revogou', [0], total], 'sem a autorização, nem o convite é criado');
+		limpar();
+		await responder(base);
+		caixa(base).length = 0;
+		x = iniciar();
+		const criar = r.invites.create;
+		r.invites.create = async (...a: any[]) => {
+			const k = await criar(...a);
+			semValer(base.id);
+			return k;
+		};
+		await volta();
+		r.invites.create = criar;
+		igual([situacaoDe(x.id, base), recebeu(base), m.dados.convitesSoltos(9).length], ['revogou', [0], 1], 'e é conferida outra vez antes de a mensagem sair');
+		limpar();
+
+		// Cancelada enquanto o Discord criava o convite
+		await responder(base);
+		caixa(base).length = 0;
+		x = iniciar();
+		r.invites.create = async (...a: any[]) => {
+			const k = await criar(...a);
+			cancelar(client, x.id, adm.id);
+			return k;
+		};
+		await volta();
+		r.invites.create = criar;
+		await m.motor.apagarConvites(client);
+		igual([agora(x.id).situacao, recebeu(base), convites.at(-1)!.apagado], ['cancelada', [0], true], 'cancelada nesse instante, ninguém recebe, e o convite que nasceu é apagado');
+		limpar();
+
+		// O convite de uma migração anterior ainda vale
+		const p = await autorizada('Duas Vezes');
+		const um = iniciar();
+		await volta();
+		encerrar(client, um.id, adm.id);
+		const dois = iniciar('de novo');
+		await volta();
+		igual([convitesDe(p).length, convitesDe(p).every((c) => !conviteDe(c)!.apagado)], [2, true], 'encerrar uma migração e começar outra deixa a pessoa com dois convites');
+		await responder(p, false);
+		await m.motor.apagarConvites(client);
+		igual(convitesDe(p).map((c) => conviteDe(c)!.apagado), [true, true], 'revogar derruba os dois, não só o último');
+		await entrarEm(r, p);
+		igual([situacaoDe(um.id, p), situacaoDe(dois.id, p), contas.contaDe(r.id, p.id)], ['entrou', 'revogou', null], 'quem revogou e entra por conta própria não leva a verificação');
+		limpar();
+
+		// Quem entra sem migração nenhuma
+		const cedo = await autorizada('Chegou Cedo'), semAutorizar = verificada('Sem Autorizar');
+		await entrarEm(r, cedo), await entrarEm(r, semAutorizar);
+		igual([contas.contaDe(r.id, cedo.id)?.situacao, contas.contaDe(r.id, semAutorizar.id)], ['ativa', null], 'antes de qualquer emergência, só quem autorizou chega ao reserva já verificado');
+		await responder(semAutorizar);
+		const w = iniciar();
+		await passar(3);
+		igual([situacaoDe(w.id, semAutorizar), contas.contaDe(r.id, semAutorizar.id)?.situacao], ['ja_estava', 'ativa'], 'quem já estava lá e autorizou depois também fica verificado');
+		limpar();
+
+		// Depois de cancelada
+		const q = await autorizada('Depois De Cancelada');
+		const z = iniciar();
+		await volta();
+		cancelar(client, z.id, adm.id);
+		await entrarEm(r, q);
+		igual([situacaoDe(z.id, q), tiposDe(q.id).includes('entrou'), contas.contaDe(r.id, q.id)?.situacao], ['notificada', false, 'ativa'], 'quem entra depois de cancelada não conta como migrado, mas chega verificado');
+		limpar();
+	}
+
+	// ---------- Até quando ela fica aberta ----------
+	{
+		// Ninguém recebeu: ainda podem pedir pelo comprovante e pela página
+		const f = await autorizada('Só Fechada');
+		discord.dmFechada.add(f.id);
+		const x = iniciar();
+		await passar(30);
+		andar(6 * DIA);
+		await volta();
+		igual([situacaoDe(x.id, f), agora(x.id).situacao], ['dm_fechada', 'andando'], 'com todas as DMs fechadas, ela fica aberta por uma semana');
+		andar(DIA);
+		await volta();
+		igual(agora(x.id).situacao, 'concluida', 'e então termina');
+		discord.dmFechada.delete(f.id);
+		limpar();
+
+		// Nem convite eu consegui criar
+		await responder(f);
+		discord.falharConvite = () => erroDoDiscord(50035, 400);
+		const k = iniciar();
+		await passar(1200, 10);
+		igual([situacaoDe(k.id, f), m.dados.pessoaDa(k.id, f.id).convite_ate, agora(k.id).situacao], ['falhou', null, 'andando'], 'mesmo sem nenhum convite criado, ela fica aberta: a equipe ainda pode tentar de novo');
+		discord.falharConvite = undefined;
+		limpar();
+
+		const a = await autorizada('Convite Cedo'), b = await autorizada('Convite Tarde');
+		const y = iniciar();
+		await volta();
+		pausar(client, y.id, adm.id);
+		andar(4 * DIA);
+		retomar(client, y.id, adm.id);
+		await volta();
+		andar(4 * DIA);
+		await volta();
+		igual([situacaoDe(y.id, a), situacaoDe(y.id, b), agora(y.id).situacao], ['notificada', 'notificada', 'andando'], 'com um convite vencido e outro valendo, ela continua');
+		let apagados = 0;
+		discord.falharApagarConvite = () => void apagados++;
+		cancelar(client, y.id, adm.id);
+		igual(m.dados.convitesSoltos(9).map((c: any) => c.codigo), convitesDe(b), 'cancelar só derruba o que ainda valia');
+		await m.motor.apagarConvites(client);
+		igual([apagados, /1 convite deixou de valer/.test(avisosDe(y.id, 'cancelada')[0])], [1, true], 'e o registro diz quantos eram', avisosDe(y.id, 'cancelada'));
+		discord.falharApagarConvite = undefined;
+		limpar();
+
+		// Uma simulação não tem convite para apagar
+		const s = comecar(client, g.id, { motivo: 'teste', por: dona.id, cenario: 'falhas' });
+		await volta();
+		igual(m.dados.pessoaDa(s.id, 'teste-01').convite, 'SIMULACAO', 'numa simulação o convite é de mentira');
+		discord.falharApagarConvite = () => void apagados++;
+		cancelar(client, s.id, dona.id);
+		igual(m.dados.convitesSoltos(9), [], 'cancelada, ela não deixa nada para apagar');
+		await m.motor.apagarConvites(client);
+		igual(apagados, 1, 'nem faz pergunta nenhuma ao Discord');
+		discord.falharApagarConvite = undefined;
+		limpar();
+	}
+
 	// ---------- O que fica guardado, e por quanto tempo ----------
 	{
 		const p = await autorizada('Guardada');
@@ -651,6 +949,18 @@ conferir('a migração (cliente e motor)', async () => {
 		andar(200 * DIA);
 		m.dados.limparMigracoes();
 		igual(agora(x.id), null, 'por um ano');
+		const s = comecar(client, g.id, { motivo: 'teste', por: dona.id, cenario: 'certo' });
+		cancelar(client, s.id, dona.id);
+		andar(29 * DIA);
+		m.dados.limparMigracoes();
+		ok(!!agora(s.id), 'uma simulação fica por um mês');
+		andar(2 * DIA);
+		m.dados.limparMigracoes();
+		igual(agora(s.id), null, 'e sai');
+		const orfa = await autorizada('Órfã'), fica = await autorizada('Fica');
+		bancoDoAuth.rodar('DELETE FROM contas WHERE pessoa = ?', orfa.id);
+		m.dados.limparMigracoes();
+		igual([auto(orfa), auto(fica).resposta], [null, 'aceita'], 'a autorização de uma conta que não existe mais também sai');
 		limpar();
 	}
 

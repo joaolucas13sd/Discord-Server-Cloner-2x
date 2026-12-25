@@ -19,7 +19,6 @@ import {
 	linha,
 	lista,
 	opcao,
-	opcoesDoMenu,
 	painel,
 	painelConfirmar,
 	rotulo,
@@ -58,7 +57,7 @@ import { conferirReserva, iniciarMigracao, prepararReserva, type Conferencia, ty
 import { ID_MIG, type AcaoDaMigracao } from './ids';
 import { MAX_MOTIVO, VARIAVEIS, previaDoConvite, problemaDoAviso, temLink } from './mensagens';
 import { cancelar, comecar, encerrar, pausar, repetirAsFalhas, retomar } from './motor';
-import { controles, exportar, lerLista, migracaoDaqui, telaHistorico, telaPessoas, telaRelatorio } from './painel-listas';
+import { controles, exportar, migracaoDaqui, telaHistorico, telaPessoas, telaRelatorio } from './painel-listas';
 import { barra, numerosDe, situacaoDa, tituloDa } from './relatorio';
 import { pararDeVigiar } from './vigia';
 
@@ -102,8 +101,8 @@ function situacaoDoPrincipal(o: Quem): { emoji: NomeIcone; texto: string } {
 }
 /** Uma linha para o painel do Auth, no servidor principal ou no reserva. */
 export function naTelaDoAuth(guild: Guild): { linha: string; botao: ReturnType<typeof botao> } {
-	// Quem é o reserva de outro servidor abre a migração dele, a menos que já tenha a sua
-	const [deOutro] = lerReserva(guild.id).servidorId ? [] : principaisDe(guild.id);
+	// Quem é o reserva de outro servidor abre a migração dele
+	const [deOutro] = principaisDe(guild.id);
 	const principal = deOutro ?? guild.id;
 	const o = { client: guild.client, principal, pessoa: '', nivel: 0, temAuth: true } satisfies Quem;
 	const m = problemaDoBanco() ? null : migracaoAberta(principal);
@@ -113,6 +112,11 @@ export function naTelaDoAuth(guild: Guild): { linha: string; botao: ReturnType<t
 	};
 }
 
+/** Quanto a fila demora: "cerca de 5 minutos", ou "menos de 1 minuto". */
+const quantoDemora = (pessoas: number, ritmo: number): string => {
+	const ms = pessoas * ritmo * 1000;
+	return `${ms < 60_000 ? '' : 'cerca de '}${quantoTempo(ms)}`;
+};
 function andamento(m: Migracao, ritmo: number): string {
 	const n = numerosDe(m);
 	return [
@@ -120,7 +124,7 @@ function andamento(m: Migracao, ritmo: number): string {
 		n.taxa === null ? 'Ninguém para contar.' : barra(n.taxa),
 		`${icone('entrada')} **${n.entradas}** no servidor reserva · ${icone('email')} **${n.comConvite}** com o convite na mão · ${icone('ampulheta')} **${n.naFila}** na fila · ${icone('aviso')} **${n.semEntrega}** sem entrega${n.revogadas ? ` · ${icone('sem_link')} **${n.revogadas}** revogaram` : ''}${n.banidas ? ` · ${icone('martelo')} **${n.banidas}** ${n.banidas === 1 ? 'banida' : 'banidas'} do principal` : ''}`,
 		...(m.espera ? [`${icone(m.situacao === 'pausada' ? 'aviso' : 'ampulheta')} ${m.situacao === 'pausada' ? 'Parei sozinho' : `Esperando até ${quando(m.proxima, 't')}`}: ${escrito(m.espera, 300)}`] : []),
-		...(m.situacao === 'andando' && !m.espera && n.naFila ? [`-# A fila termina em cerca de ${quantoTempo(n.naFila * ritmo * 1000)}. Depois disso, espero as pessoas entrarem até o último convite vencer.`] : []),
+		...(m.situacao === 'andando' && !m.espera && n.naFila ? [`-# A fila termina em ${quantoDemora(n.naFila, ritmo)}. Depois disso, espero as pessoas entrarem até o último convite vencer.`] : []),
 	].join('\n');
 }
 
@@ -205,7 +209,7 @@ async function telaComecar(o: Quem): Promise<Painel> {
 							texto(
 								[
 									'### O que acontece',
-									`${icone('email')} **${plural(aceita, 'pessoa que autorizou', 'pessoas que autorizaram')}** ${aceita === 1 ? 'recebe' : 'recebem'} o convite na DM, uma por vez (a cada ${ritmo} segundos: cerca de ${quantoTempo(aceita * ritmo * 1000)}).`,
+									`${icone('email')} **${plural(aceita, 'pessoa que autorizou', 'pessoas que autorizaram')}** ${aceita === 1 ? 'recebe' : 'recebem'} o convite na DM, uma por vez (a cada ${ritmo} segundos: ${quantoDemora(aceita, ritmo)}).`,
 									`${icone('entrada')} Só entra quem tocar no convite e confirmar no Discord.`,
 									`${icone('pausar')} Dá para pausar ou cancelar quando quiser.`,
 									...(principalNoAr(o.client, o.principal) ? [`${icone('aviso')} **O servidor principal está no ar.** Comece só se ele foi invadido ou vai ser trocado.`] : []),
@@ -264,6 +268,7 @@ const ehDeQuemClicou = async (g: Guild, pessoa: string): Promise<boolean> => g.o
 async function recusaDoReserva(o: Quem, g: Guild | undefined): Promise<string | null> {
 	if (!g || g.id === o.principal) return 'não estou nesse servidor, ou ele está fora do ar agora';
 	if (lerReserva(g.id).servidorId) return 'esse servidor já tem o próprio reserva: um servidor não pode ser as duas coisas';
+	if (principaisDe(o.principal).length) return 'este servidor é o reserva de outro: um servidor não pode ser as duas coisas';
 	return (await ehDeQuemClicou(g, o.pessoa)) ? null : 'só dá para escolher um servidor em que você é o dono ou administrador';
 }
 
@@ -359,13 +364,11 @@ const telaDeEscolha = (o: Quem, g: Guild): Painel =>
 
 async function escolher(o: Quem, id: string): Promise<string> {
 	const g = servidorPronto(o.client, id);
-	const recusa = migracaoAberta(o.principal) ? 'há uma migração aberta: encerre ou cancele antes de trocar o servidor' : lerReserva(o.principal).servidorId ? 'já há um servidor reserva: deixe de usar o atual antes' : await recusaDoReserva(o, g);
+	const recusa = lerReserva(o.principal).servidorId ? 'já há um servidor reserva: deixe de usar o atual antes' : await recusaDoReserva(o, g);
 	if (recusa || !g) return ruim(recusa ?? 'não estou nesse servidor');
 	const principal = o.client.guilds.cache.get(o.principal);
 	mudar(o, `servidor reserva: ${g.name}`, (c) => {
 		c.servidorId = g.id;
-		c.canalId = null;
-		c.conferido = null;
 		c.pedir = true;
 		if (principal) c.visto ??= { nome: principal.name, donoId: principal.ownerId, desde: 0, antes: null };
 	});
@@ -643,7 +646,8 @@ export async function tratarMigracao(i: Clique): Promise<boolean> {
 async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[], m: Migracao | null): Promise<void> {
 	const adiar = async () => void (i.deferred || i.replied || (await i.deferUpdate()));
 	const naDm = !i.inGuild();
-	const escolha = i.isStringSelectMenu() && opcoesDoMenu(i).includes(i.values[0]) ? i.values[0] : null;
+	/** O que foi escolhido no menu. Cada ação confere se ainda vale. */
+	const escolha = i.isStringSelectMenu() ? i.values[0] : '';
 	/** Depois de mexer numa migração: a simulação continua no relatório dela, e a de verdade volta para o começo. */
 	const depois = (aviso: string) => mostrar(i, m?.cenario ? telaRelatorio(o, a, aviso) : telaInicial(o, aviso));
 	const naoDeu = () => depois(ruim('não deu: ela já tinha mudado de situação'));
@@ -714,7 +718,7 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 			return mostrar(i, await telaReserva(o));
 		case ID_MIG.escolher: {
 			await adiar();
-			const g = escolha ? servidorPronto(o.client, escolha) : undefined;
+			const g = servidorPronto(o.client, escolha);
 			const recusa = await recusaDoReserva(o, g);
 			return mostrar(i, g && !recusa ? telaDeEscolha(o, g) : await telaReserva(o, ruim(recusa ?? 'não estou nesse servidor')));
 		}
@@ -723,8 +727,10 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 			return mostrar(i, await telaReserva(o, await escolher(o, a)));
 		case ID_MIG.canal: {
 			await adiar();
-			if (escolha) mudar(o, 'canal do convite', (x) => (x.canalId = escolha === 'nenhum' ? null : escolha));
-			return mostrar(i, await telaReserva(o, escolha === 'nenhum' ? bom('Escolho o canal na hora: o de regras, o do sistema ou o primeiro que todos veem.') : escolha ? bom(`O convite abre em <#${escolha}>.`) : undefined));
+			const g = servidorPronto(o.client, lerReserva(o.principal).servidorId);
+			const [automatico, serve] = [escolha === 'nenhum', !!g && canalDoConvite(g, escolha)?.id === escolha];
+			if (automatico || serve) mudar(o, 'canal do convite', (x) => (x.canalId = automatico ? null : escolha));
+			return mostrar(i, await telaReserva(o, automatico ? bom('Escolho o canal na hora: o de regras, o do sistema ou o primeiro que todos veem.') : serve ? bom(`O convite abre em <#${escolha}>.`) : ruim('não consigo criar convites nesse canal agora')));
 		}
 		case ID_MIG.conferir: {
 			await adiar();
@@ -747,9 +753,9 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 		}
 
 		case ID_MIG.pessoas:
-			return mostrar(i, telaPessoas(o, lerLista(a), Number(b) || 0, c));
+			return mostrar(i, telaPessoas(o, a, Number(b) || 0, c));
 		case ID_MIG.lista:
-			return mostrar(i, telaPessoas(o, lerLista(escolha ?? undefined), 0, a));
+			return mostrar(i, telaPessoas(o, escolha, 0, a));
 		case ID_MIG.banidas: {
 			const { sem, com } = contarBanidas(o.principal);
 			const daLista = (aviso?: string) => mostrar(i, telaPessoas(o, 'banida', 0, '', aviso));
@@ -782,7 +788,7 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 		case ID_MIG.historico:
 			return mostrar(i, telaHistorico(o, Number(a) || 0));
 		case ID_MIG.ver:
-			return mostrar(i, telaRelatorio(o, escolha ?? ''));
+			return mostrar(i, telaRelatorio(o, escolha));
 
 		case ID_MIG.mensagem:
 			return mostrar(i, telaMensagem(o));
@@ -820,8 +826,8 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 			return mostrar(i, telaAjustes(o, naDm, s ? bom(`Uma DM a cada ${s} segundos.`) : undefined));
 		}
 		case ID_MIG.sozinho: {
-			if (!escolha) return mostrar(i, telaAjustes(o, naDm));
-			const h = ESPERAS.find((x) => String(x ?? 'nunca') === escolha) ?? null;
+			const h = ESPERAS.find((x) => String(x ?? 'nunca') === escolha);
+			if (h === undefined) return mostrar(i, telaAjustes(o, naDm));
 			mudar(o, 'recuperação automática', (x) => (x.sozinho = h));
 			return mostrar(i, telaAjustes(o, naDm, bom(h === null ? 'Desliguei: uma migração só começa com a equipe.' : `Se o servidor deixar de existir para mim por ${plural(h, 'hora', 'horas')}, e o reserva estiver pronto, começo sozinho e aviso vocês.`)));
 		}

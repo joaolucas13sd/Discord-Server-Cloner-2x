@@ -66,6 +66,7 @@ void registrarEvento(guild, 'cashback.pago', {
 - Um evento que não foi declarado não sai, e o console avisa.
 - Eventos que acontecem demais levam `desligado: true`.
 - `sempreGuarda: true` guarda o evento no histórico mesmo com ele desligado nas telas. Use no que é auditoria.
+- O Auth registra por `anotar`, de `src/auth/eventos.ts`: a mesma chamada guarda no banco dele e manda para os registros. Quando o servidor pode ter caído, use `anotarEm`: o histórico é sempre o dele, e o registro sai no servidor que ainda estiver de pé.
 
 ## Serviços
 

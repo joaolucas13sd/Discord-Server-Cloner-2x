@@ -4,10 +4,9 @@ import { mandarDm, type ResultadoDaDm } from '../../util/dm';
 import { buscarMembro } from '../../util/membros';
 import { explicarErro } from '../../util/validacao';
 import { contaDe } from '../contas';
-import { ID_AUTDM } from '../ids';
 import { canalDoConvite, nomeDoPrincipal, nomeDoReserva, principalNoAr } from './comum';
 import { autorizacaoDe, autorizadas, estaAutorizada, lerReserva, type Migracao, type PessoaDaMigracao, type SituacaoDaPessoa } from './dados';
-import { mensagemDoConvite } from './mensagens';
+import { linkDoConvite, mensagemDoConvite } from './mensagens';
 
 /**
  * Tudo o que o motor da migração pede de fora: conferir a autorização, ver quem já chegou, criar o convite e mandar a DM.
@@ -43,8 +42,8 @@ export interface Correio {
 	/** Ela já está no servidor reserva? */
 	chegou(p: Ficha): Promise<boolean | Falha>;
 	convidar(p: Ficha): Promise<Convite | Falha>;
-	/** null = a mensagem chegou. `desde`: quando comecei da outra vez, se não sei no que deu. */
-	mandar(p: Ficha, convite: Convite, desde?: number): Promise<Falha | null>;
+	/** null = a mensagem chegou. `procurar`: ela pode já ter saído com este convite, e olho na DM antes de mandar outra. */
+	mandar(p: Ficha, convite: Convite, procurar: boolean): Promise<Falha | null>;
 }
 export type Ficha = Pick<PessoaDaMigracao, 'pessoa' | 'situacao' | 'tentativas'>;
 
@@ -116,7 +115,7 @@ export function correioDeVerdade(client: Client<true>, m: Migracao): Correio {
 				return falhaDoConvite(e);
 			}
 		},
-		async mandar(p, convite, desde) {
+		async mandar(p, convite, procurar) {
 			const conta = contaDe(m.guild, p.pessoa);
 			const mensagem = mensagemDoConvite({
 				migracao: m.id,
@@ -133,7 +132,7 @@ export function correioDeVerdade(client: Client<true>, m: Migracao): Correio {
 			// O servidor em que a pessoa deveria estar: é por ele que sei se a DM está fechada ou se ela saiu
 			const onde = servidorPronto(client, m.guild) ?? reserva();
 			if (!onde) return FORA;
-			const r = await mandarDm(client, onde, p.pessoa, mensagem, { codigo: codigoDe('migracao', m.id, p.pessoa, convite.codigo), marca: `${ID_AUTDM.novo}:${m.id}`, ...(desde ? { desde } : {}) });
+			const r = await mandarDm(client, onde, p.pessoa, mensagem, { codigo: codigoDe('migracao', m.id, p.pessoa, convite.codigo), marca: linkDoConvite(convite.codigo), ...(procurar ? { desde: m.inicio } : {}) });
 			return r.ok ? null : falhaDaDm(r);
 		},
 	};

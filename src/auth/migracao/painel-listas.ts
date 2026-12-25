@@ -15,7 +15,6 @@ import {
 	listarIncidentes,
 	listarMigracoes,
 	listarPessoas,
-	migracaoAberta,
 	migracaoDe,
 	ultimaMigracao,
 	type ComoFoiBanida,
@@ -55,14 +54,11 @@ const COMO_FOI_BANIDA: Record<ComoFoiBanida, string> = {
 	em_massa: 'junto com muita gente: recebe o convite até a equipe decidir',
 	liberada: 'recebe o convite: a equipe liberou',
 };
-export const lerLista = (v: string | undefined): Lista => (v && Object.hasOwn(LISTAS, v) ? (v as Lista) : 'autorizou');
-
 /** Uma migração deste servidor (null = não é dele, ou não existe). */
 export const migracaoDaqui = (o: Quem, id: string): Migracao | null => {
 	const m = /^\d{1,15}$/.test(id) ? migracaoDe(Number(id)) : null;
 	return m?.guild === o.principal ? m : null;
 };
-const deAgora = (o: Quem) => migracaoAberta(o.principal) ?? ultimaMigracao(o.principal);
 
 const nomeNaLista = (p: Pick<PessoaNaLista, 'pessoa' | 'nome' | 'apelido'>): string => {
 	const teste = nomeDeTeste(p.pessoa);
@@ -105,14 +101,14 @@ function paginaDa(o: Quem, qual: Lista, pagina: number, m: Migracao | null): Pag
 	};
 }
 
-/** `id`: a migração de onde a pessoa veio ('0' = pelo painel: a de agora, ou a última). */
-export function telaPessoas(o: Quem, qual: Lista, pagina: number, id: string, aviso?: string): Painel {
+/** `id`: a migração de onde a pessoa veio ('0' = pelo painel: a última, que é a de agora se houver uma aberta). */
+export function telaPessoas(o: Quem, qual: string, pagina: number, id: string, aviso?: string): Painel {
 	const escolhida = migracaoDaqui(o, id);
-	const m = escolhida ?? deAgora(o);
+	const m = escolhida ?? ultimaMigracao(o.principal);
 	const de = escolhida ? String(escolhida.id) : '0';
 	// Numa simulação, as listas de autorização seriam de pessoas de verdade: não misturo
 	const quais = (Object.keys(LISTAS) as Lista[]).filter((x) => ('filtro' in LISTAS[x] ? !escolhida?.cenario : !!m && (x !== 'saiu' || !!escolhida)));
-	const atual = quais.includes(qual) ? qual : quais[0];
+	const atual = quais.find((x) => x === qual) ?? quais[0];
 	const r = paginaDa(o, atual, pagina, m);
 	const a = contarAutorizacoes(o.principal);
 	const n = m ? contarPessoas(m.id) : null;
@@ -160,7 +156,7 @@ function planilhaDasAutorizacoes(guildId: string, filtro: FiltroDeAutorizacao): 
 /** O arquivo com uma das listas ou, pelo relatório, com todo mundo da migração. */
 export async function exportar(i: Clique, o: Quem, qual: string, id: string): Promise<void> {
 	const escolhida = migracaoDaqui(o, id);
-	const m = escolhida ?? deAgora(o);
+	const m = escolhida ?? ultimaMigracao(o.principal);
 	const l = Object.hasOwn(LISTAS, qual) ? LISTAS[qual as Lista] : null;
 	const p = l && 'filtro' in l ? planilhaDasAutorizacoes(o.principal, l.filtro) : m && planilhaDaMigracao(m, l && 'situacoes' in l ? l.situacoes : undefined);
 	if (!p) return;
@@ -186,7 +182,7 @@ const aberta = (m: Migracao) => m.situacao === 'andando' || m.situacao === 'paus
 
 /** null = ainda não houve nenhuma. */
 export function telaRelatorio(o: Quem, id: string, aviso?: string): Painel {
-	const m = migracaoDaqui(o, id) ?? deAgora(o);
+	const m = migracaoDaqui(o, id) ?? ultimaMigracao(o.principal);
 	const voltar = voltarPara(ir(ID_MIG.inicio, o));
 	if (!m) return painel(container([texto([`## ${icone('grafico')} Relatório da migração`, ...(aviso ? [aviso] : []), 'Ainda não houve nenhuma migração. Faça uma **simulação** para ver como o relatório fica.'].join('\n'))]), linha(voltar));
 	const n = numerosDe(m);

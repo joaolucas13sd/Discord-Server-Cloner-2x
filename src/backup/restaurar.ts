@@ -825,8 +825,8 @@ export const estaRestaurando = (guildId: string) => restaurando.has(guildId);
 export function restaurarBackup(guild: Guild, b: BackupDoServidor, pedidas: OpcoesDaRestauracao, progresso: Progresso = () => {}): Promise<RelatorioDaRestauracao> {
 	return umaPorVez(guild.id, async () => {
 		const mesmo = b.guildId === guild.id;
-		// O servidor reserva daquele já está montado: uso o que ele tem, sem criar tudo de novo
-		const opcoes = !mesmo && lerReserva(b.guildId).servidorId === guild.id ? { ...pedidas, completar: true } : pedidas;
+		// O servidor reserva daquele já está montado, e pode ter clientes conversando: uso o que ele tem, e não apago nada
+		const opcoes = !mesmo && lerReserva(b.guildId).servidorId === guild.id ? { ...pedidas, completar: true, limparPadrao: false } : pedidas;
 		const por = opcoes.sozinho ? null : quemFez();
 		await atualizarDoDiscord(guild);
 		const diario: Diario = { em: Date.now(), por, origem: b.guildId, versao: b.n ?? null, backupDe: b.feitoEm, nome: b.servidor.nome, opcoes, tentativas: 1, feitas: [], mapa: [], trocados: mesmo ? [...idsTrocados(guild.id)] : [], feedbacks: [], relatorio: relatorioVazio() };

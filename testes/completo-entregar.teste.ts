@@ -132,7 +132,7 @@ console.warn = (...a: any[]) => void avisosW.push(a.map(String).join(' '));
 	};
 	const completar = async (quem: any, foco: string, valor: string, produto = '') => {
 		let resp: any;
-		await tratarInteracao({ isButton: () => false, isStringSelectMenu: () => false, isModalSubmit: () => false, isAutocomplete: () => true, isRepliable: () => false, inCachedGuild: () => true, commandName: 'entregar', guild: g, guildId: g.id, member: quem, memberPermissions: quem.permissions, user: quem.user, client, options: { getFocused: () => ({ name: foco, value: valor }), getString: () => produto }, respond: async (x: any) => (resp = x) });
+		await tratarInteracao({ isButton: () => false, isStringSelectMenu: () => false, isUserSelectMenu: () => false, isModalSubmit: () => false, isCommand: () => false, isAutocomplete: () => true, isRepliable: () => false, inCachedGuild: () => true, commandName: 'entregar', guild: g, guildId: g.id, member: quem, memberPermissions: quem.permissions, user: quem.user, client, options: { getFocused: () => ({ name: foco, value: valor }), getString: () => produto }, respond: async (x: any) => (resp = x) });
 		return resp;
 	};
 

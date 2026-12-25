@@ -1,6 +1,6 @@
 # Bot do Discord com Painel de Controle
 
-Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência artificial (o [Kiro](docs/kiro.md)) que conversa, consulta e age com as ferramentas do bot conforme o acesso de cada pessoa, anúncios, mensagens automáticas, boas-vindas, tickets com atendimento por IA que aprende com a equipe, sorteios (inclusive um sorteio diário com produtos da loja), leilões, vendas dos produtos do site no próprio Discord (vitrine, estoque de agora, cupom e aviso de reestoque), a Loja de Pontos (Kiro Points: pontos por compra e uma loja de recompensas), posts automáticos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
+Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência artificial (o [Kiro](docs/kiro.md)) que conversa, consulta e age com as ferramentas do bot conforme o acesso de cada pessoa, anúncios, mensagens automáticas, boas-vindas, tickets com atendimento por IA que aprende com a equipe, sorteios (inclusive um sorteio diário com produtos da loja), leilões, vendas dos produtos do site no próprio Discord (vitrine, estoque de agora, cupom e aviso de reestoque), a Loja de Pontos (Kiro Points: pontos por compra e uma loja de recompensas), posts automáticos da loja e das atualizações do site, automações, proteção do servidor, verificação das contas com o login do Discord e migração de emergência para um servidor reserva (o [Auth](docs/auth.md)), e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
 
 | Comando | O que faz |
 |---|---|
@@ -15,6 +15,8 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência 
 | `/cargo_cliente` | Mostra se um cliente tem direito ao cargo de cliente, sincroniza e mostra o histórico. Só administradores |
 | `/close_all_tickets` | Fecha todos os tickets abertos, depois de confirmar. Só administradores |
 | `/backup` | Backup do servidor: `criar`, `restaurar`, `historico`, `verificar`, `status`, `comparar` e `configurar`. Só o dono do servidor e administradores |
+| `/verificar` | Verifica a sua conta do Discord no servidor, ou mostra como ela está |
+| `/auth` | O painel do Auth, ou a conta de uma pessoa: `/auth pessoa:@alguém` |
 | `/loja` | A loja de Kiro Points só para você, com o seu saldo |
 | `/extrato` | O extrato dos seus Kiro Points |
 | `/ranking` | Quem tem mais Kiro Points no servidor |
@@ -39,6 +41,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Customizar** | Nickname, avatar, banner, status e a call do bot |
 | **Configurações** | Tudo o que o bot usa, por assunto: cargos, canais, registros, tema e fuso; atendimento; compras e entregas; sistemas automatizados; e o Diagnóstico |
 | **Proteção** | Moderação, Sistema Anti-Raid e Backup |
+| **Auth** | A verificação das contas com o login do Discord, os cargos dela, as contas, o histórico e a migração de emergência |
 | **Ícones** | A lista de ícones do bot para usar nos textos |
 
 Os botões das funções que a pessoa não pode usar aparecem desativados. O rodapé mostra o nome do bot e a versão.
@@ -107,6 +110,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | DM | DM enviada pela equipe, DM de entrada mandada * |
 | Automações | Canal fechado ou aberto (Lock-Unlock), feedback negativo |
 | Customizar | Aparência do bot mudou, entrou ou saiu da call * |
+| Auth | Autenticação nova, concluída, que falhou ou venceu, conta vinculada ou desvinculada, verificação vencida, cargo entregue ou que falhou, ação da equipe e erro de API; na migração: autorizada, não autorizada, revogada, andamento, convite enviado ou não entregue, entrada no servidor reserva e queda do servidor (nunca um segredo, token ou código) |
 | Proteção | Self-bot, convite apagado, armadilha, limite passado, bot sem permissão, cargo sensível dado, URL protegida, backup feito, backup que não foi feito, servidor restaurado, canais recriados sozinho, canais que sumiram, servidor mudou, backup estragado |
 
 As vendas e as devoluções vêm da loja (permissão **`orders:read`** da chave) e contam a partir de quando você liga o registro. O nome do cliente aparece encurtado e o e-mail nunca aparece.
@@ -489,6 +493,16 @@ A IA que entende o pedido, escolhe a ferramenta do bot, usa e conta o resultado,
 - Ela usa a chave, a memória e o que a [IA de atendimento](#ia-de-atendimento) sabe. Desligada em **/painel → Kiro**, a IA dos tickets continua como antes, sem ferramentas.
 
 Os níveis, as 59 ferramentas, a memória, os registros e o que ela não faz estão em [docs/kiro.md](docs/kiro.md).
+
+## Auth
+
+A pessoa confirma que a conta é dela com o login oficial do Discord (OAuth2) e ganha os cargos que você escolher. O bot pede só o nome e o ID: nada de senha, e-mail ou token guardado, e ninguém é colocado em servidor nenhum.
+
+- **Verificação:** um botão no canal, com textos, cor e imagem seus, ou `/verificar`. Dá para fazer valer por um tempo, dar um cargo a quem ainda não se verificou, buscar e exportar as contas e ver tudo no histórico.
+- **Migração de emergência:** você prepara um servidor reserva, e o bot copia a estrutura do principal e confere todo dia se ele está pronto. O cliente autoriza, uma pessoa por vez, receber o convite. Se o principal cair, for invadido ou precisar ser trocado, a equipe começa a migração, e cada um que autorizou recebe o seu convite.
+- **Simulação:** o mesmo motor, sem criar convite nem mandar mensagem.
+
+A primeira configuração, o que o cliente autoriza, os três caminhos do convite, a recuperação automática e os limites do Discord estão em [docs/auth.md](docs/auth.md).
 
 ## Sorteios
 
@@ -916,7 +930,7 @@ Abra o link gerado e escolha o seu servidor. Depois, em Configurações do servi
 > Prefere não dar Administrador? O mínimo é: Ver canais, Enviar mensagens, Inserir links, Anexar arquivos, Usar emojis externos, Adicionar reações, Gerenciar mensagens, Gerenciar cargos, Gerenciar canais, Gerenciar servidor, Ver registro de auditoria, Expulsar, Banir, Castigar membros, Mudar apelido e, para mencionar @everyone, Mencionar todos.
 
 ### 3. Configurar e ligar
-É preciso ter o [Node.js](https://nodejs.org) 18 ou mais novo.
+É preciso ter o [Node.js](https://nodejs.org) 22 ou mais novo.
 
 ```bash
 npm install
@@ -1010,8 +1024,10 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | `/entregar` | O **dono do bot** e quem ele liberar em cada servidor (administradores, ou administradores e suporte) |
 | Atender os tickets (Assumir, Gerenciar, fechar com motivo, Entregar produto) | O **Cargo de Suporte**, os cargos de cada opção e quem tem **Gerenciar servidor** |
 | Proteção | Só o dono e quem tem **Administrador** |
+| Auth (verificação, cargos, contas e histórico) | **Administrador**, ou os cargos com a função **Auth** |
+| Migração de emergência | Acompanhar e simular: quem usa o Auth. Começar, pausar e cancelar: o dono do servidor principal e quem ele escolher. Escolher o servidor reserva: só o dono (e o dono do bot) |
 | E-mails e códigos (ligar pedidos, histórico) | **Administrador** e quem tiver a função liberada; conectar e remover caixas, contas, serviços e regras, só o dono do servidor e quem tem **Administrador** |
-| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM, a API de vínculos dos Kiro Points, a conexão das encomendas, dos pedidos e dos clientes do site, o serviço que envia o código do Sistema de Compras e os aplicativos do Google e da Microsoft dos e-mails, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
+| Conectar a loja, a chave pública da loja, o tema do site, a chave da IA, o segundo bot do Enviar DM, a API de vínculos dos Kiro Points, a conexão das encomendas, dos pedidos e dos clientes do site, o serviço que envia o código do Sistema de Compras, os aplicativos do Google e da Microsoft dos e-mails e o Client ID e o Client Secret do Auth, e trocar o modelo da IA (valem para o bot inteiro) | Só o **dono do bot** (a conta dona do aplicativo no Developer Portal) |
 
 Em **Configurações → Cargos** dá para liberar uma função só para um cargo, sem as permissões da tabela.
 
@@ -1029,7 +1045,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars e segundo bot) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

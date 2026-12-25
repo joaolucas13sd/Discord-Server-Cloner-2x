@@ -40,6 +40,14 @@ O nome que outro bot troca a toda hora (contador de membros) entra no backup da 
 | Cargo apagado | Avisa, com o botão para recriar |
 | Mais da metade sumiu com a recuperação desligada | Mantém o backup bom e avisa o dono na DM |
 
+## O servidor reserva
+
+A [migração de emergência](auth.md#migração-de-emergência) usa este mesmo sistema para deixar um segundo servidor pronto. **Completar o servidor** cria no reserva só o que falta do principal, aproveita o que já existe com o mesmo nome e publica os painéis de ticket e de verificação. Nesse modo, **nada é apagado**, nem os canais que o Discord cria sozinho num servidor novo.
+
+Restaurar o principal inteiro dentro do reserva, quando ele vira o servidor de vocês, também funciona assim: continua do que já está lá, sem duplicar e sem apagar.
+
+Os outros servidores não mudam: uma restauração comum faz o mesmo de sempre.
+
 ## Onde fica
 
 Tudo em `data/`, no disco da hospedagem, fora do Discord:
@@ -52,7 +60,7 @@ Tudo em `data/`, no disco da hospedagem, fora do Discord:
 
 **Versões que ficam:** as 20 mais novas, uma por hora por 2 dias, uma por dia por 30 dias, uma por mês por 1 ano, as 10 últimas feitas à mão e as 5 últimas de antes de uma restauração. Uma versão estragada é separada (`.estragada`), nunca usada, e a anterior assume.
 
-O backup dos pedidos, tickets, pontos e prêmios continua nos arquivos de cada módulo. Uma restauração nunca volta esses dados no tempo: ela só troca os IDs dos canais recriados.
+O backup dos pedidos, tickets, pontos, prêmios e contas do Auth continua nos arquivos de cada módulo. Uma restauração nunca volta esses dados no tempo: ela só troca os IDs dos canais recriados.
 
 ## O que o Discord não permite
 

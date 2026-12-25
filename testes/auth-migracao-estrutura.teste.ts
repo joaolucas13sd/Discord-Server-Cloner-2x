@@ -2,8 +2,8 @@
 import path from 'node:path';
 import { ChannelType, OverwriteType, PermissionsBitField } from 'discord.js';
 import { SRC, ate, botoesDe, canal, cargo, client, comoJson, conferir, criarServidor, erroDoDiscord, esperar, igual, novoId, ok, textos } from './apoio/discord';
-import { DONA, bancoDoAuth, canais, cargos, contas, equipe, g, mod } from './apoio/auth-mundo';
-import { ID_MIG, P, autorizada, canaisDoReserva, clique, convites, derrubar, discord, levantar, m, montarMigracao, r, ultimaDm } from './apoio/auth-migracao';
+import { DONA, acoes, andar, bancoDoAuth, canais, cargos, contas, equipe, g, mod } from './apoio/auth-mundo';
+import { ID_MIG, P, autorizada, canaisDoReserva, clique, convites, derrubar, discord, levantar, m, montarMigracao, r, ultimaDm, verificada } from './apoio/auth-migracao';
 
 const { dona, adm } = equipe;
 const armazenamento = () => mod('armazenamento');
@@ -75,8 +75,10 @@ conferir('a estrutura do servidor reserva', async () => {
 		await autorizada('Cliente');
 		const i = await m.estrutura.iniciarMigracao(client, g.id, { motivo: 'x', por: dona.id });
 		ok(/não está pronto \(Categorias: faltam 3 de 3/.test(i.erro) && !m.dados.migracaoAberta(g.id), 'e uma migração de verdade não começa', i.erro);
+		const { em } = m.dados.lerReserva(g.id).conferido;
+		andar(5000);
 		await conferirAgora({ aFundo: false });
-		igual(convites.length, 2, 'a conferência rápida (ao abrir a tela) não cria convites');
+		igual([convites.length, m.dados.lerReserva(g.id).conferido.em], [2, em], 'a conferência rápida (ao abrir a tela) não cria convites, nem conta como uma conferência completa');
 	}
 
 	// ---------- Completar ----------
@@ -87,6 +89,7 @@ conferir('a estrutura do servidor reserva', async () => {
 		ok(/Não apago nada/.test(t.t) && /Só o que falta/.test(t.t) && /Igualar também/.test(t.t), 'explico as duas formas antes', t.t);
 		const f = await clique(dona, ID_MIG.prepararSim, { resto: ['completar'] });
 		ok(/Completando o servidor reserva/.test(textos(f.atualizacoes[0])), 'e mostro que estou trabalhando');
+		ok(f.edicoes.filter((x: any) => /Completando o servidor reserva/.test(textos(x))).length <= 2, 'sem mudar a tela a cada canal: o Discord limita quantas vezes', f.edicoes.length);
 		ok(/Terminei: 9 canais criados · 7 cargos criados · 3 que já existiam · 1 painel de ticket publicado · 1 painel de verificação publicado/.test(f.t) && /Pronto para receber os clientes/.test(f.t), 'no fim, digo o que fiz e se ficou pronto', f.t);
 		ok(/Servidor reserva/.test(ultimaDm(dona)) && /Terminei/.test(ultimaDm(dona)) && /Pronto para receber/.test(ultimaDm(dona)), 'e o resultado também vai na DM, porque pode demorar');
 		igual(foto(g), principal, 'o servidor principal continua exatamente igual');
@@ -158,6 +161,17 @@ conferir('a estrutura do servidor reserva', async () => {
 			chat.permissionOverwrites.cache.delete(r.id);
 			return v;
 		}, 'um canal da equipe aberto para todos');
+		// Um servidor fechado: @everyone não vê nada, e o que abre um canal é a permissão dele
+		{
+			const [aqui, de] = [g.roles.everyone.permissions, r.roles.everyone.permissions];
+			for (const s of [g, r]) s.roles.everyone.permissions = new PermissionsBitField(s.roles.everyone.permissions.bitfield & ~P.ViewChannel);
+			await mudar('Permissões', 'grave', /só da equipe no principal, e no reserva todos veem: #equipe-chat/, () => {
+				const v = guardar(chat);
+				por(chat, r.id, P.ViewChannel, 0n);
+				return v;
+			}, 'num servidor fechado, um canal da equipe com permissão para todos verem');
+			[g.roles.everyone.permissions, r.roles.everyone.permissions] = [aqui, de];
+		}
 		await mudar('Permissões', 'grave', /@everyone: pode mais/, () => {
 			const p = r.roles.everyone.permissions;
 			r.roles.everyone.permissions = new PermissionsBitField(p.bitfield | P.ManageChannels);
@@ -208,6 +222,11 @@ conferir('a estrutura do servidor reserva', async () => {
 			mod('auth/dados').mudarConfig(r.id, (x: any) => (x.ativo = false));
 			return () => mod('auth/dados').mudarConfig(r.id, (x: any) => (x.ativo = true));
 		}, 'a verificação desligada lá');
+		await mudar('Verificação', 'aviso', /ligada, mas sem painel em nenhum canal/, () => {
+			const { paineis } = mod('auth/dados').lerConfig(r.id);
+			mod('auth/dados').mudarConfig(r.id, (x: any) => (x.paineis = []));
+			return () => mod('auth/dados').mudarConfig(r.id, (x: any) => (x.paineis = paineis));
+		}, 'a verificação sem painel');
 		await mudar('Registros', 'aviso', /nenhum registro tem canal/, () => {
 			const [x] = la('logs-bot');
 			r.channels.cache.delete(x.id);
@@ -267,6 +286,53 @@ conferir('a estrutura do servidor reserva', async () => {
 		igual(convites.at(-1)!.canal, regras.id, 'e, se ele sumir, ao de regras');
 		r.channels.cache.set(geral.id, geral);
 		m.dados.mudarReserva(g.id, (k: any) => (k.canalId = null));
+
+		// Onde o convite abre, quando sou eu que escolho
+		const { canalDoConvite } = mod('auth/migracao/comum');
+		const s = criarServidor('900000000000000010', 'Onde Abre', DONA, { permissoesReais: true });
+		const feito = (nome: string, posicao: number, tipo: number = ChannelType.GuildText) => canal(s, novoId(), nome, tipo, { posicao });
+		const [falaDoBot, call, equipe, segundo, primeiro, sistema, dasRegras] = [feito('sem-convite', 0), feito('Call', 0, ChannelType.GuildVoice), feito('equipe', 1), feito('segundo', 5), feito('primeiro', 3), feito('sistema', 8), feito('regras', 9)];
+		por(equipe, s.id, 0n, P.ViewChannel);
+		const meu = s.members.me.roles.cache.find((k: any) => k.managed);
+		meu.permissions = new PermissionsBitField(P.ViewChannel | P.SendMessages | P.CreateInstantInvite);
+		por(falaDoBot, meu.id, 0n, P.CreateInstantInvite), por(equipe, meu.id, P.ViewChannel, 0n);
+		const abre = (escolhido: string | null = null) => canalDoConvite(s, escolhido)?.name;
+		igual(abre(), 'primeiro', 'o primeiro, na ordem do servidor, que todos veem e em que eu posso convidar: nunca um canal da equipe');
+		s.systemChannelId = sistema.id;
+		igual(abre(), 'sistema', 'antes dele, o canal do sistema');
+		s.rulesChannelId = dasRegras.id;
+		igual(abre(), 'regras', 'e antes, o de regras');
+		igual([segundo, falaDoBot, call].map((k) => abre(k.id)), ['segundo', 'regras', 'regras'], 'o escolhido vale se eu puder convidar nele, e se for de texto');
+		client.guilds.cache.delete(s.id);
+	}
+
+	// ---------- O Discord falha, ou o reserva some, no meio da conferência ----------
+	{
+		const { fetch } = r.roles;
+		r.roles.fetch = async () => {
+			throw erroDoDiscord(0, 503);
+		};
+		const x = await item('Servidor reserva');
+		ok(x?.nivel === 'grave' && /não consegui ler os cargos e os canais do servidor/.test(x.detalhe), 'se não consigo ver como ele está agora, não digo que está pronto', x);
+		const parou = await clique(dona, ID_MIG.prepararSim, { resto: ['completar'] });
+		ok(/Parei no meio: não consegui ler os cargos/.test(parou.t) && /Tente de novo: continuo sem duplicar nada/.test(parou.t), 'e completar para, dizendo por quê', parou.t);
+		ok(/Parei no meio/.test(ultimaDm(dona)), 'na DM também');
+		r.roles.fetch = fetch;
+		for (const [como, porque] of [['fora', /está fora do ar no Discord agora/], ['removido', /eu não estou mais nele/]] as const) {
+			derrubar(r, como);
+			const y = await item('Servidor reserva');
+			ok(y?.nivel === 'grave' && porque.test(y.detalhe), `o reserva ${como}: não dá para mandar ninguém para lá`, y);
+			ok(/não está pronto \(Servidor reserva/.test((await m.estrutura.iniciarMigracao(client, g.id, { motivo: 'x', por: dona.id })).erro), `o reserva ${como}: a migração não começa`);
+			levantar(r);
+		}
+		// Alguém deixa de usar o reserva enquanto eu confiro
+		const andando = conferirAgora();
+		m.dados.mudarReserva(g.id, (k: any) => ((k.servidorId = null), (k.conferido = null)));
+		await andando;
+		igual(m.dados.lerReserva(g.id).conferido, null, 'uma conferência que terminou tarde não fica valendo para o próximo servidor');
+		await conferirAgora();
+		igual(m.dados.lerReserva(g.id).conferido, null, 'e sem reserva não há o que guardar');
+		m.dados.mudarReserva(g.id, (k: any) => (k.servidorId = r.id));
 	}
 
 	// ---------- O principal caiu ----------
@@ -408,6 +474,10 @@ conferir('a estrutura do servidor reserva', async () => {
 		const x = await m.estrutura.prepararReserva(client, g.id, { por: dona.id });
 		igual([x.canais, novo.channels.cache.has(general.id), novo.channels.cache.has(doDiscord.id), general.mensagens.length], [11, true, true, 1], 'num servidor recém-criado, nem os canais que o Discord fez são apagados', x);
 		igual([la('geral', novo).length, la('abrir-ticket', novo)[0].mensagens.length], [1, 2], 'e o que faltava é criado, com os dois painéis de ticket');
+		// Nem quando ele assume: os clientes que chegaram podem estar conversando ali
+		await mod('backup/fazer').fazerBackup(g, dona.id);
+		const y = await mod('backup/restaurar').restaurarBackup(novo, mod('backup/dados').lerBackup(g.id), { feedbacks: false, config: true, servidor: false, limparPadrao: true });
+		igual([y.canais > 0, novo.channels.cache.has(general.id), novo.channels.cache.has(doDiscord.id), general.mensagens.length], [true, true, true, 1], 'restaurar tudo no reserva, poucos dias depois de criado, também não apaga nada', y);
 		m.dados.mudarReserva(g.id, (k: any) => (k.servidorId = r.id));
 		client.guilds.cache.delete(novo.id);
 	}
@@ -423,7 +493,10 @@ conferir('a estrutura do servidor reserva', async () => {
 
 	// ---------- O reserva vira o principal: a restauração completa ----------
 	{
-		const p = await autorizada('Já Confirmou');
+		const p = await autorizada('Já Confirmou'), saiu = verificada('Desvinculou'), nosDois = verificada('Nos Dois');
+		await acoes.desvincular(g, saiu.id, saiu.id);
+		contas.registrarConta(r.id, { id: nosDois.id, nome: 'como_estava_la', apelido: null }, null);
+		const contaDeLa = JSON.stringify(contas.contaDe(r.id, nosDois.id));
 		g.dados = null;
 		armazenamento().mudarModulo(g.id, 'so_do_teste', () => ({ valor: null }), (x: any) => (x.valor = canais.geral.id));
 		await mod('backup/fazer').fazerBackup(g, dona.id);
@@ -437,6 +510,7 @@ conferir('a estrutura do servidor reserva', async () => {
 		igual([Object.keys(modulos.tickets.abertos).includes('830000000000000777'), modulos.tickets.paineis.some((k: any) => k.id === 'p9'), modulos.tickets.config.contador], [true, true, 57], 'os tickets do reserva continuam, e a contagem segue da maior');
 		igual(la('abrir-ticket')[0].mensagens.length, mensagens, 'os painéis que já estavam publicados não são repetidos');
 		igual([contas.contaDe(r.id, p.id)?.nome, 'auth_reserva' in modulos], [contas.contaDe(g.id, p.id).nome, false], 'quem já confirmou a conta não confirma de novo, e o reserva não vira reserva dele mesmo');
+		igual([contas.contaDe(r.id, saiu.id), JSON.stringify(contas.contaDe(r.id, nosDois.id))], [null, contaDeLa], 'quem se desvinculou não volta a ter conta, e a que já existia lá fica como estava');
 		levantar(g);
 		armazenamento().mudarModulo(g.id, 'so_do_teste', () => ({ valor: null }), (k: any) => (k.valor = null));
 	}

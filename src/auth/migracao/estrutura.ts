@@ -155,7 +155,8 @@ export async function conferirReserva(client: Client<true>, principal: string, {
 		itens.push({ nivel: certo ? 'ok' : 'aviso', titulo: 'Banidos do principal', detalhe });
 	}
 	const r: Conferencia = { itens, graves: itens.filter((x) => x.nivel === 'grave').length, avisos: itens.filter((x) => x.nivel === 'aviso').length, base };
-	if (aFundo) mudarReserva(principal, (x) => (x.conferido = { em: Date.now(), graves: r.graves, avisos: r.avisos, restrito }));
+	// Só se ele ainda for o reserva: a conferência demora, e alguém pode ter deixado de usar no meio
+	if (aFundo && c.servidorId && lerReserva(principal).servidorId === c.servidorId) mudarReserva(principal, (x) => (x.conferido = { em: Date.now(), graves: r.graves, avisos: r.avisos, restrito }));
 	return r;
 }
 
@@ -227,5 +228,6 @@ export async function prepararReserva(client: Client<true>, principal: string, {
 	if (guild) await fazerBackup(guild, por, { automatico: true }).catch(() => {});
 	const b = lerBackup(principal);
 	if (!b) return { erro: 'ainda não há um backup do servidor principal' };
-	return restaurarBackup(reserva, b, { feedbacks: false, config: false, servidor: false, limparPadrao: false, completar: true, ...(igualar ? { alterados: true } : {}) }, progresso);
+	// No servidor reserva, a restauração sempre completa: usa o que já existe, e não apaga nada
+	return restaurarBackup(reserva, b, { feedbacks: false, config: false, servidor: false, limparPadrao: false, ...(igualar ? { alterados: true } : {}) }, progresso);
 }

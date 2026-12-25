@@ -33,6 +33,7 @@ import {
 	repetirFalhas,
 	soltarCodigo,
 	soltarConvites,
+	soltarTodosDela,
 	ultimaMigracao,
 	type Cenario,
 	type Migracao,
@@ -158,8 +159,6 @@ const funcionou = (m: Migracao) => void ((m.seguidas || m.espera) && passarMigra
 /** Atende uma pessoa da fila. Devolve se cheguei a abrir uma conversa na DM. */
 async function atender(client: Client<true>, m: Migracao, correio: Correio, p: PessoaDaMigracao): Promise<boolean> {
 	const { pessoa } = p;
-	// O bot parou no meio desta pessoa: a mensagem pode já ter saído
-	const retomada = p.situacao === 'enviando';
 	const semAutorizacao = () => {
 		if (correio.autorizada(pessoa)) return false;
 		if (passarPessoa(m.id, pessoa, NA_FILA, estaBanida(m.guild, pessoa) ? BANIDA : { situacao: 'revogou', motivo: 'a autorização não vale mais' })) soltarConvites(m.id, pessoa);
@@ -172,14 +171,13 @@ async function atender(client: Client<true>, m: Migracao, correio: Correio, p: P
 		return false;
 	}
 	if (ja) {
-		if (passarPessoa(m.id, pessoa, NA_FILA, { situacao: retomada ? 'entrou' : 'ja_estava', entrou_em: Date.now(), motivo: null })) {
-			soltarConvites(m.id, pessoa);
-			if (!m.cenario) levarContas(m.guild, m.reserva, pessoa);
-		}
+		// Com um convite na ficha, foi por ele que ela entrou, e eu é que não vi
+		if (p.convite) marcarChegada(client, m, pessoa);
+		else if (passarPessoa(m.id, pessoa, NA_FILA, { situacao: 'ja_estava', entrou_em: Date.now(), motivo: null }) && !m.cenario) levarContas(m.guild, m.reserva, pessoa);
 		return false;
 	}
-	const agora = Date.now();
-	let convite: Convite | null = p.convite && p.convite_ate !== null && p.convite_ate - agora > VALE_O_CONVITE / 2 ? { codigo: p.convite, ate: p.convite_ate } : null;
+	const deAntes: Convite | null = p.convite && p.convite_ate !== null && p.convite_ate - Date.now() > VALE_O_CONVITE / 2 ? { codigo: p.convite, ate: p.convite_ate } : null;
+	let convite = deAntes;
 	if (!convite) {
 		soltarConvites(m.id, pessoa);
 		const r = await correio.convidar(p);
@@ -191,13 +189,14 @@ async function atender(client: Client<true>, m: Migracao, correio: Correio, p: P
 	}
 	// Enquanto o Discord respondia, a equipe pode ter parado tudo, e a pessoa pode ter entrado ou revogado
 	const { situacao } = migracaoDe(m.id)!;
-	if (!passarPessoa(m.id, pessoa, NA_FILA, { situacao: situacao === 'andando' ? 'enviando' : 'pendente', convite: convite.codigo, convite_ate: convite.ate, em: retomada ? p.em : agora })) {
+	if (!passarPessoa(m.id, pessoa, NA_FILA, { situacao: situacao === 'andando' ? 'enviando' : 'pendente', convite: convite.codigo, convite_ate: convite.ate })) {
 		if (!m.cenario) soltarCodigo(convite.codigo, m.reserva, convite.ate);
 		return false;
 	}
 	if (situacao === 'cancelada') soltarConvites(m.id, pessoa);
 	if (situacao !== 'andando' || semAutorizacao()) return false;
-	const falha = await correio.mandar(p, convite, retomada ? p.em : undefined);
+	// Ela já tinha este convite: o bot parou no meio ou o Discord não respondeu, e a mensagem pode ter saído mesmo assim
+	const falha = await correio.mandar(p, convite, !!deAntes);
 	if (falha) falhou(client, m, p, falha);
 	else {
 		funcionou(m);
@@ -323,10 +322,11 @@ export function aoAutorizar(principal: string, pessoa: string): void {
 }
 /** Quem saiu da fila sem ter chegado. */
 const SEM_VEZ: readonly SituacaoDaPessoa[] = ['revogou', 'banida'];
-/** Sai da fila, e o convite dela deixa de valer. */
+/** Sai da fila, e nenhum convite dela vale mais. */
 function tirarDaFila(client: Client<true>, principal: string, pessoa: string, como: { situacao: SituacaoDaPessoa; motivo: string }): void {
 	const m = migracaoAberta(principal) ?? ultimaMigracao(principal);
-	if (m && passarPessoa(m.id, pessoa, A_CAMINHO, como) && soltarConvites(m.id, pessoa)) void apagarConvites(client).catch(() => {});
+	if (m) passarPessoa(m.id, pessoa, A_CAMINHO, como);
+	if (soltarTodosDela(principal, pessoa)) void apagarConvites(client).catch(() => {});
 }
 export const aoRevogar = (client: Client<true>, principal: string, pessoa: string): void => tirarDaFila(client, principal, pessoa, { situacao: 'revogou', motivo: 'a pessoa revogou a autorização' });
 /** Foi banida do principal. */
@@ -347,7 +347,9 @@ export const conviteParaQuemPediu = (client: Client<true>, principal: string, pe
 		if (m.situacao === 'pausada') return { recusa: 'pausada' };
 		const correio = correioDe(client, m);
 		const p = pessoaDa(m.id, pessoa);
-		if (p?.situacao === 'enviando' && Date.now() - p.em < MINUTO) return { recusa: 'enviando' };
+		// Há mais de um minuto assim, a mensagem não está saindo: o bot parou no meio
+		const saindo = (x: typeof p) => x?.situacao === 'enviando' && Date.now() - x.em < MINUTO;
+		if (saindo(p)) return { recusa: 'enviando' };
 		const chave = `${principal}:${pessoa}`;
 		for (const [k, em] of pediu) if (Date.now() - em >= ritmoDaMigracao.outroConvite) pediu.delete(k);
 		if (pediu.has(chave)) return { recusa: 'espere' };
@@ -368,6 +370,11 @@ export const conviteParaQuemPediu = (client: Client<true>, principal: string, pe
 		const r = await correio.convidar(ficha);
 		if ('tipo' in r) return falhou(r);
 		incluirPessoa(m.id, pessoa);
+		// A fila chegou nela enquanto o Discord respondia: a DM está saindo agora, com outro convite
+		if (saindo(pessoaDa(m.id, pessoa))) {
+			soltarCodigo(r.codigo, m.reserva, r.ate);
+			return { recusa: 'enviando' };
+		}
 		soltarConvites(m.id, pessoa);
 		// Quem saiu do servidor reserva e pediu para voltar também recebe outro
 		passarPessoa(m.id, pessoa, [...A_CAMINHO, ...SEM_VEZ, 'entrou', 'ja_estava'], { situacao: 'notificada', convite: r.codigo, convite_ate: r.ate, notificada_em: Date.now(), motivo: null });

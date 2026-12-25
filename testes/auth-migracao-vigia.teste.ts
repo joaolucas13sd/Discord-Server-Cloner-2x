@@ -82,6 +82,10 @@ conferir('a vigia do servidor principal', async () => {
 		// Dias fora, com a recuperação automática ligada
 		for (let k = 0; k < 60; k++) andar(HORA), await minuto();
 		igual([aberta(), convites.length, incidentes().length, caixa(dona).length, noOlho().length], [null, 0, 1, 1, 1], 'mesmo dois dias fora, uma instabilidade nunca começa uma migração, e o aviso não se repete');
+		m.dados.mudarIncidente(i.id, { confirmado: Date.now() - 50 * HORA });
+		await minuto();
+		igual([aberta(), convites.length], [null, 0], 'nem com uma confirmação errada no registro: só vale para um servidor que não existe mais');
+		m.dados.mudarIncidente(i.id, { confirmado: null });
 		levantar(g);
 		await minuto();
 		igual([incidentes()[0].fim !== null, noOlho().length, caixa(dona).length], [true, 0, 2], 'quando ele volta, tudo se fecha');
@@ -252,6 +256,7 @@ conferir('a vigia do servidor principal', async () => {
 		// E mesmo que ele apague o servidor
 		derrubar(g, 'removido');
 		igual([await m.acesso.nivelDe(client, g.id, DONA, null), await m.acesso.nivelDe(client, g.id, segundo, null)], [3, 0], 'apagado o servidor, quem comanda pela DM é a dona de verdade');
+		igual([m.acesso.donoDe(client, g.id).id, m.acesso.donoDe(client, g.id).novo?.id], [DONA, segundo], 'e o painel continua dizendo que o dono tinha mudado');
 		levantar(g);
 		// Devolvido
 		g.ownerId = DONA;

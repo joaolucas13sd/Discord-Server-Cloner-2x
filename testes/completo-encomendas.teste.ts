@@ -474,6 +474,8 @@ setInterval(() => {}, 1000);
 	await enviar({ ...pedidoBase, descricao: 'lido pelo relógio sozinho' });
 	await esperar(80);
 	fila.pararFila();
+	// Uma leitura ainda no caminho contaria como o bot ligado depois de o relógio andar
+	await fila.lerFila(client);
 	igual(privado.mensagens.length, nMsgs + 3, 'o relógio lê sozinho');
 	igual(errosNoConsole.length, 0, 'sem erro no console');
 
