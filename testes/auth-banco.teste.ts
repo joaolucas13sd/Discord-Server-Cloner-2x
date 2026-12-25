@@ -1,4 +1,5 @@
 /* O banco do Auth: nada repetido, nada pela metade, cópia todo dia, e o que acontece quando o arquivo estraga. */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { conferir, criarServidor, errosNoConsole, igual, ok } from './apoio/discord';
@@ -61,6 +62,26 @@ conferir('o banco do Auth', async () => {
 		b.copiarDoDia();
 		igual([nomes().filter((n) => n.startsWith('auth-')).length, nomes().includes('auth-2020-01-01.db'), nomes().includes('nao-e-minha.txt')], [14, false, true], 'guardo as 14 mais novas, e não mexo no que não é meu');
 		ok(!nomes().some((n) => n.endsWith('.parte')), 'sem restos');
+
+		// A cópia que não termina não fica com o nome de uma cópia boa
+		const hoje = nomes().find((n) => n.startsWith('auth-2') && !n.startsWith('auth-2020'))!;
+		fs.rmSync(path.join(copias, hoje));
+		const renomear = fs.renameSync;
+		fs.renameSync = () => {
+			throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+		};
+		b.copiarDoDia();
+		fs.renameSync = renomear;
+		igual([nomes().includes(hoje), nomes().some((n) => n.endsWith('.parte')), avisos.some((a) => /cópia de hoje/.test(a))], [false, false, true], 'com o disco cheio, nada fica pela metade, e o aviso sai');
+		ok(contas.contaDe(g.id, pessoa(4).id), 'e o Auth continua');
+		b.copiarDoDia();
+		ok(nomes().includes(hoje), 'a próxima tentativa faz a cópia');
+	}
+
+	// ---------- Como o banco grava ----------
+	{
+		igual(b.um('PRAGMA journal_mode').journal_mode, 'truncate', 'copiar a pasta data/ com o bot ligado leva um banco inteiro');
+		igual(b.um('PRAGMA foreign_keys').foreign_keys, 1, 'apagar uma migração leva junto as pessoas dela');
 	}
 
 	// ---------- O arquivo estraga ----------
@@ -90,8 +111,26 @@ conferir('o banco do Auth', async () => {
 		fs.writeFileSync(arquivo, 'estragado');
 		ok(b.abrirBanco() && b.bancoRecuperado().de === 'auth-2020-01-20.db' && contas.contagem(g.id).ativa === total + 390, 'uma cópia ruim é pulada');
 
-		// Sem nenhuma cópia
+		// Um estrago que não impede de ler: só a conferência do arquivo percebe
 		b.fecharBanco();
+		const livres = fs.readFileSync(arquivo);
+		livres.writeUInt32BE(7, 36);
+		fs.writeFileSync(arquivo, livres);
+		fs.writeFileSync(`${arquivo}-journal`, 'o diário do arquivo que estragou');
+		const eram = estragados().length;
+		ok(b.abrirBanco() && estragados().length === eram + 1 && contas.contagem(g.id).ativa === total + 390, 'um estrago que ainda deixa ler também é percebido', [b.problemaDoBanco(), estragados().length - eram]);
+		ok(!(fs.existsSync(`${arquivo}-journal`) && fs.readFileSync(`${arquivo}-journal`, 'latin1').includes('estragou')), 'o diário do arquivo velho não passa para o novo');
+
+		// Só cópias ruins
+		b.fecharBanco();
+		const guardadas = nomes().map((n) => [n, fs.readFileSync(path.join(copias, n))] as const);
+		for (const [n] of guardadas) fs.writeFileSync(path.join(copias, n), 'estragada');
+		fs.writeFileSync(arquivo, 'estragado');
+		ok(b.abrirBanco() && b.bancoRecuperado().de === null && contas.contagem(g.id).ativa === 0, 'se nenhuma cópia abrir, começo outro', b.problemaDoBanco());
+		b.fecharBanco();
+		for (const [n, bytes] of guardadas) fs.writeFileSync(path.join(copias, n), bytes);
+
+		// Sem nenhuma cópia
 		for (const n of nomes()) fs.rmSync(path.join(copias, n));
 		fs.writeFileSync(arquivo, 'estragado');
 		ok(b.abrirBanco() && b.bancoRecuperado().de === null && contas.contagem(g.id).ativa === 0, 'sem cópia nenhuma, começo outro e aviso');
@@ -101,6 +140,21 @@ conferir('o banco do Auth', async () => {
 
 	// ---------- O que não é estrago ----------
 	{
+		// O bot foi derrubado no meio de uma gravação (a hospedagem reiniciou): o que estava pela metade é desfeito ao abrir
+		const antes = b.um('SELECT COUNT(*) AS n FROM contas').n;
+		const inteiros = estragados().length;
+		b.fecharBanco();
+		const { status, signal, stderr } = spawnSync(process.execPath, ['--no-warnings', '-e', `
+			const b = new (require('node:sqlite').DatabaseSync)(${JSON.stringify(arquivo)});
+			b.exec("PRAGMA journal_mode = TRUNCATE; PRAGMA cache_size = 5; BEGIN IMMEDIATE; UPDATE contas SET nome = 'pela metade'");
+			const s = b.prepare("INSERT INTO contas (guild, pessoa, nome, busca, situacao, primeira, ultima) VALUES ('x', ?, ?, 'b', 'ativa', 1, 1)");
+			for (let k = 0; k < 2000; k++) s.run(String(k), 'n'.repeat(200));
+			process.kill(process.pid, 'SIGKILL');
+		`]);
+		ok(signal === 'SIGKILL' && fs.statSync(`${arquivo}-journal`).size > 0, 'o bot foi derrubado no meio de uma gravação', [status, signal, String(stderr)]);
+		ok(b.abrirBanco() && estragados().length === inteiros, 'ao voltar, o banco abre sem precisar da cópia', b.problemaDoBanco());
+		igual([b.um('SELECT COUNT(*) AS n FROM contas').n, contas.contaDe(g.id, pessoa(1).id).nome], [antes, 'pessoa1'], 'o que estava pela metade é desfeito, e o que já valia continua');
+
 		b.rodar('PRAGMA user_version = 99');
 		b.fecharBanco();
 		const guardados = estragados().length;

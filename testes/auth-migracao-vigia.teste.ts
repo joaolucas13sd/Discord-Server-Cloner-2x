@@ -1,6 +1,6 @@
 /* A vigia do servidor principal: uma piscada não é uma queda, uma queda não começa nada sozinha, quem toma o servidor não leva os clientes, e a recuperação automática só age no que a equipe deixou pronto. */
 import { DONO, canal, cargo, client, conferir, criarServidor, idsDe, igual, ok, usuario, usuarios } from './apoio/discord';
-import { DIA, DONA, HORA, MINUTO, andar, bancoDoAuth, cliente, equipe, eventos, g, mod, outro, registros } from './apoio/auth-mundo';
+import { DIA, DONA, HORA, MINUTO, andar, bancoDoAuth, equipe, eventos, g, mod, outro, registros } from './apoio/auth-mundo';
 import { ID_MIG, autorizada, caixa, clique, convites, derrubar, discord, entrarEm, levantar, ligarDm, m, minuto, montarMigracao, passar, r, situacaoDe, ultimaDm } from './apoio/auth-migracao';
 import { Status } from 'discord.js';
 
@@ -144,7 +144,7 @@ conferir('a vigia do servidor principal', async () => {
 		m.dados.mudarReserva(g.id, (c: any) => (c.sozinho = 3));
 		// O reserva ainda não está pronto
 		const guardados = [...r.channels.cache.entries()];
-		for (const [id, c] of guardados) if (id.startsWith('83') && !['830000000000000001', '830000000000000002'].includes(id)) r.channels.cache.delete(id);
+		for (const [id] of guardados) if (id.startsWith('83') && !['830000000000000001', '830000000000000002'].includes(id)) r.channels.cache.delete(id);
 		derrubar(g, 'removido');
 		await m.vigia.rodadaDaVigia(client);
 		const caiu = Date.now();

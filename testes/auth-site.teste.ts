@@ -15,6 +15,8 @@ const volta = (q: Record<string, string>) => `${RETORNO}?${new URLSearchParams({
 const bot = (rota: string, corpo?: unknown, segredo = SEGREDO_BOT) =>
 	pedirAoWorker(WORKER + rota, { method: corpo === undefined ? 'GET' : 'POST', headers: { Authorization: `Bearer ${segredo}`, 'Content-Type': 'application/json' }, ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }) });
 const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(url);
+/** O que ficou guardado de um login (null = nada). */
+const guardado = (s: string) => JSON.parse(linhasDoAuth().find((l) => l.id === s.split('.')[0])?.dados ?? 'null');
 
 (async () => {
 	const erros: string[] = [];
@@ -69,8 +71,7 @@ const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(
 	const outroNonce = /script-src 'nonce-([^']+)'/.exec((await visita(`${RETORNO}?s=${bom}`)).headers.get('Content-Security-Policy') ?? '')?.[1];
 	ok(!!outroNonce && outroNonce !== nonce, 'a senha da página muda a cada visita');
 
-	const linha = linhasDoAuth().find((l) => l.id === bom.split('.')[0])!;
-	igual(JSON.parse(linha.dados!), { codigo: 'codigo-certo-456' }, 'só o código fica guardado para o bot');
+	igual(guardado(bom), { codigo: 'codigo-certo-456' }, 'só o código fica guardado, até o bot buscar');
 	const est = async (s: string) => {
 		const x = await pedirAoWorker(`${WORKER}/auth/estado?s=${encodeURIComponent(s)}`);
 		return { status: x.status, ...(await x.json()) };
@@ -82,10 +83,35 @@ const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(
 	// O mesmo endereço aberto de novo com outro código
 	const de_novo = await visita(volta({ code: 'codigo-de-outra-pessoa', state: bom }));
 	igual(lerPagina(de_novo.html).tipo, 'esperando', 'abrir de novo só mostra como está');
-	igual(JSON.parse(linhasDoAuth().find((l) => l.id === bom.split('.')[0])!.dados!).codigo, 'codigo-certo-456', 'e não troca o código que chegou primeiro');
+	igual(guardado(bom)?.codigo, 'codigo-certo-456', 'e não troca o código que chegou primeiro');
+	// Três retornos do mesmo login, e nenhum viu os outros: todos leem antes de qualquer um gravar
 	const juntos = estado();
-	await Promise.all(['um-codigo-aaaa', 'um-codigo-bbbb', 'um-codigo-cccc'].map((code) => visita(volta({ code, state: juntos }))));
-	igual(linhasDoAuth().filter((l) => l.id === juntos.split('.')[0]).length, 1, 'três retornos ao mesmo tempo viram um só');
+	const { DB } = w.env;
+	const preparar = DB.prepare;
+	const gravacoes: any[] = [];
+	let leram = 0;
+	let abrir!: () => void;
+	const todosLeram = new Promise<void>((r) => (abrir = r));
+	DB.prepare = (sql: string) => {
+		const c = preparar.call(DB, sql);
+		const com = (fazer: (x: any, v: unknown[]) => object) => ({ bind: (...v: unknown[]) => fazer(c.bind(...v), v) });
+		if (/^SELECT resultado FROM auth/.test(sql))
+			return com((x) => ({
+				first: async () => {
+					const lido = await x.first();
+					if (++leram === 3) abrir();
+					await todosLeram;
+					return lido;
+				},
+			}));
+		if (/ INTO auth /.test(sql)) return com((x, v) => ({ run: () => (gravacoes.push(JSON.parse(String(v[1]))), x.run()) }));
+		return c;
+	};
+	const paginas = await Promise.all(['um-codigo-aaaa', 'um-codigo-bbbb', 'um-codigo-cccc'].map((code) => visita(volta({ code, state: juntos }))));
+	delete DB.prepare;
+	igual([gravacoes.length, linhasDoAuth().filter((l) => l.id === juntos.split('.')[0]).length], [3, 1], 'três retornos ao mesmo tempo viram um só');
+	igual(guardado(juntos), gravacoes[0], 'e vale o que chegou primeiro');
+	igual(paginas.map((x) => lerPagina(x.html).tipo), ['esperando', 'esperando', 'esperando'], 'as três páginas esperam o bot');
 
 	// ---------- O bot ----------
 	for (const [rota, corpo] of [['/v1/bot/auth', undefined], ['/v1/bot/auth/resultado', { id: bom.split('.')[0], certo: true }], ['/v1/bot/auth/pagina', { nome: 'x' }]] as const) {
@@ -97,8 +123,7 @@ const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(
 	igual(fila.itens.map((x: any) => x.id).sort(), [semEmissor, bom, juntos].map((s) => s.split('.')[0]).sort(), 'o bot recebe os três que esperam');
 	const mandar = (id: string, mais: object = {}) => bot('/v1/bot/auth/resultado', { id, certo: true, titulo: 'Pronto', texto: 'Pode voltar.', ...mais });
 	igual((await (await mandar(bom.split('.')[0], { titulo: 'Tudo <b>certo</b>', texto: 'Olá\n<img src=x onerror=alert(1)>', link: 'https://discord.com/channels/1/2', rotulo: 'Voltar "agora"' })).json()).achou, true, 'o bot responde');
-	const depois = linhasDoAuth().find((l) => l.id === bom.split('.')[0])!;
-	igual(depois.dados, null, 'o código do login é apagado assim que o bot responde');
+	igual(linhasDoAuth().find((l) => l.id === bom.split('.')[0])?.dados, null, 'o código do login é apagado assim que o bot responde');
 	igual(await est(bom), { status: 200, situacao: 'certo', titulo: 'Tudo <b>certo</b>', texto: 'Olá\n<img src=x onerror=alert(1)>', link: 'https://discord.com/channels/1/2', rotulo: 'Voltar "agora"' }, 'a página recebe o resultado');
 	const pronta = await visita(`${RETORNO}?s=${bom}`);
 	ok(!pronta.html.includes('<img') && !pronta.html.includes('<b>certo') && pronta.html.includes('&#60;img'), 'texto com código HTML aparece como texto');
@@ -120,10 +145,10 @@ const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(
 	const cancelado = await visita(volta({ error: 'access_denied', error_description: '<script>x</script>', state: negou }));
 	igual([lerPagina(cancelado.html).tipo, lerPagina(cancelado.html).titulo], ['aviso', 'Você não autorizou'], 'quem cancela vê que nada mudou');
 	ok(!cancelado.html.includes('<script>x'), 'a descrição que vem no endereço não vai para a página');
-	igual(JSON.parse(linhasDoAuth().find((l) => l.id === negou.split('.')[0])!.dados!), { erro: 'negado' }, 'e o bot fica sabendo');
+	igual(guardado(negou), { erro: 'negado' }, 'e o bot fica sabendo');
 	const outroErro = estado();
 	await visita(volta({ error: 'invalid_scope', state: outroErro }));
-	igual(JSON.parse(linhasDoAuth().find((l) => l.id === outroErro.split('.')[0])!.dados!), { erro: 'outro' }, 'outro erro do Discord chega sem o texto dele');
+	igual(guardado(outroErro), { erro: 'outro' }, 'outro erro do Discord chega sem o texto dele');
 
 	// ---------- A página de contingência ----------
 	const pagina = async () => lerPagina((await visita(`${WORKER}/auth/contingencia`)).html);
@@ -147,7 +172,7 @@ const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(
 	igual([(await visita(endereco)).status, linhasDoAuth().filter((l) => l.id.startsWith('c')).length], [400, 0], 'terminar em outro navegador não vale');
 	const chegou = await cliente.abrir(endereco);
 	igual(lerPagina(chegou.html).tipo, 'esperando', 'no mesmo navegador, segue');
-	const dele = JSON.parse(linhasDoAuth().find((l) => l.id.startsWith('c'))!.dados!);
+	const dele = guardado(linhasDoAuth().find((l) => l.id.startsWith('c'))?.id ?? '') ?? { verificador: '?', codigo: '?' };
 	igual(createHash('sha256').update(dele.verificador).digest('base64url'), destino.searchParams.get('code_challenge'), 'o bot recebe a prova de quem começou');
 	ok(!chegou.html.includes(dele.verificador) && !chegou.html.includes(dele.codigo), 'e ela não aparece na página');
 	ok(/Max-Age=0/.test(chegou.headers.get('Set-Cookie') ?? ''), 'o cookie é apagado depois de usado');
@@ -157,6 +182,15 @@ const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(
 	const antesDeCancelar = linhasDoAuth().length;
 	const cancelou = lerPagina((await desistiu.entrar(ida2, { cancelar: true })).html);
 	igual([cancelou.titulo, cancelou.botao?.href, linhasDoAuth().length], ['Você não autorizou', '/auth/contingencia', antesDeCancelar], 'quem cancela pode tentar de novo, e o bot não é incomodado');
+
+	// Dois começos no mesmo navegador: o retorno de um não serve para o outro
+	const dois = new Navegador({ id: '79', username: 'dois' });
+	const comecar = async () => dois.autorizar((await dois.abrir(`${WORKER}/auth/entrar`)).headers.get('Location')!);
+	const doPrimeiroComeco = await comecar();
+	const doSegundo = await comecar();
+	const trocado = await dois.abrir(doPrimeiroComeco);
+	igual([trocado.status, lerPagina(trocado.html).titulo, lerPagina(trocado.html).botao?.href], [400, 'Comece de novo por aqui', '/auth/contingencia'], 'o retorno de um login não termina com a prova de outro');
+	igual(lerPagina((await dois.abrir(doSegundo)).html).tipo, 'esperando', 'o que a pessoa começou por último termina');
 
 	// Endereço próprio da loja
 	for (const [retorno, vale] of [['https://entrar.loja.example/auth/retorno', true], ['http://entrar.loja.example/auth/retorno', false], ['https://a@golpe.example/auth/retorno', false], ['https://loja.example/outra', false]] as const) {

@@ -69,7 +69,6 @@ export async function conferirSegredo(idDoBot: string): Promise<string | null> {
 	if (!retorno) return 'o site ainda não está conectado';
 	const problema = await problemaDoSegredo(c, retorno);
 	// O Discord fora do ar não quer dizer que o segredo está errado
-	const deVez = !!problema && /recusou/.test(problema);
-	if (!problema || deVez) mudarAplicativo((d) => (d.conferido = { em: Date.now(), problema: deVez ? problema : null }));
+	if (!problema || /recusou/.test(problema)) mudarAplicativo((d) => (d.conferido = { em: Date.now(), problema }));
 	return problema;
 }

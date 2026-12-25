@@ -22,6 +22,7 @@ const VERDE = 0x57f287;
 const DIA = 24 * 60 * 60_000;
 /** Perto de vencer, a tela da conta oferece renovar. */
 const PERTO_DE_VENCER = 7 * DIA;
+export const pertoDeVencer = (c: Conta | null): boolean => c?.situacao === 'ativa' && c.vale_ate !== null && c.vale_ate - Date.now() < PERTO_DE_VENCER;
 
 /** O fim de um login, no Discord. */
 desenharCom((d: Desfecho, guild) =>
@@ -98,7 +99,7 @@ export async function painelDaConta(guild: Guild, pessoa: User, aviso?: string):
 	const pagina = lerIntegracao().paginaDeConexao;
 	const ativa = c?.situacao === 'ativa';
 	const reserva = c && c.situacao !== 'desvinculada' ? autorizacaoNaConta(guild.id, pessoa.id) : null;
-	const renovar = ativa && c.vale_ate !== null && c.vale_ate - Date.now() < PERTO_DE_VENCER;
+	const renovar = pertoDeVencer(c);
 	return painel(
 		container([
 			texto([`## ${icone('usuario')} A sua conta em ${escrito(guild.name, 60)}`, ...(aviso ? [aviso] : [])].join('\n')),

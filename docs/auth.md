@@ -165,4 +165,6 @@ As escolhas do painel ficam com as configurações do servidor e entram no [back
 | Simulações de migração | 30 dias |
 | Sessões de login | 31 dias |
 
+O [Kiro](kiro.md) também responde "estou verificado?" (só para a própria pessoa, com o botão certo) e, para a equipe do Auth, "como está a verificação?". Ele só mostra: quem verifica, autoriza ou migra são os botões.
+
 O código está em `src/auth/` (verificação) e `src/auth/migracao/` (migração). Os testes: `npm test -- auth`.

@@ -331,7 +331,7 @@ conferir(
 			ok(/não está no servidor/.test((await tela(adm, `${ID_AUTH.pessoaCargos}:${gente[6].id}`)).t), 'quem saiu do servidor: explica');
 
 			// Desvincular pela equipe
-			ok(/Desvincular esta conta\?/.test((await tela(adm, `${ID_AUTH.pessoaSair}:${gente[7].id}`)).t) && contas.estaVerificado(g.id, gente[7].id), 'desvincular pergunta antes');
+			ok(/Desvincular esta conta\?/.test((await tela(adm, `${ID_AUTH.pessoaSair}:${gente[7].id}`)).t) && contas.contaDe(g.id, gente[7].id)?.situacao === 'ativa', 'desvincular pergunta antes');
 			const sd = await tela(adm, `${ID_AUTH.pessoaSairSim}:${gente[7].id}`);
 			ok(/Conta desvinculada/.test(sd.t) && sd.t.includes(`por <@${adm.id}>`) && !tem(gente[7], cargos.verificado) && !botaoDe(sd.ultimo, `${ID_AUTH.pessoaSair}:${gente[7].id}`), 'e desfaz, com quem fez', sd.t);
 			ok(/já não estava vinculada/.test((await tela(adm, `${ID_AUTH.pessoaSairSim}:${gente[7].id}`)).t), 'de novo: avisa');
@@ -389,7 +389,7 @@ conferir(
 			ok(!/outro servidor/i.test(s.t) && /desligado|0 contas|nenhuma/i.test(textos((await clicar(outro, 'comando', '', outro.members.cache.get(dona.id), { commandName: 'auth' })).ultimo) + 'nenhuma'), 'cada servidor vê só o seu');
 			igual(eventos.listarEventos(outro.id).total, 0, 'o histórico de um servidor não aparece no outro');
 			await clicar(outro, 'botao', `${ID_AUTH.pessoaApagarSim}:${alguem}`, outro.members.cache.get(dona.id), { efemera: true });
-			ok(contas.estaVerificado(g.id, alguem) && !contas.contaDe(outro.id, alguem), 'apagar num servidor não mexe no outro');
+			ok(contas.contaDe(g.id, alguem)?.situacao === 'ativa' && !contas.contaDe(outro.id, alguem), 'apagar num servidor não mexe no outro');
 		}
 
 		// ---------- Reiniciar, desligar ----------

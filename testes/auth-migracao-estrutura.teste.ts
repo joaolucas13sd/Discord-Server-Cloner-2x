@@ -291,7 +291,7 @@ conferir('a estrutura do servidor reserva', async () => {
 		const { canalDoConvite } = mod('auth/migracao/comum');
 		const s = criarServidor('900000000000000010', 'Onde Abre', DONA, { permissoesReais: true });
 		const feito = (nome: string, posicao: number, tipo: number = ChannelType.GuildText) => canal(s, novoId(), nome, tipo, { posicao });
-		const [falaDoBot, call, equipe, segundo, primeiro, sistema, dasRegras] = [feito('sem-convite', 0), feito('Call', 0, ChannelType.GuildVoice), feito('equipe', 1), feito('segundo', 5), feito('primeiro', 3), feito('sistema', 8), feito('regras', 9)];
+		const [falaDoBot, call, equipe, segundo, , sistema, dasRegras] = [feito('sem-convite', 0), feito('Call', 0, ChannelType.GuildVoice), feito('equipe', 1), feito('segundo', 5), feito('primeiro', 3), feito('sistema', 8), feito('regras', 9)];
 		por(equipe, s.id, 0n, P.ViewChannel);
 		const meu = s.members.me.roles.cache.find((k: any) => k.managed);
 		meu.permissions = new PermissionsBitField(P.ViewChannel | P.SendMessages | P.CreateInstantInvite);
@@ -472,12 +472,12 @@ conferir('a estrutura do servidor reserva', async () => {
 		await general.send({ content: 'combinando a mudança com a equipe' });
 		m.dados.mudarReserva(g.id, (k: any) => (k.servidorId = novo.id));
 		const x = await m.estrutura.prepararReserva(client, g.id, { por: dona.id });
-		igual([x.canais, novo.channels.cache.has(general.id), novo.channels.cache.has(doDiscord.id), general.mensagens.length], [11, true, true, 1], 'num servidor recém-criado, nem os canais que o Discord fez são apagados', x);
+		igual([x.canais, novo.channels.cache.has(general.id), novo.channels.cache.has(doDiscord.id), general.mensagens.length], [11, true, true, 1], 'num servidor recém-criado, nem os canais que o Discord fez são apagados');
 		igual([la('geral', novo).length, la('abrir-ticket', novo)[0].mensagens.length], [1, 2], 'e o que faltava é criado, com os dois painéis de ticket');
 		// Nem quando ele assume: os clientes que chegaram podem estar conversando ali
 		await mod('backup/fazer').fazerBackup(g, dona.id);
 		const y = await mod('backup/restaurar').restaurarBackup(novo, mod('backup/dados').lerBackup(g.id), { feedbacks: false, config: true, servidor: false, limparPadrao: true });
-		igual([y.canais > 0, novo.channels.cache.has(general.id), novo.channels.cache.has(doDiscord.id), general.mensagens.length], [true, true, true, 1], 'restaurar tudo no reserva, poucos dias depois de criado, também não apaga nada', y);
+		igual([y.canais > 0, novo.channels.cache.has(general.id), novo.channels.cache.has(doDiscord.id), general.mensagens.length], [true, true, true, 1], 'restaurar tudo no reserva, poucos dias depois de criado, também não apaga nada');
 		m.dados.mudarReserva(g.id, (k: any) => (k.servidorId = r.id));
 		client.guilds.cache.delete(novo.id);
 	}
@@ -540,7 +540,7 @@ conferir('a estrutura do servidor reserva', async () => {
 		igual(['Loja', 'avisos', 'Call', 'abrir-ticket', 'Atendimento'].map((n) => la(n).length), [1, 1, 1, 1, 1], 'ao voltar, continuo de onde parei, sem repetir nenhum canal');
 		igual([la('avisos')[0].parent?.name, la('abrir-ticket')[0].mensagens.length, mod('backup/diario').lerDiario(r.id)], ['Loja', 2, null], 'com os painéis de ticket publicados');
 		const x = await mod('auth/migracao/estrutura').conferirReserva(client, g.id);
-		igual(x.graves, 0, 'e o reserva fica pronto', x.itens.filter((k: any) => k.nivel === 'grave'));
+		igual(x.itens.filter((k: any) => k.nivel === 'grave'), [], 'e o reserva fica pronto');
 	}
 	console.log = log;
 });

@@ -1,5 +1,5 @@
 /*
- * As 59 ferramentas do Kiro, uma a uma, com os módulos de verdade: o que cada uma responde, o que a IA recebe dela, o que
+ * As 61 ferramentas do Kiro, uma a uma, com os módulos de verdade: o que cada uma responde, o que a IA recebe dela, o que
  * muda depois da confirmação (e só depois) e como ela conta que não deu. Quem pode usar cada uma está em kiro-acesso.
  */
 import { readFileSync } from 'node:fs';
@@ -640,9 +640,99 @@ conferir('as ferramentas do Kiro', async () => {
 		await diz(comum, 'sorteios_e_leiloes', {}, /^Agora há 1 leilão para participar\.$|^Agora há 0 sorteios e 1 leilão/, 'só o leilão');
 	}
 
+	// ---------- A verificação das contas (Auth) ----------
+	{
+		const auth = { banco: mod('auth/banco'), contas: mod('auth/contas'), dados: mod('auth/dados'), eventos: mod('auth/eventos'), migracao: mod('auth/migracao/dados') };
+		const verificar = (quem: any, dias: number | null = null) => {
+			auth.contas.registrarConta(g.id, { id: quem.id, nome: 'nome.no.discord', apelido: 'Apelido Secreto' }, dias);
+			auth.contas.marcarPendente(g.id, quem.id, null);
+		};
+		const antes = Date.now();
+		auth.banco.fecharBanco();
+		await naoDa('falha', comum, 'minha_verificacao', {}, /^não consigo ver as contas verificadas agora$/, 'com o banco fechado');
+		await naoDa('falha', adm, 'situacao_do_auth', {}, /^não consigo ver as contas verificadas agora$/, 'com o banco fechado');
+		auth.banco.abrirBanco();
+		auth.dados.mudarConfig(g.id, (c: any) => void (c.ativo = false));
+		await naoDa('falha', comum, 'minha_verificacao', {}, /^este servidor não usa a verificação de contas$/, 'com a verificação desligada');
+		const desligada = await diz(adm, 'situacao_do_auth', {}, /^A verificação está desligada, com 0 contas verificadas\. \d pontos? precisam? de atenção\.$/, 'a equipe vê mesmo desligada');
+		ok(/Problema: falta o Client Secret do aplicativo/.test(desligada.dados) && desligada.botoes.includes('auth:inicio'), 'situacao_do_auth: o que falta para ligar, e o botão do painel', desligada.dados);
+
+		// Ligada, com o login ainda sem o segredo
+		auth.dados.mudarConfig(g.id, (c: any) => Object.assign(c, { ativo: true, aparencia: { ...c.aparencia, porque: 'Só gente de verdade entra em **{servidor}**.' } }));
+		const semLogin = await diz(comum, 'minha_verificacao', {}, /^A sua conta ainda não está verificada neste servidor\. O login está fora do ar agora, e não é nada com a sua conta: tente mais tarde\.$/, 'com o login fora do ar, não manda a pessoa clicar à toa');
+		igual(semLogin.botoes, [], 'minha_verificacao: e fica sem o botão');
+		verificar(ana, 3);
+		igual((await diz(ana, 'minha_verificacao', {}, /^A sua conta está verificada, e vale até <t:\d+:D>\.$/, 'verificada, com o login fora do ar')).botoes, [], 'minha_verificacao: sem oferecer renovar o que não dá');
+
+		// O login pronto
+		mod('site/fila').salvarConexaoDoSite({ url: 'https://worker.exemplo.com', segredo: 'segredo-de-teste-0123456789abcdef' }, g.id);
+		auth.dados.guardarSegredo('client-secret-de-teste');
+		igual(mod('auth/acoes').faltaNoLogin(BOT_ID), [], 'o login do Discord está pronto');
+		const nova = await diz(comum, 'minha_verificacao', {}, /^A sua conta ainda não está verificada neste servidor\. Toque no botão e autorize na página oficial do Discord: eu só vejo o seu nome e o seu ID\.$/, 'quem ainda não se verificou');
+		igual(nova.botoes, ['verif:comecar'], 'minha_verificacao: o botão começa o login');
+		igual(nova.resultado.botoes[0].data.label, 'Verificar minha conta', 'minha_verificacao: o botão diz o que faz');
+		ok(/Por que verificar: Só gente de verdade entra em Rei Dos Nitros\./.test(nova.dados) && !/<|\*/.test(nova.dados), 'minha_verificacao: a IA sabe para que serve, em texto simples', nova.dados);
+		igual((await diz(ana, 'minha_verificacao', {}, /^A sua conta está verificada, e vale até <t:\d+:D>\. Já dá para renovar\.$/, 'perto de vencer')).botoes, ['verif:renovar'], 'minha_verificacao: oferece renovar');
+		verificar(beto);
+		igual((await diz(beto, 'minha_verificacao', {}, /^A sua conta está verificada\.$/, 'sem prazo')).botoes, [], 'minha_verificacao: nada a fazer');
+
+		// O convite do servidor reserva só aparece quando a loja pede
+		auth.migracao.mudarReserva(g.id, (c: any) => void (c.pedir = true));
+		auth.migracao.guardarResposta(g.id, beto.id, true, {});
+		const comReserva = await diz(beto, 'minha_verificacao', {}, /^A sua conta está verificada\.$/, 'com o pedido do servidor reserva');
+		ok(/Servidor reserva · você autorizou em /.test(comReserva.dados) && /Servidor reserva\*\* · você autorizou em/.test(comReserva.tela), 'minha_verificacao: a resposta da pessoa', comReserva);
+		igual(comReserva.botoes, ['verif:reserva'], 'minha_verificacao: e o botão para mudar de ideia');
+		igual((await diz(comum, 'minha_verificacao', {}, /ainda não está verificada/, 'sem conta não há o que autorizar')).botoes, ['verif:comecar'], 'minha_verificacao: primeiro a conta');
+
+		// Num canal com outras pessoas, isto é só dela
+		const { apareceAqui } = mod('kiro/niveis');
+		const ferramenta = registro.acharFerramenta('minha_verificacao');
+		igual([{ tipo: 'canal', canalId: canais.geral.id, audiencia: 5 }, { tipo: 'ticket', canalId: 'x', audiencia: 5, donoDoTicket: ana.id }, { tipo: 'ticket', canalId: 'x', audiencia: 5, donoDoTicket: beto.id }, aSos].map((l) => apareceAqui(ferramenta, l, ana.id)), [false, true, false, true], 'minha_verificacao: só aparece para a própria pessoa');
+
+		// Quem não quis o convite, e quem mudou de ideia
+		verificar(duda);
+		verificar(outro);
+		auth.migracao.guardarResposta(g.id, duda.id, false, {});
+		ok(/reserva · 1 autorizou · 1 não quer · 2 sem resposta/.test((await diz(adm, 'situacao_do_auth', {}, /com 4 contas verificadas/, 'quem respondeu')).dados), 'situacao_do_auth: quem não quis');
+		auth.migracao.guardarResposta(g.id, outro.id, true, {});
+		auth.migracao.guardarResposta(g.id, outro.id, false, {});
+
+		// A que venceu, e a equipe com os números
+		auth.eventos.anotar(g, 'falhou', { certo: false, pessoa: comum.user, detalhe: 'a pessoa não autorizou' });
+		auth.eventos.anotar(g, 'concluida', { pessoa: ana.user });
+		for (const [k, situacao] of ['concluida', 'falhou', 'expirada'].entries()) auth.banco.rodar('INSERT INTO sessoes (id, guild, pessoa, canal, criada, ate, situacao, fim) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', `s${k}`, g.id, ana.id, null, Date.now(), Date.now() + MINUTO, situacao, Date.now() + 1000);
+		andar(4 * DIA);
+		igual(auth.contas.vencerContas().map((c: any) => c.pessoa), [ana.id], 'a conta da Ana venceu');
+		const vencida = await diz(ana, 'minha_verificacao', {}, /^A sua verificação venceu\. Toque no botão/, 'vencida');
+		igual(vencida.botoes, ['verif:comecar', 'verif:reserva'], 'minha_verificacao: verifica de novo');
+		igual(vencida.resultado.botoes[0].data.label, 'Verificar de novo', 'minha_verificacao: e o botão diz isso');
+		igual([nova, comReserva, vencida].map((v) => v.resultado.registro), ['conta ainda não verificada', 'conta verificada', 'verificação vencida'], 'minha_verificacao: o registro conta só a situação');
+		const numeros = await diz(adm, 'situacao_do_auth', {}, /^A verificação está ligada, com 3 contas verificadas\. 2 pontos precisam de atenção\.$/, 'os números');
+		for (const [oQue, r] of [['as novas', /Verificadas · 0 nas últimas 24 horas · 1 em 7 dias · 1 em 30 dias/], ['os logins', /Logins em 30 dias · 1 de 3 terminaram/], ['as vencidas', /Contas · 1 vencida · 0 desvinculadas · 1 esperando cargo/], ['quem autorizou', /Convite do servidor reserva · 1 autorizou · 2 não querem · 1 sem resposta/], ['o motivo dos que não terminaram', /Login que não terminou: a pessoa não autorizou \(1\)/], ['o que falta', /Problema: o painel de verificação não está em nenhum canal\nProblema: 1 conta espera os cargos/], ['a migração', /Migração de emergência · servidor reserva ainda não escolhido/]] as [string, RegExp][]) ok(r.test(numeros.dados), `situacao_do_auth: conta ${oQue}`, numeros.dados);
+		ok(!/nome\.no\.discord|Apelido Secreto|\d{17,}|<|\*/.test(numeros.dados), 'situacao_do_auth: só números, sem o nome nem o ID de ninguém', numeros.dados);
+		ok(/-# <:aviso\w*:\d+> o painel de verificação não está em nenhum canal\n-# <:aviso\w*:\d+> 1 conta espera os cargos/.test(numeros.tela), 'situacao_do_auth: a equipe vê o que falta', numeros.tela);
+		const noCanal = await diz(adm, 'situacao_do_auth', {}, /ligada/, 'num canal da equipe', { tipo: 'canal', canalId: canais.admins.id, audiencia: 2 });
+		igual(noCanal.botoes, [], 'situacao_do_auth: num canal, o painel não toma o lugar da mensagem');
+		await naoDa('negado', suporte, 'situacao_do_auth', {}, /não está disponível para o seu nível/, 'o atendimento não vê');
+
+		// Sem a IA, as perguntas claras ainda chegam na ferramenta certa
+		const pistas = (t: string) => registro.ferramentasDeclaradas().filter((f: any) => f.modulo === 'Auth' && f.pistas.test(t)).map((f: any) => f.id);
+		for (const t of ['como eu me verifico?', 'nao consigo me verificar', 'minha verificacao venceu', 'quero verificar minha conta', 'eu to verificado?']) igual(pistas(t), ['minha_verificacao'], `pistas: "${t}"`);
+		for (const t of ['quantas pessoas se verificaram?', 'como esta o auth', 'e o servidor reserva?']) igual(pistas(t), ['situacao_do_auth'], `pistas: "${t}"`);
+		for (const t of ['pode me verificar o status do pedido?', 'verifica o meu pedido', 'qual o codigo de verificacao?', 'me verifica isso']) igual(pistas(t), [], `pistas: "${t}" é outro assunto`);
+
+		// No ticket, a IA de atendimento só oferece quando a conversa fala disso
+		const noCardapio = (t: string) => mod('kiro/contexto').cardapioDoTicket(g, t).ids.includes('minha_verificacao');
+		igual([noCardapio('não consigo me verificar no servidor'), noCardapio('quanto custa o minecraft?')], [true, false], 'minha_verificacao: no ticket, só quando é o assunto');
+
+		mod('site/fila').salvarConexaoDoSite(null, null);
+		auth.dados.guardarSegredo(null);
+		andar(antes - Date.now());
+	}
+
 	// ---------- O próprio Kiro ----------
 	{
-		const daDona = await diz(dona, 'o_que_posso_fazer', {}, /faço 59 coisas por você\.$/, 'a proprietária');
+		const daDona = await diz(dona, 'o_que_posso_fazer', {}, /faço 61 coisas por você\.$/, 'a proprietária');
 		const deTodos = await diz(comum, 'o_que_posso_fazer', {}, /faço \d+ coisas por você\.$/, 'um membro');
 		ok(/Auditoria geral/.test(daDona.dados) && !/Auditoria geral|Resumo de vendas|Ver um cliente/.test(deTodos.dados + deTodos.tela), 'o_que_posso_fazer: cada um só ouve o que é dele', deTodos.dados);
 		const noCanal = await diz(dona, 'o_que_posso_fazer', {}, /faço \d+ coisas por você\.$/, 'num canal com mais gente', { tipo: 'canal', canalId: canais.geral.id, audiencia: 5 });
@@ -662,7 +752,7 @@ conferir('as ferramentas do Kiro', async () => {
 	// ---------- Nada que não podia ----------
 	{
 		igual(registro.ferramentasDeclaradas().map((f: any) => f.id).filter((id: string) => !usadas.has(id)), [], 'todas as ferramentas foram usadas');
-		igual(registro.ferramentasDeclaradas().length, 59, 'são 59');
+		igual(registro.ferramentasDeclaradas().length, 61, 'são 61');
 		await mod('logs/registrar')._filasVazias();
 		await mod('armazenamento').salvarPendencias?.();
 		const PROIBIDO = { ...SEGREDOS, comprador: 'Nome Do Comprador', ganhador: 'Ganhador Secreto', premio: 'PREMIO-SECRETO', daEncomenda: 'Fulano Do Site', whatsapp: '11988887777', telefone: '98888-7777' };

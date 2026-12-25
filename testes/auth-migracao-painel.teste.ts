@@ -358,7 +358,7 @@ conferir('o painel da migração', async () => {
 	// ---------- Os números do relatório ----------
 	{
 		bancoDoAuth.rodar('DELETE FROM autorizacoes');
-		const [a, b, c, d] = [await autorizada('Entra Um'), await autorizada('Entra Dois'), await autorizada('Não Entra'), await autorizada('Revoga')];
+		const [a, b, , d] = [await autorizada('Entra Um'), await autorizada('Entra Dois'), await autorizada('Não Entra'), await autorizada('Revoga')];
 		const x = m.motor.comecar(client, g.id, { motivo: 'um *motivo* com [link](golpe)', por: resp.id });
 		await passar(60, 5);
 		for (const p of [a, b]) ok(await usarConvite(p, convitesDe(p)[0]), '(a pessoa entra pelo convite)');
@@ -568,7 +568,7 @@ conferir('o painel da migração', async () => {
 		g.name = r.name = nome;
 		for (let k = 0; k < 30; k++) criarServidor(`9100000000000000${String(k).padStart(2, '0')}`, `${nome.slice(0, 95)}${k}`, DONA);
 		await clique(dona, ID_MIG.reserva);
-		const pessoas = [];
+		const pessoas: any[] = [];
 		for (let k = 0; k < 10; k++) pessoas.push(cliente(`Comando ${k}`));
 		m.dados.mudarReserva(g.id, (c: any) => {
 			Object.assign(c, { servidorId: r.id, pedir: true, nota: '*'.repeat(400), responsaveis: pessoas.map((x: any) => x.id), sozinho: 48, conferido: { em: Date.now(), graves: 3, avisos: 9, restrito: false }, visto: { nome, donoId: '600000000000000021', desde: Date.now(), antes: DONA }, aviso: { titulo: '{motivo}', texto: '`'.repeat(1200), atendimento: '*'.repeat(300) } });

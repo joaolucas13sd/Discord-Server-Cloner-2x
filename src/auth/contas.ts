@@ -30,7 +30,6 @@ const CARGOS_A_CAMINHO = 'os cargos ainda não foram conferidos';
 export const GUARDA_DO_DESVINCULADO = 90 * DIA;
 
 export const contaDe = (guildId: string, pessoa: string): Conta | null => um<Conta>(`SELECT ${COLUNAS} FROM contas WHERE guild = ? AND pessoa = ?`, guildId, pessoa);
-export const estaVerificado = (guildId: string, pessoa: string): boolean => contaDe(guildId, pessoa)?.situacao === 'ativa';
 
 /** Guarda a verificação: a mesma pessoa nunca vira duas contas. Devolve como ela estava antes (null = é nova). */
 export function registrarConta(guildId: string, p: { id: string; nome: string; apelido: string | null }, validade: number | null, agora = Date.now()): Conta | null {

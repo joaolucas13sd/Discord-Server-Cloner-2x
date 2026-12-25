@@ -21,23 +21,23 @@ O nível sai dos cargos e das permissões do Discord **na hora do pedido**. Nada
 
 | Nível | Quem é | Ferramentas |
 |---|---|---|
-| 1 · Proprietário | O dono do servidor, o dono do bot e os cargos escolhidos em **Kiro → Níveis de acesso** | 59 |
-| 2 · Administrador | Quem tem **Administrador** ou o Cargo de Administrador do bot | 53 |
-| 3 · Equipe de atendimento | Cargo de Suporte, cargos dos tickets e quem cuida de pedidos, encomendas e solicitações | 39 |
-| 4 · Cliente | Quem tem uma compra confirmada pela loja, ou o cargo de cliente | 22 |
-| 5 · Membro | Todas as outras pessoas | 20 |
+| 1 · Proprietário | O dono do servidor, o dono do bot e os cargos escolhidos em **Kiro → Níveis de acesso** | 61 |
+| 2 · Administrador | Quem tem **Administrador** ou o Cargo de Administrador do bot | 55 |
+| 3 · Equipe de atendimento | Cargo de Suporte, cargos dos tickets e quem cuida de pedidos, encomendas e solicitações | 40 |
+| 4 · Cliente | Quem tem uma compra confirmada pela loja, ou o cargo de cliente | 23 |
+| 5 · Membro | Todas as outras pessoas | 21 |
 
 Além do nível, cada ferramenta segue a regra do módulo dela. As do backup, por exemplo, são da Proteção: só o dono do servidor e quem tem a permissão **Administrador** usam, e não o Cargo de Administrador do bot.
 
 ## Ferramentas
 
-**Membro e acima:** produtos, preços e estoque; cupons da loja; conferir cupom; avisar quando chegar; meus avisos de estoque; avaliações da loja; termos da loja; informações e regras do servidor; sorteios e leilões; horário do atendimento; abrir um ticket; meus tickets; fechar um ticket (o próprio); meu cadastro; minhas assinaturas; minhas solicitações; o que posso fazer por você; o que eu lembro de você; esquecer de mim.
+**Membro e acima:** produtos, preços e estoque; cupons da loja; conferir cupom; avisar quando chegar; meus avisos de estoque; avaliações da loja; termos da loja; informações e regras do servidor; sorteios e leilões; horário do atendimento; abrir um ticket; meus tickets; fechar um ticket (o próprio); meu cadastro; a minha verificação; minhas assinaturas; minhas solicitações; o que posso fazer por você; o que eu lembro de você; esquecer de mim.
 
 **Cliente e acima:** meus pedidos; garantia e reembolso da minha compra.
 
 **Equipe e acima:** pedidos pendentes; consultar um pedido; mudar o status de um pedido; consultar um cliente; encomendas em aberto; mudar uma encomenda; tickets abertos; resumir um ticket; assumir um ticket; relatório de estoque; pedidos de estoque; lista de espera e reposições; reembolsos e garantias em aberto; conferir a garantia de um cliente; prêmios pendentes; entregas e avaliações por DM; assinaturas dos clientes.
 
-**Administrador e acima:** resumo de vendas; pausar ou retomar as vendas; esconder ou mostrar um produto; decidir um reembolso ou garantia; resumo do atendimento; fechar todos os tickets; enviar uma mensagem no canal; mensagens automáticas; registros do bot; últimos erros; saúde do bot; o que falta configurar; situação do backup; fazer um backup.
+**Administrador e acima:** resumo de vendas; pausar ou retomar as vendas; esconder ou mostrar um produto; decidir um reembolso ou garantia; resumo do atendimento; fechar todos os tickets; enviar uma mensagem no canal; mensagens automáticas; registros do bot; últimos erros; saúde do bot; o que falta configurar; verificação de contas (Auth); situação do backup; fazer um backup.
 
 **Só o proprietário:** auditoria geral; atividade do Kiro; permissões do bot; mudar uma permissão do bot; autorizar uma correção; reiniciar o bot.
 

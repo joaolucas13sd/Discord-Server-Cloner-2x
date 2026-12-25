@@ -231,7 +231,8 @@ async function terminar(client: Client<true>, r: Retorno): Promise<{ desfecho: D
 		if (e instanceof ErroDoLogin) avisarFalhaDoLogin(guild, e);
 		else if (!(e instanceof NaoDeu)) console.error('Auth: erro ao terminar um login:', explicarErro(e));
 		const x = e instanceof NaoDeu ? e : e instanceof ErroDoLogin ? explicarLogin(e) : new NaoDeu('erro inesperado', 'algo deu errado aqui. Espere um minuto');
-		if (!fechar(s.id, 'falhou')) return { desfecho: AVISOS.naoVale, sessao: s, guild };
+		// Já não estava aberta: ou a conta ficou verificada antes do erro, ou os dados da pessoa foram apagados no meio
+		if (!fechar(s.id, 'falhou')) return { desfecho: um<Sessao>('SELECT * FROM sessoes WHERE id = ?', s.id)?.situacao === 'concluida' ? AVISOS.jaFoi : AVISOS.naoVale, sessao: s, guild };
 		anotar(guild, 'falhou', { certo: false, pessoa: s.pessoa, detalhe: x.motivo });
 		const texto = preencher(lerConfig(guild.id).erro || ERRO_PADRAO, { servidor: escrito(guild.name, 80), motivo: x.paraAPessoa });
 		return { desfecho: { certo: false, titulo: x.titulo, texto: `${texto}${x.deNovo ? `${/[.!?]$/.test(texto) ? '' : '.'} ${DE_NOVO}` : ''}`, deNovo: x.deNovo }, sessao: s, guild };

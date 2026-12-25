@@ -492,7 +492,7 @@ A IA que entende o pedido, escolhe a ferramenta do bot, usa e conta o resultado,
 - **Tudo fica registrado** no canal **logs-kiro**, criado só para a administração, e no histórico.
 - Ela usa a chave, a memória e o que a [IA de atendimento](#ia-de-atendimento) sabe. Desligada em **/painel → Kiro**, a IA dos tickets continua como antes, sem ferramentas.
 
-Os níveis, as 59 ferramentas, a memória, os registros e o que ela não faz estão em [docs/kiro.md](docs/kiro.md).
+Os níveis, as 61 ferramentas, a memória, os registros e o que ela não faz estão em [docs/kiro.md](docs/kiro.md).
 
 ## Auth
 

@@ -189,8 +189,11 @@ conferir('a migração (cliente e motor)', async () => {
 		// O aviso do Discord se perdeu (o bot estava desligado): a conferência acha
 		await entrarEm(r, leo, { aviso: false });
 		igual(situacaoDe(x.id, leo), 'notificada', 'sem o aviso, ainda não sei');
+		const daFechada = m.dados.pessoaDa(x.id, fechada.id);
 		await minuto(11);
 		igual([situacaoDe(x.id, leo), contas.contaDe(r.id, leo.id)?.situacao], ['entrou', 'ativa'], 'em até 10 minutos eu confiro e descubro');
+		const conferida = m.dados.pessoaDa(x.id, fechada.id);
+		igual([conferida.conferida_em > daFechada.conferida_em, conferida.em], [true, daFechada.em], 'conferir quem ainda não entrou não muda a data dela na lista');
 
 		// Os números
 		const n = m.relatorio.numerosDe(agora(x.id));
@@ -912,7 +915,7 @@ conferir('a migração (cliente e motor)', async () => {
 		cancelar(client, y.id, adm.id);
 		igual(m.dados.convitesSoltos(9).map((c: any) => c.codigo), convitesDe(b), 'cancelar só derruba o que ainda valia');
 		await m.motor.apagarConvites(client);
-		igual([apagados, /1 convite deixou de valer/.test(avisosDe(y.id, 'cancelada')[0])], [1, true], 'e o registro diz quantos eram', avisosDe(y.id, 'cancelada'));
+		igual([apagados, /1 convite deixou de valer/.test(avisosDe(y.id, 'cancelada')[0])], [1, true], 'e o registro diz quantos eram');
 		discord.falharApagarConvite = undefined;
 		limpar();
 

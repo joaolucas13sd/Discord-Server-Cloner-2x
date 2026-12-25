@@ -333,6 +333,10 @@ export async function montar() {
 		}
 	});
 
+	// Auth: a verificação ligada, ainda sem o login do Discord configurado
+	mod('auth/banco').abrirBanco();
+	mod('auth/dados').mudarConfig(G, (c: any) => void (c.ativo = true));
+
 	// Agendamentos, sorteios e leilões (os dos canais fechados não são de todo mundo)
 	const texto = (titulo: string) => ({ formato: 'container', titulo, descricao: 'x', imagem: null, cor: null, rodape: '', mostrarData: false, botoes: [], canalId: canais.avisos.id, mencao: 'nenhuma', cargoId: null, publicar: false });
 	for (const [k, ativo] of [true, false].entries()) banco.criarAgendamento({ id: `ag${k}`, guildId: G, mensagem: texto(`Aviso ${k}`), repetir: 'diario', horario: 600, data: null, dias: [], fuso: 'America/Sao_Paulo', ativo, apagarAnterior: false, proximoEnvio: ativo ? Date.now() + HORA : null, ultimoEnvio: null, ultimoErro: null, autorId: DONO, criadoEm: Date.now(), atualizadoEm: Date.now() });
