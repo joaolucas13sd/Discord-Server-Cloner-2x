@@ -9,6 +9,7 @@ import { buscarMembro } from '../util/membros';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { mensagemDoPremio, mensagemDoResultado, mensagemDoSorteio, totalDeParticipantes } from './mensagem';
+import { tarefa } from '../util/acompanhar';
 
 /**
  * Encerra os sorteios na hora certa, sorteia quem ganhou e entrega os prêmios na DM.
@@ -54,7 +55,7 @@ export function reprogramarSorteios() {
 		if (quando === null || encerrando.has(s.id)) continue;
 		proximo = Math.min(proximo, servidorPronto(cliente, s.guildId) ? quando : Math.max(quando, agora + ESPERAR_O_SERVIDOR));
 	}
-	relogio = setTimeout(verificar, Math.max(proximo - agora + 50, 250));
+	relogio = setTimeout(tarefa('Sorteios', verificar), Math.max(proximo - agora + 50, 250));
 }
 
 /** Quando mexer nesse sorteio de novo: encerrar (ou tentar outra vez) ou terminar o anúncio e as entregas. */

@@ -1,0 +1,452 @@
+/* Olho de Deus: vigia o bot, junta os problemas em ocorrências sem repetir, audita de hora em hora, religa o que é seguro e recebe os avisos do site. */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { ChannelType, HORA, MINUTO, andar, cl, iso, podeTudo, quantas, site } from './apoio/site';
+import { DONO, SRC, banco, botoesDe, canal, cargo, checarPainel, client, comoJson, conferir, criarServidor, erroDoDiscord, errosNoConsole, esperar, fetchDeVerdade, igual, membro, novoId, ok } from './apoio/discord';
+
+const D = require(`${SRC}/olho/dados`), C = require(`${SRC}/olho/canal`), M = require(`${SRC}/olho/motor`), S = require(`${SRC}/olho/sinais`), V = require(`${SRC}/olho/verificacoes`), I = require(`${SRC}/olho/inventario`), L = require(`${SRC}/olho/site`), X = require(`${SRC}/olho/mensagens`), Dg = require(`${SRC}/olho/diagnostico`);
+const A = require(`${SRC}/util/acompanhar`);
+const { estado } = require(`${SRC}/estado`);
+const servicos = require(`${SRC}/servicos`);
+const { _filasVazias } = require(`${SRC}/logs/registrar`);
+const { Collection, PermissionFlagsBits: P, PermissionsBitField } = require('discord.js');
+
+/** Inventada, e em pedaços: a conferência de segredos do repositório não a confunde com uma de verdade. */
+const CHAVE_FALSA = ['sk', 'live', 'abcdef1234567890abcd'].join('_');
+let n = 0;
+const aviso = (tipo: string, corpo: any) => ({ id: `odd_${++n}`, versao: 1, tipo, criado_em: iso(), ...corpo });
+const problema = (id: string, mais: any = {}) => aviso('PROBLEMA', { problema: { id, area: 'Checkout', descricao: 'O botão de pagar não responde', gravidade: 'ALTO', detectado_em: iso(), origem: 'auditoria', causas: ['A função de pagamento devolveu erro 500'], solucoes: ['Ver o log do Worker de pagamentos'], ...mais } });
+
+conferir('olho de deus', async () => {
+	const G = criarServidor('770000000000000077', 'Rei dos Nitros', DONO);
+	const outroServidor = criarServidor('770000000000000078', 'Outro', DONO);
+	const cAdm = cargo(G, novoId(), 'Administração', 4, 0n);
+	const chefe = membro(G, novoId(), [cAdm]), sup = membro(G, novoId(), []);
+	require(`${SRC}/permissoes`).salvarCargosDoTipo(G.id, 'admin', [cAdm.id]);
+	require(`${SRC}/registro/registro`).carregarRegistro();
+	const logs = podeTudo(canal(G, novoId(), 'registros', ChannelType.GuildText));
+	await require(`${SRC}/logs/dados`).definirCanalPadrao(G, logs.id);
+	require(`${SRC}/pedidos/dados`).receberNesteServidor(G.id);
+	const registrado = async () => (await esperar(20), await _filasVazias(), logs.mensagens.map((m: any) => comoJson(m.p ?? m)).join('\n'));
+
+	// O bot de mentira conectado, com os comandos registrados
+	let conectado = true, ping = 45;
+	let noDiscord: string[] | Error = I.inventario.comandos();
+	const ouvintes: Record<string, number> = { messageCreate: 1, interactionCreate: 1 };
+	Object.assign(client, { isReady: () => true, listenerCount: (e: string) => ouvintes[e] ?? 0, ws: { get ping() { return ping; }, shards: { size: 1, every: (f: any) => f({ status: conectado ? 0 : 5 }) } } });
+	client.application.commands = { fetch: async () => { if (noDiscord instanceof Error) throw noDiscord; return new Collection(noDiscord.map((name, k) => [String(k), { name }])); } };
+	for (const e of Object.keys(ouvintes)) I.inventario.eventos.add(e);
+	const volta = async (ms = MINUTO + 1) => (andar(ms), await C.rodadaDoOlho(client));
+	const abertas = () => D.abertas(G.id);
+	const daChave = (chave: string) => D.verDados(G.id).ocorrencias.filter((o: any) => o.chave === chave);
+	const doCanal = (d: string): any[] => G.channels.cache.get(D.lerConfig(G.id).canais[d]).mensagens;
+	const textos = (d: string): string[] => doCanal(d).map((m) => comoJson(m.p ?? m));
+	const faltam = (t: string, partes: string[]) => partes.filter((p) => !t.includes(p));
+
+	// Tudo configurado, como num servidor de verdade
+	const { dependenciasDe } = require(`${SRC}/registro/conferir`), { modulosDeclarados } = require(`${SRC}/registro/registro`);
+	const equipe = podeTudo(canal(G, novoId(), 'equipe', ChannelType.GuildText));
+	const canaisQueFaltam = [...modulosDeclarados()].flatMap((m: any) => dependenciasDe(G, m, 'canais').itens.filter((d: any) => m.id !== 'olho' && d.obrigatorio && !d.ids.length));
+	for (const d of canaisQueFaltam) await d.salvar([equipe.id], { member: chefe, permissoes: chefe.permissions });
+
+	const cargosQueFaltam = [...modulosDeclarados()].flatMap((m: any) => dependenciasDe(G, m, 'cargos').itens.filter((d: any) => d.obrigatorio && !d.ids.length));
+	for (const d of cargosQueFaltam) await d.salvar([cAdm.id], { member: chefe, permissoes: chefe.permissions });
+
+	// (os termos e a chave da IA não existem neste servidor de mentira)
+	modulosDeclarados().find((m: any) => m.id === 'solicitacoes').problemas = () => [];
+
+	// ---------- O que é percebido ----------
+	const dizer = `cliente@exemplo.com pagou com 123.456.789-09 no servidor 770000000000000077, token ${CHAVE_FALSA}`;
+	const limpo = S.limpar(dizer);
+	ok(!/cliente@exemplo|123\.456|770000000000000077|abcdef1234567890/.test(limpo), 'nenhum e-mail, CPF, ID ou chave passa', limpo);
+	const e404 = Object.assign(erroDoDiscord(50013, 403), { url: 'https://discord.com/api/v10/webhooks/123456789012345678/seGredo-do_token/messages/@original' });
+	ok(!/seGredo|123456789012345678/.test(JSON.stringify(S.evidenciaDe(e404))), 'o endereço do pedido sai sem IDs e sem o token do webhook', S.evidenciaDe(e404));
+	igual(Dg.diagnosticarErro(S.evidenciaDe(e404)).causas[0].slice(0, 28), 'Falta uma permissão do bot n', 'a causa vem do código do erro');
+	ok(/Ainda não identifiquei/.test(Dg.diagnosticarErro(S.evidenciaDe(new Error('zzz'))).causas[0]), 'sem prova, não inventa a causa');
+	const onde = (() => { try { require(`${SRC}/olho/site`).lerAviso(null); } catch (e) { return S.evidenciaDe(e); } })();
+	ok(/^olho\/site\.ts:\d+$/.test(onde.onde) && /Defeito no código/.test(Dg.diagnosticarErro(onde).causas[0]), 'um defeito mostra o lugar no código', onde);
+	const ligado = await new Promise<any>((r) => { const s = http.createServer((q, res) => { res.statusCode = q.url!.startsWith('/ruim') ? 503 : 200; res.end('x'); }).listen(0, '127.0.0.1', () => r(s)); });
+	S.observarRede();
+	const base = `http://127.0.0.1:${ligado.address().port}`;
+	const local = () => S.enderecosUsados().find((e: any) => e.host === '127.0.0.1');
+	await fetchDeVerdade(`${base}/ruim?chave=segredo`).then((r) => r.text());
+	igual([local().seguidas, local().ultimaFalha.tipo, local().ultimaFalha.codigo], [1, 'servidor', '503'], 'observa as chamadas de fora, sem mexer nelas');
+	ok(!JSON.stringify(local()).includes('segredo'), 'e só guarda o endereço, nunca o caminho');
+	await fetchDeVerdade(`${base}/boa`).then((r) => r.text());
+	igual(local().seguidas, 0, 'uma resposta boa zera as falhas');
+	await new Promise((r) => (ligado.closeAllConnections(), ligado.close(r)));
+	const fechada = await new Promise<number>((r) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as any; s.close(() => r(port)); }); });
+	await fetchDeVerdade(`http://127.0.0.1:${fechada}`).catch(() => {});
+	igual([local().ultimaFalha.tipo, local().ultimaFalha.codigo], ['rede', 'ECONNREFUSED'], 'um servidor fora do ar é falha de rede');
+
+	// ---------- Desligado, permissão e ligar ----------
+	site.avisosDe['olho-de-deus'].push(problema('p_cedo'));
+	S.ouvirSinais((s: any) => M.receberSinal(s));
+	S.notar('erro', ['Tickets: deu errado', new TypeError('x')]);
+	await volta();
+	igual([quantas('olho-de-deus/eventos/pegar'), D.verDados(G.id).ocorrencias.length], [0, 0], 'vem desligado: não busca e não anota');
+	ok(!/OLHO DE DEUS/.test((await cl(G, 'botao', 'odd:inicio', sup)).texto), 'só a administração abre o painel');
+	checarPainel('Olho de Deus desligado', (await cl(G, 'botao', 'odd:inicio', chefe)).ultimo, { emojiDoUsuario: true });
+	const criados: any[] = [];
+	const criar = G.channels.create;
+	G.channels.create = async (o: any) => { const c = await criar(o); criados.push(o); return o.type === ChannelType.GuildText ? podeTudo(c) : c; };
+	const velho = canal(G, novoId(), 'logs-bot', ChannelType.GuildText);
+	let x = await cl(G, 'botao', 'odd:ligar', chefe);
+	igual(criados.filter((o) => o.type === ChannelType.GuildText).map((o) => o.name), ['🛡️・olho-de-deus', '🔴・alertas-criticos', '🌐・logs-site', '🤖・logs-bot', '✅・sistemas-restaurados'], 'cria os cinco canais do documento');
+	ok(criados.filter((o) => o.type === ChannelType.GuildText).every((o) => o.permissionOverwrites.find((w: any) => w.id === G.id).deny.includes(P.ViewChannel) && o.permissionOverwrites.find((w: any) => w.id === cAdm.id).allow.includes(P.ViewChannel)), 'fechados para todos e abertos para a administração');
+	ok(velho.mensagens.length === 0 && D.lerConfig(G.id).canais.bot !== velho.id, 'um "logs-bot" que já existia não é usado no lugar');
+	ok(/primeira auditoria/.test(x.texto), 'ligar já faz a primeira auditoria', x.texto.slice(0, 500));
+	checarPainel('Olho de Deus ligado', x.ultimo, { emojiDoUsuario: true });
+	client.guilds.cache.set(outroServidor.id, outroServidor);
+	ok(/já está ligada em outro servidor/.test((await cl(outroServidor, 'botao', 'odd:ligar', membro(outroServidor, DONO, []), { permissoes: new PermissionsBitField(P.Administrator) })).texto), 'a central fica em um servidor só');
+
+	// ---------- O relatório ----------
+	const relatorio = textos('central')[0];
+	igual(textos('central').length, 1, 'um relatório por auditoria');
+	igual(faltam(relatorio, ['🛡️ OLHO DE DEUS — RELATÓRIO GERAL', '🌐 **SITE**', '🤖 **BOT DISCORD**', '**Módulos verificados:**', '**Comandos verificados:**', '**Integrações verificadas:**', '**Problemas encontrados:**', '**Última auditoria:**', '**Próxima auditoria:**', '**Status geral:**', 'horário de Brasília']), [], 'o relatório segue o modelo');
+	ok(/\*\*Última auditoria:\*\* \d\d\/\d\d\/\d{4} às \d\d:\d\d/.test(relatorio), 'data como dd/mm/aaaa às hh:mm');
+	ok(!/TODOS OS SISTEMAS OPERACIONAIS/.test(relatorio) && /Nenhuma auditoria recebida/.test(relatorio), 'sem auditoria do site, não diz que está tudo operacional', relatorio.slice(0, 900));
+	checarPainel('Relatório', doCanal('central')[0].p, { emojiDoUsuario: true });
+	const total = I.inventario.comandos().length;
+	ok(total > 8 && relatorio.includes(`${total} de ${total} registrados no Discord`), 'os comandos conferidos são os do Discord');
+
+	// ---------- O aviso do site que esperava ----------
+	igual([site.avisosDe['olho-de-deus'].length, textos('site').length], [0, 1], 'o que esperava no site chega e é confirmado');
+	igual(faltam(textos('site')[0], ['🛡️ OLHO DE DEUS — PROBLEMA DETECTADO', '**Sistema:** Site', '**Área afetada:** Checkout', '**Problema:** O botão de pagar não responde', '**Gravidade:** ALTO', '**Identificador:** OLHO-0001', '**Detectado em:**', '**Possível causa:**', 'erro 500', '**Solução recomendada:**', '**Status:** 🔴 PROBLEMA IDENTIFICADO.']), [], 'o alerta segue o modelo');
+	checarPainel('Alerta', doCanal('site')[0].p, { emojiDoUsuario: true });
+	igual([textos('criticos').length, textos('bot').length], [0, 0], 'um problema do site que não é crítico fica só no canal dele');
+
+	// ---------- Repetição, crítico, resolvido ----------
+	const fila = () => site.avisosDe['olho-de-deus'];
+	const repetido = problema('p_cedo');
+	fila().push(repetido);
+	await volta();
+	igual([textos('site').length, daChave('site:problema:p_cedo')[0].vezes], [1, 2], 'o mesmo problema atualiza a ocorrência em vez de criar outra mensagem');
+	ok(/\*\*Ocorrências:\*\* 2/.test(textos('site')[0]), 'e a mensagem conta as vezes');
+	fila().push(repetido);
+	await volta();
+	igual(daChave('site:problema:p_cedo')[0].vezes, 2, 'o mesmo aviso (mesmo ID) não conta duas vezes');
+	fila().push(problema('p_fora', { area: 'Página inicial', descricao: 'O site não abre', gravidade: 'CRITICO', causas: [], solucoes: [] }));
+	await volta();
+	igual([textos('criticos').length, textos('site').length], [1, 2], 'um crítico vai também para os alertas críticos');
+	ok(/O site não informou uma causa/.test(textos('criticos')[0]), 'sem causa do site, diz que ele não informou');
+	const antesDeResolver = Date.now();
+	andar(20 * MINUTO);
+	fila().push(aviso('RESOLVIDO', { problema: { id: 'p_fora', resolvido_em: iso(), como: 'O servidor voltou' } }));
+	await volta();
+	igual(textos('restaurados').length, 1, 'o que se resolveu aparece em sistemas-restaurados');
+	igual(faltam(textos('restaurados')[0], ['✅ OLHO DE DEUS — SISTEMA RESTAURADO', 'O site não abre', '**Tempo de indisponibilidade:** 2', 'minutos', 'O servidor voltou', '🟢 RESOLVIDO']), [], 'com o tempo parado');
+	ok(Date.now() > antesDeResolver && /🟢 RESOLVIDO em/.test(textos('criticos')[0]) && botoesDe(doCanal('criticos')[0].p).length === 0, 'e o alerta de antes fica verde, sem botões');
+	fila().push(aviso('RESOLVIDO', { problema: { id: 'p_cedo', resolvido_em: iso(Date.now() - 60 * MINUTO) } }));
+	await volta();
+	igual(daChave('site:problema:p_cedo')[0].resolvida, null, 'um "resolvido" mais velho que o último problema não vale');
+	fila().push(problema('p_fora', { area: 'Página inicial', descricao: 'O site não abre', gravidade: 'CRITICO' }));
+	await volta();
+	igual([daChave('site:problema:p_fora').length, daChave('site:problema:p_fora')[0].voltou, textos('criticos').length], [1, 1, 2], 'voltou logo depois: é a mesma ocorrência, com um alerta novo');
+
+	// ---------- Avisos que não servem ----------
+	const recusas = site.recusadosDe['olho-de-deus'];
+	fila().push(aviso('OUTRO', {}), problema('p x'), problema('p_g', { gravidade: 'GRAVE' }), problema('p_d', { detectado_em: 'ontem' }), aviso('AUDITORIA', { auditoria: { em: iso(), paginas: -1 } }), aviso('AUDITORIA', {}));
+	await volta();
+	igual(recusas.map((r) => r.motivo), ['tipo_invalido', 'problema_invalido', 'gravidade_invalida', 'data_invalida', 'numero_invalido', 'formato'], 'o que não serve é recusado com o motivo');
+	fila().push(problema('p_dados', { descricao: `Falhou para maria@exemplo.com com a chave ${CHAVE_FALSA} @everyone` }));
+	await volta();
+	ok(!/maria@exemplo|abcdef1234567890/.test(textos('site').at(-1)!) && doCanal('site').at(-1)!.p.allowedMentions.parse.length === 0, 'dados de cliente e chaves que o site mandar não aparecem');
+	site.segredoErrado = true;
+	await volta(); await volta(6 * MINUTO); await volta(10 * MINUTO);
+	ok(daChave('site:comunicacao')[0] && !daChave('site:comunicacao')[0].resolvida, 'o site recusando o segredo vira ocorrência');
+	site.segredoErrado = false;
+	await volta(31 * MINUTO); await volta(); await volta();
+	ok(daChave('site:comunicacao')[0].resolvida?.parado > 0, 'e se resolve quando ele volta');
+
+	// ---------- A auditoria do site ----------
+	for (const o of abertas()) await cl(G, 'botao', `odd:resolversim:${o.id}`, chefe);
+	igual(abertas().length, 0, 'a equipe marca como resolvida');
+	ok(/marcada como resolvida por/.test(textos('restaurados').at(-1)!) && /marcou como resolvida/.test(await registrado()), 'e fica registrado quem marcou');
+	fila().push(aviso('AUDITORIA', { auditoria: { em: iso(), proxima_em: iso(Date.now() + HORA), paginas: 14, funcionalidades: 32, problemas: 0 } }));
+	const relatorios = textos('central').length;
+	await volta();
+	await cl(G, 'botao', 'odd:auditar', chefe);
+	const r2 = textos('central').at(-1)!;
+	igual(textos('central').length > relatorios, true, 'Auditar agora manda um relatório');
+	igual(faltam(r2, ['**Status:** 🟢 Operacional', '**Páginas verificadas:** 14', '**Funcionalidades verificadas:** 32', '🟢 TODOS OS SISTEMAS OPERACIONAIS']), [], 'com tudo certo dos dois lados: todos os sistemas operacionais');
+
+	// ---------- De hora em hora ----------
+	const proxima = D.verDados(G.id).proxima;
+	igual(proxima - D.verDados(G.id).auditoria.em, HORA, 'a próxima fica marcada para 60 minutos depois');
+	let q = textos('central').length;
+	andar(proxima - Date.now() - 2 * MINUTO);
+	await volta(MINUTO);
+	igual(textos('central').length, q, 'antes da hora, não audita');
+	await volta(MINUTO + 30_000);
+	igual([textos('central').length, D.verDados(G.id).proxima], [q + 1, proxima + HORA], 'na hora, audita sozinho, e o minuto não escorrega');
+	for (let k = 0; k < 125; k++) await volta(MINUTO);
+	igual(textos('central').length, q + 3, 'em mais 125 minutos, mais duas');
+	const guardado = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR!, 'dados.json'), 'utf8'));
+	ok(JSON.stringify(guardado).includes(String(D.verDados(G.id).proxima)), 'a hora da próxima está no disco: reiniciar não a perde');
+	andar(5 * HORA);
+	M.esquecerMemoria();
+	q = textos('central').length;
+	await volta();
+	igual([textos('central').length, D.verDados(G.id).proxima - Date.now() > 58 * MINUTO], [q + 1, true], 'ficou desligado e perdeu a hora: audita ao voltar, uma vez só');
+	ok(daChave('site:silencio')[0] && /SEM AUDITORIA RECENTE|FALHA/.test(textos('central').at(-1)!) && !/TODOS OS SISTEMAS/.test(textos('central').at(-1)!), 'o site parou de mandar auditorias: avisa e não diz que está tudo certo');
+	igual([L.auditoriaRecente({ em: Date.now() - 3 * HORA }), L.auditoriaRecente({ em: Date.now() - 2 * HORA })], [false, true], 'uma auditoria do site vale por duas horas');
+	fila().push(aviso('AUDITORIA', { auditoria: { em: iso(), proxima_em: null, paginas: 14, funcionalidades: 32, problemas: 0 } }));
+	await volta(); await volta(); await volta();
+	igual(abertas().map((o: any) => o.chave), [], 'e isso passa quando ela volta');
+
+	// ---------- Comandos e botões ----------
+	x = await cl(G, 'botao', 'painel:inicio', chefe, { recusa: new Error('estourou aqui'), comErro: true });
+	const uso = daChave('erro:uso-painel:inicio')[0];
+	ok(uso && /Painel: botão \\?"painel:inicio/.test(JSON.stringify(uso.area)) && uso.evidencias[0] === 'estourou aqui', 'um botão que dá erro vira ocorrência', uso);
+	await cl(G, 'botao', 'painel:inicio', chefe, { recusa: new Error('estourou aqui'), comErro: true });
+	igual(daChave('erro:uso-painel:inicio')[0].vezes, 2, 'de novo: soma na mesma');
+	await C.mandarAosCanais(G);
+	ok(/estourou aqui/.test(textos('bot').at(-1)!) && !textos('bot').at(-1)!.includes(chefe.id), 'e aparece em logs-bot, sem quem usou');
+	for (let k = 0; k < 3; k++) await cl(G, 'botao', 'painel:inicio', chefe);
+	await volta();
+	ok(/deu certo nas 3 últimas vezes/.test(daChave('erro:uso-painel:inicio')[0].resolvida?.como), 'três vezes certo: resolvido');
+	ok(/não dá para medir/.test(textos('restaurados').at(-1)!), 'sem inventar o tempo parado');
+	await cl(G, 'comando', '', chefe, { commandName: 'painel', recusa: erroDoDiscord(10062, 404) });
+	const lenta = daChave('erro:uso-/painel-demorou')[0];
+	igual([lenta?.gravidade, lenta?.area], ['baixo', 'Comando /painel'], 'uma resposta que não chegou a tempo é percebida');
+
+	// ---------- O console ----------
+	S.capturarConsole();
+	A.emArea({ tipo: 'servico', area: 'Tickets', modulo: 'tickets' }, () => console.error('Erro ao fechar o ticket 123 de "Ana":', new TypeError('x is undefined')));
+	const doConsole = abertas().find((o: any) => o.area === 'Tickets');
+	igual([doConsole?.gravidade, doConsole?.vezes], ['alto', 1], 'um erro no console vira ocorrência do serviço que estava rodando');
+	A.emArea({ tipo: 'servico', area: 'Tickets', modulo: 'tickets' }, () => console.error('Erro ao fechar o ticket 456 de "Bia":', new TypeError('x is undefined')));
+	igual(abertas().filter((o: any) => o.area === 'Tickets').map((o: any) => o.vezes), [2], 'com outro número e outro nome, é o mesmo problema');
+	for (let k = 0; k < 2; k++) console.warn('Vendas: aviso qualquer');
+	igual(abertas().some((o: any) => /aviso qualquer/.test(o.problema)), false, 'um aviso solto não vira ocorrência');
+	console.warn('Vendas: aviso qualquer');
+	igual(abertas().find((o: any) => /aviso qualquer/.test(o.problema))?.vezes, 3, 'três em uma hora, sim');
+	S.notar('erro', ['Kiro:', Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' })]);
+	igual(abertas().some((o: any) => /Kiro:/.test(o.problema)), false, 'uma falha de rede sozinha passa por conta própria');
+	const antesDaPiora = doConsole.id;
+	andar(HORA);
+	for (let k = 0; k < 6; k++) A.emArea({ tipo: 'servico', area: 'Tickets', modulo: 'tickets' }, () => S.notar('erro', ['Erro ao fechar o ticket 1 de "Z":', new TypeError('x is undefined')]));
+	await C.mandarAosCanais(G);
+	const pior = D.ocorrenciaDe(G.id, antesDaPiora);
+	igual([pior.vezes, pior.piorando], [8, true], 'percebe quando está piorando');
+	igual(textos('bot').filter((t) => t.includes(antesDaPiora)).length, 1, 'e continua numa mensagem só');
+	await volta(2 * HORA + MINUTO);
+	ok(/não voltou a acontecer em 2 horas/.test(D.ocorrenciaDe(G.id, antesDaPiora).resolvida?.como), 'duas horas sem repetir: resolvido, dizendo como sei');
+
+	S.notar('erro', ['Erro ao processar interação:', new Error('já contado no botão')]);
+	ok(!abertas().some((o: any) => /já contado/.test(o.problema)), 'o erro de um botão não conta de novo pelo console');
+
+	// ---------- APIs ----------
+	const loja = (r: number | string, vezes = 1) => { for (let k = 0; k < vezes; k++) S.anotarChamada('api.ereemby.app', r, 100); };
+	loja(503, 2);
+	await volta();
+	igual(daChave('api:api.ereemby.app').length, 0, 'duas falhas seguidas ainda não são queda');
+	loja(503);
+	await volta();
+	const api = daChave('api:api.ereemby.app')[0];
+	ok(api?.gravidade === 'alto' && /Afeta: .*Loja de Pontos/.test(api.evidencias.join()) && /erro interno/.test(api.problema), 'a loja fora do ar vira uma ocorrência só, com o que ela afeta', api);
+	for (let k = 0; k < 3; k++) S.notar('erro', ['Vendas em "x":', Object.assign(new Error('a loja não respondeu'), { code: 'ECONNRESET' })]);
+	ok(!abertas().some((o: any) => /Vendas em/.test(o.problema)), 'e os módulos que reclamam dela não abrem outras');
+	await volta(); await volta(); await volta();
+	igual(daChave('api:api.ereemby.app')[0].resolvida, null, 'sem uma resposta boa, não digo que voltou');
+	loja(200);
+	await volta(); await volta();
+	ok(/voltou a responder/.test(daChave('api:api.ereemby.app')[0].resolvida?.como) && daChave('api:api.ereemby.app')[0].resolvida.parado > 0, 'voltou a responder: resolvida, com o tempo parado');
+	loja(401, 3);
+	await volta();
+	ok(/recusando a chave/.test(daChave('api:api.ereemby.app')[0].problema) && /foi recusado/.test(daChave('api:api.ereemby.app')[0].causas[0]), 'uma chave recusada é falha de autenticação');
+	loja(200); await volta(); await volta();
+	S.anotarChamada('discord.com', 403); S.anotarChamada('discord.com', 403); S.anotarChamada('discord.com', 403);
+	S.anotarChamada('site.qualquer.com', 500); S.anotarChamada('site.qualquer.com', 500); S.anotarChamada('site.qualquer.com', 500);
+	await volta();
+	igual([daChave('api:discord.com').length, daChave('api:site.qualquer.com').length], [0, 0], 'falta de permissão num canal ou um endereço que não é do bot não são queda de API');
+
+	// ---------- Conexão, latência e recursos ----------
+	conectado = false;
+	await volta();
+	igual(daChave('conexao').length, 0, 'uma queda de segundos não conta');
+	const criticos = textos('criticos').length, restaurados = textos('restaurados').length;
+	await volta();
+	ok(daChave('conexao')[0]?.gravidade === 'critico', 'continuou sem conexão: crítico');
+	igual(textos('criticos').length, criticos, 'sem conexão não há como avisar');
+	await volta(5 * MINUTO);
+	conectado = true;
+	await volta(); await volta();
+	igual([textos('criticos').length, textos('restaurados').length], [criticos, restaurados + 1], 'voltou antes de eu conseguir avisar: sai só a restauração');
+	ok(/\*\*Tempo de indisponibilidade:\*\* \d+ minutos/.test(textos('restaurados').at(-1)!), 'com quanto tempo ficou fora');
+	ping = 2500;
+	await volta(); await volta();
+	ok(daChave('latencia')[0], 'conexão lenta');
+	ping = 45;
+	const medida = { memoria: 97, limite: 100, cpu: 0.1, atraso: 0 };
+	igual([1, 2, 3, 4, 5].map(() => V.conferirRecursos(medida).length), [0, 0, 0, 0, 1], 'memória no limite: só depois de cinco medidas');
+	V._zerarRecursos();
+	igual([1, 2, 3, 4, 5, 6].map(() => V.conferirRecursos({ ...medida, limite: null }).length).at(-1), 0, 'sem saber o limite, não inventa uma porcentagem');
+
+	// ---------- Módulos ----------
+	const doTicket = D.lerConfig(G.id).canais.central;
+	const inexistente = novoId();
+	require(`${SRC}/presentes/dados`).mudarConfig(G.id, (c: any) => Object.assign(c, { ativo: true, canalId: inexistente }));
+	await volta(6 * MINUTO);
+	const doModulo = abertas().find((o: any) => o.modulo === 'presentes');
+	ok(doModulo && /foi apagado|não existe mais/.test(`${doModulo.problema}${doModulo.causas}`) && !doModulo.problema.includes(inexistente), 'o canal apagado de um módulo é percebido', doModulo);
+	require(`${SRC}/presentes/dados`).mudarConfig(G.id, (c: any) => Object.assign(c, { ativo: false, canalId: null }));
+	await volta(6 * MINUTO); await volta(6 * MINUTO);
+	ok(D.ocorrenciaDe(G.id, doModulo.id).resolvida, 'e resolvido quando arrumam');
+	ok(doTicket, 'a central continua com o canal');
+
+	// ---------- Comandos fora do Discord, eventos e coisas novas ----------
+	noDiscord = I.inventario.comandos().filter((c: string) => c !== 'painel');
+	const ondeRegistra = I.inventario.registrarComandos;
+	let registros = 0;
+	I.declararInventario({ registrarComandos: async () => { registros++; noDiscord = I.inventario.comandos(); } });
+	await cl(G, 'botao', 'odd:auditar', chefe);
+	const semComando = daChave('comandos')[0];
+	ok(/\/painel/.test(semComando?.problema), 'um comando que sumiu do Discord é percebido', semComando);
+	noDiscord = erroDoDiscord(0, 500);
+	await cl(G, 'botao', 'odd:auditar', chefe);
+	ok(!daChave('comandos')[0].resolvida && /Não consegui conferir/.test(textos('central').at(-1)!), 'sem resposta do Discord, diz que não conferiu e não dá como resolvido');
+	noDiscord = I.inventario.comandos().filter((c: string) => c !== 'painel');
+	igual(registros, 0, 'e não registra de novo sem autorização');
+	x = await cl(G, 'botao', `odd:corrigir:${semComando.id}`, chefe);
+	ok(/Autorizar a correção/.test(x.texto) && registros === 0, 'o botão do alerta pergunta antes');
+	checarPainel('Autorizar', x.ultimo, { emojiDoUsuario: true });
+	ok(!/Autorizar a correção/.test((await cl(G, 'botao', `odd:corrigir:${semComando.id}`, sup)).texto), 'e só a administração autoriza');
+	await cl(G, 'botao', `odd:corrigirsim:${semComando.id}`, chefe);
+	igual(registros, 1, 'autorizado: registra');
+	ok(/Mando de novo ao Discord/.test(await registrado()), 'e fica nos registros');
+	await cl(G, 'botao', 'odd:auditar', chefe);
+	ok(daChave('comandos')[0].resolvida, 'a auditoria seguinte confirma');
+	I.declararInventario({ registrarComandos: ondeRegistra });
+	ouvintes.messageCreate = 0;
+	const nomesDeAntes = I.inventario.comandos;
+	I.declararInventario({ comandos: () => [...nomesDeAntes(), 'novidade'] });
+	noDiscord = I.inventario.comandos();
+	await cl(G, 'botao', 'odd:auditar', chefe);
+	ok(/deixou de escutar: messageCreate/.test(daChave('eventos')[0]?.problema), 'um evento sem ninguém ouvindo');
+	ok(/Entrou no monitoramento:\*\* Comando \/novidade/.test(textos('central').at(-1)!), 'um comando novo entra sozinho no monitoramento');
+	I.declararInventario({ comandos: nomesDeAntes });
+	ouvintes.messageCreate = 1;
+	await cl(G, 'botao', 'odd:auditar', chefe);
+
+	// ---------- Serviços e tarefas ----------
+	let quebrado = true, ligou = 0, parou = 0;
+	const lista = [{ nome: 'De teste', modulo: 'tickets', iniciar: () => { ligou++; if (quebrado) throw new Error('faltou a chave'); }, parar: () => void parou++ }];
+	servicos.ligarServicos(client, lista);
+	errosNoConsole.length = 0;
+	igual(estado.servicosParados.length, 1, 'o serviço não ligou');
+	D.mudarConfig(G.id, (c: any) => void (c.recuperar = false));
+	await volta();
+	igual([daChave('servico:De teste')[0]?.gravidade, ligou], ['critico', 1], 'vira ocorrência, e com a recuperação desligada só aviso');
+	D.mudarConfig(G.id, (c: any) => void (c.recuperar = true));
+	await volta(); await volta(30_000);
+	igual([ligou, estado.servicosParados.length], [2, 1], 'com ela ligada, tenta de novo, com espera entre as tentativas');
+	for (let k = 0; k < 10; k++) await volta(31 * MINUTO);
+	igual(ligou, 6, 'no máximo cinco vezes');
+	quebrado = false;
+	errosNoConsole.length = 0;
+	await cl(G, 'botao', `odd:corrigirsim:${daChave('servico:De teste')[0].id}`, chefe);
+	igual([ligou, estado.servicosParados.length], [7, 0], 'a equipe autoriza e ele liga');
+	await volta(); await volta();
+	ok(daChave('servico:De teste')[0].resolvida, 'e a conferência seguinte confirma');
+	let voltas = 0;
+	const comTarefa = [{ nome: 'Com tarefa', iniciar: () => { const t = A.repetir('Tarefa de teste', () => void voltas++, MINUTO); t.unref(); } }];
+	servicos.ligarServicos(client, comTarefa);
+	igual(V.conferirTarefas().length, 0, 'uma tarefa que acabou de ligar está certa');
+	igual(V.conferirTarefas(Date.now() + 6 * MINUTO).map((a: any) => [a.chave, a.correcao]), [['tarefa:Tarefa de teste', { tipo: 'servico', nome: 'Com tarefa' }]], 'passou três vezes da hora: parou, e sei qual serviço ligar de novo');
+	A.esquecerTarefas('Com tarefa');
+	const presa = A.repetir('Presa', () => new Promise(() => {}), 5);
+	await esperar(30);
+	clearInterval(presa);
+	igual(V.conferirTarefas(Date.now() + 20 * MINUTO).map((a: any) => a.correcao.tipo), ['reiniciar'], 'uma volta que nunca termina pede o reinício, e só a equipe autoriza');
+	A.esquecerTarefas('Presa');
+	const estourada = A.repetir('Estourada', async () => { throw new Error('dentro da tarefa'); }, 5);
+	await esperar(30);
+	clearInterval(estourada);
+	A.esquecerTarefas('Estourada');
+	ok(abertas().some((o: any) => o.area === 'Estourada' && /dentro da tarefa/.test(`${o.problema}${o.evidencias}`)), 'um erro numa tarefa aparece com o nome dela');
+	errosNoConsole.length = 0;
+
+	// ---------- Canais ----------
+	const canalDoBot = G.channels.cache.get(D.lerConfig(G.id).canais.bot);
+	const abrir = canalDoBot.permissionsFor;
+	canalDoBot.permissionsFor = () => new PermissionsBitField(PermissionsBitField.All);
+	q = canalDoBot.mensagens.length;
+	S.notar('erro', ['Um erro com o canal aberto a todos']);
+	await volta();
+	igual(canalDoBot.mensagens.length, q, 'canal que todo mundo vê: não escreve');
+	ok(/canal/i.test(D.lerConfig(G.id).erroDoCanal?.motivo) && /Falta tirar a permissão/.test((await cl(G, 'botao', 'odd:inicio', chefe)).texto), 'e o painel diz por quê');
+	canalDoBot.permissionsFor = abrir;
+	await volta(2 * MINUTO); await volta(31 * MINUTO);
+	ok(textos('bot').some((t) => /canal aberto a todos/.test(t)) && !D.lerConfig(G.id).erroDoCanal, 'arrumado: o que esperava sai');
+	canalDoBot.falharEnvio = (p: any) => { canalDoBot.falharEnvio = undefined; canalDoBot.send(p); return Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' }); };
+	S.notar('erro', ['Outro erro, e a resposta do Discord se perde']);
+	await volta(); await volta(2 * MINUTO); await volta(5 * MINUTO);
+	igual(textos('bot').filter((t) => /a resposta do Discord se perde/.test(t)).length, 1, 'a resposta se perdeu depois de enviar: não manda duas vezes');
+	checarPainel('Canais do Olho de Deus', (await cl(G, 'botao', 'odd:canais', chefe)).ultimo, { emojiDoUsuario: true });
+	x = await cl(G, 'canais', 'odd:canal:site', chefe, { values: [] });
+	igual(D.lerConfig(G.id).canais.site, null, 'tira um canal');
+	await cl(G, 'botao', 'odd:criarcanais', chefe);
+	ok(G.channels.cache.get(D.lerConfig(G.id).canais.site).name === '🌐・logs-site' && criados.filter((o) => o.name === '🌐・logs-site').length === 1, 'criar os que faltam usa o que já existe');
+
+	// ---------- O painel ----------
+	checarPainel('Ocorrências abertas', (await cl(G, 'botao', 'odd:lista:abertas:0', chefe)).ultimo, { emojiDoUsuario: true });
+	x = await cl(G, 'botao', 'odd:lista:resolvidas:0', chefe);
+	checarPainel('Ocorrências resolvidas', x.ultimo, { emojiDoUsuario: true });
+	checarPainel('Ocorrências resolvidas 2', (await cl(G, 'botao', 'odd:lista:resolvidas:1', chefe)).ultimo, { emojiDoUsuario: true });
+	x = await cl(G, 'lista', 'odd:escolher', chefe, { values: [semComando.id] });
+	ok(/Histórico/.test(x.texto) && /registrar os comandos de novo/.test(x.texto), 'os detalhes mostram o que foi feito', x.texto.slice(0, 800));
+	checarPainel('Detalhes', x.ultimo, { emojiDoUsuario: true });
+	checarPainel('Histórico no canal', (await cl(G, 'botao', `odd:ver:${antesDaPiora}`, chefe)).ultimo, { emojiDoUsuario: true });
+	ok(/não achei/i.test((await cl(G, 'botao', 'odd:ver:OLHO-9999', chefe)).texto), 'uma ocorrência que saiu do histórico');
+	for (const k of [0, 1, 2]) checarPainel(`Sistemas ${k}`, (await cl(G, 'botao', `odd:sistemas:${k}`, chefe)).ultimo, { emojiDoUsuario: true });
+	x = await cl(G, 'botao', 'odd:recuperar', chefe);
+	igual(D.lerConfig(G.id).recuperar, false, 'desliga a recuperação automática');
+	await cl(G, 'botao', 'odd:recuperar', chefe);
+	checarPainel('Configurações com o Olho de Deus', require(`${SRC}/painel/configuracoes`).painelConfiguracoes(chefe, chefe.permissions), { emojiDoUsuario: true });
+	const grande = 'á_*'.repeat(400);
+	checarPainel('Alerta enorme', X.mensagemDoProblema({ ...D.ocorrenciaDe(G.id, antesDaPiora), resolvida: null, problema: grande, evidencias: [grande, grande, grande], causas: [grande, grande, grande], solucoes: [grande, grande, grande] }), { emojiDoUsuario: true });
+
+	// ---------- Muitos de uma vez ----------
+	for (const o of abertas()) D.resolver(G.id, o.id, 'teste');
+	await volta(); await volta(); await volta();
+	q = textos('site').length;
+	for (let k = 0; k < 23; k++) fila().push(problema(`p_muitos_${k}`, { gravidade: 'BAIXO' }));
+	await volta();
+	const naPrimeira = textos('site').length - q;
+	await volta(); await volta();
+	igual([naPrimeira, textos('site').length - q], [10, 23], 'muitos de uma vez saem aos poucos, sem faltar nenhum');
+	for (let k = 0; k < 130; k++) D.anotarProblema(G.id, { chave: `cheio:${k}`, origem: 'bot', area: 'x', problema: 'x', gravidade: 'baixo', evidencias: [], causas: [], solucoes: [], tipo: 'evento' });
+	ok(abertas().length <= 100, 'há um limite de ocorrências abertas');
+	for (const o of abertas()) D.resolver(G.id, o.id, 'teste');
+	D.anotarProblema(G.id, { chave: 'mais-uma', origem: 'bot', area: 'x', problema: 'x', gravidade: 'baixo', evidencias: [], causas: [], solucoes: [], tipo: 'evento' });
+	ok(D.resolvidas(G.id).length <= 100, 'e de resolvidas guardadas');
+
+	// ---------- Desligar e voltar ----------
+	const sinal = path.join(process.env.DATA_DIR!, 'olho-sinal.json');
+	M.baterPonto({ desligando: true });
+	andar(3 * MINUTO);
+	igual(M.conferirAVolta(G.id), null, 'um reinício normal e rápido não é problema');
+	M.baterPonto();
+	andar(4 * MINUTO);
+	const caiu = D.ocorrenciaDe(G.id, M.conferirAVolta(G.id));
+	igual([caiu.gravidade, Math.round(caiu.resolvida.parado / MINUTO), JSON.parse(fs.readFileSync(sinal, 'utf8')).desligando], ['medio', 4, false], 'parou de repente: registra quanto tempo ficou fora');
+	S.notar('erro', ['Erro inesperado, o bot vai reiniciar:', new Error('caiu tudo')]);
+	igual(abertas()[0].gravidade, 'critico', 'o erro que derruba o bot é crítico');
+	banco.salvarPendencias();
+	ok(fs.readFileSync(path.join(process.env.DATA_DIR!, 'dados.json'), 'utf8').includes('caiu tudo'), 'e está no disco antes de ele reiniciar');
+	C.iniciarOlho(client);
+	C.pararOlho();
+	igual(JSON.parse(fs.readFileSync(sinal, 'utf8')).desligando, true, 'desligar deixa anotado que foi de propósito');
+	site.semFila = 'olho-de-deus';
+	await volta(HORA);
+	ok(L.estadoDoSite().semRota && /o site ainda não manda os avisos/.test((await cl(G, 'botao', 'odd:inicio', chefe)).texto) && !daChave('site:comunicacao').some((o: any) => !o.resolvida), 'site sem estas rotas: diz isso, e não é uma falha');
+	await cl(G, 'botao', 'odd:ligar', chefe);
+	q = D.verDados(G.id).numero;
+	S.ouvirSinais((s: any) => M.receberSinal(s));
+	S.notar('erro', ['Depois de desligar']);
+	await volta(2 * HORA);
+	igual(D.verDados(G.id).numero, q, 'desligado: não anota nem audita');
+}, { errosEsperados: /De teste|dentro da tarefa|Erro ao fechar o ticket/ });

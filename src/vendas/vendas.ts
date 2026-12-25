@@ -30,6 +30,7 @@ import {
 } from './dados';
 import { MODULO_AVISOS_DE_ESTOQUE, MODULO_VENDAS } from './ids';
 import { RODAPE_DAS_VENDAS, assinaturaDe, corDasVendas, dmDaCompra, dmDeReestoque, mensagemDaVitrine, mensagemDoPost } from './mensagens';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Vendas no Discord, a parte que roda sozinha: posta e mantém atualizadas a vitrine e os posts de
@@ -557,7 +558,7 @@ export function iniciarVendas(client: Client<true>) {
 	cliente = client;
 	pararDeOuvir = ouvirCompras(ouvinteDasVendas);
 	primeira = setTimeout(() => void rodadaDasVendas(), PRIMEIRA_OLHADA);
-	relogio = setInterval(() => void rodadaDasVendas(), OLHAR_A_CADA);
+	relogio = repetir('Vendas', () => rodadaDasVendas(), OLHAR_A_CADA);
 }
 
 export function pararVendas() {

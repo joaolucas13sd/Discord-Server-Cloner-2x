@@ -46,6 +46,7 @@ import {
 } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ID_AUTO } from './ids';
+import { tarefa } from '../util/acompanhar';
 
 /**
  * Lock-Unlock: fecho o canal para todo mundo (tiro "Enviar mensagens" de @everyone) num horário
@@ -279,7 +280,7 @@ export function iniciarLock(client: Client<true>) {
 	clearTimeout(relogio);
 	const tique = () => {
 		verificarTudo();
-		relogio = setTimeout(tique, 60_000 - (Date.now() % 60_000) + 500);
+		relogio = setTimeout(tarefa('Lock-Unlock', tique), 60_000 - (Date.now() % 60_000) + 500);
 	};
 	tique();
 }

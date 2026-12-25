@@ -7,6 +7,7 @@ import { limparMemoria, listarCiclos, servidorDasEntregas, servidorDoFeedback, v
 import { contarEntregas, mandarEntregas, ritmo } from './entregas';
 import { contarEncerrados, esquecerSinal, lerNovidades, mandarLembretes, repassarAvaliacoes } from './feedback';
 import { avisarEntregas, avisarFeedback } from './registros';
+import { repetir } from '../util/acompanhar';
 
 /** O relógio do depois da compra. Uma rodada de cada vez; um lembrete com problema não segura uma entrega. */
 
@@ -82,7 +83,7 @@ export function iniciarPosVenda(client: Client<true>) {
 	pararPosVenda();
 	comecarDeAgora();
 	cliente = client;
-	relogio = setInterval(() => void rodadaDaPosVenda(), ritmo.rodada);
+	relogio = repetir('Entregas e avaliações por DM', () => rodadaDaPosVenda(), ritmo.rodada);
 	relogio.unref();
 }
 export function pararPosVenda() {

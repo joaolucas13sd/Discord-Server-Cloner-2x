@@ -27,6 +27,7 @@ import {
 import { mensagemPronta, motivoParaFicarDeFora, pareceDaAvaliacao, passaNosFiltros, textosDaMensagem, type ContextoDaAvaliacao } from './mensagem';
 import { autorDaAvaliacao, buscarDoWebhook, webhookConfigurado, type AvaliacaoDoWebhook } from './webhook';
 import { apiDoSite } from '../pontos/vinculos';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Feedbacks do site: a cada minuto leio as avaliações novas da loja e posto cada uma no canal
@@ -585,9 +586,9 @@ export function _esquecerPausa() {
 export function iniciarAvaliacoes(client: Client<true>) {
 	pararAvaliacoes();
 	cliente = client;
-	const olhar = () => void verificarAvaliacoes().catch((e) => console.error('Feedbacks do site: erro na rodada:', e));
+	const olhar = () => verificarAvaliacoes().catch((e) => console.error('Feedbacks do site: erro na rodada:', e));
 	primeira = setTimeout(olhar, PRIMEIRA_OLHADA);
-	relogio = setInterval(olhar, OLHAR_A_CADA);
+	relogio = repetir('Feedbacks do site', olhar, OLHAR_A_CADA);
 }
 
 export function pararAvaliacoes() {

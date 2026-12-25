@@ -50,6 +50,7 @@ import {
 	type ItemDaLoja,
 } from './itens';
 import { cartaoDaConta } from './minecraft';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Produtos: posts automáticos da loja na Ereemby. Produtos: cada produto novo na loja (com
@@ -585,7 +586,7 @@ export function iniciarProdutos(client: Client<true>) {
 	pararProdutos();
 	cliente = client;
 	primeira = setTimeout(() => void verificarProdutos(), PRIMEIRA_OLHADA);
-	relogio = setInterval(() => void verificarProdutos(), INTERVALO_PRODUTOS);
+	relogio = repetir('Produtos', () => verificarProdutos(), INTERVALO_PRODUTOS);
 }
 
 export function pararProdutos() {

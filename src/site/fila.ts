@@ -3,6 +3,7 @@ import { GLOBAL, lerModulo, mudarModulo, problemaAoSalvar, salvarPendencias } fr
 import { urlValida } from '../pontos/vinculos';
 import { cifrar, decifrar } from '../util/cofre';
 import { servidorPronto } from '../util/discord';
+import { repetir } from '../util/acompanhar';
 
 /**
  * A fila do site: o que o site manda para o bot. A hospedagem do bot não recebe requisições de fora,
@@ -272,7 +273,7 @@ export async function rodadaDaFila(client: Client<true>) {
 
 export function iniciarFila(client: Client<true>) {
 	pararFila();
-	relogio = setInterval(() => void rodadaDaFila(client).catch((e) => console.error('📥 Fila do site:', e instanceof Error ? e.message : String(e))), ritmo.normal);
+	relogio = repetir('Fila do site', () => rodadaDaFila(client).catch((e) => console.error('📥 Fila do site:', e instanceof Error ? e.message : String(e))), ritmo.normal);
 	relogio.unref();
 }
 export function pararFila() {

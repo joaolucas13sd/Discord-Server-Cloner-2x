@@ -220,6 +220,26 @@ O nome e o e-mail ficam cifrados no disco e fora do backup do servidor.
 
 O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
 
+### Olho de Deus
+**Configurações → Olho de Deus** vigia o bot o dia inteiro, recebe os avisos do site e mostra tudo em canais privados. Vem desligado; ao ligar, o bot cria os canais que faltam e já faz a primeira auditoria.
+
+| Canal | O que recebe |
+|---|---|
+| `🛡️・olho-de-deus` | O relatório geral de cada auditoria |
+| `🔴・alertas-criticos` | Os problemas críticos, na hora |
+| `🌐・logs-site` | Os problemas do site |
+| `🤖・logs-bot` | Os problemas do bot |
+| `✅・sistemas-restaurados` | O que se resolveu, com o tempo parado quando dá para medir |
+
+- **O tempo todo:** a conexão com o Discord, o disco onde ficam os dados, os serviços e as tarefas que rodam sozinhos, as APIs de fora, os comandos, botões e menus que dão erro ou demoram, os erros do console, a memória e o processador. A cada 5 minutos, os canais, cargos e permissões de cada módulo.
+- **A cada 60 minutos:** tudo isso de novo, os comandos registrados no Discord, os eventos que o bot escuta e um teste de gravação no disco. Módulos e comandos novos entram sozinhos. Nada disso manda mensagem a clientes nem muda dados.
+- **Sem repetir:** um problema que volta soma na mesma ocorrência (`OLHO-0001`), e a mensagem dela é atualizada. Se ele acontece cada vez mais, aparece como piorando.
+- **Causa e solução:** saem do erro que aconteceu. Quando ele não basta para saber, o alerta diz isso.
+- **Recuperação automática:** liga de novo um serviço que falhou (até 5 vezes) ou uma tarefa que parou (até 2). Registrar os comandos de novo e reiniciar o bot só com a autorização da equipe, pelo botão da ocorrência. Dados, configurações e código nunca são alterados.
+- **Dados:** e-mails, telefones, CPF, IDs, tokens e links com chave são apagados antes de guardar e de mostrar.
+- **O que ele não vê:** com o bot desligado ninguém avisa. Quando ele volta, mostra quanto tempo ficou fora.
+- **Site:** o que ele precisa mandar está em [`docs/olho-de-deus-site.md`](docs/olho-de-deus-site.md). Sem uma auditoria recente dele, o relatório não diz que está tudo operacional.
+
 ### Encomendas do site
 Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).
 
@@ -959,6 +979,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
 | Administração de streamings (painel, canal e `/streaming`) | **Administrador**, ou os cargos com a função **administração de streamings** |
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
+| Olho de Deus (painel, canais, autorizar uma correção) | **Administrador**, ou os cargos com a função **Olho de Deus** |
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cargo_cliente` (situação, sincronização e histórico do cargo de cliente) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cliente` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |

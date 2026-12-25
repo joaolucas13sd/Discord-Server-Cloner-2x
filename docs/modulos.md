@@ -70,6 +70,12 @@ void registrarEvento(guild, 'cashback.pago', {
 
 O que roda sozinho (timers, filas) entra na lista de `src/servicos.ts`, com uma função para ligar e outra para desligar. Um serviço que falha ao ligar não derruba os outros e aparece no `/painel`.
 
+Um timer usa `repetir(nome, fazer, ms)`, de `src/util/acompanhar.ts`, em vez de `setInterval`, e `setTimeout(tarefa(nome, fazer), ms)` em vez de `setTimeout(fazer, ms)`. Assim o Olho de Deus sabe se ele parou, se ficou preso e de qual serviço é.
+
+## Olho de Deus
+
+Um módulo novo entra no monitoramento sem fazer nada: a configuração vem do que ele declarou, os comandos e botões de `src/comandos.ts` e os serviços de `src/servicos.ts`. Um erro que a equipe precisa saber vai para `console.error` (vira ocorrência na hora) ou `console.warn` (na terceira vez em uma hora). Uma API nova entra em `src/olho/integracoes.ts`, com o nome e quem depende dela.
+
 ## Avisos do site
 
 Uma fila de avisos do site (compras de streaming, presentes) usa `criarLeitorDeAvisos`, de `src/pedidos/avisos-do-site.ts`. Ele assina, busca, confirma, recusa com motivo, espera quando dá erro e registra as falhas. O módulo diz só a rota, como ler um aviso e o que guardar, e declara o evento `integracao` nos registros.

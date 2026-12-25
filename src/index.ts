@@ -25,6 +25,8 @@ import { aoMudarVoz, entrarNasCalls } from './customizar/call';
 import { desligarDireito } from './desligar';
 import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
+import { declararInventario, inventario } from './olho/inventario';
+import { capturarConsole, observarRede } from './olho/sinais';
 import { estado } from './estado';
 import { atualizarModeloDosPedidos } from './estoque/comando';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
@@ -36,9 +38,13 @@ import { carregarRegistro } from './registro/registro';
 import { religar } from './religar';
 import { desligarServicos, ligarServicos } from './servicos';
 import { aoApagarCanalDosTickets, aoMensagemTickets } from './tickets/eventos';
+import { emArea } from './util/acompanhar';
 import { cifrarSegredosAntigos } from './util/segredos';
 import { nomeDoFuso } from './util/tempo';
 
+// Antes de tudo: o Olho de Deus já percebe um erro que aconteça enquanto o bot liga
+capturarConsole();
+observarRede();
 // As dependências de cada módulo: um arquivo com erro aparece já aqui, e não quando alguém abre o painel
 carregarRegistro();
 // Chaves que uma versão antiga guardou em texto puro
@@ -126,13 +132,16 @@ function naoLigou(e: unknown): never {
 
 /** Ouve um evento do Discord. Um erro em quem ouve vai para o console, sem derrubar o bot nem os outros ouvintes. */
 function ouvir<E extends keyof ClientEvents>(client: Client, evento: E, oQue: string, fazer: (...dados: ClientEvents[E]) => unknown) {
-	client.on(evento, async (...dados) => {
-		try {
-			await fazer(...dados);
-		} catch (e) {
-			console.error(`Erro ${oQue}:`, e);
-		}
-	});
+	inventario.eventos.add(evento);
+	client.on(evento, (...dados) =>
+		emArea({ tipo: 'evento', area: `Evento do Discord: ${evento}` }, async () => {
+			try {
+				await fazer(...dados);
+			} catch (e) {
+				console.error(`Erro ${oQue}:`, e);
+			}
+		}),
+	);
 }
 
 async function iniciar(p: Privilegiadas): Promise<void> {
@@ -276,11 +285,23 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	}
 }
 
+const desligarTudo = () => desligarDireito({ salvar: salvarPendencias, registrar: mandarAlteracoes, parar: () => desligarServicos(), desconectar: () => clienteAtual?.destroy() });
+// As correções que só a equipe autoriza, pelo Olho de Deus
+declararInventario({
+	registrarComandos: () => registrarComandos(token),
+	async reiniciar() {
+		console.log('Reiniciando o bot a pedido da equipe...');
+		await desligarTudo();
+		religar();
+		process.exit(1);
+	},
+});
+
 // A hospedagem manda SIGTERM ao reiniciar ou desligar: salva tudo e fecha a conexão direitinho
 for (const sinal of ['SIGINT', 'SIGTERM'] as const) {
 	process.once(sinal, async () => {
 		console.log('Desligando o bot...');
-		await desligarDireito({ salvar: salvarPendencias, registrar: mandarAlteracoes, parar: () => desligarServicos(), desconectar: () => clienteAtual?.destroy() });
+		await desligarTudo();
 		process.exit(0);
 	});
 }

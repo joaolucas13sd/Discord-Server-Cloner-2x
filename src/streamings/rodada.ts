@@ -5,6 +5,7 @@ import { mandarAvisos, registrarVencidas } from './avisos';
 import { postarFila } from './canal';
 import { servidoresComStreamings } from './dados';
 import { lerDoSite } from './site';
+import { repetir } from '../util/acompanhar';
 
 /** O relógio das assinaturas. Tudo está no disco com data: depois de um reinício, a primeira volta continua de onde parou. */
 
@@ -35,7 +36,7 @@ export async function rodadaDosStreamings(client: Client<true>): Promise<void> {
 
 export function iniciarStreamings(client: Client<true>) {
 	pararStreamings();
-	relogio = setInterval(() => void rodadaDosStreamings(client), A_CADA);
+	relogio = repetir('Streamings', () => rodadaDosStreamings(client), A_CADA);
 	void rodadaDosStreamings(client);
 }
 export function pararStreamings() {

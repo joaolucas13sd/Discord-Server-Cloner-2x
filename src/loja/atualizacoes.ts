@@ -15,6 +15,7 @@ import { MODULO_ATUALIZACOES } from './ids';
 import { enderecoDaNovidade, imagemDaNovidade, lerNovidades, type Novidade } from './novidades';
 import { problemaDoCanalDosPosts } from './produtos';
 import { esquecerTema, lerArquivoDasNovidades, temaConectado } from './tema';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Atualizações do site: cada atualização nova na página Novidades do site (a lista RN_NOVIDADES
@@ -310,7 +311,7 @@ export function iniciarAtualizacoes(client: Client<true>) {
 	pararAtualizacoes();
 	cliente = client;
 	primeira = setTimeout(() => void verificarAtualizacoes(), PRIMEIRA_OLHADA);
-	relogio = setInterval(() => void verificarAtualizacoes(), INTERVALO_ATUALIZACOES);
+	relogio = repetir('Atualizações do site', () => verificarAtualizacoes(), INTERVALO_ATUALIZACOES);
 }
 
 export function pararAtualizacoes() {

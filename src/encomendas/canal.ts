@@ -10,6 +10,7 @@ import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type
 import { explicarErro } from '../util/validacao';
 import { apagarDadosVencidos, clienteDa, codigoDaEncomenda, ehSituacao, guardarEncomenda, lerDoSite, lerEncomendas, mudarEncomendas, servidoresComEncomendas, verEncomendas, type DadosDoCliente, type Encomenda, type Situacao } from './dados';
 import { ID_AVISO } from './ids';
+import { repetir } from '../util/acompanhar';
 
 /** O aviso de cada encomenda no canal da equipe: posta, atualiza a situação e tenta de novo quando falha. */
 
@@ -340,10 +341,10 @@ async function rodada(client: Client<true>) {
 
 export function iniciarEncomendas(client: Client<true>) {
 	pararEncomendas();
-	const rodar = () => void rodada(client).catch((e) => console.error('Encomendas:', e instanceof Error ? e.message : String(e)));
-	relogio = setInterval(rodar, ritmoDasEncomendas.ms);
+	const rodar = () => rodada(client).catch((e) => console.error('Encomendas:', e instanceof Error ? e.message : String(e)));
+	relogio = repetir('Encomendas do site', rodar, ritmoDasEncomendas.ms);
 	relogio.unref();
-	rodar();
+	void rodar();
 }
 export function pararEncomendas() {
 	if (relogio) clearInterval(relogio);

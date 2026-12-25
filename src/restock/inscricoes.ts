@@ -13,6 +13,7 @@ import { lerRestock, type Inscricao } from './dados';
 import { abrirInscricao, atualizarWhatsapp, encerrarInscricao, fecharChamada, guardarChamada, guardarInscricao, limparInscricoes, linkDaChamada, listarChamadas, listarInscricoes, mudarChamada, mudarInscricao, verChamada, verInscricao, type Chamada, type InscricaoGuardada } from './inscricoes-dados';
 import { marcaDaChamada, marcaDaInscricao, mensagemDaChamada, mensagemDaInscricao } from './inscricoes-mensagem';
 import { lerWhatsapp } from './whatsapp';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Quem entra na lista de espera do site ("AVISAR QUANDO VOLTAR"). O bot busca cada inscrição nova, guarda no disco,
@@ -359,7 +360,7 @@ export function iniciarInscricoes(c: Client<true>) {
 	pararInscricoes();
 	cliente = c;
 	Object.assign(estado, { semRota: false, proximaLeitura: 0, falhaDoSite: null, falhaDoAviso: null, falhaDaEdicao: null });
-	relogio = setInterval(() => void rodadaDasInscricoes(), ritmo.rodada);
+	relogio = repetir('Inscrições na lista de espera', () => rodadaDasInscricoes(), ritmo.rodada);
 	relogio.unref();
 }
 export function pararInscricoes() {

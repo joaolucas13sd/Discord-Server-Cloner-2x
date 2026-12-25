@@ -14,6 +14,7 @@ import { MODULO_DIVULGACAO } from './ids';
 import { itemDoProduto, temEstoque, type ItemDaLoja } from './itens';
 import { problemaDoCanalDosPosts } from './produtos';
 import { motivoDasRegras, textoSeguro } from './regras-do-discord';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Divulgação: uma mensagem com os produtos da loja (por categoria, com o preço e o link de cada
@@ -454,7 +455,7 @@ export function iniciarDivulgacao(client: Client<true>) {
 	pararDivulgacao();
 	cliente = client;
 	primeira = setTimeout(() => void verificarDivulgacoes(), PRIMEIRA_OLHADA);
-	relogio = setInterval(() => void verificarDivulgacoes(), OLHAR_A_CADA);
+	relogio = repetir('Divulgação', () => verificarDivulgacoes(), OLHAR_A_CADA);
 }
 
 export function pararDivulgacao() {

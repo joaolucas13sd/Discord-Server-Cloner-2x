@@ -2,6 +2,7 @@ import { GLOBAL, salvarModulo, verModulo } from '../armazenamento';
 import { lerAte } from '../util/baixar';
 import { guardarSegredo, lerSegredo } from '../util/segredos';
 import { ErroDaIa, juntarFalas, naVez, type FalaParaIa, type Imagem, type PedidoDaIa, type RespostaDaIa, type TipoDeErroDaIa } from './comum';
+import { repetir } from '../util/acompanhar';
 
 /**
  * A IA grátis do atendimento: o Groq (api.groq.com), que roda modelos abertos (como o GPT-OSS 120B)
@@ -200,7 +201,7 @@ let relogio: NodeJS.Timeout | undefined;
 export function iniciarGroq() {
 	pararGroq();
 	void atualizarModelosDoGroq();
-	relogio = setInterval(() => void atualizarModelosDoGroq(), 12 * 60 * 60 * 1000);
+	relogio = repetir('IA (Groq): modelos', () => atualizarModelosDoGroq(), 12 * 60 * 60 * 1000);
 	relogio.unref();
 }
 export function pararGroq() {

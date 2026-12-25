@@ -4,6 +4,7 @@ import { premios, resumir, transacao } from './banco';
 import { postarPremios, registrar, registrarFalha, servidorDosPremios } from './canal';
 import { TIPOS, codigosNoTexto, palpiteDoCodigo, type TipoDePremio } from './formatos';
 import { reconhecerCompra, reembolsarPedido, type Acontecimento } from './regras';
+import { repetir } from '../util/acompanhar';
 
 /**
  * O reconhecimento das compras: a cada 30 segundos leio na Ereemby os pedidos pagos e reembolsados
@@ -157,19 +158,19 @@ export async function reconhecerPedido(client: Client<true>, id: string): Promis
 
 let relogioDaLoja: NodeJS.Timeout | null = null;
 let relogioDosAvisos: NodeJS.Timeout | null = null;
-const calado = (p: Promise<unknown>) => void p.catch((e) => console.error('Prêmios:', e instanceof Error ? e.message : String(e)));
+const calado = (p: Promise<unknown>) => p.catch((e) => console.error('Prêmios:', e instanceof Error ? e.message : String(e)));
 
 export function iniciarPremios(client: Client<true>) {
 	pararPremios();
 	// Um arquivo de dados estragado para este serviço (e aparece no painel), sem derrubar o resto
 	premios();
 	const ler = () => {
-		if (premios().config.ativo && Date.now() >= proxima) calado(lerLoja(client));
+		if (premios().config.ativo && Date.now() >= proxima) return calado(lerLoja(client));
 	};
-	relogioDaLoja = setInterval(ler, ritmoDosPremios.ler);
-	relogioDosAvisos = setInterval(() => {
+	relogioDaLoja = repetir('Prêmios: compras', ler, ritmoDosPremios.ler);
+	relogioDosAvisos = repetir('Prêmios: avisos', () => {
 		const guild = servidorDosPremios(client);
-		if (guild?.available && premios().premios.some((p) => p.aviso !== 'ok')) calado(postarPremios(guild));
+		if (guild?.available && premios().premios.some((p) => p.aviso !== 'ok')) return calado(postarPremios(guild));
 	}, ritmoDosPremios.avisar);
 	relogioDaLoja.unref();
 	relogioDosAvisos.unref();

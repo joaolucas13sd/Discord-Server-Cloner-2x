@@ -39,6 +39,7 @@ import {
 	segundoBotConectado,
 	tokenDoSegundoBotRecusado,
 } from './segundo-bot';
+import { tarefa } from '../util/acompanhar';
 
 /**
  * Enviar DM (/painel → Automações → Enviar DM): quando alguém entra no servidor, um segundo bot
@@ -268,7 +269,7 @@ function agendar() {
 	relogio = setTimeout(
 		() => {
 			relogio = undefined;
-			void mandarAProxima();
+			tarefa('Enviar DM', mandarAProxima)();
 		},
 		Math.max(0, proximoEnvio - Date.now()),
 	);

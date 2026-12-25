@@ -42,6 +42,7 @@ import {
 	type TipoDeSolicitacao,
 } from './dados';
 import { cartaoDaCompra, cartaoDaEquipe, cartaoDoPagamento, cartaoDoResultado, nomeDaCompra, nomeDaEtapa } from './mensagens';
+import { repetir } from '../util/acompanhar';
 
 /**
  * O caminho de um reembolso ou de uma garantia no ticket: achar a compra (só as que são comprovadamente do
@@ -480,8 +481,8 @@ export async function cuidarDasSolicitacoes(client: Client): Promise<void> {
 let relogio: NodeJS.Timeout | undefined;
 export function iniciarSolicitacoes(client: Client<true>) {
 	pararSolicitacoes();
-	const vez = () => void cuidarDasSolicitacoes(client).catch((e) => console.warn('Reembolsos e garantias:', explicarErro(e)));
-	relogio = setInterval(vez, 5 * 60_000);
+	const vez = () => cuidarDasSolicitacoes(client).catch((e) => console.warn('Reembolsos e garantias:', explicarErro(e)));
+	relogio = repetir('Reembolsos e garantias', vez, 5 * 60_000);
 	relogio.unref();
 	setTimeout(vez, 20_000).unref();
 }

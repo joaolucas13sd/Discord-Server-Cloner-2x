@@ -7,6 +7,7 @@ import { _zerarAvisos, postarAvisos } from './canal';
 import { conexaoDosPedidos, estaLigado, guardarEventos, premiosCuidam, receberNesteServidor, servidorDosPedidos } from './dados';
 import { canalDo, lerEvento, type Evento } from './evento';
 import { cuidarDosTickets } from './ticket';
+import { repetir } from '../util/acompanhar';
 
 /**
  * A leitura dos eventos. A hospedagem do bot não recebe requisições de fora, então ele busca na loja a
@@ -109,10 +110,10 @@ export function iniciarPedidos(client: Client<true>) {
 	pararPedidos();
 	// Segredo nas variáveis de ambiente e um servidor só: não há o que escolher
 	if (conexaoDosPedidos()?.origem === 'env' && !servidorDosPedidos() && client.guilds.cache.size === 1) receberNesteServidor(client.guilds.cache.first()!.id);
-	const rodar = () => void rodadaDosPedidos(client).catch((e) => console.error('Pedidos da loja:', e instanceof Error ? e.message : String(e)));
-	relogio = setInterval(rodar, ritmo.normal);
+	const rodar = () => rodadaDosPedidos(client).catch((e) => console.error('Pedidos da loja:', e instanceof Error ? e.message : String(e)));
+	relogio = repetir('Pedidos do site', rodar, ritmo.normal);
 	relogio.unref();
-	rodar();
+	void rodar();
 }
 export function pararPedidos() {
 	if (relogio) clearInterval(relogio);

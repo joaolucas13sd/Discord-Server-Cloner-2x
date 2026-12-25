@@ -6,6 +6,7 @@ import { ErroDaLoja, formatarPreco, lojaConfigurada, pedidosAlterados, nomeDoMet
 import { codigoDe } from '../util/discord';
 import { trecho, maiuscula } from '../util/ui';
 import { explicarErro } from '../util/validacao';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Os registros das vendas da loja: cada compra paga e cada pagamento devolvido. Só leitura, e nunca
@@ -143,7 +144,7 @@ export function iniciarRegistrosDasVendas(c: Client<true>) {
 	cliente = c;
 	marcarOComeco();
 	pararDeOuvir = ouvirCompras(ouvinteDosRegistros);
-	relogio = setInterval(() => void verificarDevolucoes(), OLHAR_A_CADA);
+	relogio = repetir('Registros das vendas', () => verificarDevolucoes(), OLHAR_A_CADA);
 }
 
 export function pararRegistrosDasVendas() {

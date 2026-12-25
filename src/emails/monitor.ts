@@ -9,6 +9,7 @@ import { google } from './provedores/google';
 import { microsoft } from './provedores/microsoft';
 import { site } from './provedores/site';
 import { servicoDoRemetente } from './servicos';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Lê as caixas autorizadas: a cada minuto, ou a cada poucos segundos quando um cliente está
@@ -334,7 +335,7 @@ export async function rodada(c: Client<true> = cliente!, agora = Date.now()) {
 export function iniciarEmails(c: Client<true>) {
 	cliente = c;
 	pararRelogio();
-	relogio = setInterval(() => void rodada(c).catch((e) => console.error('E-mails: erro na rodada:', e instanceof Error ? e.message : String(e))), tempos.relogio);
+	relogio = repetir('E-mails: caixas', () => rodada(c).catch((e) => console.error('E-mails: erro na rodada:', e instanceof Error ? e.message : String(e))), tempos.relogio);
 	relogio.unref();
 }
 

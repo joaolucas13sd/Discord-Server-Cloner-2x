@@ -13,6 +13,7 @@ import { explicarErro } from '../util/validacao';
 import { abrir, comecar, filaDe, lerConfig, mudarConfig, servidoresComPresentes, tirarDaFila, type Presente } from './dados';
 import { ID_PRS } from './ids';
 import { lerDoSite } from './site';
+import { repetir } from '../util/acompanhar';
 
 /** O canal privado dos presentes: uma mensagem quando um presente é criado e outra quando é resgatado. */
 
@@ -181,7 +182,7 @@ export const rodadaDosPresentes = (client: Client<true>): Promise<void> =>
 
 export function iniciarPresentes(client: Client<true>) {
 	pararPresentes();
-	relogio = setInterval(() => void rodadaDosPresentes(client), A_CADA);
+	relogio = repetir('Logs de presentes', () => rodadaDosPresentes(client), A_CADA);
 	void rodadaDosPresentes(client);
 }
 export function pararPresentes() {

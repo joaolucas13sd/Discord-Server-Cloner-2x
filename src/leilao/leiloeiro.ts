@@ -45,6 +45,7 @@ import {
 	textoDoDole,
 	textoDoTopico,
 } from './mensagem';
+import { tarefa } from '../util/acompanhar';
 
 /**
  * O leiloeiro: envia os leilões, recebe os lances, faz a contagem do "dou-lhe" e encerra na hora
@@ -109,7 +110,7 @@ export function reprogramarLeiloes() {
 			proximo = Math.min(proximo, pronto ? quando : Math.max(quando, agora + ESPERAR_O_SERVIDOR));
 		}
 	}
-	relogio = setTimeout(verificar, Math.max(proximo - agora + 50, 250));
+	relogio = setTimeout(tarefa('Leilões', verificar), Math.max(proximo - agora + 50, 250));
 }
 
 /** Quando mexer nesse leilão de novo: encerrar (ou tentar outra vez) ou terminar de contar o resultado. */

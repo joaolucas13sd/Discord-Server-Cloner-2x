@@ -21,6 +21,8 @@ import { iniciarAlteracoes, pararAlteracoes } from './logs/alteracoes';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
+import { iniciarOlho, pararOlho } from './olho/canal';
+import { declararInventario } from './olho/inventario';
 import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
 import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { iniciarPresentes, pararPresentes } from './presentes/canal';
@@ -36,6 +38,7 @@ import { iniciarStreamings, pararStreamings } from './streamings/rodada';
 import { iniciarRelogioDosTickets, pararRelogioDosTickets } from './tickets/atendimento';
 import { iaEmUso } from './tickets/eventos';
 import { iniciarRegistrosDasVendas, pararRegistrosDasVendas } from './vendas/registros';
+import { emArea, esquecerTarefas } from './util/acompanhar';
 import { iniciarVendas, pararVendas } from './vendas/vendas';
 
 /**
@@ -45,50 +48,54 @@ import { iniciarVendas, pararVendas } from './vendas/vendas';
  */
 interface Servico {
 	nome: string;
+	/** O módulo dele (src/<pasta>/dependencias.ts): um erro aqui conta para esse módulo no Olho de Deus. */
+	modulo?: string;
 	iniciar(c: Client<true>): unknown;
 	parar?(): void;
 }
 
 const SERVICOS: readonly Servico[] = [
 	// Primeiro: o que os outros mudarem já é acompanhado
-	{ nome: 'Registro de alterações', iniciar: iniciarAlteracoes, parar: pararAlteracoes },
-	{ nome: 'Boas-vindas', iniciar: retomarExclusoes, parar: pararExclusoes },
-	{ nome: 'Call', iniciar: (c) => entrarNasCalls(c), parar: pararCall },
-	{ nome: 'Mensagens automáticas', iniciar: iniciarAgendador, parar: pararAgendador },
-	{ nome: 'Sorteios', iniciar: iniciarSorteador, parar: pararSorteador },
-	{ nome: 'Sorteio diário', iniciar: iniciarSorteioDiario, parar: pararSorteioDiario },
-	{ nome: 'Leilões', iniciar: iniciarLeiloes, parar: pararLeiloes },
-	{ nome: 'Lock-Unlock', iniciar: iniciarLock, parar: pararLock },
+	{ nome: 'Registro de alterações', modulo: 'alteracoes', iniciar: iniciarAlteracoes, parar: pararAlteracoes },
+	{ nome: 'Boas-vindas', modulo: 'boas_vindas', iniciar: retomarExclusoes, parar: pararExclusoes },
+	{ nome: 'Call', modulo: 'call', iniciar: (c) => entrarNasCalls(c), parar: pararCall },
+	{ nome: 'Mensagens automáticas', modulo: 'automaticas', iniciar: iniciarAgendador, parar: pararAgendador },
+	{ nome: 'Sorteios', modulo: 'sorteios', iniciar: iniciarSorteador, parar: pararSorteador },
+	{ nome: 'Sorteio diário', modulo: 'sorteios', iniciar: iniciarSorteioDiario, parar: pararSorteioDiario },
+	{ nome: 'Leilões', modulo: 'leiloes', iniciar: iniciarLeiloes, parar: pararLeiloes },
+	{ nome: 'Lock-Unlock', modulo: 'lock', iniciar: iniciarLock, parar: pararLock },
 	{ nome: 'Status do bot', iniciar: iniciarStatus, parar: pararStatus },
-	{ nome: 'Produtos', iniciar: iniciarProdutos, parar: pararProdutos },
-	{ nome: 'Divulgação', iniciar: iniciarDivulgacao, parar: pararDivulgacao },
-	{ nome: 'Canal de compras', iniciar: iniciarCompras, parar: pararCompras },
-	{ nome: 'Feedbacks do site', iniciar: iniciarAvaliacoes, parar: pararAvaliacoes },
-	{ nome: 'Vendas no Discord', iniciar: iniciarVendas, parar: pararVendas },
-	{ nome: 'Cargo de cliente', iniciar: iniciarCargoDeCliente, parar: pararCargoDeCliente },
-	{ nome: 'Registros das vendas', iniciar: iniciarRegistrosDasVendas, parar: pararRegistrosDasVendas },
-	{ nome: 'Atualizações do site', iniciar: iniciarAtualizacoes, parar: pararAtualizacoes },
-	{ nome: 'Backup', iniciar: iniciarBackups, parar: pararBackups },
-	{ nome: 'Tickets', iniciar: iniciarRelogioDosTickets, parar: pararRelogioDosTickets },
-	{ nome: 'O que a IA sabe do site', iniciar: (c) => iniciarBase(c, () => iaEmUso(c)), parar: pararBase },
+	{ nome: 'Produtos', modulo: 'posts', iniciar: iniciarProdutos, parar: pararProdutos },
+	{ nome: 'Divulgação', modulo: 'divulgacao', iniciar: iniciarDivulgacao, parar: pararDivulgacao },
+	{ nome: 'Canal de compras', modulo: 'compras', iniciar: iniciarCompras, parar: pararCompras },
+	{ nome: 'Feedbacks do site', modulo: 'avaliacoes', iniciar: iniciarAvaliacoes, parar: pararAvaliacoes },
+	{ nome: 'Vendas no Discord', modulo: 'vendas', iniciar: iniciarVendas, parar: pararVendas },
+	{ nome: 'Cargo de cliente', modulo: 'clientes', iniciar: iniciarCargoDeCliente, parar: pararCargoDeCliente },
+	{ nome: 'Registros das vendas', modulo: 'vendas', iniciar: iniciarRegistrosDasVendas, parar: pararRegistrosDasVendas },
+	{ nome: 'Atualizações do site', modulo: 'atualizacoes', iniciar: iniciarAtualizacoes, parar: pararAtualizacoes },
+	{ nome: 'Backup', modulo: 'backup', iniciar: iniciarBackups, parar: pararBackups },
+	{ nome: 'Tickets', modulo: 'tickets', iniciar: iniciarRelogioDosTickets, parar: pararRelogioDosTickets },
+	{ nome: 'O que a IA sabe do site', modulo: 'ia', iniciar: (c) => iniciarBase(c, () => iaEmUso(c)), parar: pararBase },
 	// A IA grátis (Groq): confere os modelos da chave ao ligar e a cada 12 horas
-	{ nome: 'IA (Groq)', iniciar: iniciarGroq, parar: pararGroq },
+	{ nome: 'IA (Groq)', modulo: 'ia', iniciar: iniciarGroq, parar: pararGroq },
 	// Lê os pedidos aprovados na Ereemby, retoma resgates e atualiza as lojas
-	{ nome: 'Kiro Points', iniciar: iniciarPontos, parar: pararPontos },
-	{ nome: 'E-mails e códigos', iniciar: (c) => (iniciarEmails(c), retomarCodigosNaTela(c)), parar: () => (pararEmails(), pararCodigosNaTela()) },
-	{ nome: 'Encomendas do site', iniciar: iniciarEncomendas, parar: pararEncomendas },
-	{ nome: 'Prêmios', iniciar: iniciarPremios, parar: pararPremios },
-	{ nome: 'Pedidos do site', iniciar: iniciarPedidos, parar: pararPedidos },
-	{ nome: 'Reembolsos e garantias', iniciar: iniciarSolicitacoes, parar: pararSolicitacoes },
-	{ nome: 'Notificações de restock', iniciar: iniciarRestock, parar: pararRestock },
-	{ nome: 'Inscrições na lista de espera', iniciar: iniciarInscricoes, parar: pararInscricoes },
-	{ nome: 'Entregas por DM e pedidos de avaliação', iniciar: iniciarPosVenda, parar: pararPosVenda },
-	{ nome: 'Administração de streamings', iniciar: iniciarStreamings, parar: pararStreamings },
-	{ nome: 'Logs de presentes', iniciar: iniciarPresentes, parar: pararPresentes },
+	{ nome: 'Kiro Points', modulo: 'pontos', iniciar: iniciarPontos, parar: pararPontos },
+	{ nome: 'E-mails e códigos', modulo: 'emails', iniciar: (c) => (iniciarEmails(c), retomarCodigosNaTela(c)), parar: () => (pararEmails(), pararCodigosNaTela()) },
+	{ nome: 'Encomendas do site', modulo: 'encomendas', iniciar: iniciarEncomendas, parar: pararEncomendas },
+	{ nome: 'Prêmios', modulo: 'premios', iniciar: iniciarPremios, parar: pararPremios },
+	{ nome: 'Pedidos do site', modulo: 'pedidos', iniciar: iniciarPedidos, parar: pararPedidos },
+	{ nome: 'Reembolsos e garantias', modulo: 'solicitacoes', iniciar: iniciarSolicitacoes, parar: pararSolicitacoes },
+	{ nome: 'Notificações de restock', modulo: 'restock', iniciar: iniciarRestock, parar: pararRestock },
+	{ nome: 'Inscrições na lista de espera', modulo: 'restock', iniciar: iniciarInscricoes, parar: pararInscricoes },
+	{ nome: 'Entregas por DM e pedidos de avaliação', modulo: 'entregas_dm', iniciar: iniciarPosVenda, parar: pararPosVenda },
+	{ nome: 'Administração de streamings', modulo: 'streamings', iniciar: iniciarStreamings, parar: pararStreamings },
+	{ nome: 'Logs de presentes', modulo: 'presentes', iniciar: iniciarPresentes, parar: pararPresentes },
 	// Depois de quem recebe: busca no Worker o que o site mandou
-	{ nome: 'Fila do site', iniciar: iniciarFila, parar: pararFila },
+	{ nome: 'Fila do site', modulo: 'encomendas', iniciar: iniciarFila, parar: pararFila },
 	// Com o token do segundo bot no .env, confiro ele em segundo plano; e retomo as DMs que faltaram
-	{ nome: 'Enviar DM', iniciar: (c) => (retomarFilaDaDm(c), conferirSegundoBotDoEnv()) },
+	{ nome: 'Enviar DM', modulo: 'enviar_dm', iniciar: (c) => (retomarFilaDaDm(c), conferirSegundoBotDoEnv()) },
+	// Por último: vigia todos os outros
+	{ nome: 'Olho de Deus', modulo: 'olho', iniciar: iniciarOlho, parar: pararOlho },
 ];
 
 function falhou(nome: string, e: unknown) {
@@ -96,15 +103,36 @@ function falhou(nome: string, e: unknown) {
 	console.error(`❌ ${nome}: não consegui ligar esse serviço (os outros continuam):`, e);
 }
 
+/** Liga um serviço. Tudo o que ele deixar rodando aparece no monitoramento com o nome dele. */
+const ligarUm = (s: Servico, c: Client<true>) => emArea({ tipo: 'servico', area: s.nome, modulo: s.modulo }, () => s.iniciar(c));
+
 export function ligarServicos(c: Client<true>, servicos = SERVICOS) {
 	estado.servicosParados = [];
+	declararInventario({ servicos: () => servicos.map(({ nome, modulo }) => ({ nome, modulo })), religarServico: (nome) => religarServico(c, servicos, nome) });
 	for (const s of servicos) {
+		esquecerTarefas(s.nome);
 		try {
-			const r = s.iniciar(c);
+			const r = ligarUm(s, c);
 			if (r instanceof Promise) r.catch((e) => falhou(s.nome, e));
 		} catch (e) {
 			falhou(s.nome, e);
 		}
+	}
+}
+
+/** Desliga e liga de novo um serviço só. Lança o erro se ele não ligar. */
+async function religarServico(c: Client<true>, servicos: readonly Servico[], nome: string) {
+	const s = servicos.find((x) => x.nome === nome);
+	if (!s) throw new Error(`não existe um serviço "${nome}"`);
+	desligarServicos([s]);
+	esquecerTarefas(nome);
+	estado.servicosParados = estado.servicosParados.filter((x) => x.nome !== nome);
+	try {
+		await ligarUm(s, c);
+		console.log(`🔁 ${nome}: liguei de novo.`);
+	} catch (e) {
+		falhou(nome, e);
+		throw e;
 	}
 }
 

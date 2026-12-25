@@ -23,6 +23,7 @@ import { canalDeTexto, container, linha, texto, trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { NOME_DO_COMPROVANTE, desenharComprovante, type DadosDoComprovante, type ItemDoComprovante } from './banner';
 import { MODULO_COMPRAS, MODULO_LEITURA_DAS_COMPRAS, lerCompras, mudarCompras, padraoLeitura, salvarCompras, type ConfigCompras, type LeituraDasCompras } from './dados';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Canal de compras: a cada 30 segundos leio na Ereemby as compras aprovadas e posto cada uma nova,
@@ -437,7 +438,7 @@ export function iniciarCompras(client: Client<true>) {
 	pararCompras();
 	cliente = client;
 	primeira = setTimeout(() => void verificarCompras(), PRIMEIRA_OLHADA);
-	relogio = setInterval(() => void verificarCompras(), OLHAR_A_CADA);
+	relogio = repetir('Canal de compras', () => verificarCompras(), OLHAR_A_CADA);
 }
 
 export function pararCompras() {

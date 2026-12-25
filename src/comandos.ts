@@ -43,6 +43,9 @@ import * as produtos from './loja/painel';
 import { comoAutor } from './logs/autor';
 import * as logs from './logs/painel';
 import { COR_DO_LOG, registrarEvento } from './logs/registrar';
+import { declararInventario } from './olho/inventario';
+import * as olho from './olho/painel';
+import { anotarUso } from './olho/sinais';
 import * as painel from './painel/comando';
 import { FUNCOES, funcoesLiberadas, painelSemPermissao, podeUsar, type Funcao } from './permissoes';
 import * as pontosCliente from './pontos/cliente';
@@ -61,6 +64,8 @@ import * as tickets from './tickets/comando';
 import * as fecharTodos from './tickets/fechar-todos';
 import * as vendasCliente from './vendas/cliente';
 import * as vendas from './vendas/painel';
+import { modulosDeclarados } from './registro/registro';
+import { emArea, type Contexto } from './util/acompanhar';
 import { interacaoPerdida } from './util/discord';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
@@ -116,6 +121,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	posVendaPainel,
 	streamingsPainel,
 	presentes,
+	olho,
 	clientesPainel,
 	clientesConsulta,
 	clientesCargo,
@@ -178,6 +184,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	pvf: ['posvenda'],
 	stm: ['streamings'],
 	prs: ['presentes'],
+	odd: ['olho'],
 	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',
@@ -252,6 +259,8 @@ export function nomesDosComandos() {
 
 export const comandosJSON = () => comandos.map((c) => c.data.toJSON());
 
+declararInventario({ comandos: () => comandos.map((c) => c.data.name), botoes: () => Object.keys(PERMISSAO_POR_PREFIXO) });
+
 /**
  * Registra os comandos no Discord. Com GUILD_ID eles aparecem na hora naquele servidor;
  * sem ele, valem para todos os servidores do bot (pode levar alguns minutos).
@@ -280,10 +289,32 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 	void registrarEvento(i.guild, dosClientes ? 'comandos.clientes' : 'comandos.equipe', { pessoa: i.user, linhas: [['Comando', `\`/${i.commandName}\``], ['Canal', i.channelId && `<#${i.channelId}>`]] });
 }
 
-/** Tudo o que a interação salvar aparece nos registros como feito por essa pessoa. */
-export const tratarInteracao = (i: Interaction): Promise<void> => comoAutor(i.user.id, () => tratar(i));
+/** O módulo dos botões que ficam nos canais e na DM. Os dos painéis saem do `abrir` de cada módulo. */
+const MODULO_DO_PREFIXO: Record<string, string> = {
+	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
+	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', etg: 'entregas', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+};
+const MODULO_DO_COMANDO: Record<string, string> = { entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', dm: 'dm', close_all_tickets: 'tickets', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
-async function tratar(i: Interaction) {
+/** O que a pessoa usou, sem nenhum ID: "/painel" ou "tkt:fechar". */
+function usoDaInteracao(i: Interaction): { chave: string; contexto: Contexto } {
+	if ('commandName' in i) return { chave: `/${i.commandName}`, contexto: { tipo: 'interacao', area: `Comando /${i.commandName}`, modulo: MODULO_DO_COMANDO[i.commandName] } };
+	const [prefixo, acao = ''] = i.customId.split(':');
+	const chave = /^[a-z_-]{1,24}$/i.test(acao) ? `${prefixo}:${acao}` : prefixo;
+	const id = MODULO_DO_PREFIXO[prefixo];
+	const modulo = modulosDeclarados().find((m) => (id ? m.id === id : m.abrir?.split(':')[0] === prefixo && prefixo !== 'painel'));
+	return { chave, contexto: { tipo: 'interacao', area: `${modulo?.nome ?? 'Painel'}: ${i.isModalSubmit() ? 'formulário' : i.isButton() ? 'botão' : 'menu'} "${chave}"`, modulo: modulo?.id } };
+}
+
+/** Tudo o que a interação salvar aparece nos registros como feito por essa pessoa, e os erros contam para o que ela usou. */
+export function tratarInteracao(i: Interaction): Promise<void> {
+	const { chave, contexto } = usoDaInteracao(i);
+	return emArea(contexto, () => comoAutor(i.user.id, async () => anotarUso(chave, contexto, await tratar(i))));
+}
+
+/** Devolve o que deu errado (nada = deu certo). */
+async function tratar(i: Interaction): Promise<{ erro?: unknown; demorou?: string } | undefined> {
 	try {
 		// Os botões "Apagar feedback" e "Manter" chegam na DM dos administradores, fora do servidor
 		if (i.isButton() && i.customId.startsWith('fbdm:')) {
@@ -357,7 +388,7 @@ async function tratar(i: Interaction) {
 		if (perdida) {
 			// Não há mais como responder, e não é um defeito para a equipe olhar
 			console.warn(`Não deu para responder ${i.isCommand() || i.isAutocomplete() ? `/${i.commandName}` : prefixoDe(i.customId)}: ${perdida}.`);
-			return;
+			return { demorou: perdida };
 		}
 		console.error('Erro ao processar interação:', e);
 		if (i.inCachedGuild()) {
@@ -365,11 +396,13 @@ async function tratar(i: Interaction) {
 			const oQue = i.isCommand() || i.isAutocomplete() ? `\`/${i.commandName}\`` : `\`${i.customId.split(':').slice(0, 2).join(':')}\``;
 			void registrarEvento(i.guild, 'bot.erro', { cor: COR_DO_LOG.ruim, pessoa: i.user, linhas: [['Estava usando', oQue], ['Erro', explicarErro(e)]] });
 		}
-		if (!i.isRepliable()) return;
+		if (!i.isRepliable()) return { erro: e };
 		const content = `${icone('aviso')} Algo deu errado. Tente de novo.`;
 		await (i.deferred || i.replied
 			? i.followUp({ content, flags: MessageFlags.Ephemeral })
 			: i.reply({ content, flags: MessageFlags.Ephemeral })
 		).catch(() => {});
+		return { erro: e };
 	}
+	return undefined;
 }

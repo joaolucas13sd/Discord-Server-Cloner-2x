@@ -19,6 +19,8 @@ import { resumoDasEntregas } from '../posvenda/painel-entregas';
 import { resumoDoFeedback } from '../posvenda/painel-feedback';
 import { ID_RST } from '../restock/ids';
 import { resumoDoRestock } from '../restock/painel';
+import { ID_ODD } from '../olho/ids';
+import { resumoDoOlho } from '../olho/painel';
 import { ID_PRS } from '../presentes/ids';
 import { resumoDosPresentes } from '../presentes/painel';
 import { ID_STM } from '../streamings/ids';
@@ -146,6 +148,8 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 	if (aviso) topo.push(aviso);
 	// No topo, junto do título: a tela está perto do limite de componentes do Discord
 	if (geral) topo.push(`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`);
+	const olho = libera('olho');
+	if (olho) topo.push(`${icone('olho')} **Olho de Deus** · ${resumoDoOlho(guild.id)}`);
 	const itens: ItemDoContainer[] = [texto(topo.join('\n'))];
 	for (const g of grupos) {
 		// Quem só cuida de alguns módulos vê só os dele
@@ -159,6 +163,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 	}
 	const fim = [botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })];
 	if (geral) fim.push(botao(ID_CFG.diagnostico, 'Diagnóstico', { emoji: icone(problemas ? 'aviso' : 'sucesso') }));
+	if (olho) fim.push(botao(ID_ODD.inicio, 'Olho de Deus', { emoji: icone('olho') }));
 	return painel(container(itens), linha(...fim));
 }
 
@@ -167,7 +172,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
  * escolhe qual. Devolve quantos são.
  */
 export const areasDaPessoa = (member: GuildMember, permissoes: Permissoes): number =>
-	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
+	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'olho', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
 	(podeUsar(member, 'premios', permissoes) || podeUsar(member, 'premios_pagamentos', permissoes) ? 1 : 0);
 
 // ---------- Diagnóstico ----------

@@ -12,6 +12,7 @@ import { dadosDaLoja, linkDaLoja, linkValido } from '../vendas/catalogo';
 import { MAX_REPOSICOES, lerRestock, limparMemoria, mudarMemoria, restockLigado, verAviso, verMemoria } from './dados';
 import { dmDeRestock, marcaDoAviso, type ProdutoDoAviso } from './mensagem';
 import { atualizarSaude, esquecerSaude, saudeDoRestock } from './saude';
+import { repetir } from '../util/acompanhar';
 
 /**
  * As DMs de restock ("AVISAR QUANDO VOLTAR"). A cada 30 segundos o bot reserva no site os avisos prontos, manda cada um
@@ -185,7 +186,7 @@ export function iniciarRestock(c: Client<true>) {
 	pararRestock();
 	cliente = c;
 	recomecar();
-	relogio = setInterval(() => void rodadaDoRestock(), ritmo.rodada);
+	relogio = repetir('Restock', () => rodadaDoRestock(), ritmo.rodada);
 	relogio.unref();
 }
 export function pararRestock() {

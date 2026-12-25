@@ -23,6 +23,7 @@ const ICONE_DA_FUNCAO: Record<Funcao, NomeIcone> = {
 	posvenda: 'entrega',
 	streamings: 'calendario',
 	presentes: 'presente',
+	olho: 'olho',
 	solicitacoes: 'escudo',
 	boas_vindas: 'boas_vindas',
 	automacoes: 'automacao',

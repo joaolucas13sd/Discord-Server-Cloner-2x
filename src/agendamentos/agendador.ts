@@ -11,6 +11,7 @@ import { fusoDoBot } from '../util/tempo';
 import { canalDeTexto } from '../util/ui';
 import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { proximoEnvio } from './tempo';
+import { tarefa } from '../util/acompanhar';
 
 /**
  * Envia as mensagens automáticas na hora marcada. Os horários ficam salvos em data/dados.json,
@@ -72,7 +73,7 @@ export function reprogramar() {
 		if (a.ativo && a.proximoEnvio !== null) proximo = Math.min(proximo, a.proximoEnvio);
 		if (a.novaTentativa) proximo = Math.min(proximo, a.novaTentativa.em);
 	}
-	relogio = setTimeout(verificar, Math.max(proximo - agora + 20, 250));
+	relogio = setTimeout(tarefa('Mensagens automáticas', verificar), Math.max(proximo - agora + 20, 250));
 }
 
 function verificar() {

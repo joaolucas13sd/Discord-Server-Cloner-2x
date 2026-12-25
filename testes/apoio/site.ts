@@ -58,8 +58,8 @@ export const site = {
 	quebraNaPagina: 0,
 	/** O serviço de antes destas filas: 404 em <fila>/... */
 	semFila: '',
-	avisosDe: { streamings: [], presentes: [] } as Record<string, Reg[]>,
-	recusadosDe: { streamings: [], presentes: [] } as Record<string, Reg[]>,
+	avisosDe: { streamings: [], presentes: [], 'olho-de-deus': [] } as Record<string, Reg[]>,
+	recusadosDe: { streamings: [], presentes: [], 'olho-de-deus': [] } as Record<string, Reg[]>,
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -140,7 +140,7 @@ export function voltouNoWhatsapp(id: string, mais: Reg = {}) {
 
 const falha = (status: number, erro: string, mensagem: string) => Object.assign(new Error(mensagem), { status, erro });
 const vistos = new Map<string, any>();
-/** As três rotas de uma fila de avisos (docs/streamings-site.md e docs/presentes-site.md). */
+/** As três rotas de uma fila de avisos (docs/streamings-site.md, docs/presentes-site.md e docs/olho-de-deus-site.md). */
 const filaDeAvisos = (fila: string): Record<string, (d: any) => any> => ({
 	[`${fila}/eventos/pegar`]: ({ limite }) => ({ eventos: site.avisosDe[fila].slice(0, Math.min(10, limite)) }),
 	[`${fila}/eventos/confirmar`]({ ids, recusados }) {
@@ -292,6 +292,7 @@ const rotas: Record<string, (d: any) => any> = {
 	'clientes/saude': () => ({ elegiveis: [...site.clientes.keys()].filter((id) => elegibilidade(id).elegivel).length, avisos_pendentes: site.avisosDeCliente.length, falhas: 0 }),
 	...filaDeAvisos('streamings'),
 	...filaDeAvisos('presentes'),
+	...filaDeAvisos('olho-de-deus'),
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
 		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha'), ...(site.saudeDoWhatsapp && { whatsapp: site.saudeDoWhatsapp }) };

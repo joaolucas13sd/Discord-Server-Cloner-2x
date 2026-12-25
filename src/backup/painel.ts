@@ -28,6 +28,7 @@ import { explicarErro } from '../util/validacao';
 import { lerBackup, mudarResumo, resumoDoBackup, type BackupDoServidor, type QualBackup, type ResumoDoBackup } from './dados';
 import { BackupSuspeito, fazerBackup, fazendoBackup, perdaDesdeOUltimo } from './fazer';
 import { backupsDeServidoresCaidos, estaRestaurando, mudaOEveryone, restaurarBackup, restaurarSozinho, type RelatorioDaRestauracao } from './restaurar';
+import { repetir } from '../util/acompanhar';
 
 /** Proteção → Backup: fazer o backup, o backup automático, o Restaurar sozinho e restaurar pelo painel. */
 
@@ -398,9 +399,9 @@ async function backupsAutomaticos(client: Client<true>) {
 
 export function iniciarBackups(client: Client<true>) {
 	pararBackups();
-	const fazer = () => void backupsAutomaticos(client).catch((e) => console.warn('Erro nos backups automáticos:', explicarErro(e)));
+	const fazer = () => backupsAutomaticos(client).catch((e) => console.warn('Erro nos backups automáticos:', explicarErro(e)));
 	primeira = setTimeout(fazer, 5 * 60_000);
-	relogio = setInterval(fazer, 30 * 60_000);
+	relogio = repetir('Backup automático', fazer, 30 * 60_000);
 }
 
 export function pararBackups() {

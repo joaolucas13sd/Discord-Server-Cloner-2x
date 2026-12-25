@@ -9,6 +9,7 @@ import { iniciarRegistrosDosPontos, pararRegistrosDosPontos } from './registros'
 import { recuperarResgates, retomarResgates, tirarCargosVencidos } from './resgates';
 import { lerAgora, type Aviso } from './sincronizar';
 import { lerVinculosDoSite } from './vinculos';
+import { repetir, tarefa } from '../util/acompanhar';
 
 /**
  * Kiro Points: o relógio. De tempos em tempos (o intervalo da configuração, 2 minutos por padrão)
@@ -81,7 +82,7 @@ export async function rodadaDosPontos(client: Client): Promise<void> {
 
 function agendar(ms: number) {
 	if (!cliente) return;
-	relogio = setTimeout(async () => {
+	relogio = setTimeout(tarefa('Kiro Points: leitura', async () => {
 		try {
 			if (cliente) await rodadaDosPontos(cliente);
 		} catch (e) {
@@ -89,7 +90,7 @@ function agendar(ms: number) {
 		} finally {
 			agendar(Math.max(1, configDosPontos().intervaloMin) * 60_000);
 		}
-	}, ms);
+	}), ms);
 	relogio.unref?.();
 }
 
@@ -100,10 +101,7 @@ export function iniciarPontos(client: Client<true>): void {
 	iniciarRegistrosDosPontos(client);
 	void recuperarResgates(client, corDoTema).catch((e) => console.warn('⚠️ Kiro Points: não consegui recuperar os resgates:', e instanceof Error ? e.message : e));
 	const aviso = (e: unknown) => console.warn('⚠️ Kiro Points: a rodada dos resgates falhou:', e instanceof Error ? e.message : e);
-	relogioDosCargos = setInterval(() => {
-		void retomarResgates(client, corDoTema).catch(aviso);
-		void tirarCargosVencidos(client).catch(aviso);
-	}, 60_000);
+	relogioDosCargos = repetir('Kiro Points: resgates', () => Promise.all([retomarResgates(client, corDoTema).catch(aviso), tirarCargosVencidos(client).catch(aviso)]), 60_000);
 	relogioDosCargos.unref?.();
 	void tirarCargosVencidos(client).catch(aviso);
 	atualizarTodasAsLojas(client);

@@ -64,6 +64,7 @@ import {
 	type SituacaoDoTicket,
 } from './mensagens';
 import { lerConversa, montarTranscript, type Nomes } from './transcript';
+import { repetir } from '../util/acompanhar';
 
 /**
  * O atendimento: abrir o ticket (o canal privado com as permissões certas), assumir, passar
@@ -813,7 +814,7 @@ export function iniciarRelogioDosTickets(client: Client<true>) {
 		const guild = servidorPronto(client, id);
 		if (guild) void apagarCanaisFechados(guild).catch((e) => console.warn('Erro ao apagar os canais dos tickets fechados:', explicarErro(e)));
 	}
-	relogio = setInterval(() => void conferirTickets(client).catch((e) => console.warn('Erro ao conferir os tickets:', explicarErro(e))), A_CADA);
+	relogio = repetir('Tickets', () => conferirTickets(client).catch((e) => console.warn('Erro ao conferir os tickets:', explicarErro(e))), A_CADA);
 }
 
 export function pararRelogioDosTickets() {

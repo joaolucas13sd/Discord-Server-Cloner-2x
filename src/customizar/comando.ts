@@ -38,6 +38,7 @@ import {
 import { LIMITE_IMAGEM_MB, baixarImagem, lerLink } from '../util/links';
 import { ErroDeUsuario, explicarErro } from '../util/validacao';
 import { callAtual, lerCall, painelCall, tratarCall } from './call';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Customizar: nome, foto e banner do bot neste servidor, os dois status (que se revezam) e a
@@ -97,7 +98,7 @@ export function iniciarStatus(client: Client<true>) {
 	cliente = client;
 	clearInterval(relogio);
 	aplicarStatus();
-	relogio = setInterval(aplicarStatus, INTERVALO_STATUS);
+	relogio = repetir('Status do bot', aplicarStatus, INTERVALO_STATUS);
 }
 
 export function pararStatus() {

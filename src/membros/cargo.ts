@@ -64,6 +64,6 @@ export async function darCargoDeMembro(member: GuildMember): Promise<void> {
 	try {
 		await insistir(() => member.roles.add(dar, 'Cargo de Membro automático'));
 	} catch (e) {
-		console.warn(`Não consegui dar o Cargo de Membro a ${member.user.tag} em "${member.guild.name}":`, e instanceof Error ? e.message : e);
+		console.warn(`Não consegui dar o Cargo de Membro a ${member.id} em "${member.guild.name}":`, e instanceof Error ? e.message : e);
 	}
 }

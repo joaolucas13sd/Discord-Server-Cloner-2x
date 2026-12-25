@@ -6,6 +6,7 @@ import { ErroDaLoja, buscarCatalogo, buscarLoja, buscarPostsDoBlog, disponivel, 
 import { lerTermosDoSite } from '../loja/termos';
 import { abrirLink, lerAte } from '../util/baixar';
 import { escreverData } from '../util/tempo';
+import { repetir } from '../util/acompanhar';
 
 /**
  * A base de conhecimento da IA: o que está no site da loja. Os produtos (nome, preço, se tem,
@@ -396,9 +397,9 @@ export function iniciarBase(_client: Client<true>, usada: () => boolean) {
 	const olhar = () => {
 		const b = baseDoSite();
 		if (!usada() || (b && Date.now() - b.atualizadoEm < (b.incompleta ? OLHAR_A_CADA - 60_000 : VALIDADE))) return;
-		atualizarBase().catch((e) => console.warn('⚠️ Não consegui atualizar a base da IA:', mensagemDe(e)));
+		return atualizarBase().catch((e) => console.warn('⚠️ Não consegui atualizar a base da IA:', mensagemDe(e)));
 	};
-	relogio = setInterval(olhar, OLHAR_A_CADA);
+	relogio = repetir('O que a IA sabe do site', olhar, OLHAR_A_CADA);
 	setTimeout(olhar, 60_000).unref();
 }
 

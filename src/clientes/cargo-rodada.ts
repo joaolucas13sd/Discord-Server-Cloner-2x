@@ -8,6 +8,7 @@ import { lerVendas } from '../vendas/dados';
 import { MODULO_VENDAS } from '../vendas/ids';
 import { aplicarDecisao, conferirCargo, lerDecisao, siteDecide } from './cargo';
 import { arrumarDadosAntigos, mudarCargo, verCargo, verPessoa } from './cargo-dados';
+import { repetir } from '../util/acompanhar';
 
 /**
  * O que o cargo 👑 Cliente faz sozinho: busca os avisos do site a cada minuto, lê a lista inteira de clientes uma vez por
@@ -239,7 +240,7 @@ export function iniciarCargoDeCliente(c: Client<true>) {
 	for (const guildId of servidoresComModulo(MODULO_VENDAS)) arrumarDadosAntigos(guildId);
 	Object.assign(estado, { semRota: false, motivo: null, lido: false, tortos: 0, saude: null });
 	Object.assign(quando, { avisos: 0, saude: 0, lista: 0, falhas: 0 });
-	relogio = setInterval(() => void rodadaDoCargo(), ritmo.rodada);
+	relogio = repetir('Cargo de cliente', () => rodadaDoCargo(), ritmo.rodada);
 	relogio.unref();
 }
 export function pararCargoDeCliente() {

@@ -17,6 +17,7 @@ import { ID_SRTDM } from './ids';
 import { COR_SORTEIO, linhasDoEnviado, mensagemDoSorteio } from './mensagem';
 import { reprogramarSorteios } from './sorteador';
 import { fimDoSorteio } from './tempo';
+import { repetir } from '../util/acompanhar';
 
 /**
  * Sorteio diário: todo dia, no horário escolhido, sai um sorteio de um produto da loja.
@@ -601,7 +602,7 @@ export function iniciarSorteioDiario(client: Client<true>) {
 	cliente = client;
 	clearInterval(relogio);
 	clearTimeout(primeira);
-	relogio = setInterval(() => void verificarDiario(), INTERVALO);
+	relogio = repetir('Sorteio diário', () => verificarDiario(), INTERVALO);
 	// Logo depois de ligar (dá tempo de o resto do bot ficar pronto)
 	primeira = setTimeout(() => void verificarDiario(), 15_000);
 }
