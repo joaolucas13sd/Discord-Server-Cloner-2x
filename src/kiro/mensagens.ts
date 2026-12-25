@@ -1,5 +1,7 @@
-import { AttachmentBuilder, ButtonStyle, FileBuilder, type ButtonBuilder } from 'discord.js';
+import { AttachmentBuilder, ButtonStyle, FileBuilder, type ButtonBuilder, type Message } from 'discord.js';
 import { icone } from '../emojis';
+import { anonimizar } from '../ia/anonimizar';
+import { textoDoPainel } from '../ia/mensagem';
 import { caber, emPartes } from '../util/texto';
 import { COR_ATENCAO, COR_PERIGO, botao, container, encurtar, linha, painel, separador, texto, trecho, type ItemDoContainer, type Painel } from '../util/ui';
 import type { RespostaDoKiro } from './cerebro';
@@ -13,6 +15,14 @@ import type { FerramentaDeclarada } from './registro';
 
 /** Um painel, com o arquivo que vai junto. */
 export type Mensagem = Painel & { files?: AttachmentBuilder[] };
+
+/** O número do painel das respostas que ficam num canal: é como reconheço uma delas depois, mesmo se o bot reiniciar. */
+const PAINEL_DO_KIRO = 5476;
+export const comMarca = (m: Mensagem): Mensagem => (m.components[0]?.setId(PAINEL_DO_KIRO), m);
+const temMarca = (m: Pick<Message, 'components'>) => (m.components[0] as { id?: number } | undefined)?.id === PAINEL_DO_KIRO;
+
+/** Na conversa que a IA do ticket lê: o que uma resposta minha com painel dizia. null = a mensagem não é uma delas. */
+export const falaDoKiro = (m: Pick<Message, 'components'>): string | null => (temMarca(m) ? anonimizar(encurtar(textoDoPainel(m), 700)) : null);
 
 /** O Discord aceita 4000 letras por mensagem; sobra espaço para o cabeçalho e o rodapé. */
 const MAX_TEXTO = 3500;
@@ -53,7 +63,7 @@ export function painelDaConfirmacao(p: Pedido, f: FerramentaDeclarada, aviso?: s
 }
 
 /** `continuar`: numa conversa que só a pessoa vê. `lembrar`: o ID da preferência que espera o "Guardar". */
-export function painelDaResposta(guildId: string, r: RespostaDoKiro, o: { pergunta?: string; continuar?: boolean; lembrar?: string } = {}): Mensagem {
+export function painelDaResposta(guildId: string, r: Pick<RespostaDoKiro, 'texto' | 'resultado' | 'lembrar'>, o: { pergunta?: string; continuar?: boolean; lembrar?: string } = {}): Mensagem {
 	const itens: ItemDoContainer[] = [];
 	if (o.pergunta !== undefined) itens.push(texto(`### ${icone('cerebro')} ${trecho(nomeDoKiro(guildId), 60)}${o.pergunta ? `\n-# ${icone('chat')} ${trecho(o.pergunta, 200)}` : ''}`));
 	for (const [k, b] of queCabem(r.texto, r.resultado?.blocos ?? []).entries()) {

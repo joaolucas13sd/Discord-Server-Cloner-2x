@@ -57,7 +57,7 @@ function permissoesDe({ quemVe, funcao }: Pick<CanalAutomatico, 'quemVe' | 'func
 
 const CATEGORIAS = { equipe: '⚙️・logs', todos: '🛒・loja' } as const;
 
-async function categoriaPara(a: CanalAutomatico, member: GuildMember, permissoes: Readonly<PermissionsBitField>): Promise<CategoryChannel> {
+async function categoriaPara(a: CanalAutomatico, member: GuildMember, permissoes: Readonly<PermissionsBitField>, reason: string): Promise<CategoryChannel> {
 	const guild = member.guild;
 	const name = CATEGORIAS[a.quemVe === 'todos' ? 'todos' : 'equipe'];
 	const existente = guild.channels.cache.find((c): c is CategoryChannel => c.type === ChannelType.GuildCategory && nomeSimples(c.name) === nomeSimples(name));
@@ -66,18 +66,18 @@ async function categoriaPara(a: CanalAutomatico, member: GuildMember, permissoes
 		name,
 		type: ChannelType.GuildCategory,
 		permissionOverwrites: a.quemVe === 'todos' ? [] : permissoesDe({ quemVe: 'administradores' }, member, permissoes),
-		reason: `Criação automática: por ${member.user.username}`,
+		reason,
 	});
 }
 
 /** Cria o canal, já com as permissões certas (elas valem mais que as da categoria). */
-export async function criarCanal(a: CanalAutomatico, member: GuildMember, permissoes: Readonly<PermissionsBitField>): Promise<GuildBasedChannel> {
-	const categoria = await categoriaPara(a, member, permissoes);
+export async function criarCanal(a: CanalAutomatico, member: GuildMember, permissoes: Readonly<PermissionsBitField>, reason = `Criação automática: por ${member.user.username}`): Promise<GuildBasedChannel> {
+	const categoria = await categoriaPara(a, member, permissoes, reason);
 	return member.guild.channels.create({
 		name: nomeDoCanalNovo(a),
 		type: ChannelType.GuildText,
 		parent: categoria.id,
 		permissionOverwrites: permissoesDe(a, member, permissoes),
-		reason: `Criação automática: por ${member.user.username}`,
+		reason,
 	});
 }

@@ -106,6 +106,8 @@ export interface Ferramenta {
 	pessoal?: true;
 	/** Mostra dados de um cliente: aparece só para quem pediu, em qualquer canal. */
 	reservada?: true;
+	/** Dentro do ticket, a IA de atendimento também oferece esta ao cliente: sempre, ou só quando a conversa fala disso. */
+	noTicket?: 'sempre' | 'assunto';
 	parametros?: readonly Parametro[];
 	/** Como as pessoas costumam pedir. Só para quando a IA está sem resposta: aí uma consulta clara roda direto. */
 	pistas?: RegExp;

@@ -88,6 +88,7 @@ declararFerramentas(
 		emoji: 'regras',
 		categoria: 'consulta',
 		nivel: 5,
+		noTicket: 'assunto',
 		parametros: [{ nome: 'busca', oQue: 'o assunto', max: 80 }],
 		pistas: /\btermos?\b|\bregras? da loja\b|\bpolitica\b/,
 		parada: semTermos,
@@ -124,6 +125,7 @@ declararFerramentas(
 		emoji: 'escudo',
 		categoria: 'consulta',
 		nivel: 5,
+		noTicket: 'assunto',
 		pessoal: true,
 		pistas: /\bmeus? (?:reembolsos?|solicitacoes)\b|\bminhas? (?:garantias?|solicitacoes|solicitacao)\b/,
 		executar({ guild, member }) {

@@ -7,6 +7,12 @@ import { aprender, valeAprender, type FalaParaAprender } from '../ia/aprendizado
 import { decidirNaDuvida, decidirNoTicket, pediuHumano, type DecisaoNaDuvida, type DecisaoNoTicket, type FalaDoTicket } from '../ia/atendente';
 import { iaConfigurada, refazerSemImagens, traduzirErro, type FalaParaIa, type TipoDeErroDaIa } from '../ia/provedor';
 import { contarPedido, dentroDoLimiteDiario, lerIa, respondeTodas, salvarIa, verIa, type ConfigIa } from '../ia/dados';
+import { comONomeDaIa, contextoDaResposta, imagensDa, marcouOBot, semRodape, temTexto } from '../ia/mensagem';
+import { cardapioDoTicket } from '../kiro/contexto';
+import { atenderMensagem, atenderNoCanal } from '../kiro/conversa';
+import { atendeQuemMarca, kiroLigado, nomeDoKiro, verKiro } from '../kiro/dados';
+import type { RespostaDoKiro } from '../kiro/cerebro';
+import { falaDoKiro } from '../kiro/mensagens';
 import { registrarEvento } from '../logs/registrar';
 import { analisaAqui, atenderSolicitacao, encaminharSemAnalise, esperaAnalise, receberPixNaConversa, situacaoParaAIa, type Atendido } from '../solicitacoes/caso';
 import { explicarErro } from '../util/validacao';
@@ -43,19 +49,6 @@ const esperas = { daIa: ESPERA_DA_IA, depoisDoErro: ESPERA_DEPOIS_DO_ERRO };
 /** Mensagens do ticket lidas para a IA responder. */
 const MENSAGENS_LIDAS = 40;
 const MAX_POR_MENSAGEM = 2000;
-const TIPOS_DE_IMAGEM = /^image\/(png|jpe?g|gif|webp)\b/i;
-const MAX_IMAGEM = 5 * 1024 * 1024;
-
-/** O texto da mensagem sem o rodapé que as respostas da IA tinham antes ("-# 🤖 Nome · assistente virtual"). */
-const semRodape = (texto: string) => texto.replace(/\n-# [^\n]*· assistente virtual\s*$/, '').trim();
-
-/** As imagens que a pessoa mandou (até 3 por mensagem, até 5 MB cada). */
-export function imagensDa(m: Message): string[] {
-	return [...m.attachments.values()]
-		.filter((a) => !!a.contentType && TIPOS_DE_IMAGEM.test(a.contentType) && a.size <= MAX_IMAGEM)
-		.slice(0, 3)
-		.map((a) => a.url);
-}
 
 /** Uma mensagem nova num servidor: é de um ticket ou de um canal de dúvidas? */
 export async function aoMensagemTickets(m: Message): Promise<void> {
@@ -85,6 +78,8 @@ async function noTicket(m: Message<true>, d: Readonly<DadosTickets>, t: Readonly
 	if (!ehClienteDoTicket(m, t, o)) {
 		// Só o cliente, quem foi adicionado e a equipe veem o ticket: quem sobra é da equipe
 		if (m.member && !ehDaEquipe(m.member, o)) return;
+		// Quem marca o bot fala com o Kiro, e não com o cliente: o atendimento segue como estava
+		if (marcouOBot(m) && atendeQuemMarca(m.guildId)) return falarNoTicket(m, 'equipe');
 		cancelarRespostaDaIa(t.canalId);
 		const assumir = d.config.assumirAoResponder && !t.assumidoPor;
 		const iaEstava = t.ia.ligada;
@@ -123,9 +118,24 @@ async function noTicket(m: Message<true>, d: Readonly<DadosTickets>, t: Readonly
 	const iaAtende = t.ia.ligada && !!o?.ia && iaDisponivel(m.guildId);
 	if (conversaLigada(m.guildId)) {
 		// A IA tem a ferramenta de códigos; onde ela não atende, o bot reconhece o pedido sozinho
-		if (!iaAtende) return void (await responderSemIa(m, t));
+		if (!iaAtende && (await responderSemIa(m, t))) return;
 	} else if (await responderPedidoDeCodigo(m, t)) return cancelarRespostaDaIa(t.canalId);
-	if (iaAtende) agendarRespostaDaIa(m.guild, t.canalId);
+	if (iaAtende) return agendarRespostaDaIa(m.guild, t.canalId);
+	// A equipe atende este ticket, mas o cliente chamou o Kiro
+	if (marcouOBot(m) && atendeQuemMarca(m.guildId)) return falarNoTicket(m, 'cliente');
+}
+
+/** Alguém marca o bot dentro do ticket. O que é só da equipe, só quem é dela abre: o cliente está no canal. */
+async function falarNoTicket(m: Message<true>, quem: 'equipe' | 'cliente') {
+	await atenderMensagem(m, {
+		texto: comONomeDaIa(m, nomeDoKiro(m.guildId)).slice(0, MAX_POR_MENSAGEM),
+		imagens: imagensDa(m),
+		semResposta: (r) => {
+			if (r.semSaida) return r.texto;
+			if (r.acao === 'nao_sei') return r.texto || (quem === 'cliente' ? 'Isso eu não sei. A equipe te responde por aqui.' : 'Não tenho essa informação.');
+			return quem === 'cliente' ? `${icone('aviso')} Não consegui responder agora. A equipe te responde por aqui.` : `${icone('aviso')} Não consegui pensar agora (${r.texto || 'a IA não respondeu'}). Tente de novo daqui a pouco.`;
+		},
+	});
 }
 
 const esperando = new Map<string, NodeJS.Timeout>();
@@ -200,9 +210,17 @@ function aindaAtende(guildId: string, canalId: string): boolean {
 export function conversaDoTicket(guild: Guild, t: Readonly<Ticket>, o: OpcaoDeTicket | undefined, mensagens: Message[]): FalaDoTicket[] {
 	const meuId = guild.client.user.id;
 	const falas: FalaDoTicket[] = [];
+	/** O que a equipe perguntou ao Kiro: nem a pergunta nem a resposta são do atendimento. */
+	const daEquipeParaMim = new Set<string>();
 	for (const m of mensagens) {
 		if (m.system) continue;
 		if (m.author.id === meuId) {
+			if (daEquipeParaMim.has(m.reference?.messageId ?? '')) continue;
+			const doKiro = falaDoKiro(m);
+			if (doKiro) {
+				falas.push({ papel: 'atendimento', texto: doKiro, em: m.createdTimestamp });
+				continue;
+			}
 			const codigo = falaDoCodigo(m);
 			if (codigo) falas.push({ papel: 'atendimento', texto: codigo.slice(0, MAX_POR_MENSAGEM), em: m.createdTimestamp });
 			if (codigo || !ehFalaDaIa(m) || !m.content.trim()) continue;
@@ -214,6 +232,10 @@ export function conversaDoTicket(guild: Guild, t: Readonly<Ticket>, o: OpcaoDeTi
 		const imagens = imagensDa(m);
 		if (!texto && !imagens.length) continue;
 		const cliente = m.author.id === t.donoId || (t.adicionados.includes(m.author.id) && !(m.member && ehDaEquipe(m.member, o)));
+		if (!cliente && m.inGuild() && marcouOBot(m)) {
+			daEquipeParaMim.add(m.id);
+			continue;
+		}
 		// O que a equipe escreveu passa sem dados sensíveis (logins, chaves, e-mails...)
 		if (cliente) falas.push({ papel: 'cliente', texto, imagens: imagens.length ? imagens : undefined, em: m.createdTimestamp });
 		else if (texto) falas.push({ papel: 'atendimento', texto: anonimizar(texto), em: m.createdTimestamp });
@@ -305,6 +327,8 @@ async function umaResposta(guild: Guild, canalId: string) {
 
 	const h = d.config.horario;
 	const dono = guild.members.cache.get(t.donoId);
+	const analisa = analisaAqui(guild.id);
+	const dito = [t.respostas.map((r) => r.resposta).join(' '), ...conversa.filter((f) => f.papel === 'cliente').slice(-3).map((f) => f.texto)].join(' ');
 	const contexto = {
 		servidor: guild.name,
 		numero: numeroDoTicket(t.numero),
@@ -313,7 +337,8 @@ async function umaResposta(guild: Guild, canalId: string) {
 		respostas: t.respostas,
 		foraDoHorario: h.ligado && !dentroDoHorario(h) ? descreverHorario(h) : null,
 		codigos: conversaLigada(guild.id) ? servicosDaConversa(guild.id) : [],
-		pedidos: analisaAqui(guild.id),
+		pedidos: analisa,
+		ferramentas: kiroLigado(guild.id) ? cardapioDoTicket(guild, dito) : null,
 		solicitacao: situacaoParaAIa(guild.id, canalId),
 	};
 	const temImagens = conversa.some((f) => f.imagens?.length);
@@ -376,6 +401,19 @@ async function umaResposta(guild: Guild, canalId: string) {
 		if (enviada) ultimaResposta.set(canalId, { lidoAte, resposta: BigInt(enviada) });
 		return contarResposta();
 	}
+	if (decisao.acao === 'usar_ferramenta' && decisao.ferramenta) {
+		// Quem pede é quem escreveu por último: com mais gente no ticket, cada um só consulta o que é seu
+		const pergunta = emOrdem.filter((m) => !m.author.bot && !m.system && m.inGuild() && ehClienteDoTicket(m, t, o)).at(-1);
+		const member = await guild.members.fetch(pergunta?.author.id ?? t.donoId).catch(() => null);
+		if (!member) return chamar('precisa-equipe');
+		const { r, enviada } = await atenderNoCanal(
+			{ member, canal, enviar: (p) => (pergunta ? pergunta.reply(p) : canal.send(p)) },
+			{ texto: pergunta?.content.trim() || dito, decidido: decisao.ferramenta, semLimite: true, semResposta: () => null },
+		);
+		if (enviada) ultimaResposta.set(canalId, { lidoAte, resposta: BigInt(enviada.id) });
+		// A loja não respondeu, ou não há o que mostrar: quem resolve é a equipe
+		return r.semSaida ? chamar('precisa-equipe') : contarResposta();
+	}
 	if (decisao.mensagem) {
 		const enviada = await canal.send({ content: decisao.mensagem, allowedMentions: { parse: [] } }).catch((e) => {
 			console.warn(`Não consegui mandar a resposta da IA no ticket #${t.numero}:`, explicarErro(e));
@@ -436,32 +474,14 @@ const textoDeFalha = (guild: Guild, c: Readonly<ConfigIa>, limite: boolean) =>
 /** A IA achou que não era pergunta, mas não pode ficar calada (marcaram o bot ou ela responde todas): o bot responde isto. */
 const SEM_PERGUNTA = 'Opa! Se tiver alguma dúvida sobre a loja, é só mandar que eu te ajudo.';
 
-/** Como o bot aparece marcado no texto: @bot ou o cargo dele. Responder uma mensagem do bot também marca ele, mas sem escrever isso no texto: não conta. */
-function marcacoesDoBot(m: Message<true>): string[] {
-	const id = m.client.user.id;
-	const cargo = m.guild.members.me?.roles.botRole?.id;
-	return [`<@${id}>`, `<@!${id}>`, ...(cargo ? [`<@&${cargo}>`] : [])];
-}
-
-/** Tem alguma letra ou número (fora emojis e menções)? Com "responder todas", só emoji ou só menção não pede resposta. */
-const temTexto = (t: string) => /[\p{L}\p{N}]/u.test(t.replace(/<a?:\w+:\d+>|<(?:@[!&]?|#)\d+>/g, ''));
 /** Sem "responder todas": menos de 3 letras (fora emojis) não é pergunta. */
 const curtaDemais = (t: string) => t.replace(/<a?:\w+:\d+>|\p{Extended_Pictographic}|\s/gu, '').length < 3;
-
-/** A mensagem que a pessoa respondeu (com o "Responder" do Discord), para a IA entender a conversa. */
-function contextoDaResposta(ref: Message, daIa: boolean): string {
-	const t = (daIa ? semRodape(ref.content) : ref.content).trim().slice(0, 1500);
-	if (!t) return '';
-	if (daIa) return `(Respondendo à resposta anterior do assistente: "${t}")\n`;
-	return `(Respondendo a esta mensagem ${ref.member && ehDaEquipe(ref.member) ? 'da equipe da loja' : 'de outra pessoa'}: "${t}")\n`;
-}
 
 async function naDuvida(m: Message<true>, c: Readonly<ConfigIa>) {
 	if (!c.duvidas.canais.includes(m.channelId) || !m.member) return;
 	const todas = respondeTodas(c);
 	// Marcar o bot chama a IA: ela responde até quem é da equipe (é assim que a equipe testa)
-	const marcas = marcacoesDoBot(m);
-	const marcou = marcas.some((x) => m.content.includes(x));
+	const marcou = marcouOBot(m);
 	const daEquipe = ehDaEquipe(m.member);
 	const ref = m.reference?.messageId ? await m.fetchReference().catch(() => null) : null;
 	const respondeAIa = ref?.author.id === m.client.user.id;
@@ -482,13 +502,12 @@ async function naDuvida(m: Message<true>, c: Readonly<ConfigIa>) {
 		return;
 	}
 	if (!iaDisponivel(m.guildId)) return;
-	// A marcação vira o nome da IA: ela entende que foi chamada (e não precisa do número do bot)
-	const texto = marcas.reduce((t, x) => t.split(x).join(`@${c.nome}`), m.content).trim().slice(0, MAX_POR_MENSAGEM);
+	const texto = comONomeDaIa(m, c.nome).slice(0, MAX_POR_MENSAGEM);
 	const imagens = imagensDa(m);
 	if (!marcou && !imagens.length && (todas ? !temTexto(texto) : curtaDemais(texto))) return;
 	// Respondendo outra pessoa: só perguntas, é conversa entre membros (a não ser que marque o bot). Com "todas", a IA responde sabendo o que foi respondido
 	if (ref && !respondeAIa && !todas && !marcou) return;
-	const parte: ParteDaDuvida = { m, texto: `${ref ? contextoDaResposta(ref, respondeAIa) : ''}${texto}`, imagens, marcou, daEquipe };
+	const parte: ParteDaDuvida = { m, texto: `${ref ? contextoDaResposta(ref, respondeAIa ? 'ia' : ref.member && ehDaEquipe(ref.member) ? 'equipe' : 'outra') : ''}${texto}`, imagens, marcou, daEquipe };
 	// A espera entre respostas é para os membros; a equipe testando não espera
 	if (!daEquipe) {
 		const chave = `${m.guildId}:${m.author.id}`;
@@ -555,6 +574,33 @@ async function responderJuntas(doCanal: string, chave: string) {
 	await responderDuvida(junto.partes).catch((e) => console.warn('Não consegui responder as mensagens juntadas no canal de dúvidas:', explicarErro(e)));
 }
 
+const contarDuvida = (guildId: string, soube: boolean) => {
+	const ci = lerIa(guildId);
+	if (soube) ci.estatisticas.duvidas++;
+	else ci.estatisticas.naoSoube++;
+	salvarIa(guildId, ci, { logo: false });
+};
+
+/** Com o Kiro ligado, ele responde: conversa, consulta e age, com o que ele lembra da pessoa. */
+async function duvidaParaOKiro(m: Message<true>, pergunta: string, imagens: string[], marcou: boolean) {
+	const c = verIa(m.guildId);
+	const r = await atenderMensagem(m, {
+		texto: pergunta,
+		imagens,
+		podeIgnorar: !marcou && !respondeTodas(c),
+		semResposta: (x) => semRespostaNoCanal(m.guild, x),
+	});
+	if (r && r.acao !== 'ignorou' && r.acao !== 'limite' && r.acao !== 'falhou') contarDuvida(m.guildId, r.acao !== 'nao_sei' && !r.semSaida);
+}
+
+/** O que o Kiro escreve num canal quando não resolveu: a quem é da equipe não adianta mandar abrir um ticket. */
+export function semRespostaNoCanal(guild: Guild, r: RespostaDoKiro): string {
+	const c = verIa(guild.id);
+	if (r.semSaida) return r.texto;
+	if (r.acao === 'nao_sei') return r.nivel <= 3 ? r.texto || 'Não tenho essa informação.' : r.texto ? textoComTicket(guild, c, r.texto) : textoNaoSei(guild, c);
+	return textoDeFalha(guild, c, r.acao === 'limite');
+}
+
 /** Pede à IA e responde a última mensagem (com as anteriores juntas, se a pessoa mandou várias na espera). */
 async function responderDuvida(partes: ParteDaDuvida[]) {
 	const m = partes[partes.length - 1].m;
@@ -565,6 +611,7 @@ async function responderDuvida(partes: ParteDaDuvida[]) {
 		.join('\n')
 		.slice(-2 * MAX_POR_MENSAGEM);
 	const imagens = partes.flatMap((p) => p.imagens).slice(-3);
+	if (kiroLigado(m.guildId)) return duvidaParaOKiro(m, pergunta, imagens, marcou);
 	let decisao: DecisaoNaDuvida | null = null;
 	const historico = dentroDoLimiteDiario(m.guildId) ? await historicoDaDuvida(partes) : [];
 	for (let vez = 0; !decisao && vez <= TENTATIVAS_A_MAIS && dentroDoLimiteDiario(m.guildId); vez++) {
@@ -594,11 +641,9 @@ async function responderDuvida(partes: ParteDaDuvida[]) {
 	// Marcaram o bot (ou ela responde todas) e a IA achou que não era pergunta: o bot responde em vez de ficar calado
 	if (decisao.acao === 'ignorar' && (marcou || respondeTodas(verIa(m.guildId)))) decisao = { acao: 'responder', mensagem: SEM_PERGUNTA };
 	if (decisao.acao === 'ignorar') return;
-	const ci = lerIa(m.guildId);
+	const ci = verIa(m.guildId);
 	const resposta = decisao.acao === 'responder' ? decisao.mensagem : decisao.mensagem ? textoComTicket(m.guild, ci, decisao.mensagem) : textoNaoSei(m.guild, ci);
-	if (decisao.acao === 'responder') ci.estatisticas.duvidas++;
-	else ci.estatisticas.naoSoube++;
-	salvarIa(m.guildId, ci, { logo: false });
+	contarDuvida(m.guildId, decisao.acao === 'responder');
 	await m.reply({ content: resposta, allowedMentions: { parse: [], repliedUser: true } }).catch((e) => console.warn('Não consegui responder a dúvida:', explicarErro(e)));
 }
 
@@ -655,7 +700,7 @@ export function iaEmUso(client: Client<true>): boolean {
 	for (const g of client.guilds.cache.values()) {
 		const c = verIa(g.id);
 		if (!c.ligada) continue;
-		if (c.duvidas.canais.length || verTickets(g.id)?.paineis.some((p) => p.opcoes.some((o) => o.ia))) return true;
+		if (verKiro(g.id).ativo || c.duvidas.canais.length || verTickets(g.id)?.paineis.some((p) => p.opcoes.some((o) => o.ia))) return true;
 	}
 	return false;
 }

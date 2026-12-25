@@ -33,6 +33,7 @@ import { atualizarModeloDosPedidos } from './estoque/comando';
 import { acompanhaSaidas, aoAtualizar, aoEntrar, aoSair, carregarMembrosDeTodos } from './membros/eventos';
 import { aoRegistroDeAuditoria } from './protecao/antiraid';
 import { aoEditarMensagem, aoMensagemModeracao } from './protecao/moderacao';
+import { aoMensagemKiro } from './kiro/mencao';
 import { mandarAlteracoes } from './logs/alteracoes';
 import { COR_DO_LOG, registrarEvento } from './logs/registrar';
 import { carregarRegistro } from './registro/registro';
@@ -261,6 +262,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 			console.error('Erro ao conferir mensagem:', e);
 		}
 		await aoMensagemTickets(m);
+		await aoMensagemKiro(m);
 	});
 	// Ticket apagado na mão: sai da lista
 	ouvir(client, Events.ChannelDelete, 'ao tirar o ticket apagado', aoApagarCanalDosTickets);

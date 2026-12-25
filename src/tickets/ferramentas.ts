@@ -198,6 +198,7 @@ declararFerramentas(
 		emoji: 'cadeado',
 		categoria: 'alteracao',
 		nivel: 5,
+		noTicket: 'assunto',
 		parametros: [O_TICKET, { nome: 'motivo', oQue: 'o motivo, se a pessoa disser', max: 200 }],
 		parada: semTickets,
 		mudanca({ guild, member, lugar }, v) {

@@ -1,8 +1,8 @@
 import { icone } from '../emojis';
 import { lerHistorico } from '../historico/arquivo';
-import { nomeDoRegistro, semMarcacao } from '../historico/exportar';
-import { listaCurta, plural, segundos } from '../util/texto';
-import { botao, trecho } from '../util/ui';
+import { listaCurta, plural } from '../util/texto';
+import { botao } from '../util/ui';
+import { linhaDaAtividade, tipoDaAtividade } from './auditoria';
 import { ofertaPara } from './contexto';
 import { nomeDoKiro } from './dados';
 import { ID_KIB } from './ids';
@@ -86,13 +86,13 @@ declararFerramentas(
 			const semana = todos.filter((g) => Date.now() - g.em < 7 * DIA);
 			if (!semana.length) return { resposta: `Ninguém pediu nada a ${nomeDoKiro(guild.id)} nos últimos 7 dias.` };
 			const porTipo = new Map<string, number>();
-			for (const g of semana) porTipo.set(g.evento, (porTipo.get(g.evento) ?? 0) + 1);
-			const tipos = [...porTipo].sort((a, b) => b[1] - a[1]).map(([evento, n]) => `${nomeDoRegistro(evento).replace(/^.* › /, '')}: ${n}`);
+			for (const g of semana) porTipo.set(tipoDaAtividade(g), (porTipo.get(tipoDaAtividade(g)) ?? 0) + 1);
+			const tipos = [...porTipo].sort((a, b) => b[1] - a[1]).map(([tipo, n]) => `${tipo}: ${n}`);
 			const resposta = `${plural(semana.length, 'registro', 'registros')} nos últimos 7 dias: ${listaCurta(tipos, 6)}.`;
 			return {
 				resposta,
 				dados: resposta,
-				blocos: semana.slice(0, 8).map((g) => `**${nomeDoRegistro(g.evento).replace(/^.* › /, '')}** · <t:${segundos(g.em)}:R>\n-# ${trecho(semMarcacao(g.texto).split('\n').filter((l) => /(?:Responsável|Ferramenta|Resultado):/.test(l)).join(' · '), 260)}`),
+				blocos: semana.slice(0, 8).map(linhaDaAtividade),
 			};
 		},
 	},

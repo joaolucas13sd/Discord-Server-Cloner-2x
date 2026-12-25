@@ -12,6 +12,7 @@ import {
 import { listarAgendamentos, listarSorteios, obterBoasVindas, problemaAoSalvar } from '../armazenamento';
 import { icone } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
+import { resumoDoKiro } from '../kiro/painel';
 import { resumoLeiloes } from '../leilao/comando';
 import { resumoProdutos } from '../loja/produtos';
 import { resumoTickets } from '../tickets/comando';
@@ -62,6 +63,7 @@ export const DESTINOS = {
 	pontos: ['pontos'],
 	protecao: ['protecao'],
 	customizar: ['customizar'],
+	kiro: ['kiro'],
 	icones: null,
 	// Quem só cuida dos e-mails, das encomendas, dos pedidos ou dos prêmios entra direto no painel deles
 	configuracoes: ['configuracoes', 'emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'olho', 'solicitacoes', 'premios', 'premios_pagamentos'],
@@ -98,6 +100,7 @@ function resumo(guild: Guild): string[] {
 		`${icone('sacola')} **Produtos** · ${resumoProdutos(guild)}`,
 		`${icone('ticket')} **Tickets** · ${resumoTickets(guild)}`,
 		`${icone('moedas')} **Loja de Pontos** · ${resumoPontos(guild)}`,
+		`${icone('cerebro')} **Kiro** · ${resumoDoKiro(guild.id)}`,
 	];
 }
 
@@ -167,6 +170,7 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 				botao(ir('dm'), 'Enviar DM', { estilo: ButtonStyle.Primary, emoji: icone('email'), desativado: bloqueado('dm') }),
 			),
 			linha(
+				botao(ir('kiro'), 'Kiro', { estilo: ButtonStyle.Primary, emoji: icone('cerebro'), desativado: bloqueado('kiro') }),
 				botao(ir('customizar'), 'Customizar', { estilo: ButtonStyle.Primary, emoji: icone('customizar'), desativado: bloqueado('customizar') }),
 				botao(ir('configuracoes'), 'Configurações', { emoji: icone('configuracoes'), desativado: bloqueado('configuracoes') }),
 				botao(ir('protecao'), 'Proteção', { emoji: icone('escudo'), desativado: bloqueado('protecao') }),

@@ -19,6 +19,7 @@ import { painelPedidos } from '../pedidos/painel';
 import { painelDeEntrada } from '../premios/painel';
 import { painelProdutos } from '../loja/painel';
 import { funcoesLiberadas, painelSemPermissao, podeUsar } from '../permissoes';
+import { painelKiro } from '../kiro/painel';
 import { painelOlho } from '../olho/painel';
 import { painelPresentes } from '../presentes/painel';
 import { painelProtecao } from '../protecao/hub';
@@ -99,6 +100,8 @@ async function tratarPainel(i: Componente) {
 			return trocar(painelProtecao(i.guild));
 		case 'customizar':
 			return trocar(painelCustomizar(i.guild));
+		case 'kiro':
+			return trocar(painelKiro(i.member));
 		case 'icones':
 			return trocar(painelIcones({ voltar: true }));
 		case 'configuracoes':

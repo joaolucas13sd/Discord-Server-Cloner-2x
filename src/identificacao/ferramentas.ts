@@ -74,6 +74,7 @@ declararFerramentas(
 		emoji: 'pacote',
 		categoria: 'consulta',
 		nivel: 4,
+		noTicket: 'sempre',
 		pessoal: true,
 		parametros: [{ nome: 'busca', oQue: 'o produto ou o número, se a pessoa falar de um só', max: 80 }],
 		pistas: /\b(?:meus? pedidos?|minhas? (?:compras?|entregas?)|(?:o que )?(?:eu )?(?:ja )?comprei)\b/,

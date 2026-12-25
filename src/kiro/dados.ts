@@ -28,6 +28,9 @@ export const mudarKiro = (guildId: string, mudar: (c: ConfigKiro) => void, opcoe
 /** O Kiro atende neste servidor agora? (ligado, com a IA de atendimento ligada e com chave) */
 export const kiroLigado = (guildId: string): boolean => verKiro(guildId).ativo && verIa(guildId).ligada && iaConfigurada();
 
+/** Quem marca o bot fala com o Kiro? */
+export const atendeQuemMarca = (guildId: string): boolean => verKiro(guildId).marcado && kiroLigado(guildId);
+
 /** O nome que a equipe deu à IA; enquanto ela não deu nenhum, Kiro. */
 export function nomeDoKiro(guildId: string): string {
 	const { nome } = verIa(guildId);

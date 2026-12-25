@@ -13,12 +13,14 @@ import { TITULOS_DAS_INFORMACOES, textoPermanente, type TextoPermanente } from '
 /** O que a IA decidiu no ticket. */
 export interface DecisaoNoTicket {
 	/** buscar_codigo: usar a ferramenta de e-mail. O bot confere, procura e responde. */
-	acao: 'responder' | 'chamar_equipe' | 'buscar_codigo' | 'analisar_pedido';
+	acao: 'responder' | 'chamar_equipe' | 'buscar_codigo' | 'analisar_pedido' | 'usar_ferramenta';
 	mensagem: string;
 	/** Só em buscar_codigo: o que a IA entendeu da conversa (o bot confere os dois). */
 	codigo?: { email: string; servico: string };
 	/** Só em analisar_pedido: o bot confere a compra e os termos. */
 	pedido?: 'reembolso' | 'garantia';
+	/** Só em usar_ferramenta: o que a IA pediu ao Kiro, que confere tudo antes de usar. */
+	ferramenta?: { ferramenta: string; parametros: unknown; analisar: boolean };
 	motivo: 'nenhum' | 'pediu_humano' | 'nao_sabe' | 'precisa_da_equipe';
 }
 
@@ -40,17 +42,25 @@ const SCHEMA_TICKET = {
 } as const;
 
 /** O formato com as ferramentas que estão ligadas. */
-function formatoDoTicket(x: Pick<ContextoDoTicket, 'codigos' | 'pedidos'>) {
+function formatoDoTicket(x: Ligadas) {
 	const codigos = x.codigos.length > 0;
+	const kiro = x.ferramentas;
 	return {
 		...SCHEMA_TICKET,
 		properties: {
 			...SCHEMA_TICKET.properties,
-			acao: { type: 'string', enum: [...SCHEMA_TICKET.properties.acao.enum, ...(codigos ? ['buscar_codigo'] : []), ...(x.pedidos ? ['analisar_pedido'] : [])] },
+			acao: { type: 'string', enum: [...SCHEMA_TICKET.properties.acao.enum, ...(codigos ? ['buscar_codigo'] : []), ...(x.pedidos ? ['analisar_pedido'] : []), ...(kiro ? ['usar_ferramenta'] : [])] },
 			...(codigos ? { email: { type: 'string' }, servico: { type: 'string' } } : {}),
 			...(x.pedidos ? { pedido: { type: 'string', enum: ['nenhum', 'reembolso', 'garantia'] } } : {}),
+			...(kiro
+				? {
+						ferramenta: { type: 'string', enum: ['', ...kiro.ids] },
+						parametros: { type: 'array', items: { type: 'object', properties: { nome: { type: 'string' }, valor: { type: 'string' } }, required: ['nome', 'valor'], additionalProperties: false } },
+						analisar: { type: 'boolean' },
+					}
+				: {}),
 		},
-		required: [...SCHEMA_TICKET.required, ...(codigos ? ['email', 'servico'] : []), ...(x.pedidos ? ['pedido'] : [])],
+		required: [...SCHEMA_TICKET.required, ...(codigos ? ['email', 'servico'] : []), ...(x.pedidos ? ['pedido'] : []), ...(kiro ? ['ferramenta', 'parametros', 'analisar'] : [])],
 	};
 }
 
@@ -143,6 +153,17 @@ Você consegue pedir a análise de um reembolso ou de uma garantia: o bot acha a
 - Dúvida sobre a regra (prazo da garantia, como funciona o reembolso), sem um pedido: responda com os termos da loja.
 - Em analisar_pedido, a "mensagem" fica vazia. Em qualquer outra acao, "pedido" é "nenhum".`;
 
+/** As ferramentas do Kiro para o cliente, quando ele está ligado. */
+const REGRAS_DAS_FERRAMENTAS = (lista: string) => `
+
+# Ferramentas da loja (acao "usar_ferramenta")
+Você consegue consultar e fazer isto agora, para este cliente. Se uma delas resolve, o caso é seu, mesmo que a lista acima mande para a equipe:
+${lista}
+- Preencha "ferramenta" com o nome e "parametros" só com o que o cliente escreveu. A "mensagem" fica vazia: o bot confere, usa e mostra o resultado.
+- "analisar" é true só se for preciso ler o resultado para responder (comparar, explicar). Se o resultado já é a resposta, false.
+- Nunca diga o status, o estoque ou o preço de agora sem usar a ferramenta, e nunca diga que fez algo por conta própria. Se ela já respondeu isso na conversa, não use de novo.
+- Em qualquer outra acao, "ferramenta" é "", "parametros" é [] e "analisar" é false.`;
+
 const REGRAS_DA_DUVIDA = `
 
 # Canal de dúvidas
@@ -175,12 +196,12 @@ export function blocoDaEquipe(c: Readonly<ConfigIa>, ja: TextoPermanente): strin
 }
 
 /** As instruções, lidas do banco a cada pedido: nada aqui depende das mensagens do canal. */
-function sistema(guildId: string, servidor: string, modo: 'ticket' | 'duvida', { codigos, pedidos }: Pick<ContextoDoTicket, 'codigos' | 'pedidos'> = { codigos: [], pedidos: false }): ParteDoSistema[] {
+function sistema(guildId: string, servidor: string, modo: 'ticket' | 'duvida', { codigos, pedidos, ferramentas }: Ligadas = { codigos: [], pedidos: false, ferramentas: null }): ParteDoSistema[] {
 	const c = verIa(guildId);
 	const base = baseDoSite();
 	const permanente = textoPermanente(guildId, c);
 	return [
-		{ texto: REGRAS_GERAIS(c, nomeDaLoja(servidor)) + (modo === 'ticket' ? REGRAS_DO_TICKET + (codigos.length ? REGRAS_DO_CODIGO(codigos) : '') + (pedidos ? REGRAS_DOS_PEDIDOS : '') : respondeTodas(c) ? REGRAS_DE_TODAS : REGRAS_DA_DUVIDA) },
+		{ texto: REGRAS_GERAIS(c, nomeDaLoja(servidor)) + (modo === 'ticket' ? REGRAS_DO_TICKET + (codigos.length ? REGRAS_DO_CODIGO(codigos) : '') + (pedidos ? REGRAS_DOS_PEDIDOS : '') + (ferramentas ? REGRAS_DAS_FERRAMENTAS(ferramentas.texto) : '') : respondeTodas(c) ? REGRAS_DE_TODAS : REGRAS_DA_DUVIDA) },
 		{ texto: `<memoria_permanente>\nVocê é ${c.nome}.${permanente.texto ? `\n\n${permanente.texto}` : ''}\n</memoria_permanente>`, permanente: true },
 		{ texto: `<site>\n${base?.texto || '(o site da loja ainda não foi lido)'}\n</site>`, guardar: true },
 		{ texto: blocoDaEquipe(c, permanente), guardar: true },
@@ -203,9 +224,13 @@ export interface ContextoDoTicket {
 	codigos: { id: string; nome: string }[];
 	/** Ela pode pedir a análise de um reembolso ou de uma garantia. */
 	pedidos: boolean;
+	/** O que o Kiro pode fazer pelo cliente aqui (null = nada, ou ele está desligado). */
+	ferramentas: { ids: string[]; texto: string } | null;
 	/** Em que pé está a solicitação deste ticket (null = não há uma). */
 	solicitacao: string | null;
 }
+/** O que a IA pode usar neste ticket. */
+type Ligadas = Pick<ContextoDoTicket, 'codigos' | 'pedidos' | 'ferramentas'>;
 
 export interface FalaDoTicket {
 	/** cliente: quem abriu (ou alguém adicionado); atendimento: a IA ou a equipe. */
@@ -232,9 +257,11 @@ export async function decidirNoTicket(guildId: string, ctx: ContextoDoTicket, co
 	}));
 	if (falas[0]?.papel === 'user') falas[0] = { ...falas[0], texto: `${cabecalho}\n\n${falas[0].texto}` };
 	else falas.unshift({ papel: 'user', texto: cabecalho });
-	const r = await perguntarJson<Omit<Partial<DecisaoNoTicket>, 'pedido'> & { email?: unknown; servico?: unknown; pedido?: unknown }>({ sistema: sistema(guildId, ctx.servidor, 'ticket', ctx), falas, formato: formatoDoTicket(ctx), esforco: 'low', maxTokens: 4000 });
+	const r = await perguntarJson<Omit<Partial<DecisaoNoTicket>, 'pedido' | 'ferramenta'> & { email?: unknown; servico?: unknown; pedido?: unknown; ferramenta?: unknown; parametros?: unknown; analisar?: unknown }>({ sistema: sistema(guildId, ctx.servidor, 'ticket', ctx), falas, formato: formatoDoTicket(ctx), esforco: 'low', maxTokens: 4000 });
 	if (r.acao === 'buscar_codigo' && ctx.codigos.length) return { acao: 'buscar_codigo', mensagem: '', motivo: 'nenhum', codigo: { email: limpar(r.email, 200).toLowerCase(), servico: limpar(r.servico, 60) } };
 	if (r.acao === 'analisar_pedido' && ctx.pedidos) return { acao: 'analisar_pedido', mensagem: '', motivo: 'nenhum', pedido: r.pedido === 'garantia' ? 'garantia' : 'reembolso' };
+	// Só o que foi oferecido: a pessoa e a permissão, o Kiro confere na hora de usar
+	if (r.acao === 'usar_ferramenta' && typeof r.ferramenta === 'string' && ctx.ferramentas?.ids.includes(r.ferramenta)) return { acao: 'usar_ferramenta', mensagem: '', motivo: 'nenhum', ferramenta: { ferramenta: r.ferramenta, parametros: r.parametros, analisar: r.analisar === true } };
 	const acao = r.acao === 'chamar_equipe' ? 'chamar_equipe' : 'responder';
 	const motivos: DecisaoNoTicket['motivo'][] = ['nenhum', 'pediu_humano', 'nao_sabe', 'precisa_da_equipe'];
 	const motivo = motivos.includes(r.motivo as DecisaoNoTicket['motivo']) ? (r.motivo as DecisaoNoTicket['motivo']) : acao === 'chamar_equipe' ? 'nao_sabe' : 'nenhum';

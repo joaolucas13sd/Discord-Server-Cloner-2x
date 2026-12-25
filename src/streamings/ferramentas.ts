@@ -25,6 +25,7 @@ declararFerramentas(
 		emoji: 'calendario',
 		categoria: 'consulta',
 		nivel: 5,
+		noTicket: 'assunto',
 		pessoal: true,
 		pistas: /\bminhas? assinaturas?\b|\bquando (?:vence|acaba)\b/,
 		executar({ guild, member }) {

@@ -13,7 +13,7 @@ import { guardarArquivo, guardarNoHistorico, lerImportacao, salvarImportacao, te
  */
 
 /** Módulos com canais privados (dados de clientes, links, chaves): o que está neles não sai de lá. */
-const PRIVADOS = ['presentes', 'streamings', 'entregas', 'entregas_dm', 'premios', 'emails', 'pedidos', 'encomendas', 'restock', 'olho', 'clientes', 'identificacao'];
+const PRIVADOS = ['kiro', 'presentes', 'streamings', 'entregas', 'entregas_dm', 'premios', 'emails', 'pedidos', 'encomendas', 'restock', 'olho', 'clientes', 'identificacao'];
 const PAGINA = 100;
 const MAX_PAGINAS = 100;
 let ESPERA = 1500;

@@ -309,6 +309,8 @@ function siteGrande(): string {
 	banco.mudarConfig(g.id, (c: any) => {
 		c.cargoSuporte = cargoSuporte.id;
 	});
+	// Sem o Kiro, a IA de atendimento funciona como sempre: só conversa (com ele ligado, a conferência é a do Kiro)
+	require(`${SRC}/kiro/dados`).mudarKiro(g.id, (c: any) => void (c.ativo = false));
 	const d = () => dados.lerTickets(g.id);
 	const ia = () => iaDados.lerIa(g.id);
 	const abertoDe = (userId: string) => Object.values(d().abertos).find((t: any) => t.donoId === userId) as any;
@@ -522,17 +524,32 @@ function siteGrande(): string {
 	await escrever(c1, cliente, 'última dúvida');
 	await esperarIa();
 	ok(!d().abertos[c1.id].ia.ligada && /fora do ar|equipe/.test(textos(ultimaNoCanal(c1).p)), 'resposta cortada: a IA para e chama a equipe');
-	// Limite do dia: tenta de novo uma vez (pelo ticket) e chama a equipe
+	// Limite do dia do modelo escolhido: o próximo da chave responde na hora, e a IA continua no ticket
 	await clicar(g, 'botao', `tkt:abrir:${p1.id}:${o1.id}`, cliente2, { channelId: canalPainel.id });
 	const t2 = abertoDe(cliente2.id);
 	const c2 = canalDoTicket(t2);
 	antes = conversasGroq().length;
+	const modelosDesde = (n: number) => conversasGroq().slice(n).map((x) => x.corpo.model);
 	const porDia = () =>
 		erroGroq(429, 'Rate limit reached for model `openai/gpt-oss-120b` on requests per day (RPD): Limit 100, Used 100, Requested 1. Please try again in 1s.', 'rate_limit_exceeded', { 'retry-after': '1' });
-	filaGroq = [porDia(), porDia()];
+	filaGroq = [porDia(), decisaoGroq('responder', 'Respondi com o modelo reserva.')];
+	await escrever(c2, cliente2, 'boa tarde, tudo bem?');
+	await esperarIa(600);
+	igual(modelosDesde(antes), ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], 'limite do dia de um modelo: o próximo da chave responde');
+	ok(ultimaNoCanal(c2).p.content.startsWith('Respondi com o modelo reserva.') && d().abertos[c2.id].ia.ligada, 'limite do dia de um modelo: o cliente tem resposta e a IA continua');
+	// Enquanto o escolhido descansa, vai direto para o reserva
+	antes = conversasGroq().length;
+	filaGroq = [decisaoGroq('responder', 'De novo com o reserva.')];
+	await escrever(c2, cliente2, 'e agora?');
+	await esperarIa();
+	igual(modelosDesde(antes), ['openai/gpt-oss-20b'], 'limite do dia de um modelo: não pede de novo ao que descansa');
+	// O limite do dia de todos: não volta a um que já passou dele, tenta de novo uma vez (pelo ticket) e chama a equipe
+	groq._reiniciarGroq(fetchGroq);
+	antes = conversasGroq().length;
+	filaGroq = [porDia(), porDia(), porDia(), porDia()];
 	await escrever(c2, cliente2, 'boa tarde, preciso de ajuda');
 	await esperarIa(800);
-	igual(conversasGroq().length, antes + 2, 'limite do dia: não fica esperando, tenta de novo só uma vez');
+	igual(modelosDesde(antes), ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b'], 'limite do dia de todos: um pedido a cada modelo e, na segunda tentativa, um só');
 	ok(!d().abertos[c2.id].ia.ligada && d().abertos[c2.id].ia.parou?.tipo === 'erro', `limite do dia: chama a equipe (${d().abertos[c2.id].ia.parou?.tipo})`);
 	ok(avisosNoConsole.some((x) => x.includes('o plano grátis do Groq chegou no limite de hoje')), 'limite do dia: o motivo no console, em português');
 	// Chave recusada no meio do caminho

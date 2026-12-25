@@ -17,6 +17,7 @@ import { estado } from './estado';
 import { iniciarHistorico, pararHistorico } from './historico/importar';
 import { iniciarBase, pararBase } from './ia/conhecimento';
 import { iniciarGroq, pararGroq } from './ia/groq';
+import { iniciarKiro } from './kiro/canal';
 import { iniciarLeiloes, pararLeiloes } from './leilao/leiloeiro';
 import { iniciarAlteracoes, pararAlteracoes } from './logs/alteracoes';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
@@ -80,6 +81,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'O que a IA sabe do site', modulo: 'ia', iniciar: (c) => iniciarBase(c, () => iaEmUso(c)), parar: pararBase },
 	// A IA grátis (Groq): confere os modelos da chave ao ligar e a cada 12 horas
 	{ nome: 'IA (Groq)', modulo: 'ia', iniciar: iniciarGroq, parar: pararGroq },
+	{ nome: 'Kiro', modulo: 'kiro', iniciar: iniciarKiro },
 	// Lê os pedidos aprovados na Ereemby, retoma resgates e atualiza as lojas
 	{ nome: 'Kiro Points', modulo: 'pontos', iniciar: iniciarPontos, parar: pararPontos },
 	{ nome: 'E-mails e códigos', modulo: 'emails', iniciar: (c) => (iniciarEmails(c), retomarCodigosNaTela(c)), parar: () => (pararEmails(), pararCodigosNaTela()) },

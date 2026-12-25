@@ -66,6 +66,7 @@ declararFerramentas(
 		emoji: 'sacola',
 		categoria: 'consulta',
 		nivel: 5,
+		noTicket: 'sempre',
 		parametros: [
 			{ nome: 'busca', oQue: 'o nome do produto ou da categoria', max: 150 },
 			{ nome: 'estoque', oQue: 'só se a pessoa pedir', opcoes: ['com estoque', 'esgotados'] },
@@ -129,6 +130,7 @@ declararFerramentas(
 		emoji: 'desconto',
 		categoria: 'consulta',
 		nivel: 5,
+		noTicket: 'assunto',
 		parametros: [
 			{ nome: 'codigo', oQue: 'o código do cupom', obrigatorio: true, pergunta: 'Qual é o código do cupom?', max: 40 },
 			{ nome: 'produto', oQue: 'o produto em que a pessoa quer usar', max: 100 },
@@ -168,6 +170,7 @@ declararFerramentas(
 		emoji: 'notificar',
 		categoria: 'alteracao',
 		nivel: 5,
+		noTicket: 'assunto',
 		parametros: [
 			{ nome: 'produto', oQue: 'o produto', obrigatorio: true, pergunta: 'Qual produto você quer que eu acompanhe?', max: 100 },
 			{ nome: 'acao', oQue: 'avisar se a pessoa não pedir para cancelar', opcoes: ['avisar', 'cancelar'] },

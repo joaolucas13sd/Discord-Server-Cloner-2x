@@ -19,6 +19,7 @@ import { resumoDasEntregas } from '../posvenda/painel-entregas';
 import { resumoDoFeedback } from '../posvenda/painel-feedback';
 import { ID_RST } from '../restock/ids';
 import { resumoDoRestock } from '../restock/painel';
+import { falhasDasFerramentas } from '../kiro/registro';
 import { ID_ODD } from '../olho/ids';
 import { resumoDoOlho } from '../olho/painel';
 import { ID_PRS } from '../presentes/ids';
@@ -67,7 +68,7 @@ const MAX_TEXTO = 3300;
 
 
 const podeVer = (member: GuildMember, permissoes: Permissoes) => (m: ModuloDeclarado) => podeUsar(member, m.funcao, permissoes);
-const contarProblemas = (d: DiagnosticoDoModulo[]) => d.reduce((n, x) => n + x.problemas.length, 0) + (problemaAoSalvar() ? 1 : 0) + estado.servicosParados.length + falhasDoRegistro().length;
+const contarProblemas = (d: DiagnosticoDoModulo[]) => d.reduce((n, x) => n + x.problemas.length, 0) + (problemaAoSalvar() ? 1 : 0) + estado.servicosParados.length + falhasDoRegistro().length + falhasDasFerramentas().length;
 
 /** Quantos problemas dos módulos o Diagnóstico mostra a essa pessoa (os do bot inteiro já aparecem no painel principal). */
 export const problemasDosModulos = (member: GuildMember, permissoes: Permissoes) => diagnosticar(member.guild, podeVer(member, permissoes)).reduce((n, d) => n + d.problemas.length, 0);
@@ -184,6 +185,7 @@ function problemasDoBot(): string[] {
 	if (disco) linhas.push(`**Dados:** não consigo gravar desde <t:${Math.floor(disco.desde / 1000)}:t> (${escapeMarkdown(disco.motivo)}). Veja se o disco da hospedagem está cheio.`);
 	for (const s of estado.servicosParados) linhas.push(`**${s.nome}:** esse serviço não ligou (${trecho(s.motivo, 120)}). Me reinicie; se continuar, veja o log da hospedagem.`);
 	for (const f of falhasDoRegistro()) linhas.push(`**Módulo "${f.pasta}":** não carregou as configurações (${trecho(f.motivo, 120)}).`);
+	for (const f of falhasDasFerramentas()) linhas.push(`**Ferramentas de "${f.pasta}":** o Kiro não carregou (${trecho(f.motivo, 120)}).`);
 	return linhas;
 }
 

@@ -780,7 +780,8 @@ async function pedirAoGroq(p: PedidoDaIa, chave: string, modeloInicial: string, 
 		if (f.status === 429 && f.porDia && !comImagens) {
 			descansando.set(modelo, Date.now() + (f.esperar ?? 3600) * 1000);
 			const novo = modeloDeAgora();
-			if (novo !== modelo) {
+			// Se todos já chegaram no limite, voltar a um deles só gastaria mais um pedido
+			if (!descansa(novo)) {
 				console.warn(`O ${nomeDoModeloDoGroq(modelo)} chegou no limite do dia no Groq: a IA segue com o ${nomeDoModeloDoGroq(novo)}.`);
 				modelo = novo;
 				formato = formatoPara(p, modelo);

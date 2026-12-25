@@ -39,6 +39,17 @@ function regraDosCargos(guild: Guild): (cargo: Role) => Nivel {
 	};
 }
 
+/** Os cargos do servidor que valem mais que o de um membro, por nível (os de bots ficam de fora). */
+export function cargosPorNivel(guild: Guild): Map<Nivel, Role[]> {
+	const nivelDoCargo = regraDosCargos(guild);
+	const porNivel = new Map<Nivel, Role[]>();
+	for (const cargo of [...guild.roles.cache.values()].sort((a, b) => b.position - a.position)) {
+		const nivel = nivelDoCargo(cargo);
+		if (nivel < 5 && !cargo.managed) porNivel.set(nivel, [...(porNivel.get(nivel) ?? []), cargo]);
+	}
+	return porNivel;
+}
+
 /** A loja já confirmou uma compra desta pessoa (sem perguntar de novo). */
 const ehCliente = (guildId: string, id: string): boolean => {
 	const p = verPessoa(guildId, id);

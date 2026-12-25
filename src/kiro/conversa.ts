@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { ButtonStyle, ModalBuilder, type Message, type ModalSubmitInteraction, type RepliableInteraction } from 'discord.js';
+import { ButtonStyle, ModalBuilder, type GuildMember, type GuildTextBasedChannel, type Message, type MessageCreateOptions, type ModalSubmitInteraction, type RepliableInteraction } from 'discord.js';
 import { icone } from '../emojis';
-import type { FalaParaIa } from '../ia/provedor';
 import { dataISO, hojeNoFuso } from '../util/tempo';
 import { bom, emPartes, ruim } from '../util/texto';
 import { comTrava } from '../util/trava';
@@ -13,20 +12,21 @@ import { kiroLigado, nomeDoKiro } from './dados';
 import { cancelarPedido, confirmarPedido, type Saida } from './executar';
 import { ID_KIB } from './ids';
 import { anotarConversa, apagarPreferencia, esquecerPessoa, guardarPreferencia } from './memoria';
-import { painelDaConfirmacao, painelDaResposta, painelDoAndamento, partesDaMemoria, type Mensagem } from './mensagens';
+import { comMarca, painelDaConfirmacao, painelDaResposta, painelDoAndamento, partesDaMemoria, type Mensagem } from './mensagens';
 import { lugarDoCanal, nivelDe } from './niveis';
 import { acharFerramenta } from './registro';
-import type { Lugar } from './tipos';
+import type { Lugar, Resultado } from './tipos';
 
 /** A conversa no Discord: o /kiro, a menção num canal, os botões da resposta, as confirmações e o andamento. */
 
 // ---------- Quanto cada pessoa pode perguntar ----------
 
 /** Perguntas por dia de quem não é da equipe: uma pessoa só não gasta o limite de todos. */
-const POR_DIA = 40;
+const POR_DIA = 30;
 const perguntas = new Map<string, number>();
 let diaDasPerguntas = '';
-function passouDoDia(guildId: string, pessoaId: string): boolean {
+/** Conta mais uma pergunta da pessoa e devolve quantas ela já fez hoje. */
+function contarPergunta(guildId: string, pessoaId: string): number {
 	const hoje = dataISO(hojeNoFuso());
 	if (hoje !== diaDasPerguntas) {
 		diaDasPerguntas = hoje;
@@ -35,16 +35,35 @@ function passouDoDia(guildId: string, pessoaId: string): boolean {
 	const chave = `${guildId}:${pessoaId}`;
 	const n = (perguntas.get(chave) ?? 0) + 1;
 	perguntas.set(chave, n);
-	return n > POR_DIA;
+	return n;
 }
 
-/** Uma pergunta por vez de cada pessoa. */
-const perguntar = (p: PedidoAoKiro): Promise<RespostaDoKiro> =>
-	comTrava(`kiro:${p.guild.id}:${p.member.id}`, async () => {
-		if ((await nivelDe(p.client, p.member)) >= 4 && passouDoDia(p.guild.id, p.member.id))
-			return { acao: 'respondeu', texto: 'Você já usou as suas perguntas de hoje. Amanhã a gente continua, e a equipe segue atendendo nos tickets.', resultado: null, confirmar: null, privada: false, lembrar: null };
-		return pensar(p);
-	});
+const naFila = new Map<string, number>();
+const MAX_NA_FILA = 3;
+const semNada = { resultado: null, confirmar: null, privada: false, lembrar: null, semSaida: false } as const;
+
+/** Uma pergunta por vez de cada pessoa. `semLimite`: é o atendimento, que tem os limites dele (o ticket). */
+async function perguntar(p: PedidoAoKiro, semLimite = false): Promise<RespostaDoKiro> {
+	const chave = `kiro:${p.guild.id}:${p.member.id}`;
+	const esperando = naFila.get(chave) ?? 0;
+	// Muitas mensagens antes de eu responder a primeira: no canal, as que passam disso ficam sem resposta
+	if (!semLimite && esperando >= MAX_NA_FILA && p.lugar.audiencia !== 0) return { ...semNada, acao: 'ignorou', texto: '', nivel: 5 };
+	naFila.set(chave, esperando + 1);
+	try {
+		return await comTrava(chave, async () => {
+			const nivel = await nivelDe(p.client, p.member);
+			const n = semLimite || nivel <= 3 ? 0 : contarPergunta(p.guild.id, p.member.id);
+			if (n <= POR_DIA) return pensar(p);
+			// No canal, aviso uma vez só
+			if (p.lugar.audiencia !== 0 && n > POR_DIA + 1) return { ...semNada, acao: 'ignorou', texto: '', nivel };
+			return { ...semNada, acao: 'respondeu', texto: 'Você já usou as suas perguntas de hoje. Amanhã a gente continua, e a equipe segue atendendo nos tickets.', nivel };
+		});
+	} finally {
+		const resta = (naFila.get(chave) ?? 1) - 1;
+		if (resta > 0) naFila.set(chave, resta);
+		else naFila.delete(chave);
+	}
+}
 
 // ---------- O que só uma pessoa pode abrir ----------
 
@@ -87,57 +106,81 @@ function mostrador(mostrar: (m: Mensagem) => Promise<unknown>) {
 	};
 }
 
-// ---------- Numa mensagem do canal ----------
+// ---------- Num canal ----------
 
-export interface NaMensagem {
-	texto: string;
-	imagens?: string[];
-	historico?: FalaParaIa[];
-	podeIgnorar?: boolean;
-	/** O que escrever quando a IA não sabe ou não respondeu (muda de canal para canal). */
-	semResposta(r: RespostaDoKiro): string;
+export interface NoCanal {
+	member: GuildMember;
+	canal: GuildTextBasedChannel;
+	/** Como mandar a resposta: respondendo a mensagem da pessoa, ou no canal. */
+	enviar(m: MessageCreateOptions): Promise<Message>;
+}
+export interface Conversa extends Pick<PedidoAoKiro, 'texto' | 'imagens' | 'historico' | 'podeIgnorar' | 'decidido'> {
+	/** É o atendimento de um ticket, que tem os limites dele. */
+	semLimite?: boolean;
+	/** O que escrever quando o pedido ficou sem solução (muda de canal para canal). null = quem chamou resolve, e nada aparece. */
+	semResposta(r: RespostaDoKiro): string | null;
 }
 
-/** As respostas do Kiro de que ainda me lembro: responder uma delas é continuar a conversa. */
-const minhas = new Set<string>();
-export const ehRespostaDoKiro = (mensagemId: string) => minhas.has(mensagemId);
-function lembrarMensagem(id: string) {
-	minhas.add(id);
-	if (minhas.size > 500) minhas.delete(minhas.values().next().value!);
+/** As respostas do Kiro de que ainda me lembro e para quem foram: responder a sua é continuar a conversa. */
+const minhas = new Map<string, string>();
+export const ehRespostaPara = (mensagemId: string, pessoaId: string) => minhas.get(mensagemId) === pessoaId;
+function lembrarMensagem(id: string, pessoaId: string) {
+	minhas.set(id, pessoaId);
+	if (minhas.size > 500) minhas.delete(minhas.keys().next().value!);
 }
 
-/** Pensa e responde a mensagem. O que é particular fica atrás de um botão que só quem pediu abre. */
-export async function atenderMensagem(m: Message<true>, o: NaMensagem): Promise<RespostaDoKiro | null> {
-	if (!m.member) return null;
-	const { guildId } = m;
-	const mencoes = { parse: [] as never[], repliedUser: true };
-	void m.channel.sendTyping().catch(() => undefined);
+const MENCOES = { parse: [] as never[], repliedUser: true };
+/** O Discord mostra "digitando" por 10 segundos. */
+const ENTRE_DIGITANDO = 8000;
+
+/** Pensa e responde no canal. O que é particular fica atrás de um botão que só quem pediu abre. */
+export async function atenderNoCanal({ member, canal, enviar }: NoCanal, o: Conversa): Promise<{ r: RespostaDoKiro; enviada: Message | null }> {
+	const { guild } = member;
+	const digitar = () => void canal.sendTyping().catch(() => undefined);
+	digitar();
+	const digitando = setInterval(digitar, ENTRE_DIGITANDO);
 	let aviso: Message | null = null;
 	const andamento = mostrador(async (p) => {
-		if (aviso) await aviso.edit({ ...p, allowedMentions: mencoes });
-		else aviso = await m.reply({ ...p, flags: FLAGS_PAINEL, allowedMentions: mencoes });
+		if (aviso) await aviso.edit({ ...p, allowedMentions: MENCOES });
+		else aviso = await enviar({ ...p, flags: FLAGS_PAINEL, allowedMentions: MENCOES });
 	});
-	const r = await perguntar({ client: m.client, guild: m.guild, member: m.member, lugar: lugarDoCanal(m.channel), texto: o.texto, imagens: o.imagens, historico: o.historico, podeIgnorar: o.podeIgnorar, andamento: andamento.dizer });
+	let r: RespostaDoKiro;
+	try {
+		r = await perguntar({ client: guild.client, guild, member, lugar: lugarDoCanal(canal), texto: o.texto, imagens: o.imagens, historico: o.historico, podeIgnorar: o.podeIgnorar, decidido: o.decidido, andamento: andamento.dizer }, o.semLimite);
+	} finally {
+		clearInterval(digitando);
+	}
 	await andamento.acabou();
-	if (r.acao === 'ignorou') return r;
-	const escrito = r.acao === 'nao_sei' || r.acao === 'limite' || r.acao === 'falhou' ? o.semResposta(r) : r.texto;
+	const semSolucao = r.semSaida || r.acao === 'nao_sei' || r.acao === 'limite' || r.acao === 'falhou';
+	const escrito = r.acao === 'ignorou' ? null : semSolucao ? o.semResposta(r) : r.texto;
+	// O andamento é preenchido dentro da função acima, e o TypeScript não vê
+	const mostrado = aviso as Message | null;
+	if (escrito === null) {
+		await mostrado?.delete().catch(() => undefined);
+		return { r, enviada: null };
+	}
 	let corpo: Mensagem | null = null;
 	if (r.privada) {
 		const oQue = r.confirmar ? `${icone('cadeado')} Isso precisa da sua confirmação. Só você consegue abrir.` : `${icone('cadeado')} Preparei a sua resposta. Só você consegue abrir.`;
-		corpo = painel(container([texto(oQue), linha(botao(`${ID_KIB.ver}:${guardar(guildId, m.author.id, r, o.texto)}`, r.confirmar ? 'Revisar e confirmar' : 'Ver resposta', { estilo: ButtonStyle.Primary, emoji: icone('olho') }))]));
-	} else if (r.confirmar || r.resultado?.blocos?.length || r.resultado?.botoes?.length || r.resultado?.arquivo || r.lembrar) corpo = particular(guildId, m.author.id, { ...r, texto: escrito }, '', false);
-	else if (aviso) corpo = painel(texto(escrito));
+		corpo = painel(container([texto(oQue), linha(botao(`${ID_KIB.ver}:${guardar(guild.id, member.id, r, o.texto)}`, r.confirmar ? 'Revisar e confirmar' : 'Ver resposta', { estilo: ButtonStyle.Primary, emoji: icone('olho') }))]));
+	} else if (r.confirmar || r.resultado?.blocos?.length || r.resultado?.botoes?.length || r.resultado?.arquivo || r.lembrar) corpo = particular(guild.id, member.id, { ...r, texto: escrito }, '', false);
+	else if (mostrado) corpo = painel(texto(escrito));
 	try {
-		const enviada: Message = aviso
-			? await (aviso as Message).edit({ ...corpo!, allowedMentions: mencoes })
-			: corpo
-				? await m.reply({ ...corpo, flags: FLAGS_PAINEL, allowedMentions: mencoes })
-				: await m.reply({ content: escrito, allowedMentions: mencoes });
-		lembrarMensagem(enviada.id);
+		const enviada = mostrado
+			? await mostrado.edit({ ...comMarca(corpo!), allowedMentions: MENCOES })
+			: await enviar(corpo ? { ...comMarca(corpo), flags: FLAGS_PAINEL, allowedMentions: MENCOES } : { content: escrito, allowedMentions: MENCOES });
+		lembrarMensagem(enviada.id, member.id);
+		return { r, enviada };
 	} catch (e) {
-		console.warn('Kiro: não consegui responder a mensagem:', explicarErro(e));
+		console.warn('Kiro: não consegui responder no canal:', explicarErro(e));
+		return { r, enviada: null };
 	}
-	return r;
+}
+
+/** Pensa e responde a mensagem de alguém. */
+export async function atenderMensagem(m: Message<true>, o: Conversa): Promise<RespostaDoKiro | null> {
+	const member = m.member ?? (await m.guild.members.fetch(m.author.id).catch(() => null));
+	return member && (await atenderNoCanal({ member, canal: m.channel, enviar: (p) => m.reply(p) }, o)).r;
 }
 
 // ---------- Numa conversa que só a pessoa vê ----------
@@ -153,8 +196,7 @@ export async function atenderInteracao(i: ComResposta, pergunta: string, imagens
 	const lugar: Lugar = { tipo: 'comando', canalId: i.channelId ?? i.guildId, audiencia: 0 };
 	const r = await perguntar({ client: i.client, guild: i.guild, member: i.member, lugar, texto: pergunta, imagens, andamento: andamento.dizer });
 	await andamento.acabou();
-	const daEquipe = (await nivelDe(i.client, i.member)) <= 3;
-	if (r.acao === 'limite' || r.acao === 'falhou') r.texto = `${icone('aviso')} ${r.acao === 'limite' ? NO_LIMITE : SEM_IA}${daEquipe && r.texto ? `\n-# Para a equipe: ${r.texto}.` : ''}`;
+	if (r.acao === 'limite' || r.acao === 'falhou') r.texto = `${icone('aviso')} ${r.acao === 'limite' ? NO_LIMITE : SEM_IA}${r.nivel <= 3 && r.texto ? `\n-# Para a equipe: ${r.texto}.` : ''}`;
 	else if (r.acao === 'nao_sei' && !r.texto) r.texto = 'Não tenho essa informação. Se for sobre uma compra ou algo que só a equipe resolve, abra um ticket.';
 	await i.editReply({ ...particular(i.guildId, i.user.id, r, pergunta), flags: FLAGS_PAINEL });
 }
@@ -171,10 +213,10 @@ const dizer = (t: string) => ({ ...painel(container([texto(t)])), flags: FLAGS_P
 
 /** O que aconteceu depois da confirmação, dito como foi. */
 function depoisDeConfirmar(i: Interacao, s: Saida): Mensagem {
-	const falar = (t: string, r?: Partial<RespostaDoKiro>) => painelDaResposta(i.guildId, { acao: 'respondeu', texto: t, resultado: null, confirmar: null, privada: false, lembrar: null, ...r }, { pergunta: '', continuar: !!i.message?.flags.has('Ephemeral') });
+	const falar = (t: string, resultado: Resultado | null = null) => painelDaResposta(i.guildId, { texto: t, resultado, lembrar: null }, { pergunta: '', continuar: !!i.message?.flags.has('Ephemeral') });
 	switch (s.tipo) {
 		case 'feito':
-			return falar(s.resultado.resposta, { resultado: s.resultado });
+			return falar(s.resultado.resposta, s.resultado);
 		case 'confirmar':
 			return painelDaConfirmacao(s.pedido, s.ferramenta, ruim('algo mudou desde que você pediu. Confira de novo'));
 		case 'negado':
@@ -262,4 +304,5 @@ export function _esquecerConversas() {
 	guardadas.clear();
 	minhas.clear();
 	perguntas.clear();
+	naFila.clear();
 }

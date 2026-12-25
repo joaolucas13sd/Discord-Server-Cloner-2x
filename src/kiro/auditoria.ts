@@ -1,6 +1,10 @@
 import type { Guild, GuildMember } from 'discord.js';
+import type { Guardado } from '../historico/arquivo';
+import { nomeDoRegistro, semMarcacao } from '../historico/exportar';
 import { anonimizar } from '../ia/anonimizar';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
+import { segundos } from '../util/texto';
+import { trecho } from '../util/ui';
 import { formatarDuracao } from '../util/validacao';
 import type { FerramentaDeclarada } from './registro';
 import { NOME_DO_NIVEL, type Lugar, type Nivel, type Valores } from './tipos';
@@ -61,3 +65,11 @@ export function auditar(u: Uso) {
 		],
 	});
 }
+
+/** "Consulta", "Pedido negado"… */
+export const tipoDaAtividade = (g: Pick<Guardado, 'evento'>) => nomeDoRegistro(g.evento).replace(/^.* › /, '');
+/** Um registro guardado em duas linhas: o que foi e quando, e quem pediu o quê. */
+export const linhaDaAtividade = (g: Guardado) => {
+	const partes = semMarcacao(g.texto).split('\n').filter((l) => /(?:Responsável|Ferramenta|Resultado):/.test(l));
+	return `**${tipoDaAtividade(g)}** · <t:${segundos(g.em)}:R>\n-# ${trecho(partes.join(' · '), 260)}`;
+};
