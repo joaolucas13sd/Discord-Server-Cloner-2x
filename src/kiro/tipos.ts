@@ -36,13 +36,15 @@ export interface Parametro {
 	tipo?: 'texto' | 'numero' | 'pessoa';
 }
 
+/** O nível de quem pode menos entre todos que veem um lugar (0 = só a própria pessoa). */
+export type Audiencia = Nivel | 0;
+
 /** Onde a conversa acontece. */
 export interface Lugar {
 	/** comando: /kiro, só a pessoa vê. */
 	tipo: 'comando' | 'canal' | 'ticket';
 	canalId: string;
-	/** O nível de quem pode menos entre todos que veem o canal (0 = só a própria pessoa). */
-	audiencia: Nivel | 0;
+	audiencia: Audiencia;
 	/** No ticket: de quem ele é (sem isto, há mais alguém nele, além do dono e da equipe). */
 	donoDoTicket?: string;
 }
@@ -126,6 +128,9 @@ export interface Ferramenta {
 
 /** Algo que a pessoa pode entender e resolver ("não achei esse pedido"): o texto vai para ela como está. */
 export class ErroDaFerramenta extends Error {}
+
+/** Só no meio do caminho dá para ver que não é da conta da pessoa (o ticket de outro, um cargo acima do dela): conta como negado. */
+export class SemPermissao extends ErroDaFerramenta {}
 
 /** O que a pessoa disse não basta ("achei três com esse nome"): vira uma pergunta, e a resposta dela continua a tarefa. */
 export class FaltaSaber extends ErroDaFerramenta {

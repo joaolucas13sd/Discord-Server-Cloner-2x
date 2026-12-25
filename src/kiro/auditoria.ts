@@ -28,6 +28,8 @@ export interface Uso {
 	valores: Valores;
 	lugar: Lugar;
 	desfecho: Desfecho;
+	/** O nível e os cargos passaram na conferência. false numa falha: nem deu para conferir. */
+	autorizada: boolean;
 	resultado: string;
 	/** Como confirmou; null = consulta, não precisa. */
 	confirmacao: string | null;
@@ -37,11 +39,15 @@ export interface Uso {
 const ONDE: Record<Lugar['tipo'], string> = { comando: 'só para quem pediu', canal: 'no canal', ticket: 'no ticket' };
 const EVENTO: Record<FerramentaDeclarada['categoria'], string> = { consulta: 'kiro.consulta', alteracao: 'kiro.alteracao', critica: 'kiro.critica' };
 
-/** Os parâmetros sem dados de cliente nem segredos. Um ID do Discord vira a menção, para dar para achar a pessoa. */
-function parametros(f: FerramentaDeclarada | null, valores: Valores): string {
+/**
+ * Os parâmetros sem dados de cliente nem segredos. O ID de alguém daqui vira a menção, para dar para achar a pessoa: num
+ * pedido negado, é assim que se vê de quem tentaram ver os dados.
+ */
+function parametros(guild: Guild, f: FerramentaDeclarada | null, valores: Valores): string {
 	const partes = Object.entries(valores).map(([nome, v]) => {
 		const p = f?.parametros?.find((x) => x.nome === nome);
-		return `${nome}: ${p?.tipo === 'pessoa' && /^\d{17,20}$/.test(v) ? `<@${v}>` : p?.tipo === 'numero' ? escrito(v, 20) : escrito(anonimizar(v), 120)}`;
+		const id = /^(?:<@!?)?(\d{17,20})>?$/.exec(v)?.[1];
+		return `${escrito(nome, 40)}: ${id && (p?.tipo === 'pessoa' || guild.members.cache.has(id)) ? `<@${id}>` : p?.tipo === 'numero' ? escrito(v, 20) : escrito(anonimizar(v), 120)}`;
 	});
 	return partes.length ? partes.join(' · ') : 'nenhum';
 }
@@ -55,10 +61,10 @@ export function auditar(u: Uso) {
 		linhas: [
 			['Discord ID', `\`${u.pessoaId}\``],
 			['Nível identificado', u.nivel ? `${u.nivel} · ${NOME_DO_NIVEL[u.nivel]}${cargo && cargo.id !== u.guild.id ? ` (${escrito(cargo.name, 60)})` : ''}` : 'não está no servidor'],
-			['Ferramenta', u.ferramenta ? `${u.ferramenta.nome} (\`${u.ferramenta.id}\`)` : escrito(u.pedida, 60)],
-			['Parâmetros', parametros(u.ferramenta, u.valores)],
+			['Ferramenta', u.ferramenta ? `${u.ferramenta.nome} (\`${u.ferramenta.id}\`)` : escrito(anonimizar(u.pedida), 60) || '(sem nome)'],
+			['Parâmetros', parametros(u.guild, u.ferramenta, u.valores)],
 			['Onde', `${ONDE[u.lugar.tipo]} · <#${u.lugar.canalId}>`],
-			['Autorização', u.desfecho === 'negado' ? 'negada' : 'autorizada'],
+			['Autorização', u.desfecho === 'negado' ? 'negada' : u.autorizada ? 'autorizada' : 'não deu para conferir'],
 			['Confirmação', u.confirmacao ?? 'não precisa (consulta)'],
 			['Resultado', escrito(anonimizar(u.resultado), 600)],
 			['Levou', u.durou !== undefined && u.durou >= 1000 ? formatarDuracao(Math.round(u.durou / 1000)) : null],

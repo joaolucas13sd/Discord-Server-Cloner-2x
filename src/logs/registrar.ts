@@ -144,7 +144,8 @@ export function registraEvento(guild: Guild, eventoId: string): boolean {
 export async function registrarEvento(guild: Guild, eventoId: string, r: Registro = {}, opcoes: { teste?: boolean; codigo?: string } = {}): Promise<boolean> {
 	try {
 		const achado = acharEvento(eventoId);
-		if (achado && !opcoes.teste && !registraEvento(guild, eventoId)) return false;
+		// Desligado, só vai adiante o que precisa ficar no histórico de qualquer jeito
+		if (achado && !opcoes.teste && !achado.evento.sempreGuarda && !registraEvento(guild, eventoId)) return false;
 		const titulo = achado ? `${icone(achado.evento.emoji)} ${r.titulo ?? achado.evento.nome}` : '';
 		return await mandarAoLog(guild, eventoId, montar(guild, achado?.modulo.nome ?? '', titulo, r), opcoes);
 	} catch (e) {

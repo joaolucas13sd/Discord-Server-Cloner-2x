@@ -8,7 +8,7 @@ import { plural, quantoTempo, segundos } from '../util/texto';
 import { maiuscula, trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { automaticoLigado } from './config';
-import { MOTIVOS, versaoAtual, versoesDe } from './dados';
+import { MOTIVOS, versaoAtual, versoesDe, versoesEstragadas } from './dados';
 import { lerRelatorios } from './diario';
 import { fazendoBackup, perdaDesdeOUltimo } from './fazer';
 import { servidoresDoHistorico } from './identidade';
@@ -40,7 +40,9 @@ declararFerramentas(
 			const restauracao = lerRelatorios(guild.id)[0];
 			const mudaram = versoes.filter((x) => x.mudancas.length).slice(0, 4);
 			const resposta = !v
-				? 'Este servidor ainda não tem nenhum backup que abra.'
+				? versoesEstragadas(guild.id).length
+					? 'Nenhum dos backups deste servidor abre. Faça um novo agora.'
+					: 'Este servidor ainda não tem nenhum backup.'
 				: `O último backup é de ${quantoTempo(Date.now() - v.em)} atrás e está inteiro. ${automatico ? 'O automático está ligado' : 'O automático está desligado'}${problemas.length ? `, e ${plural(problemas.length, 'ponto precisa', 'pontos precisam')} de atenção` : ''}.`;
 			const guardado = v && `${plural(v.resumo.categorias, 'categoria', 'categorias')}, ${plural(v.resumo.canais - v.resumo.categorias, 'canal', 'canais')}, ${plural(v.resumo.cargos, 'cargo', 'cargos')}, ${plural(v.resumo.feedbacks, 'feedback', 'feedbacks')} e ${plural(v.resumo.logs, 'tipo de registro', 'tipos de registro')}`;
 			return {
@@ -48,7 +50,7 @@ declararFerramentas(
 				dados: [
 					resposta,
 					...(v ? [`Versão ${v.n} (${MOTIVOS[v.motivo]}), de ${escreverData(v.em, 'dataEHora')}. Guarda ${guardado}. ${plural(versoes.length, 'versão guardada', 'versões guardadas')}.`] : []),
-					automatico ? `Próximo automático: ${escreverData(proximoBackup(guild.id), 'dataEHora')}.` : 'Automático desligado: liga em /backup configurar.',
+					automatico ? `Próximo automático: ${escreverData(proximoBackup(guild.id), 'dataEHora')}.` : 'Automático desligado: ele é ligado em /backup configurar.',
 					...problemas.map((p) => `Problema: ${semMarcacao(p)}`),
 					...mudaram.map((x) => `Mudanças vistas em ${escreverData(x.em, 'dataEHora')}: ${x.mudancas.slice(0, 5).map(semMarcacao).join('; ')}`),
 					ONDE_RESTAURA,

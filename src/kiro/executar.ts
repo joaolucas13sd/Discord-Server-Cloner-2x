@@ -4,14 +4,14 @@ import { comoAutor } from '../logs/autor';
 import { ErroDaLoja } from '../loja/ereemby';
 import { ErroDosPedidos } from '../pedidos/api';
 import { emArea } from '../util/acompanhar';
-import { naoExiste } from '../util/membros';
+import { buscarMembro, naoExiste } from '../util/membros';
 import { formatarDuracao } from '../util/validacao';
 import { auditar, type Desfecho } from './auditoria';
-import { gastarPedido, guardarPedido, palavraCerta, type Pedido } from './confirmar';
+import { acharPedido, gastarPedido, guardarPedido, palavraCerta, type Pedido } from './confirmar';
 import { MODULO_KIRO } from './dados';
-import { autorizar, nivelDe } from './niveis';
+import { autorizar, comoOsModulosVeem, nivelDe } from './niveis';
 import { acharFerramenta, type FerramentaDeclarada } from './registro';
-import { ErroDaFerramenta, FaltaSaber, type Lugar, type Nivel, type Parametro, type Resultado, type Valores } from './tipos';
+import { ErroDaFerramenta, FaltaSaber, SemPermissao, type Lugar, type Nivel, type Parametro, type Resultado, type Valores } from './tipos';
 
 /**
  * O único caminho até uma ferramenta. Cada execução confere de novo, no Discord, quem é a pessoa e o que ela pode; valida
@@ -34,7 +34,7 @@ export type Saida =
 	/** `mudou`: o que ia mudar já não é mais igual, e a pessoa precisa ver de novo. */
 	| { tipo: 'confirmar'; ferramenta: FerramentaDeclarada; pedido: Pedido; mudou: boolean }
 	| { tipo: 'palavra_errada' }
-	| { tipo: 'falha'; motivo: string };
+	| { tipo: 'falha'; motivo: string; ferramenta?: FerramentaDeclarada };
 
 const PRAZO = 25;
 const MAX_VALOR = 200;
@@ -72,10 +72,10 @@ async function noPrazo<T>(fazer: Promise<T> | T, segundos: number): Promise<T> {
 }
 
 /** O motivo para a pessoa. O que é erro do código vai para o console (e para o Olho de Deus), sem detalhes na conversa. */
-function porQueFalhou(e: unknown, f: FerramentaDeclarada): string {
+function porQueFalhou(e: unknown, f: FerramentaDeclarada | undefined): string {
 	if (e instanceof ErroDaFerramenta || e instanceof ErroDoSite || e instanceof ErroDaLoja || e instanceof ErroDosPedidos) return e.message;
-	if (e instanceof PassouDoPrazo) return f.categoria === 'consulta' ? `a consulta ${e.message}` : `a ação ${e.message}. Ela pode ter sido feita: confira antes de pedir de novo`;
-	console.error(`Kiro: a ferramenta "${f.id}" falhou:`, e);
+	if (e instanceof PassouDoPrazo) return f?.categoria === 'consulta' ? `a consulta ${e.message}` : `a ação ${e.message}. Ela pode ter sido feita: confira antes de pedir de novo`;
+	console.error(`Kiro: a ferramenta "${f?.id ?? 'desconhecida'}" falhou:`, e);
 	return 'houve um erro por dentro do bot, e a equipe técnica foi avisada no registro';
 }
 
@@ -138,18 +138,18 @@ async function executarAgora(c: Chamada, id: string, brutos: Readonly<Record<str
 	const f = acharFerramenta(id);
 	let member: GuildMember | null = null;
 	let nivel: Nivel | null = null;
+	let autorizada = false;
 	let valores: Valores = Object.fromEntries(Object.entries(brutos).filter((x): x is [string, string] => typeof x[1] === 'string').map(([k, v]) => [k.slice(0, 40), v.slice(0, MAX_VALOR)]));
 	const registrar = (desfecho: Desfecho, resultado: string) =>
-		auditar({ guild: c.guild, pessoaId: c.pessoaId, member, nivel, ferramenta: f ?? null, pedida: id, valores, lugar: c.lugar, desfecho, resultado, confirmacao: confirmado?.como ?? (f && f.categoria !== 'consulta' ? 'ainda não' : null), durou: Date.now() - inicio });
+		auditar({ guild: c.guild, pessoaId: c.pessoaId, member, nivel, ferramenta: f ?? null, pedida: id, valores, lugar: c.lugar, desfecho, autorizada, resultado, confirmacao: confirmado?.como ?? (f && f.categoria !== 'consulta' ? 'ainda não' : null), durou: Date.now() - inicio });
 	const negar = (motivo: string): Saida => {
 		registrar('negado', motivo);
 		return { tipo: 'negado', motivo };
 	};
 	const falhar = (motivo: string): Saida => {
 		registrar('falha', motivo);
-		return { tipo: 'falha', motivo };
+		return { tipo: 'falha', motivo, ferramenta: f };
 	};
-	if (!f) return falhar('não tenho uma ferramenta para isso');
 	try {
 		// Buscada de novo no Discord, e não na memória: um cargo tirado agora já não vale
 		member = await c.guild.members.fetch({ user: c.pessoaId, force: true });
@@ -159,16 +159,18 @@ async function executarAgora(c: Chamada, id: string, brutos: Readonly<Record<str
 	}
 	try {
 		nivel = await nivelDe(c.client, member);
+		if (!f) return falhar('não tenho uma ferramenta para isso');
 		const decisao = await autorizar(f, { guild: c.guild, member, nivel });
 		nivel = decisao.nivel;
 		if (!decisao.pode) return negar(decisao.motivo);
+		autorizada = true;
 		if (!confirmado && rapidoDemais(c.pessoaId)) return negar('foram muitos pedidos em um minuto. Espere um pouco e tente de novo');
 		const parada = f.parada?.(c.guild);
 		if (parada) return falhar(parada);
 		const lidos = await lerValores(c.guild, f, brutos);
 		if ('motivo' in lidos) return { tipo: 'falta', ferramenta: f, ...lidos, valores };
 		valores = lidos.valores;
-		const quem = { client: c.client, guild: c.guild, member, nivel, lugar: c.lugar, andamento: c.andamento ?? (() => undefined) };
+		const quem = { client: c.client, guild: c.guild, member: comoOsModulosVeem(member, nivel), nivel, lugar: c.lugar, andamento: c.andamento ?? (() => undefined) };
 		const recusa = await f.recusa?.(quem, valores);
 		if (recusa) return negar(recusa);
 		if (f.mudanca) {
@@ -184,8 +186,9 @@ async function executarAgora(c: Chamada, id: string, brutos: Readonly<Record<str
 		registrar('feito', resultado.registro ?? resultado.resposta);
 		return { tipo: 'feito', ferramenta: f, resultado };
 	} catch (e) {
-		const parametro = e instanceof FaltaSaber && f.parametros?.find((p) => p.nome === e.parametro);
-		if (parametro) return { tipo: 'falta', ferramenta: f, parametro, motivo: (e as Error).message, valores };
+		if (e instanceof SemPermissao) return negar(e.message);
+		const parametro = e instanceof FaltaSaber && f?.parametros?.find((p) => p.nome === e.parametro);
+		if (f && parametro) return { tipo: 'falta', ferramenta: f, parametro, motivo: (e as Error).message, valores };
 		return falhar(porQueFalhou(e, f));
 	}
 }
@@ -197,18 +200,29 @@ const rodar = (c: Chamada, id: string, brutos: Readonly<Record<string, unknown>>
 /** A IA (ou um botão) pede uma ferramenta. O que muda algo volta como `confirmar`, sem ter feito nada. */
 export const usarFerramenta = (c: Chamada, id: string, brutos: Readonly<Record<string, unknown>>): Promise<Saida> => rodar(c, id, brutos);
 
+/** Acabou sem a confirmação: nada mudou, e isso também fica registrado. */
+async function semConfirmar(c: Chamada, p: Pedido, resultado: string) {
+	const member = await buscarMembro(c.guild, c.pessoaId).catch(() => null);
+	auditar({ guild: c.guild, pessoaId: c.pessoaId, member, nivel: member && (await nivelDe(c.client, member)), ferramenta: acharFerramenta(p.ferramenta) ?? null, pedida: p.ferramenta, valores: p.valores, lugar: p.lugar, desfecho: 'cancelado', autorizada: true, resultado, confirmacao: 'não' });
+}
+
 /** A pessoa confirmou. Nas ações críticas, `palavra` é o que ela digitou. */
 export async function confirmarPedido(c: Chamada, p: Pedido, palavra?: string): Promise<Saida> {
+	const naoVale: Saida = { tipo: 'falha', motivo: 'essa confirmação já foi usada ou venceu. Peça de novo' };
 	const critica = acharFerramenta(p.ferramenta)?.categoria === 'critica';
-	if (critica && !palavraCerta(p, palavra ?? '')) return { tipo: 'palavra_errada' };
-	if (p.pessoaId !== c.pessoaId || p.guildId !== c.guild.id || !gastarPedido(p)) return { tipo: 'falha', motivo: 'essa confirmação já foi usada ou venceu. Peça de novo' };
+	// Antes de contar um erro: a palavra errada de outra pessoa não gasta as tentativas de quem pediu
+	if (typeof acharPedido(p.id, c.guild.id, c.pessoaId) === 'string') return naoVale;
+	if (critica && !palavraCerta(p, palavra ?? '')) {
+		if (typeof acharPedido(p.id, c.guild.id, c.pessoaId) === 'string') await semConfirmar(c, p, 'errou a palavra vezes demais: nada mudou');
+		return { tipo: 'palavra_errada' };
+	}
+	if (!gastarPedido(p)) return naoVale;
 	return rodar(c, p.ferramenta, p.valores, { pedido: p, como: critica ? 'sim, com a palavra digitada' : 'sim, no botão' });
 }
 
 /** A pessoa desistiu. */
-export async function cancelarPedido(c: Chamada, p: Pedido, member: GuildMember) {
-	if (!gastarPedido(p)) return;
-	auditar({ guild: c.guild, pessoaId: c.pessoaId, member, nivel: await nivelDe(c.client, member), ferramenta: acharFerramenta(p.ferramenta) ?? null, pedida: p.ferramenta, valores: p.valores, lugar: p.lugar, desfecho: 'cancelado', resultado: 'a pessoa cancelou: nada mudou', confirmacao: 'não' });
+export async function cancelarPedido(c: Chamada, p: Pedido) {
+	if (gastarPedido(p)) await semConfirmar(c, p, 'a pessoa cancelou: nada mudou');
 }
 
 export function _esquecerUsos() {

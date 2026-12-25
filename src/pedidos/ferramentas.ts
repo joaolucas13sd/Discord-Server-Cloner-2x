@@ -5,7 +5,7 @@ import { verEncomendas } from '../encomendas/dados';
 import { podeConsultar } from '../identificacao/dados';
 import { carregarCompra, daEreemby, nomeDoPagamento, preco } from '../identificacao/pedido';
 import { declararFerramentas } from '../kiro/registro';
-import { ErroDaFerramenta, FaltaSaber, type Resultado } from '../kiro/tipos';
+import { ErroDaFerramenta, FaltaSaber, SemPermissao, type Resultado } from '../kiro/tipos';
 import { escrito } from '../logs/registrar';
 import { lojaConfigurada } from '../loja/ereemby';
 import { escreverData } from '../util/tempo';
@@ -39,7 +39,7 @@ async function oPedido(c: ConexaoDaLoja, member: GuildMember, escritoAssim: stri
 	const p = await daLoja(c, numero);
 	if (!p) throw new ErroDaFerramenta(`não achei o pedido **${trecho(numero, 60)}** no site`);
 	// A categoria vem da loja: o número sozinho não basta para dizer quem pode ver
-	if (!podeVer(member, p.categoria)) throw new ErroDaFerramenta(SEM_O_CARGO);
+	if (!podeVer(member, p.categoria)) throw new SemPermissao(SEM_O_CARGO);
 	return p;
 }
 
@@ -122,7 +122,7 @@ declararFerramentas(
 			const numero = lerNumero(escritoAssim);
 			const c = conexao(guild);
 			if (daEreemby(numero) && !(c && (await daLoja(c, numero).catch(() => null)))) {
-				if (!podeConsultar(member, undefined)) throw new ErroDaFerramenta('você não tem um cargo que consulta as compras da loja');
+				if (!podeConsultar(member, undefined)) throw new SemPermissao('você não tem um cargo que consulta as compras da loja');
 				if (!lojaConfigurada()) throw new ErroDaFerramenta('a loja não está conectada ao bot agora');
 				return daCompra(guild, numero);
 			}
@@ -162,7 +162,7 @@ declararFerramentas(
 			const p = await oPedido(conexao(guild)!, member, numero);
 			const nome = `**#${p.numero}** (${trecho(produtoDe(p), 80)})`;
 			const para = destino(p, status);
-			if (!podeMexer(member, p.categoria, lugar.canalId)) throw new ErroDaFerramenta(SEM_O_CARGO);
+			if (!podeMexer(member, p.categoria, lugar.canalId)) throw new SemPermissao(SEM_O_CARGO);
 			if (premiosCuidam(p.categoria)) throw new ErroDaFerramenta('o módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá');
 			const possiveis = proximosStatus(p);
 			if (p.status === para) throw new ErroDaFerramenta(`o pedido ${nome} já está em ${ondeEsta(p.statusTexto)}`);

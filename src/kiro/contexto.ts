@@ -10,6 +10,7 @@ import { escreverData } from '../util/tempo';
 import { encurtar } from '../util/ui';
 import { nomeDoKiro } from './dados';
 import type { Memoria } from './memoria';
+import { comoOsModulosVeem } from './niveis';
 import { ferramentasDeclaradas, estaDesligada, type FerramentaDeclarada } from './registro';
 import { NOME_DO_NIVEL, type Lugar, type Nivel } from './tipos';
 
@@ -77,7 +78,7 @@ export function ofertaPara(guild: Guild, member: GuildMember, nivel: Nivel): Ofe
 	for (const f of ferramentasDeclaradas()) {
 		// Quem ainda não aparece como cliente pode ser um: a loja responde na hora
 		const alcanca = nivel <= f.nivel || (f.pessoal && f.nivel === 4 && nivel === 5);
-		const pode = alcanca && (!f.funcao || podeUsar(member, f.funcao)) && !estaDesligada(guild.id, f.id) && !f.parada?.(guild);
+		const pode = alcanca && (!f.funcao || podeUsar(comoOsModulosVeem(member, nivel), f.funcao)) && !estaDesligada(guild.id, f.id) && !f.parada?.(guild);
 		(pode ? oferta.pode : oferta.restritas).push(f);
 	}
 	return oferta;

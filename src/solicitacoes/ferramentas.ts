@@ -210,8 +210,9 @@ declararFerramentas(
 		},
 		async executar({ guild, member }, { solicitacao, decisao, motivo }) {
 			const c = oCaso(guild, solicitacao);
-			if (!(await concluir(guild, c.numero, member.id, decisao === 'recusar' ? motivo : null))) throw new ErroDaFerramenta('essa solicitação já tinha terminado');
-			return { resposta: `Solicitação #${c.numero} ${decisao === 'concluir' ? 'concluída' : 'recusada'}. Avisei o cliente.`, registro: `solicitação #${c.numero}: ${decisao}` };
+			const aviso = await concluir(guild, c.numero, member.id, decisao === 'recusar' ? motivo : null);
+			if (!aviso) throw new ErroDaFerramenta('essa solicitação já tinha terminado');
+			return { resposta: `Solicitação #${c.numero} ${decisao === 'concluir' ? 'concluída' : 'recusada'}. ${aviso}`, registro: `solicitação #${c.numero}: ${decisao}` };
 		},
 	},
 );

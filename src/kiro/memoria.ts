@@ -3,12 +3,12 @@ import { mudarModulo, verModulo } from '../armazenamento';
 import { anonimizar } from '../ia/anonimizar';
 import type { FalaParaIa } from '../ia/provedor';
 import { cifrar, decifrar } from '../util/cofre';
-import type { Lugar, Valores } from './tipos';
+import type { Audiencia, Lugar, Valores } from './tipos';
 
 /**
  * O que o Kiro lembra de cada pessoa: as últimas falas com ela, a tarefa que ficou pela metade e as preferências que ela
  * mandou guardar. Fica separado por pessoa e cifrado, sem e-mail, telefone, chave nem código, e nunca entra na conversa de
- * outra. O que só ela podia ver não volta num canal com mais gente.
+ * outra. O que foi dito num lugar fechado não volta num lugar mais aberto.
  */
 
 export const MODULO_MEMORIA_DO_KIRO = 'kiro_memoria';
@@ -26,8 +26,8 @@ interface Fala {
 	de: 'pessoa' | 'kiro';
 	t: string;
 	em: number;
-	/** Só ela podia ver. */
-	so?: true;
+	/** Quem via o lugar em que foi dita. */
+	viu: Audiencia;
 }
 export interface Preferencia {
 	id: string;
@@ -39,6 +39,8 @@ export interface Tarefa {
 	valores: Valores;
 	/** O parâmetro que faltou. */
 	falta: string;
+	/** Quem via o lugar em que ela começou. */
+	viu: Audiencia;
 	em: number;
 }
 export interface Memoria {
@@ -82,31 +84,39 @@ function mudar(guildId: string, pessoaId: string, como: (m: Memoria) => void) {
 	);
 }
 
+const MARCACAO = /(<(?:@[!&]?|#)\d{17,20}>)/;
+/** Sem dados pessoais nem segredos. De quem e de que canal se fala fica: sem isso, "e a garantia dele?" não teria resposta. */
+const semDados = (t: string) => t.split(MARCACAO).map((parte, k) => (k % 2 ? parte : anonimizar(parte))).join('');
 const limpa = (t: string) => {
-	const x = anonimizar(t).trim();
+	const x = semDados(t).trim();
 	return x.length > MAX_FALA ? `${x.slice(0, MAX_FALA - 1)}…` : x;
 };
 
-/** Anota a pergunta e a resposta. `so`: a resposta só apareceu para a pessoa. */
-export function anotarConversa(guildId: string, pessoaId: string, disse: string, respondi: string, so: boolean) {
+/** Anota a pergunta e a resposta. `viu`: quem podia ver as duas. */
+export function anotarConversa(guildId: string, pessoaId: string, disse: string, respondi: string, viu: Audiencia) {
 	mudar(guildId, pessoaId, (m) => {
 		const em = Date.now();
-		const extra = so ? { so: true as const } : {};
-		m.falas = [...m.falas, { de: 'pessoa' as const, t: limpa(disse) || '(sem texto)', em, ...extra }, { de: 'kiro' as const, t: limpa(respondi) || '(sem texto)', em, ...extra }].slice(-MAX_FALAS);
+		m.falas = [...m.falas, { de: 'pessoa' as const, t: limpa(disse) || '(sem texto)', em, viu }, { de: 'kiro' as const, t: limpa(respondi) || '(sem texto)', em, viu }].slice(-MAX_FALAS);
 	});
 }
 
-/** O que a pessoa e o Kiro já disseram, para a IA continuar de onde parou. Num canal com mais gente, sem o que era só dela. */
-export function conversaCom(guildId: string, pessoaId: string, lugar: Lugar): FalaParaIa[] {
-	const aSos = lugar.audiencia === 0;
-	return lerMemoriaDe(guildId, pessoaId)
-		.falas.filter((f) => aSos || !f.so)
-		.map((f) => ({ papel: f.de === 'pessoa' ? 'user' : 'assistant', texto: f.t }));
+/**
+ * O que dá para usar neste lugar: só o que foi dito onde entrava tanta gente quanto aqui, ou mais. A tarefa que começou num
+ * lugar mais fechado continua, mas sem os dados que a pessoa deu lá.
+ */
+export function lembrarAqui(guildId: string, pessoaId: string, lugar: Lugar): Memoria {
+	const m = lerMemoriaDe(guildId, pessoaId);
+	const cabe = (x: { viu: Audiencia }) => x.viu >= lugar.audiencia;
+	return { ...m, falas: m.falas.filter(cabe), tarefa: m.tarefa && !cabe(m.tarefa) ? { ...m.tarefa, valores: {} } : m.tarefa };
 }
+/** Para a IA continuar de onde parou. */
+export const emFalas = (m: Memoria): FalaParaIa[] => m.falas.map((f) => ({ papel: f.de === 'pessoa' ? 'user' : 'assistant', texto: f.t }));
 
+/** Um Discord ID sozinho também diz de quem se fala: não é um telefone nem um cartão. */
+const serveParaATarefa = (v: string) => /^\d{17,20}$/.test(v) || semDados(v) === v;
 export const guardarTarefa = (guildId: string, pessoaId: string, t: Omit<Tarefa, 'em'> | null) => {
 	if (!t && !lerMemoriaDe(guildId, pessoaId).tarefa) return;
-	mudar(guildId, pessoaId, (m) => void (m.tarefa = t && { ...t, valores: Object.fromEntries(Object.entries(t.valores).map(([k, v]) => [k, anonimizar(v) === v ? v : ''])), em: Date.now() }));
+	mudar(guildId, pessoaId, (m) => void (m.tarefa = t && { ...t, valores: Object.fromEntries(Object.entries(t.valores).filter(([, v]) => serveParaATarefa(v))), em: Date.now() }));
 };
 
 /** Dados pessoais e segredos nunca viram preferência, nem com a pessoa pedindo. */

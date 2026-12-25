@@ -13,7 +13,7 @@ import { cancelarPedido, confirmarPedido, type Saida } from './executar';
 import { ID_KIB } from './ids';
 import { anotarConversa, apagarPreferencia, esquecerPessoa, guardarPreferencia } from './memoria';
 import { comMarca, painelDaConfirmacao, painelDaResposta, painelDoAndamento, partesDaMemoria, type Mensagem } from './mensagens';
-import { lugarDoCanal, nivelDe } from './niveis';
+import { apareceAqui, lugarDoCanal, nivelDe, quemViu } from './niveis';
 import { acharFerramenta } from './registro';
 import type { Lugar, Resultado } from './tipos';
 
@@ -241,7 +241,7 @@ async function confirmar(i: Interacao, p: Pedido, palavra?: string) {
 	const ainda = s.tipo === 'palavra_errada' ? acharPedido(p.id, i.guildId, i.user.id) : null;
 	const f = acharFerramenta(p.ferramenta);
 	const tela = ainda && typeof ainda !== 'string' && f ? painelDaConfirmacao(ainda, f, ruim('a palavra não era essa. Nada mudou')) : depoisDeConfirmar(i, s);
-	if (s.tipo !== 'palavra_errada' && s.tipo !== 'confirmar') anotarConversa(i.guildId, i.user.id, `(confirmei: ${titulo})`, s.tipo === 'feito' ? s.resultado.resposta : `não deu certo: ${s.motivo}`, p.lugar.audiencia !== 0);
+	if (s.tipo !== 'palavra_errada' && s.tipo !== 'confirmar') anotarConversa(i.guildId, i.user.id, `(confirmei: ${titulo})`, s.tipo === 'feito' ? s.resultado.resposta : `não deu certo: ${s.motivo}`, quemViu(p.lugar, !f || !apareceAqui(f, p.lugar, i.user.id)));
 	await i.editReply({ ...tela, flags: FLAGS_PAINEL });
 }
 
@@ -281,7 +281,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 		const p = acharPedido(id, i.guildId, i.user.id);
 		if (p === 'de_outra_pessoa' || p === 'venceu') await i.reply(dizer(p === 'venceu' ? ruim('esta confirmação já foi usada ou venceu, e nada mudou. Peça de novo') : `${icone('cadeado')} Só quem pediu pode confirmar.`));
 		else if (chave === ID_KIB.nao) {
-			await cancelarPedido({ client: i.client, guild: i.guild, pessoaId: i.user.id, lugar: p.lugar }, p, i.member);
+			await cancelarPedido({ client: i.client, guild: i.guild, pessoaId: i.user.id, lugar: p.lugar }, p);
 			if (i.isMessageComponent()) await i.update({ ...painel(container([texto(`${icone('fechar')} Cancelado. Nada mudou.`)])), flags: FLAGS_PAINEL });
 		} else if (chave === ID_KIB.palavra && i.isModalSubmit()) await confirmar(i, p, valorDoCampo(i, ID_KIB.texto));
 		else if (acharFerramenta(p.ferramenta)?.categoria === 'critica' && i.isButton())

@@ -155,7 +155,8 @@ const filaDeAvisos = (fila: string): Record<string, (d: any) => any> => ({
 	[`${fila}/saude`]: () => ({ pendentes: site.avisosDe[fila].length, recusados: site.recusadosDe[fila].length }),
 });
 
-const rotas: Record<string, (d: any) => any> = {
+/** As rotas do site. Um teste pode acrescentar as dele. */
+export const rotas: Record<string, (d: any) => any> = {
 	'entrega/pegar'({ limite }) {
 		const agora = Date.now();
 		const lista = [...site.entregas.values()].filter((e) => (e.estado === 'pronto_para_entrega' && e.volta <= agora) || (e.estado === 'enviando_por_discord' && e.ate <= agora)).slice(0, Math.min(4, limite ?? 4));
@@ -355,7 +356,7 @@ globalThis.fetch = (async (u: any, init: any = {}) => {
 	if (url.hostname === 'kiro.exemplo.workers.dev') {
 		if (kiro.fora) throw foraDoAr();
 		const ultimo_seq = kiro.fila.at(-1)?.seq ?? 0;
-		if (url.searchParams.has('ultimas')) return json({ itens: kiro.fila.slice(-1), ultimo_seq });
+		if (url.searchParams.has('ultimas')) return json({ itens: kiro.fila.slice(-Number(url.searchParams.get('ultimas'))), ultimo_seq });
 		return json({ itens: kiro.fila.filter((x) => x.seq > Number(url.searchParams.get('depois'))).slice(0, Number(url.searchParams.get('limite'))), ultimo_seq });
 	}
 	if (url.hostname !== 'api.ereemby.app') return new Response('', { status: 404 });

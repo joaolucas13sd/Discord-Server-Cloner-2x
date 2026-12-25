@@ -426,9 +426,10 @@ export async function receberPixNaConversa(m: Message<true>): Promise<boolean> {
 
 // ---------- A equipe termina ----------
 
-export async function concluir(guild: Guild, n: number, por: string, recusa: string | null): Promise<boolean> {
+/** Encerra e avisa o cliente, no ticket ou na DM. Devolve o que dizer sobre o aviso; null = ela já tinha terminado. */
+export async function concluir(guild: Guild, n: number, por: string, recusa: string | null): Promise<string | null> {
 	const antes = acharCaso(guild.id, n);
-	if (!antes || terminou(antes)) return false;
+	if (!antes || terminou(antes)) return null;
 	const c = mudarCaso(guild.id, n, (x) => {
 		x.etapa = recusa === null ? 'concluida' : 'recusada';
 		x.responsavelId ??= por;
@@ -445,8 +446,8 @@ export async function concluir(guild: Guild, n: number, por: string, recusa: str
 				: `${icone('sucesso')} A equipe marcou a garantia de **${oQue}** como atendida. Teste o produto e, se algo não bater, avise por aqui.`;
 	const aviso = avisoNoTicket(texto, { users: [c.clienteId] });
 	const noTicket = ticketDe(guild.id, c.canalId) && (await canalDeTexto(guild, c.canalId)?.send(aviso).then(() => true, () => false));
-	if (!noTicket) await mandarNaDm(guild.client, c.clienteId, aviso).catch(() => {});
-	return true;
+	const naDm = noTicket ? 'ok' : await mandarNaDm(guild.client, c.clienteId, aviso);
+	return naDm === 'ok' ? 'Avisei o cliente.' : `Não consegui avisar o cliente: não há um ticket aberto dele, e ${naDm === 'fechada' ? 'a DM está fechada' : 'o Discord não entregou a DM'}.`;
 }
 
 // ---------- Relógio ----------

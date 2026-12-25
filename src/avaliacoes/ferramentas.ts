@@ -4,7 +4,7 @@ import { buscarCatalogo } from '../loja/ereemby';
 import type { Avaliacao } from '../loja/loja-publica';
 import { escrito } from '../logs/registrar';
 import { procurarNaLista } from '../util/busca';
-import { plural, segundos } from '../util/texto';
+import { segundos } from '../util/texto';
 import { trecho } from '../util/ui';
 import { avaliacoesRecentes, fonteDosFeedbacks } from './canal';
 
@@ -28,7 +28,7 @@ declararFerramentas('Avaliações', {
 		if (!lista.length) return { resposta: produto ? `Não achei avaliações recentes de "${trecho(produto, 60)}".` : 'Ainda não há avaliações no site.', registro: 'nenhuma avaliação' };
 		const media = (lista.reduce((s, a) => s + a.nota, 0) / lista.length).toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 		const comTexto = lista.filter((a) => a.comentario?.trim()).slice(0, 4);
-		const resposta = `Nota média ${media} de 5 nas ${plural(lista.length, 'avaliação mais recente', 'avaliações mais recentes')}${produto ? ` de "${trecho(produto, 60)}"` : ''}.`;
+		const resposta = `Nota média ${media} de 5 ${lista.length > 1 ? `nas ${lista.length} avaliações mais recentes` : 'na única avaliação recente'}${produto ? ` de "${trecho(produto, 60)}"` : ''}.`;
 		return {
 			resposta,
 			dados: [resposta, ...comTexto.map((a) => `- ${a.nota}/5, ${trecho(nomeDo(a) || 'produto', 60)}: "${trecho(a.comentario!.replace(/\s+/g, ' '), 200)}"`)].join('\n'),

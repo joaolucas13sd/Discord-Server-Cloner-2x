@@ -151,6 +151,7 @@ export const client: any = {
 	rest: { delete: async () => {}, post: async () => ({}), patch: async () => {} },
 	emojis: { cache: new Collection() },
 	options: {},
+	ws: { ping: 42 },
 };
 
 /** Uma falha combinada no teste: um erro (sempre) ou uma função que decide a cada vez (ela recebe a mensagem). */
@@ -185,7 +186,7 @@ export function permissoesNoCanal(c: any, quem: any): PermissionsBitField {
 	return new PermissionsBitField(bits & PermissionFlagsBits.ViewChannel ? bits : 0n);
 }
 
-/** `permissoesReais`: os canais calculam o que cada pessoa e cargo pode (sem isto, todos podem tudo). */
+/** `permissoesReais`: os canais calculam o que cada pessoa e cargo pode (sem isto, todos podem tudo), e o dono pode tudo no servidor. */
 export function criarServidor(id: string, nome: string, donoId: string, op: { features?: string[]; criadoHa?: number; botAdmin?: boolean; permissoesReais?: boolean } = {}) {
 	const roles = new Collection<string, any>();
 	const canais = new Collection<string, any>();
@@ -380,6 +381,7 @@ export function membro(g: any, id: string, roles: any[], extra: any = {}) {
 			},
 		},
 		get permissions() {
+			if (g.permissoesReais && id === g.ownerId) return new PermissionsBitField(PermissionsBitField.All);
 			return new PermissionsBitField([...cache.values()].reduce((n, r) => n | r.permissions.bitfield, 0n));
 		},
 		toString: () => `<@${id}>`,

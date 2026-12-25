@@ -3,7 +3,7 @@ import { icone } from '../emojis';
 import { traduzirErro } from '../ia/provedor';
 import { dentroDoLimiteDiario } from '../ia/dados';
 import { declararFerramentas } from '../kiro/registro';
-import { ErroDaFerramenta, FaltaSaber, type Lugar, type Valores } from '../kiro/tipos';
+import { ErroDaFerramenta, FaltaSaber, SemPermissao, type Lugar, type Valores } from '../kiro/tipos';
 import { ehAdminDoBot } from '../permissoes';
 import { abrirComRespostas, assuntosDoAtendimento, escolherAssunto } from '../posvenda/ticket';
 import { procurarNaLista } from '../util/busca';
@@ -38,7 +38,7 @@ const O_TICKET = { nome: 'ticket', oQue: 'o número; sem ele, o ticket deste can
 /** O ticket e a conferência de quem atende aquele assunto. */
 function paraAtender(guild: Guild, member: GuildMember, lugar: Lugar, v: Valores): Ticket {
 	const t = qual(guild, lugar, v.ticket);
-	if (!ehDaEquipe(member, opcaoDe(dados(guild)!, t))) throw new ErroDaFerramenta(SO_EQUIPE);
+	if (!ehDaEquipe(member, opcaoDe(dados(guild)!, t))) throw new SemPermissao(SO_EQUIPE);
 	return t;
 }
 
@@ -237,7 +237,7 @@ declararFerramentas(
 			const linhas = [...(media ? [`${icone('cronometro')} **Tempo médio até fechar:** ${quantoTempo(media)}`] : []), `${icone('historico')} **Desde o começo:** ${plural(e.abertos, 'aberto', 'abertos')} · ${plural(e.fechados, 'fechado', 'fechados')} · nota ${notaMedia(e.somaNotas, e.notas) ?? 'sem avaliações'}`];
 			return {
 				resposta,
-				dados: [resposta, ...(media ? [`Tempo médio até fechar: ${quantoTempo(media)}`] : []), `Desde o começo: ${e.abertos} abertos, ${e.fechados} fechados`, `Quem mais atendeu na semana: ${time.map(([id, n]) => `${nome(id)} (${n})`).join(', ') || 'ninguém'}`].join('\n'),
+				dados: [resposta, ...(media ? [`Tempo médio até fechar: ${quantoTempo(media)}`] : []), `Desde o começo: ${plural(e.abertos, 'aberto', 'abertos')}, ${plural(e.fechados, 'fechado', 'fechados')}`, `Quem mais atendeu na semana: ${time.map(([id, n]) => `${nome(id)} (${n})`).join(', ') || 'ninguém'}`].join('\n'),
 				blocos: [linhas.join('\n'), ...(time.length ? [`### ${icone('trofeu')} Quem mais atendeu na semana\n${tabela(['Pessoa', 'Tickets'], time.map(([id, n]) => [nome(id), n]))}`] : [])],
 				registro: resposta,
 			};
@@ -289,6 +289,6 @@ function oAssunto(guild: Guild, assunto: string | undefined) {
 /** Quem abriu fecha o próprio; os outros, só quem atende. É a regra do botão Fechar. */
 function paraFechar(guild: Guild, member: GuildMember, lugar: Lugar, v: Valores): Ticket {
 	const t = qual(guild, lugar, v.ticket);
-	if (t.donoId !== member.id && !ehDaEquipe(member, opcaoDe(dados(guild)!, t))) throw new ErroDaFerramenta('você só fecha o seu próprio ticket');
+	if (t.donoId !== member.id && !ehDaEquipe(member, opcaoDe(dados(guild)!, t))) throw new SemPermissao('você só fecha o seu próprio ticket');
 	return t;
 }

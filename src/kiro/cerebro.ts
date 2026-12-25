@@ -9,8 +9,8 @@ import type { Pedido } from './confirmar';
 import { instrucoes, instrucoesDoResultado, ofertaPara, paraContinuar, type Oferta } from './contexto';
 import { kiroLigado } from './dados';
 import { usarFerramenta, type Chamada, type Saida } from './executar';
-import { anotarConversa, conversaCom, guardarTarefa, lerMemoriaDe, preferenciaServe } from './memoria';
-import { apareceAqui, nivelDe } from './niveis';
+import { anotarConversa, emFalas, guardarTarefa, lembrarAqui, preferenciaServe } from './memoria';
+import { apareceAqui, nivelDe, quemViu } from './niveis';
 import type { FerramentaDeclarada } from './registro';
 import type { Lugar, Nivel, Resultado } from './tipos';
 
@@ -189,11 +189,11 @@ async function semIa(p: PedidoAoKiro, chamada: Chamada, oferta: Oferta, erro: Er
 
 async function decidir(p: PedidoAoKiro, nivel: Nivel): Promise<Parcial> {
 	const { guild, member, lugar } = p;
-	const memoria = lerMemoriaDe(guild.id, member.id);
+	const memoria = lembrarAqui(guild.id, member.id, lugar);
 	const oferta = ofertaPara(guild, member, nivel);
 	const chamada: Chamada = { client: p.client, guild, pessoaId: member.id, lugar, andamento: p.andamento };
 	const pergunta: FalaParaIa = { papel: 'user', texto: p.texto || '(mandou só uma imagem)', imagens: p.imagens?.map((url) => ({ url })) };
-	const historico = p.historico ?? conversaCom(guild.id, member.id, lugar);
+	const historico = p.historico ?? emFalas(memoria);
 	const assunto = [...historico.slice(-3).map((f) => f.texto.slice(-300)), p.texto].join(' ');
 	const outras = paraContinuar(oferta, p.texto);
 	const feitos: Feito[] = [];
@@ -238,8 +238,10 @@ async function decidir(p: PedidoAoKiro, nivel: Nivel): Promise<Parcial> {
 		if (depois && (pedidas.has(marca) || feitos.length >= MAX_PASSOS)) return comResultado('');
 		pedidas.add(marca);
 		const saida = await usarFerramenta(chamada, d.ferramenta, d.parametros);
+		// O que é particular continua particular quando a ferramenta pergunta ou falha: a frase pode citar uma compra ou um pedido
+		if ('ferramenta' in saida && saida.ferramenta) privada ||= !apareceAqui(saida.ferramenta, lugar, member.id);
 		const antes = depois ? `${juntar(feitos).resposta}\n` : '';
-		const parcial = depois ? { resultado: juntar(feitos), privada } : {};
+		const parcial = { ...(depois ? { resultado: juntar(feitos) } : {}), privada };
 		switch (saida.tipo) {
 			case 'negado':
 				return resposta('respondeu', `${antes}Isso eu não posso fazer para você: ${saida.motivo}.`, { ...parcial, semSaida: true });
@@ -247,16 +249,15 @@ async function decidir(p: PedidoAoKiro, nivel: Nivel): Promise<Parcial> {
 			case 'palavra_errada':
 				return resposta('respondeu', `${antes}Não consegui fazer isso: ${saida.tipo === 'falha' ? saida.motivo : 'a confirmação não valeu'}.`, { ...parcial, semSaida: true });
 			case 'falta':
-				guardarTarefa(guild.id, member.id, { ferramenta: saida.ferramenta.id, valores: saida.valores, falta: saida.parametro.nome });
+				guardarTarefa(guild.id, member.id, { ferramenta: saida.ferramenta.id, valores: saida.valores, falta: saida.parametro.nome, viu: quemViu(lugar, privada) });
 				return resposta('perguntou', `${antes}${saida.motivo}`, parcial);
 			case 'confirmar':
 				guardarTarefa(guild.id, member.id, null);
-				return resposta('respondeu', antes.trim(), { ...parcial, confirmar: saida, privada: privada || !apareceAqui(saida.ferramenta, lugar, member.id) });
+				return resposta('respondeu', antes.trim(), { ...parcial, confirmar: saida });
 			case 'feito':
 				guardarTarefa(guild.id, member.id, null);
 		}
 		feitos.push(saida);
-		privada ||= !apareceAqui(saida.ferramenta, lugar, member.id);
 		if (!d.analisar || saida.resultado.pronta) {
 			const inicio = depois ? '' : abertura(d, saida.ferramenta);
 			return comResultado([inicio, juntar(feitos).resposta].filter(Boolean).join('\n'));
@@ -271,7 +272,7 @@ export async function pensar(p: PedidoAoKiro): Promise<RespostaDoKiro> {
 	const r = { ...(await decidir(p, nivel)), nivel };
 	if (r.acao === 'respondeu' || r.acao === 'perguntou' || r.acao === 'nao_sei') {
 		const disse = r.confirmar ? `${r.texto} (pedi a confirmação: ${r.confirmar.pedido.mudanca.titulo})` : r.texto;
-		if (disse.trim()) anotarConversa(p.guild.id, p.member.id, p.texto, disse, r.privada);
+		if (disse.trim()) anotarConversa(p.guild.id, p.member.id, p.texto, disse, quemViu(p.lugar, r.privada));
 	}
 	return r;
 }

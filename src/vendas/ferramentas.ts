@@ -53,7 +53,7 @@ function resumoDasCategorias(v: Vitrine): { linhas: string[]; dados: string } {
 	});
 	return {
 		linhas: linhas.map((c) => `${icone('seta')} **${trecho(c.nome, 60)}** · ${plural(c.qtd, 'produto', 'produtos')} · ${c.menor ? `a partir de ${c.menor}` : 'esgotados'}`),
-		dados: linhas.map((c) => `${c.nome}: ${c.qtd} produtos, ${c.menor ? `a partir de ${c.menor}` : 'esgotados'}`).join('\n'),
+		dados: linhas.map((c) => `${c.nome}: ${plural(c.qtd, 'produto', 'produtos')}, ${c.menor ? `a partir de ${c.menor}` : 'esgotados'}`).join('\n'),
 	};
 }
 

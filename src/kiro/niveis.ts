@@ -1,4 +1,4 @@
-import { OverwriteType, PermissionFlagsBits, type Client, type Guild, type GuildBasedChannel, type GuildMember, type Role } from 'discord.js';
+import { OverwriteType, PermissionFlagsBits, PermissionsBitField, type Client, type Guild, type GuildBasedChannel, type GuildMember, type Role } from 'discord.js';
 import { verModulo } from '../armazenamento';
 import { verPessoa } from '../clientes/cargo-dados';
 import { emailCadastrado } from '../identificacao/dados';
@@ -9,7 +9,7 @@ import type { ConfigVendas } from '../vendas/dados';
 import { MODULO_VENDAS } from '../vendas/ids';
 import { verKiro } from './dados';
 import { estaDesligada, type FerramentaDeclarada } from './registro';
-import { NOME_DO_NIVEL, type Lugar, type Nivel, type QuemPede } from './tipos';
+import { NOME_DO_NIVEL, type Audiencia, type Lugar, type Nivel, type QuemPede } from './tipos';
 
 /**
  * Quem pode o quê. O nível sai só dos cargos e das permissões que a pessoa tem no Discord agora, e das compras que a loja
@@ -64,6 +64,13 @@ export async function nivelDe(client: Client<true>, member: GuildMember): Promis
 	return doCargo === 5 && ehCliente(guild.id, member.id) ? 4 : doCargo;
 }
 
+/**
+ * Como as regras dos módulos veem a pessoa. O nível 1 vale como o dono do servidor, mesmo que o cargo dele não tenha a
+ * permissão Administrador no Discord. Os cargos dele, e os canais que ele vê, continuam os de verdade.
+ */
+export const comoOsModulosVeem = (member: GuildMember, nivel: Nivel): GuildMember =>
+	nivel === 1 ? (Object.create(member, { permissions: { value: new PermissionsBitField(PermissionsBitField.All) } }) as GuildMember) : member;
+
 // ---------- A compra que ainda não conheço ----------
 
 const VALE_POR = 10 * 60_000;
@@ -98,7 +105,7 @@ export async function autorizar(f: FerramentaDeclarada, quem: Pick<QuemPede, 'gu
 		nivel = 4;
 	}
 	if (nivel > f.nivel) return nao(`**${f.nome}** não está disponível para o seu nível de acesso (${NOME_DO_NIVEL[nivel].toLowerCase()})`);
-	if (f.funcao && !podeUsar(member, f.funcao)) return nao(`**${f.nome}** precisa da permissão para ${FUNCOES[f.funcao].nome}, que você não tem`);
+	if (f.funcao && !podeUsar(comoOsModulosVeem(member, nivel), f.funcao)) return nao(`**${f.nome}** precisa da permissão para ${FUNCOES[f.funcao].nome}, que você não tem`);
 	return { pode: true, nivel };
 }
 
@@ -134,6 +141,9 @@ export function apareceAqui(f: Pick<FerramentaDeclarada, 'nivel' | 'pessoal' | '
 	if (f.pessoal) return lugar.tipo === 'ticket' && lugar.donoDoTicket === pessoaId;
 	return lugar.audiencia <= f.nivel;
 }
+
+/** Quem viu uma resposta minha. A conversa de um ticket é do cliente dele, e conta como só dele. */
+export const quemViu = (lugar: Lugar, privada: boolean): Audiencia => (privada || lugar.tipo === 'ticket' ? 0 : lugar.audiencia);
 
 export function _esquecerCompras() {
 	conferidos.clear();

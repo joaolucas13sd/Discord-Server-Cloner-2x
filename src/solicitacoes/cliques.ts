@@ -5,7 +5,7 @@ import { COR_DO_LOG } from '../logs/registrar';
 import { agendarRespostaDaIa } from '../tickets/eventos';
 import { verTickets } from '../tickets/dados';
 import { FLAGS_PAINEL_NOVO, campo, container, emCodigo, maiuscula, painel, rotulo, texto, valorDoCampo, type Interacao } from '../util/ui';
-import { NOME_DO_TIPO, abrirPix, acharCaso, mudarCaso, podeCuidar, terminou, type Caso } from './dados';
+import { abrirPix, acharCaso, mudarCaso, podeCuidar, terminou, type Caso } from './dados';
 import { chamarResponsaveis, concluir, escolherPagamento, ligacoes, publicarCartao, registrar } from './caso';
 import { ID_SLT } from './ids';
 
@@ -95,6 +95,7 @@ async function doCliente(i: Interacao, acao: string, c: Readonly<Caso>, dizer: D
 async function daEquipe(i: Interacao, acao: string, c: Readonly<Caso>, dizer: Dizer, ruim: Dizer): Promise<unknown> {
 	const { guild } = i;
 	if (terminou(c)) return ruim(JA_TERMINOU);
+	const encerrada = (aviso: string | null, como: string) => (aviso ? dizer(`${icone('sucesso')} Solicitação #${c.numero} ${como}. ${aviso}`) : ruim(JA_TERMINOU));
 	switch (acao) {
 		case 'verpix': {
 			const chave = abrirPix(guild.id, c);
@@ -109,14 +110,14 @@ async function daEquipe(i: Interacao, acao: string, c: Readonly<Caso>, dizer: Di
 			return publicarCartao(guild, c.numero);
 		case 'concluir':
 			await i.deferUpdate();
-			return (await concluir(guild, c.numero, i.user.id, null)) ? dizer(`${icone('sucesso')} ${NOME_DO_TIPO[c.tipo]} #${c.numero} concluído. Avisei o cliente.`) : ruim(JA_TERMINOU);
+			return encerrada(await concluir(guild, c.numero, i.user.id, null), 'concluída');
 		case 'recusar': {
 			if (i.isButton()) return i.showModal(modalRecusar(c));
 			if (!i.isModalSubmit()) return;
 			const motivo = valorDoCampo(i, 'motivo').trim();
 			if (!motivo) return ruim('escreva o motivo');
 			await i.deferUpdate();
-			return (await concluir(guild, c.numero, i.user.id, motivo)) ? dizer(`${icone('sucesso')} Solicitação #${c.numero} recusada. Mandei o motivo ao cliente.`) : ruim(JA_TERMINOU);
+			return encerrada(await concluir(guild, c.numero, i.user.id, motivo), 'recusada');
 		}
 	}
 }

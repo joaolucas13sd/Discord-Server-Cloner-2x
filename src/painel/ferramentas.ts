@@ -1,7 +1,7 @@
 import type { Guild, Role } from 'discord.js';
 import { icone } from '../emojis';
 import { declararFerramentas } from '../kiro/registro';
-import { ErroDaFerramenta, FaltaSaber, type QuemPede } from '../kiro/tipos';
+import { ErroDaFerramenta, FaltaSaber, SemPermissao, type QuemPede } from '../kiro/tipos';
 import { semMarcacao } from '../historico/exportar';
 import { estaAcimaDe, permissoesPerigosas, podeMudarCargos, podeUsar } from '../permissoes';
 import { dependenciasDe, diagnosticar } from '../registro/conferir';
@@ -43,13 +43,13 @@ function planoDaMudanca({ guild, member }: Pick<QuemPede, 'guild' | 'member'>, v
 	const cargo = oCargo(guild, valores.cargo);
 	const dar = valores.acao === 'dar';
 	const trancado = area.trancado?.({ member, permissoes: member.permissions }) ?? (podeMudarCargos(member) ? null : 'só quem tem a permissão **Gerenciar cargos** muda quem usa o bot');
-	if (trancado) throw new ErroDaFerramenta(semMarcacao(trancado));
+	if (trancado) throw new SemPermissao(semMarcacao(trancado));
 	if (cargo.id === guild.id) throw new ErroDaFerramenta('não libero nada para @everyone: todo mundo do servidor teria acesso');
 	const tem = area.ids.includes(cargo.id);
 	if (dar && tem) throw new ErroDaFerramenta(`@${cargo.name} já está em "${area.nome}"`);
 	if (!dar && !tem) throw new ErroDaFerramenta(`@${cargo.name} não está em "${area.nome}"`);
 	if (dar && cargo.managed) throw new ErroDaFerramenta(`@${cargo.name} é de um bot ou de uma integração, e não de uma pessoa`);
-	if (!estaAcimaDe(member, cargo)) throw new ErroDaFerramenta(`@${cargo.name} está acima do seu cargo mais alto, ou no mesmo lugar`);
+	if (!estaAcimaDe(member, cargo)) throw new SemPermissao(`@${cargo.name} está acima do seu cargo mais alto, ou no mesmo lugar`);
 	if (dar && area.ids.length >= (area.max ?? 1)) throw new ErroDaFerramenta(`"${area.nome}" já tem ${area.ids.length} cargos, que é o máximo. Tire um antes`);
 	return { area, cargo, dar, ids: dar ? [...area.ids, cargo.id] : area.ids.filter((id) => id !== cargo.id) };
 }
