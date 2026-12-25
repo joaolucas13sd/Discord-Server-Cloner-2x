@@ -60,7 +60,7 @@ export function resumoDoBackupNoPainel(guildId: string): string {
 const semCanal = (guild: Guild) => salvarLogs(guild.id).filter((l) => l.ligado && l.canalId && !guild.channels.cache.has(l.canalId));
 
 /** O que está errado agora, em frases curtas. */
-function problemasAgora(guild: Guild): string[] {
+export function problemasAgora(guild: Guild): string[] {
 	const v = versaoAtual(guild.id);
 	const r: string[] = [];
 	const falha = falhaDoBackup(guild.id);
@@ -498,18 +498,19 @@ async function tratarOcorrencia(i: Interacao, acao: string, id: string, extra?: 
 
 // ---------- Fazer ----------
 
-/** Faz o backup à mão. O primeiro já liga o automático (dá para desligar). */
-export async function fazerAMao(guild: Guild, userId: string): Promise<string> {
+/** Faz o backup à mão e conta o que guardou; uma falha fica registrada antes de ser lançada. O primeiro já liga o automático (dá para desligar). */
+export async function backupAMao(guild: Guild, userId: string): Promise<string> {
 	const primeiro = !resumoDoBackup(guild.id);
 	try {
 		const { n, resumo: r } = await fazerBackup(guild, userId);
 		if (primeiro) mudarConfigDoBackup(guild.id, (c) => (c.automatico = true));
-		return bom(`Backup feito e conferido (versão ${n}): ${r.cargos} cargos, ${r.canais} canais e ${r.feedbacks} feedbacks.${primeiro ? ' O backup automático ficou ligado.' : ''}`);
+		return `Backup feito e conferido (versão ${n}): ${r.cargos} cargos, ${r.canais} canais e ${r.feedbacks} feedbacks.${primeiro ? ' O backup automático ficou ligado.' : ''}`;
 	} catch (e) {
 		registrarFalha(guild, userId, e);
-		return `${icone('aviso')} Não consegui fazer o backup: ${explicarErro(e)}.`;
+		throw e;
 	}
 }
+export const fazerAMao = (guild: Guild, userId: string): Promise<string> => backupAMao(guild, userId).then(bom, (e: unknown) => `${icone('aviso')} Não consegui fazer o backup: ${explicarErro(e)}.`);
 /** O que impede de fazer agora: já estou no meio de algo, ou o servidor encolheu (aí pergunto antes). */
 export function antesDeFazer(guild: Guild, mesmoAssim = false): Painel | null {
 	if (fazendoBackup(guild.id) || estaRestaurando(guild.id)) return painelBackup(guild, `${icone('ampulheta')} Espere terminar o que está acontecendo agora.`);

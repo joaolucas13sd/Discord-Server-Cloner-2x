@@ -1,0 +1,63 @@
+import type { Guild, GuildMember } from 'discord.js';
+import { anonimizar } from '../ia/anonimizar';
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
+import { formatarDuracao } from '../util/validacao';
+import type { FerramentaDeclarada } from './registro';
+import { NOME_DO_NIVEL, type Lugar, type Nivel, type Valores } from './tipos';
+
+/**
+ * Toda vez que o Kiro usa uma ferramenta (ou é impedido), fica um registro: no canal escolhido e no histórico, que não se
+ * apaga. O que a pessoa escreveu passa pela limpeza de dados antes: nada de e-mail, telefone, chave, senha nem código.
+ */
+
+export type Desfecho = 'feito' | 'negado' | 'falha' | 'cancelado';
+
+export interface Uso {
+	guild: Guild;
+	pessoaId: string;
+	/** null: a pessoa não está mais no servidor. */
+	member: GuildMember | null;
+	nivel: Nivel | null;
+	/** null: a IA pediu uma ferramenta que não existe. */
+	ferramenta: FerramentaDeclarada | null;
+	pedida: string;
+	valores: Valores;
+	lugar: Lugar;
+	desfecho: Desfecho;
+	resultado: string;
+	/** Como confirmou; null = consulta, não precisa. */
+	confirmacao: string | null;
+	durou?: number;
+}
+
+const ONDE: Record<Lugar['tipo'], string> = { comando: 'só para quem pediu', canal: 'no canal', ticket: 'no ticket' };
+const EVENTO: Record<FerramentaDeclarada['categoria'], string> = { consulta: 'kiro.consulta', alteracao: 'kiro.alteracao', critica: 'kiro.critica' };
+
+/** Os parâmetros sem dados de cliente nem segredos. Um ID do Discord vira a menção, para dar para achar a pessoa. */
+function parametros(f: FerramentaDeclarada | null, valores: Valores): string {
+	const partes = Object.entries(valores).map(([nome, v]) => {
+		const p = f?.parametros?.find((x) => x.nome === nome);
+		return `${nome}: ${p?.tipo === 'pessoa' && /^\d{17,20}$/.test(v) ? `<@${v}>` : p?.tipo === 'numero' ? escrito(v, 20) : escrito(anonimizar(v), 120)}`;
+	});
+	return partes.length ? partes.join(' · ') : 'nenhum';
+}
+
+export function auditar(u: Uso) {
+	const evento = u.desfecho === 'negado' ? 'kiro.negado' : u.desfecho === 'falha' ? 'kiro.falha' : u.desfecho === 'cancelado' ? 'kiro.cancelado' : EVENTO[u.ferramenta!.categoria];
+	const cargo = u.member?.roles.highest;
+	void registrarEvento(u.guild, evento, {
+		por: u.pessoaId,
+		cor: u.desfecho === 'negado' ? COR_DO_LOG.atencao : u.desfecho === 'falha' ? COR_DO_LOG.ruim : u.desfecho === 'cancelado' || u.ferramenta?.categoria === 'consulta' ? COR_DO_LOG.neutro : COR_DO_LOG.bom,
+		linhas: [
+			['Discord ID', `\`${u.pessoaId}\``],
+			['Nível identificado', u.nivel ? `${u.nivel} · ${NOME_DO_NIVEL[u.nivel]}${cargo && cargo.id !== u.guild.id ? ` (${escrito(cargo.name, 60)})` : ''}` : 'não está no servidor'],
+			['Ferramenta', u.ferramenta ? `${u.ferramenta.nome} (\`${u.ferramenta.id}\`)` : escrito(u.pedida, 60)],
+			['Parâmetros', parametros(u.ferramenta, u.valores)],
+			['Onde', `${ONDE[u.lugar.tipo]} · <#${u.lugar.canalId}>`],
+			['Autorização', u.desfecho === 'negado' ? 'negada' : 'autorizada'],
+			['Confirmação', u.confirmacao ?? 'não precisa (consulta)'],
+			['Resultado', escrito(anonimizar(u.resultado), 600)],
+			['Levou', u.durou !== undefined && u.durou >= 1000 ? formatarDuracao(Math.round(u.durou / 1000)) : null],
+		],
+	});
+}

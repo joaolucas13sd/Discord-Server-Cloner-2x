@@ -420,9 +420,7 @@ async function tratarTicket(i: Componente) {
 			if (t.assumidoPor === i.user.id) return responder(i, soParaVoce(`${icone('info')} Você já está atendendo este ticket.`));
 			if (t.assumidoPor) return responder(i, soParaVoce(`${icone('info')} <@${t.assumidoPor}> já está atendendo. Para passar para você, use **Painel Staff → Passar para outro**.`));
 			await i.deferUpdate();
-			if (!(await assumirTicket(i.guild, t.canalId, i.user.id))) return;
-			registrarNoTicket(i.guild, 'assumido', t, i.user.id, 'Ticket assumido');
-			await canalDeTexto(i.guild, t.canalId)?.send(avisoNoTicket(`${icone('suporte')} <@${i.user.id}> assumiu o atendimento.`)).catch(() => {});
+			await assumirEContar(i.guild, t, i.user.id);
 			return;
 		}
 
@@ -466,6 +464,31 @@ async function tratarTicket(i: Componente) {
 const registrarNoTicket = (guild: Guild, evento: 'assumido' | 'entregue' | 'mudou', t: Pick<Ticket, 'numero' | 'canalId' | 'donoId'>, porId: string, titulo: string, linhas: Registro['linhas'] = []) =>
 	void registrarEvento(guild, `tickets.${evento}`, { titulo, por: porId, linhas: [['Ticket', `#${numeroDoTicket(t.numero)} · <#${t.canalId}>`], ['Cliente', `<@${t.donoId}>`], ...linhas] });
 
+/** Assume o ticket, registra e conta no canal dele. false se ele já é de outra pessoa (ou fechou). */
+export async function assumirEContar(guild: Guild, t: Pick<Ticket, 'numero' | 'canalId' | 'donoId'>, quem: string): Promise<boolean> {
+	if (!(await assumirTicket(guild, t.canalId, quem))) return false;
+	registrarNoTicket(guild, 'assumido', t, quem, 'Ticket assumido');
+	await canalDeTexto(guild, t.canalId)?.send(avisoNoTicket(`${icone('suporte')} <@${quem}> assumiu o atendimento.`)).catch(() => {});
+	return true;
+}
+
+/** A IA resume a conversa do ticket para a equipe. null = ainda não há conversa. Lança se o Discord ou a IA não responderem. */
+export async function resumoDoTicket(guild: Guild, t: Readonly<Ticket>): Promise<string | null> {
+	const canal = canalDeTexto(guild, t.canalId);
+	const meuId = guild.client.user.id;
+	const clientes = new Set([t.donoId, ...t.adicionados]);
+	const linhas = (canal ? await lerConversa(canal, 300) : [])
+		.filter((m) => m.content.trim() && (m.author.id !== meuId || ehFalaDaIa(m)))
+		.map((m) => {
+			const quem = m.author.id === meuId ? 'Assistente virtual' : clientes.has(m.author.id) ? 'Cliente' : `Equipe (${m.member?.displayName ?? m.author.username})`;
+			return `${quem}: ${m.content.replace(/\n-# .*$/s, '').slice(0, 1500)}`;
+		});
+	if (!linhas.length) return null;
+	const conversa = linhas.join('\n');
+	contarPedido(guild.id);
+	return resumirParaAEquipe(guild.id, guild.name, conversa.length > 30_000 ? `(…)\n${conversa.slice(-30_000)}` : conversa);
+}
+
 /** Uma tela pequena dentro do painel da equipe: um texto, um menu e o Voltar. */
 const telinha = (conteudo: string, menu: StringSelectMenuBuilder | UserSelectMenuBuilder): Painel =>
 	painel(container([texto(conteudo), linha(menu)], corDoTema()), linha(botao(`${ID_TKT.acao}:${ACAO.voltar}`, 'Voltar', { emoji: icone('voltar') })));
@@ -495,12 +518,10 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 			return voltar();
 		case ACAO.assumir:
 			// O painel pode estar aberto há tempo: nesse meio, outra pessoa pode ter assumido
-			if (!(await assumirTicket(guild, t.canalId, i.user.id))) {
+			if (!(await assumirEContar(guild, t, i.user.id))) {
 				const de = verTickets(guild.id)?.abertos[t.canalId]?.assumidoPor;
 				return voltar(de ? aviso(`<@${de}> já está atendendo este ticket. Para trocar, use **Passar para outro**`) : undefined);
 			}
-			registrarNoTicket(guild, 'assumido', t, i.user.id, 'Ticket assumido');
-			await noTicket(`${icone('suporte')} <@${i.user.id}> assumiu o atendimento.`);
 			return voltar(sucesso('Você assumiu o ticket.'));
 		case ACAO.liberar:
 			if (await largarTicket(guild, t.canalId)) registrarNoTicket(guild, 'assumido', t, i.user.id, 'Atendimento largado');
@@ -623,21 +644,8 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 			if (!canal) return voltar(aviso('não achei o canal do ticket'));
 			await i.deferUpdate();
 			try {
-				const mensagens = await lerConversa(canal, 300);
-				const meuId = i.client.user.id;
-				const clientes = new Set([t.donoId, ...t.adicionados]);
-				const linhas = mensagens
-					.filter((m) => m.content.trim() && (m.author.id !== meuId || ehFalaDaIa(m)))
-					.map((m) => {
-						const quem = m.author.id === meuId ? 'Assistente virtual' : clientes.has(m.author.id) ? 'Cliente' : `Equipe (${m.member?.displayName ?? m.author.username})`;
-						return `${quem}: ${m.content.replace(/\n-# .*$/s, '').slice(0, 1500)}`;
-					});
-				if (!linhas.length) return voltar(aviso('o ticket ainda não tem conversa para resumir'));
-				let conversa = linhas.join('\n');
-				if (conversa.length > 30_000) conversa = `(…)\n${conversa.slice(-30_000)}`;
-				contarPedido(guild.id);
-				const resumo = await resumirParaAEquipe(guild.id, guild.name, conversa);
-				return voltar(`${icone('cerebro')} **Resumo da IA**\n${resumo}`);
+				const resumo = await resumoDoTicket(guild, t);
+				return voltar(resumo ? `${icone('cerebro')} **Resumo da IA**\n${resumo}` : aviso('o ticket ainda não tem conversa para resumir'));
 			} catch (e) {
 				return voltar(aviso(`a IA não conseguiu resumir: ${traduzirErro(e).message}`));
 			}

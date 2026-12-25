@@ -84,7 +84,7 @@ export const pediuHumano = (texto: string) => PEDIU_HUMANO.some((r) => r.test(te
 
 const agora = () => escreverData(Date.now(), 'comODia');
 
-function nomeDaLoja(servidor: string): string {
+export function nomeDaLoja(servidor: string): string {
 	return baseDoSite()?.fontes.find((f) => f.tipo === 'loja')?.titulo || servidor;
 }
 
@@ -163,7 +163,7 @@ Você responde as mensagens de um canal público de dúvidas do servidor da loja
 - Se o cabeçalho diz que a pessoa é da equipe da loja e ela corrige ou completa uma resposta sua, agradeça numa frase, sem discutir.`;
 
 /** O que a equipe ensinou e não coube na memória permanente, e o que a IA aprendeu com ela. */
-function blocoDaEquipe(c: Readonly<ConfigIa>, ja: TextoPermanente): string {
+export function blocoDaEquipe(c: Readonly<ConfigIa>, ja: TextoPermanente): string {
 	const partes: string[] = [];
 	const escritas = (Object.keys(TITULOS_DAS_INFORMACOES) as (keyof typeof TITULOS_DAS_INFORMACOES)[]).filter((k) => c.informacoes[k].trim() && !ja.informacoes.has(k));
 	if (escritas.length) partes.push(`Informações escritas pela equipe (valem mais que o site):\n${escritas.map((k) => `## ${TITULOS_DAS_INFORMACOES[k]}\n${c.informacoes[k].trim()}`).join('\n\n')}`);

@@ -76,6 +76,8 @@ const TPM_PADRAO = 8000;
 const PARTE_DO_MINUTO = 0.6;
 /** Com a memória permanente da IA, o pedido pode chegar até aqui. */
 const PARTE_COM_MEMORIA = 0.9;
+/** Um pedido que vem logo depois de outro cabe no que ele deixou. */
+const PARTE_DO_CURTO = 0.3;
 const MIN_PEDIDO = 2500;
 const MAX_PEDIDO = 24_000;
 /** Conta por baixo (português dá uns 4 caracteres por token): o pedido nunca passa do limite. */
@@ -128,6 +130,17 @@ export function modeloDoGroq(): string {
 	const m = salva()?.modelo;
 	const lista = modelosDoGroq();
 	return typeof m === 'string' && lista.includes(m) ? m : melhorModelo(lista);
+}
+
+/** Cada modelo tem o seu limite por dia. O que chegou no dele descansa até quando o Groq mandou esperar. */
+const descansando = new Map<string, number>();
+const descansa = (modelo: string) => (descansando.get(modelo) ?? 0) > Date.now();
+/** O modelo que responde agora: o escolhido ou, com o limite do dia dele gasto, o próximo bom que a chave tem. */
+function modeloDeAgora(): string {
+	const escolhido = modeloDoGroq();
+	if (!descansa(escolhido)) return escolhido;
+	const lista = modelosDoGroq();
+	return PREFERIDOS.find((m) => lista.includes(m) && !descansa(m)) ?? escolhido;
 }
 
 /** O modelo que lê as imagens: o escolhido, se ele vê imagens; senão, o melhor da chave que vê (ou nenhum). */
@@ -636,8 +649,9 @@ type Formato = 'schema' | 'json' | 'texto';
 const formatoPara = (p: PedidoDaIa, modelo: string): Formato => (!p.formato ? 'texto' : SCHEMA_ESTRITO.test(modelo) ? 'schema' : 'json');
 
 /** O tamanho do pedido em tokens (o que vai e o máximo da resposta): uma parte do limite por minuto, até o `teto`. */
-function tamanhoDoPedido(modelo: string, teto: number, permanente = 0): number {
+function tamanhoDoPedido(modelo: string, teto: number, permanente = 0, curto = false): number {
 	const tpm = tpmDoModelo.get(modelo) ?? TPM_PADRAO;
+	if (curto) return Math.floor(Math.min(teto, MAX_PEDIDO, Math.max(MIN_PEDIDO, tpm * PARTE_DO_CURTO)));
 	// A memória permanente não disputa espaço com o site e a conversa: o pedido cresce para ela caber
 	const comMemoria = Math.min(tpm * PARTE_COM_MEMORIA, tpm * PARTE_DO_MINUTO + permanente);
 	return Math.floor(Math.min(teto, MAX_PEDIDO, Math.max(MIN_PEDIDO, comMemoria)));
@@ -716,7 +730,7 @@ export async function perguntarAoGroq(p: PedidoDaIa): Promise<RespostaDaIa> {
 				console.warn(`O ${nomeDoModeloDoGroq(visao)} (o modelo do Groq que vê imagens) ${motivo}: a IA responde sem ver as imagens.`);
 			}
 		}
-		return pedirAoGroq(p, chave, modeloDoGroq(), false);
+		return pedirAoGroq(p, chave, modeloDeAgora(), false);
 	});
 }
 
@@ -736,7 +750,7 @@ async function pedirAoGroq(p: PedidoDaIa, chave: string, modeloInicial: string, 
 	for (let tentativa = 0; tentativa < 8; tentativa++) {
 		const imagens = comImagens ? Math.min(imagensQueCabem(modelo, permanente), contarImagens(pedido.falas)) : 0;
 		const espacoDoTexto = imagens ? Math.max(MIN_SEM_IMAGENS, Math.floor((tpmDoModelo.get(modelo) ?? TPM_PADRAO) * 0.95) - imagens * TOKENS_POR_IMAGEM) : Infinity;
-		const total = Math.min(tamanhoDoPedido(modelo, teto, permanente), espacoDoTexto);
+		const total = Math.min(tamanhoDoPedido(modelo, teto, permanente, p.curto), espacoDoTexto);
 		const corpo = montarCorpo(pedido, modelo, formato, comRaciocinio, total, imagens, sistemaNaFala);
 		let r: Response;
 		try {
@@ -759,6 +773,19 @@ async function pedirAoGroq(p: PedidoDaIa, chave: string, modeloInicial: string, 
 			const novoTeto = Math.floor((f.limite.limite * 0.8 * total) / f.limite.pedido);
 			if (novoTeto >= 1200 && novoTeto < total) {
 				teto = novoTeto;
+				continue;
+			}
+		}
+		// Limite do dia deste modelo: o próximo da lista tem o dele
+		if (f.status === 429 && f.porDia && !comImagens) {
+			descansando.set(modelo, Date.now() + (f.esperar ?? 3600) * 1000);
+			const novo = modeloDeAgora();
+			if (novo !== modelo) {
+				console.warn(`O ${nomeDoModeloDoGroq(modelo)} chegou no limite do dia no Groq: a IA segue com o ${nomeDoModeloDoGroq(novo)}.`);
+				modelo = novo;
+				formato = formatoPara(p, modelo);
+				teto = MAX_PEDIDO;
+				comRaciocinio = true;
 				continue;
 			}
 		}
@@ -819,4 +846,5 @@ export function _reiniciarGroq(f?: typeof fetch) {
 	fetchDeTeste = f;
 	vistos = null;
 	tpmDoModelo.clear();
+	descansando.clear();
 }

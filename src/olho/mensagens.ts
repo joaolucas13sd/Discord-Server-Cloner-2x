@@ -97,7 +97,7 @@ export function mensagemDaVolta(o: Readonly<Ocorrencia>): MessageCreateOptions {
 }
 
 /** A situação de um lado, pelo pior problema aberto. */
-export function situacaoDe(problemas: readonly Readonly<Ocorrencia>[]): { bola: string; texto: string } {
+export function situacaoDe(problemas: readonly Pick<Ocorrencia, 'gravidade'>[]): { bola: string; texto: string } {
 	const pior = GRAVIDADES.find((g) => problemas.some((o) => o.gravidade === g));
 	if (!pior) return { bola: '🟢', texto: 'Operacional' };
 	return { critico: { bola: '🔴', texto: 'Falha crítica' }, alto: { bola: '🟠', texto: 'Com falhas' }, medio: { bola: '🟡', texto: 'Operacional, com problemas' }, baixo: { bola: '🟡', texto: 'Operacional, com avisos' } }[pior];

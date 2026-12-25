@@ -36,6 +36,8 @@ export interface PedidoDaIa {
 	formato?: Record<string, unknown>;
 	esforco?: 'low' | 'medium' | 'high';
 	maxTokens?: number;
+	/** Um pedido curto, que vem logo depois de outro: usa só o que costuma sobrar do limite por minuto (no Groq). */
+	curto?: boolean;
 }
 
 export interface RespostaDaIa {

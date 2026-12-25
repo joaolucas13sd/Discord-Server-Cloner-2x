@@ -97,6 +97,8 @@ export interface EventoDeclarado {
 	emoji: NomeIcone;
 	/** Vem desligado (o que acontece demais ou interessa a pouca gente). */
 	desligado?: true;
+	/** É uma auditoria: desligar tira do canal, mas o histórico continua guardando. */
+	sempreGuarda?: true;
 	/** O registro leva um arquivo junto (preciso também de Anexar arquivos no canal). */
 	anexo?: true;
 	/** O módulo já tinha um canal só para esse evento: o canal continua guardado lá, e escolher um liga o evento. */

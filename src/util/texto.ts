@@ -19,6 +19,14 @@ export const ruim = (t: string) => `${icone('aviso')} ${maiuscula(t)}${/[.!?]$/.
 
 export const voltarPara = (id: string, rotulo = 'Voltar') => botao(id, rotulo, { emoji: icone('voltar') });
 
+/** "3 dias", "5 horas": para dizer há quanto tempo, a maior unidade basta. */
+export function quantoTempo(ms: number): string {
+	const min = Math.floor(ms / 60_000);
+	if (min < 1) return 'menos de 1 minuto';
+	if (min < 60) return plural(min, 'minuto', 'minutos');
+	return min < 48 * 60 ? plural(Math.floor(min / 60), 'hora', 'horas') : plural(Math.floor(min / 1440), 'dia', 'dias');
+}
+
 /** A lista em pedaços de até `n` (ex.: os menus do Discord, com 25 opções cada). */
 export const emPartes = <T>(lista: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(lista.length / n) }, (_, k) => lista.slice(k * n, (k + 1) * n));
 
@@ -32,4 +40,24 @@ export function caber(linhas: readonly string[], max: number): string[] {
 		cabem.push(l);
 	}
 	return cabem;
+}
+
+const semQuebra = (v: string | number) => String(v).replace(/[`\s]+/g, ' ').trim();
+/** Uma tabela em letras do mesmo tamanho, que cabe na tela do celular. A primeira coluna cede espaço às outras; as de números ficam à direita. */
+export function tabela(titulos: readonly string[], linhas: readonly (readonly (string | number)[])[], largura = 40): string {
+	const celulas = linhas.map((l) => titulos.map((_, k) => semQuebra(l[k] ?? '')));
+	const larguras = titulos.map((t, k) => Math.max(...[t, ...celulas.map((l) => l[k])].map((v) => [...v].length)));
+	larguras[0] = Math.max(6, Math.min(larguras[0], largura - larguras.slice(1).reduce((s, n) => s + n + 2, 0)));
+	const deNumeros = titulos.map((_, k) => k > 0 && celulas.length > 0 && celulas.every((l) => /^[-\d.,R$%\s]*$/.test(l[k])));
+	const escrever = (l: readonly string[]) =>
+		l
+			.map((v, k) => {
+				const letras = [...v];
+				const cabe = letras.length > larguras[k] ? `${letras.slice(0, larguras[k] - 1).join('')}…` : v;
+				const falta = ' '.repeat(larguras[k] - Math.min(letras.length, larguras[k]));
+				return deNumeros[k] ? `${falta}${cabe}` : `${cabe}${falta}`;
+			})
+			.join('  ')
+			.trimEnd();
+	return ['```', escrever(titulos), larguras.map((n) => '─'.repeat(n)).join('  '), ...celulas.map(escrever), '```'].join('\n');
 }

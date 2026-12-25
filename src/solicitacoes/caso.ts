@@ -188,11 +188,12 @@ async function paraUmaPessoa(guild: Guild, c: Readonly<Caso>, observacao: string
 
 // ---------- A compra ----------
 
-type Compras = { compras: CompraNaLista[] } | { confirmar: true } | { falha: string };
+/** `nenhuma`: a loja respondeu, e não há compra. */
+type Compras = { compras: CompraNaLista[] } | { confirmar: true } | { falha: string; nenhuma?: true };
 
-/** As compras que são comprovadamente deste cliente: o e-mail confirmado ou o Discord ligado à conta na loja. */
-async function comprasDoCliente(guild: Guild, canalId: string, donoId: string): Promise<Compras> {
-	const a = verAndamento(guild.id, canalId);
+/** As compras que são comprovadamente deste cliente: o e-mail confirmado ou o Discord ligado à conta na loja. `canalId`: o ticket dele (null = todas, fora de um ticket). */
+export async function comprasDoCliente(guild: Guild, canalId: string | null, donoId: string): Promise<Compras> {
+	const a = canalId ? verAndamento(guild.id, canalId) : undefined;
 	if (a?.escolhida) return { compras: [a.escolhida] };
 	if (a?.compras.length) return { compras: a.compras };
 	if (integracaoAqui(guild.id)) {
@@ -218,12 +219,12 @@ async function comprasDoCliente(guild: Guild, canalId: string, donoId: string): 
 		return { falha: `a loja não respondeu (${e instanceof Error ? e.message : String(e)})` };
 	}
 	const c = lerIdentificacao(guild.id);
-	return c.ativo && (envioDeEmail() || c.discordVale) ? { confirmar: true } : { falha: 'não achei uma compra ligada a este cliente' };
+	return c.ativo && (envioDeEmail() || c.discordVale) ? { confirmar: true } : { falha: 'não achei uma compra ligada a este cliente', nenhuma: true };
 }
 
 const igual = (t: string) => t.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 /** A compra como está agora na loja, com o item certo. */
-async function abrirCompra(guild: Guild, p: CompraNaLista, donoId: string): Promise<SituacaoDaCompra | null> {
+export async function abrirCompra(guild: Guild, p: CompraNaLista, donoId: string): Promise<SituacaoDaCompra | null> {
 	const guildId = guild.id;
 	if (!p.item.startsWith('#')) return carregarCompra(guildId, p.pedido, p.item, { guild, donoId, nome: p.nome });
 	const primeira = await carregarCompra(guildId, p.pedido);
@@ -232,7 +233,7 @@ async function abrirCompra(guild: Guild, p: CompraNaLista, donoId: string): Prom
 	return item ? carregarCompra(guildId, p.pedido, item.id) : null;
 }
 
-async function fatosDaCompra(s: SituacaoDaCompra): Promise<Fatos> {
+export async function fatosDaCompra(s: SituacaoDaCompra): Promise<Fatos> {
 	// Sem o catálogo, a análise segue sabendo que o anúncio não foi encontrado
 	const cat = await buscarCatalogo().catch(() => null);
 	const doNome = cat?.produtos.filter((p) => igual(p.name) === igual(s.item.nome)) ?? [];

@@ -63,7 +63,7 @@ const destinosDo = (o: Readonly<Ocorrencia>): Destino[] => (o.gravidade === 'cri
 /** Só por volta: um monte de problemas de uma vez não pode travar o bot no limite de mensagens do Discord. */
 const POR_VOLTA = 10;
 
-function recursos(client: Client): Recursos {
+export function recursos(client: Client): Recursos {
 	const d = enderecosUsados().find((e) => e.host === 'discord.com');
 	const limite = limiteDeMemoria();
 	const mb = (n: number) => Math.round(n / 1024 / 1024);

@@ -6,7 +6,7 @@ import { podePagar } from '../premios/pagamentos';
 import { assumirTicket, ehDaEquipe } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, verTickets, type DadosTickets } from '../tickets/dados';
 import { bom, ruim, segundos } from '../util/texto';
-import { botao, campo, container, linha, lista, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
+import { botao, campo, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { api, type ConexaoDaLoja } from './api';
 import { ICONE_DO_CANAL, NOME_DO_CANAL, botoesDeStatus, camposDoPedido, corDoPedido } from './canal';
@@ -20,10 +20,11 @@ import { atualizarCartao, textoDoErro } from './ticket';
  * diz que é o atendente, então o cargo é conferido aqui antes de cada chamada. Nada se conclui sozinho.
  */
 
-const SEM_CARGO = () => `${icone('cadeado')} Você não tem o cargo para mexer nesse pedido.`;
+export const SEM_O_CARGO = 'você não tem o cargo para mexer nesse pedido';
+const SEM_CARGO = () => `${icone('cadeado')} ${maiuscula(SEM_O_CARGO)}.`;
 
 /** Robux e Gamepass são da equipe; prêmio em dinheiro ou Robux, só de quem cuida dos pagamentos. */
-function podeMexer(member: GuildMember, categoria: Categoria, canalId: string | null): boolean {
+export function podeMexer(member: GuildMember, categoria: Categoria, canalId: string | null): boolean {
 	if (ehPremio(categoria)) return podePagar(member);
 	if (podeUsar(member, 'pedidos') || ehSuporte(member)) return true;
 	if (categoria !== 'gamepass' || !canalId || !pedidoDoTicket(canalId)) return false;
@@ -31,10 +32,11 @@ function podeMexer(member: GuildMember, categoria: Categoria, canalId: string | 
 	const t = d?.abertos[canalId];
 	return !!t && ehDaEquipe(member, acharOpcao(acharPainel(d!, t.painelId), t.opcaoId));
 }
-const podeVer = (member: GuildMember, categoria: Categoria) => podeUsar(member, 'pedidos') || podeMexer(member, categoria, null);
+export const podeVer = (member: GuildMember, categoria: Categoria) => podeUsar(member, 'pedidos') || podeMexer(member, categoria, null);
 export const podeVerAlgum = (member: GuildMember) => CATEGORIAS.some((c) => podeVer(member, c));
 
-const daLoja = async (c: ConexaoDaLoja, numero: string): Promise<Pedido | null> => (await api.pedido(c, numero)).find((p) => p.numero === numero || p.idLoja === numero) ?? null;
+/** O pedido como está agora na loja, pelo número ou pelo ID dela. */
+export const daLoja = async (c: ConexaoDaLoja, numero: string): Promise<Pedido | null> => (await api.pedido(c, numero)).find((p) => p.numero === numero || p.idLoja === numero) ?? null;
 
 function painelDoPedido(member: GuildMember, p: Pedido, aviso?: string): Painel {
 	const mexe = podeMexer(member, p.categoria, null);
@@ -116,34 +118,48 @@ const sussurro = (i: Interacao, t: string) => {
 /** Dois cliques juntos no mesmo pedido: só o primeiro vale. */
 const mudando = new Set<string>();
 
-/** Muda o status na loja. A interação já foi adiada. `noTicket`: o clique veio do cartão do ticket. */
-async function mudarStatus(i: Interacao, c: ConexaoDaLoja, numero: string, para: string, noTicket: boolean, o: { comprovante?: string; nota?: string } = {}) {
-	if (mudando.has(numero)) return sussurro(i, `${icone('ampulheta')} Alguém está mudando esse pedido agora mesmo.`);
+/**
+ * Muda o status na loja, com o cargo conferido aqui (o Kiro também usa). Devolve o pedido como ficou, com `mudou` falso se
+ * ele já tinha saído desse passo; ou o motivo de não mudar. Lança se a loja não respondeu.
+ */
+export async function aplicarStatus(member: GuildMember, c: ConexaoDaLoja, numero: string, para: string, canalId: string | null, o: { comprovante?: string; nota?: string } = {}): Promise<{ pedido: Pedido; mudou: boolean } | { motivo: string }> {
+	if (mudando.has(numero)) return { motivo: 'alguém está mudando esse pedido agora mesmo' };
 	mudando.add(numero);
+	const { guild } = member;
 	try {
 		// A categoria e o status vêm da loja, na hora: o botão pode ser velho
 		const antes = await daLoja(c, numero);
-		if (!antes) return await sussurro(i, ruim('a loja não encontrou esse pedido'));
-		if (!podeMexer(i.member, antes.categoria, i.channelId)) return await sussurro(i, SEM_CARGO());
-		if (premiosCuidam(antes.categoria)) return await sussurro(i, ruim('o módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá'));
-		const mostrarPedido = async (p: Pedido, aviso: string) => {
+		if (!antes) return { motivo: 'a loja não encontrou esse pedido' };
+		if (!podeMexer(member, antes.categoria, canalId)) return { motivo: SEM_O_CARGO };
+		if (premiosCuidam(antes.categoria)) return { motivo: 'o módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá' };
+		const guardar = async (p: Pedido) => {
 			guardarPedido(p);
 			// O pedido já mudou na loja: se só o cartão ficou para trás, ele continua marcado como velho e o relógio tenta de novo
-			await atualizarCartao(i.guild, p).catch((e) => console.warn(`Pedidos da loja: o cartão do pedido ${numero} fica para a próxima volta: ${explicarErro(e)}`));
-			return noTicket ? sussurro(i, aviso) : mostrar(i, painelDoPedido(i.member, p, aviso));
+			await atualizarCartao(guild, p).catch((e) => console.warn(`Pedidos da loja: o cartão do pedido ${numero} fica para a próxima volta: ${explicarErro(e)}`));
+			return p;
 		};
-		if (!proximosStatus(antes).includes(para)) return await mostrarPedido(antes, `${icone('info')} O pedido já mudou: agora está em “${escrito(antes.statusTexto, 80)}”.`);
-		const depois = (await api.status(c, numero, para, { id: i.user.id, nome: i.member.displayName.slice(0, 80) }, o)) ?? (await daLoja(c, numero)) ?? antes;
-		void registrarEvento(i.guild, 'pedidos.status', { por: i.user.id, linhas: [['Pedido', `#${numero}`], ['Antes', escrito(antes.statusTexto, 100)], ['Agora', escrito(depois.statusTexto, 100)], ['Comprovante', o.comprovante ? escrito(o.comprovante, 300) : null]] });
+		if (!proximosStatus(antes).includes(para)) return { pedido: await guardar(antes), mudou: false };
+		const depois = (await api.status(c, numero, para, { id: member.id, nome: member.displayName.slice(0, 80) }, o)) ?? (await daLoja(c, numero)) ?? antes;
+		void registrarEvento(guild, 'pedidos.status', { por: member.id, linhas: [['Pedido', `#${numero}`], ['Antes', escrito(antes.statusTexto, 100)], ['Agora', escrito(depois.statusTexto, 100)], ['Comprovante', o.comprovante ? escrito(o.comprovante, 300) : null]] });
 		if (para === 'em_atendimento') {
-			const canalId = lerGuardado(numero)?.ticket?.canalId;
-			if (canalId) await assumirTicket(i.guild, canalId, i.user.id).catch((e) => console.warn(`Pedidos da loja: não assumi o ticket do pedido ${numero}: ${explicarErro(e)}`));
+			const ticket = lerGuardado(numero)?.ticket?.canalId;
+			if (ticket) await assumirTicket(guild, ticket, member.id).catch((e) => console.warn(`Pedidos da loja: não assumi o ticket do pedido ${numero}: ${explicarErro(e)}`));
 		}
-		return await mostrarPedido(depois, bom(`${NOME_DO_STATUS[para]}.`));
-	} catch (e) {
-		return await sussurro(i, ruim(`não terminei: ${textoDoErro(e)}`));
+		return { pedido: await guardar(depois), mudou: true };
 	} finally {
 		mudando.delete(numero);
+	}
+}
+
+/** O clique num status. A interação já foi adiada. `noTicket`: ele veio do cartão do ticket. */
+async function mudarStatus(i: Interacao, c: ConexaoDaLoja, numero: string, para: string, noTicket: boolean, o: { comprovante?: string; nota?: string } = {}) {
+	try {
+		const r = await aplicarStatus(i.member, c, numero, para, i.channelId, o);
+		if ('motivo' in r) return await sussurro(i, r.motivo === SEM_O_CARGO ? SEM_CARGO() : ruim(r.motivo));
+		const aviso = r.mudou ? bom(`${NOME_DO_STATUS[para]}.`) : `${icone('info')} O pedido já mudou: agora está em “${escrito(r.pedido.statusTexto, 80)}”.`;
+		return await (noTicket ? sussurro(i, aviso) : mostrar(i, painelDoPedido(i.member, r.pedido, aviso)));
+	} catch (e) {
+		return await sussurro(i, ruim(`não terminei: ${textoDoErro(e)}`));
 	}
 }
 

@@ -19,15 +19,16 @@ export function nomeDoRegistro(evento: string): string {
 	return a ? `${a.modulo.nome} › ${a.evento.nome}` : evento === 'importado.mensagem' ? 'Mensagem antiga do canal' : evento;
 }
 
-const semMarcacao = (t: string) => t.replace(/^#{1,3} |^-# /gm, '').replace(/\*\*/g, '').replace(/\\([*_`~|<>[\]()#.!-])/g, '$1').replace(/<t:(\d+)(?::\w)?>/g, (_, s: string) => escreverData(Number(s) * 1000, 'dataEHora'));
+/** Um texto do Discord, sem negrito nem marcas, com as datas por extenso. */
+export const semMarcacao = (t: string) => t.replace(/^#{1,3} |^-# /gm, '').replace(/\*\*/g, '').replace(/\\([*_`~|<>[\]()#.!-])/g, '$1').replace(/<t:(\d+)(?::\w)?>/g, (_, s: string) => escreverData(Number(s) * 1000, 'dataEHora'));
 
 const linhas = (g: Guardado) => `[${escreverData(g.em, 'dataEHora')}] ${nomeDoRegistro(g.evento)}${g.canal || g.canalId ? ` · #${g.canal ?? '?'} (${g.canalId})` : ''}${g.arquivo ? ` · arquivo: ${g.arquivo}` : ''}\n${semMarcacao(g.texto).split('\n').map((l) => `    ${l}`).join('\n')}\n`;
 
-/** Os registros mais novos que cabem num arquivo, na ordem em que aconteceram. */
-export function exportarHistorico(guildIds: readonly string[], filtro: FiltroDoHistorico = {}): { arquivo: Buffer; quantos: number } | null {
+/** Os registros (do mais novo para o mais antigo) que cabem num arquivo, na ordem em que aconteceram. */
+export function emArquivo(registros: readonly Guardado[]): { arquivo: Buffer; quantos: number } | null {
 	const partes: string[] = [];
 	let bytes = 0;
-	for (const g of lerHistorico(guildIds, { limite: MAX_REGISTROS, ...filtro })) {
+	for (const g of registros) {
 		const t = linhas(g);
 		bytes += Buffer.byteLength(t) + 1;
 		if (bytes > MAX_BYTES) break;
@@ -35,6 +36,7 @@ export function exportarHistorico(guildIds: readonly string[], filtro: FiltroDoH
 	}
 	return partes.length ? { arquivo: Buffer.from(partes.reverse().join('\n'), 'utf8'), quantos: partes.length } : null;
 }
+export const exportarHistorico = (guildIds: readonly string[], filtro: FiltroDoHistorico = {}) => emArquivo(lerHistorico(guildIds, { limite: MAX_REGISTROS, ...filtro }));
 
 /**
  * Num canal de registros recriado: conto o que aconteceu e ponho junto o que estava guardado dele. As mensagens

@@ -97,7 +97,10 @@ export async function mandarAoLog(
 		return false;
 	}
 	const s = situacaoDoEvento(guild.id, achado.modulo, achado.evento);
-	if (!s.ligado && !teste) return false;
+	if (!s.ligado && !teste) {
+		if (achado.evento.sempreGuarda && !guardado) guardar(guild, eventoId, null, mensagem, codigo);
+		return false;
+	}
 	if (!teste && !guardado) guardar(guild, eventoId, s.canalId, mensagem, codigo);
 	const canal = canalDeTexto(guild, s.canalId);
 	// Sem canal, o histórico é o destino: não há o que tentar de novo

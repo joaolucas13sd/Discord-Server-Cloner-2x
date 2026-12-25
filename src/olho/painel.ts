@@ -296,7 +296,7 @@ const soParaQuemClicou = (p: Painel) => ({ ...p, flags: FLAGS_PAINEL_NOVO }) as 
 const recado = (t: string): Painel => painel(container([texto(t)]));
 const SUMIU = 'não achei essa ocorrência: ela é antiga e saiu do histórico';
 
-const O_QUE_FAZ = {
+export const O_QUE_FAZ = {
 	servico: 'Desligo e ligo de novo só esse serviço. Os outros continuam, e nenhum dado muda.',
 	comandos: 'Mando de novo ao Discord a lista dos comandos deste bot.',
 	reiniciar: 'Salvo tudo e reinicio o bot. Ele fica fora do ar por alguns segundos.',

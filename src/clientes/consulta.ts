@@ -25,7 +25,7 @@ const POR_PAGINA = 6;
 /** Quem consulta qualquer cliente: quem configura o Sistema de Compras e os cargos escolhidos nele. */
 const consultaQualquer = (m: GuildMember) => podeUsar(m, 'identificacao') || lerConfig(m.guild.id).cargos.some((id) => m.roles.cache.has(id));
 /** Quem atende um ticket consulta só quem abriu ele. */
-function podeVer(m: GuildMember, discordId: string, canalId: string | null): boolean {
+export function podeVer(m: GuildMember, discordId: string, canalId: string | null): boolean {
 	if (consultaQualquer(m)) return true;
 	const t = canalId ? ticketDoCanal(m.guild.id, canalId) : undefined;
 	if (!t || t.donoId !== discordId) return false;

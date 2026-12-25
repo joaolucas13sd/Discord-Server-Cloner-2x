@@ -161,7 +161,9 @@ export function conferirSite(guildId: string, agora = Date.now()): Achado[] {
 	return fora;
 }
 
-export const conferirSempre = (client: Client, guild: Guild): Achado[] => [...conferirConexao(client), ...conferirBanco(), ...conferirServicos(), ...conferirTarefas(), ...conferirApis(), ...conferirRecursos(), ...conferirSite(guild.id)];
+/** Só lê: dá para chamar a qualquer hora. (A de recursos conta quantos minutos seguidos ficou alta, e só o relógio pode chamar.) */
+export const conferirAgora = (client: Client, guild: Guild): Achado[] => [...conferirConexao(client), ...conferirBanco(), ...conferirServicos(), ...conferirTarefas(), ...conferirApis(), ...conferirSite(guild.id)];
+export const conferirSempre = (client: Client, guild: Guild): Achado[] => [...conferirAgora(client, guild), ...conferirRecursos()];
 
 // ---------- A cada 5 minutos ----------
 

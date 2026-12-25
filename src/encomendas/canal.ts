@@ -248,12 +248,14 @@ export async function atualizarAviso(guild: Guild, e: Readonly<Encomenda>): Prom
 
 export const podeAtender = (member: GuildMember) => podeUsar(member, 'encomendas') || ehSuporte(member);
 
+export const podeIrPara = (de: Situacao, para: Situacao): boolean => ACOES[de].some(([destino]) => destino === para);
+
 export async function mudarSituacao(guild: Guild, por: string, numero: number, para: Situacao): Promise<{ encomenda: Encomenda; falha: string | null } | 'sumiu' | 'igual' | 'mudou'> {
 	const antes = verEncomendas(guild.id)?.lista.find((e) => e.numero === numero);
 	if (!antes) return 'sumiu';
 	if (antes.situacao === para) return 'igual';
 	// O botão pode ser de antes: concluir uma que já foi cancelada, por exemplo, não vale
-	if (!ACOES[antes.situacao].some(([destino]) => destino === para)) return 'mudou';
+	if (!podeIrPara(antes.situacao, para)) return 'mudou';
 	const de = antes.situacao;
 	const nova = mudarEncomendas(guild.id, (d) => {
 		const e = d.lista.find((x) => x.numero === numero)!;

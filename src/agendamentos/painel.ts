@@ -37,14 +37,17 @@ function situacao(a: Agendamento): string {
 	return partes.join(' · ');
 }
 
+/** O nome, o horário, o canal e a situação. */
+export const linhaDoAgendamento = (a: Agendamento) => `${status(a).emoji} **${nomeDoAgendamento(a)}** · ${descreverHorario(a)}\n-# <#${a.mensagem.canalId}> · ${situacao(a)}`;
+
 /** Ativas primeiro (pela hora do próximo envio), depois pausadas e concluídas. */
-function ordenar(lista: Agendamento[]) {
+export function ordenarAgendamentos(lista: Agendamento[]) {
 	const peso = (a: Agendamento) => (a.ativo ? 0 : encerrada(a) ? 2 : 1);
 	return [...lista].sort((a, b) => peso(a) - peso(b) || (a.proximoEnvio ?? Infinity) - (b.proximoEnvio ?? Infinity) || a.criadoEm - b.criadoEm);
 }
 
 export function painelAgendamentos(guild: Guild, aviso?: string): Painel {
-	const agendamentos = ordenar(listarAgendamentos(guild.id));
+	const agendamentos = ordenarAgendamentos(listarAgendamentos(guild.id));
 	const cabecalho = [
 		`## ${icone('agendar')} Mensagens automáticas`,
 		`-# eu envio sozinho no dia e horário que você escolher · ${nomeDoFuso()}`,
@@ -63,7 +66,7 @@ export function painelAgendamentos(guild: Guild, aviso?: string): Painel {
 		const linhas: string[] = [];
 		let tamanho = 0;
 		for (const a of agendamentos) {
-			const l = `${status(a).emoji} **${nomeDoAgendamento(a)}** · ${descreverHorario(a)}\n-# <#${a.mensagem.canalId}> · ${situacao(a)}`;
+			const l = linhaDoAgendamento(a);
 			if (tamanho + l.length > 3000) {
 				linhas.push(`-# … e mais ${agendamentos.length - linhas.length}`);
 				break;
