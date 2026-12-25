@@ -13,6 +13,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensage
 | `/cliente` | Mostra à equipe o cadastro e as compras de um cliente no site, pela pessoa ou pelo Discord ID |
 | `/cargo_cliente` | Mostra se um cliente tem direito ao cargo de cliente, sincroniza e mostra o histórico. Só administradores |
 | `/close_all_tickets` | Fecha todos os tickets abertos, depois de confirmar. Só administradores |
+| `/backup` | Backup do servidor: `criar`, `restaurar`, `historico`, `verificar`, `status`, `comparar` e `configurar`. Só o dono do servidor e administradores |
 | `/loja` | A loja de Kiro Points só para você, com o seu saldo |
 | `/extrato` | O extrato dos seus Kiro Points |
 | `/ranking` | Quem tem mais Kiro Points no servidor |
@@ -104,7 +105,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | DM | DM enviada pela equipe, DM de entrada mandada * |
 | Automações | Canal fechado ou aberto (Lock-Unlock), feedback negativo |
 | Customizar | Aparência do bot mudou, entrou ou saiu da call * |
-| Proteção | Self-bot, convite apagado, armadilha, limite passado, bot sem permissão, cargo sensível dado, URL protegida, backup feito, backup que não foi feito, servidor restaurado |
+| Proteção | Self-bot, convite apagado, armadilha, limite passado, bot sem permissão, cargo sensível dado, URL protegida, backup feito, backup que não foi feito, servidor restaurado, canais recriados sozinho, canais que sumiram, servidor mudou, backup estragado |
 
 As vendas e as devoluções vêm da loja (permissão **`orders:read`** da chave) e contam a partir de quando você liga o registro. O nome do cliente aparece encurtado e o e-mail nunca aparece.
 
@@ -839,12 +840,15 @@ Os limites mudam no menu **Configurar Proteções Individuais**. Quem passa do l
 Para o Anti-Raid funcionar, o bot precisa da permissão **Ver registro de auditoria**, e o cargo dele deve ficar **no topo da lista de cargos**: o bot não consegue punir quem tem um cargo acima do dele.
 
 ### Backup
-Guarda o servidor para recriar tudo se ele cair (um ataque, uma conta de staff hackeada ou o servidor apagado).
+Guarda o servidor, acompanha o que muda e recria sozinho o que sumir. O funcionamento inteiro, com os limites do Discord, está em [`docs/backup.md`](docs/backup.md).
 
-- **Fazer Backup do Servidor**: guarda os cargos (com as permissões, as cores e os ícones), as categorias e os canais (com as permissões de cada um, os tópicos, os fóruns e as etiquetas), as configurações do bot neste servidor e os feedbacks dos clientes (o nome, a foto, o texto e as imagens; até 1.000).
-- **Backup automático**: o primeiro backup já liga; depois, um backup novo por dia. Se o servidor parece atacado (sumiu metade ou mais dos canais ou dos cargos), o automático não troca o backup bom e avisa o dono na DM.
-- **Restaurar sozinho** (ligado): se o servidor cair e o dono, quem fez o backup ou um administrador adicionar o bot num servidor novo com a permissão **Administrador**, o bot recria os cargos, as categorias e os canais na mesma ordem, troca os canais e cargos nas configurações dele, reenvia os feedbacks por webhook (com o nome e a foto de cada cliente) e os painéis de ticket, e manda o relatório na DM. Os canais que o Discord cria sozinho num servidor novo ("geral" e as categorias padrão) saem.
-- **Restaurar**: escolha o backup e veja antes tudo o que vai ser criado. No mesmo servidor, o bot só recria o que falta. O backup de antes do último também fica guardado e aparece na lista como "backup anterior".
+- **Fazer Backup do Servidor** (ou `/backup criar`): guarda os cargos, as categorias e os canais (com as permissões, a posição, os tópicos, o modo lento, os fóruns e as etiquetas), para onde vai cada registro (log), os webhooks (sem o endereço), as configurações do bot e os feedbacks dos clientes (até 1.000). Cada backup vira uma **versão** conferida.
+- **Automático:** o primeiro backup já liga. Depois é um por hora, um logo depois de cada mudança importante e um antes de cada restauração. Se o servidor parece atacado (sumiu metade ou mais dos canais ou dos cargos), o automático não troca o backup bom e avisa o dono na DM.
+- **Recriar sozinho o que sumir:** um canal ou categoria apagado volta em segundos, no lugar, com as permissões e com os registros religados. O aviso diz quem apagou. **Foi de propósito? Apague de novo**, e o bot não recria. Para arrumar o servidor, use **Configurar → Pausar 1 hora**.
+- **O que mudou** (nome, permissões, categoria, cargos) não é desfeito sozinho: aparece nos registros com o botão **Desfazer**. Um canal escondido que ficou visível para todos ganha um aviso vermelho.
+- **Restaurar** (ou `/backup restaurar`): escolha a versão e veja antes o que vai ser criado. No mesmo servidor, só entra o que falta; **Voltar também o que mudou** mostra o que vai ser trocado e pede outra confirmação. Se o bot cair no meio, ele continua de onde parou.
+- **Verificar**, **Comparar** e **Histórico**: conferem as versões e os módulos, mostram a diferença entre duas versões e guardam as restaurações, as mudanças e tudo o que passou pelos registros. O histórico fica fora do Discord, e nenhuma restauração apaga nada dele.
+- **Restaurar num servidor novo** (ligado): se o servidor cair e o dono, quem fez o backup ou um administrador adicionar o bot num servidor novo com a permissão **Administrador**, o bot recria tudo lá, reenvia os feedbacks por webhook (com o nome e a foto de cada cliente) e os painéis de ticket, e manda o relatório na DM. Os canais que o Discord cria sozinho num servidor novo ("geral" e as categorias padrão) saem.
 - Se o servidor encolheu muito desde o último backup, **Fazer Backup** pergunta antes de trocar o completo por um menor.
 - A **Loja de Pontos** acompanha: no mesmo servidor, ela passa a usar os canais e cargos recriados; num servidor novo, ela muda para lá com as recompensas e os resgates (os saldos valem em qualquer servidor).
 - As **caixas de e-mail** e os pedidos ligados a elas não vão para outro servidor: a autorização foi dada para aquele.
@@ -982,6 +986,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
 | Olho de Deus (painel, canais, autorizar uma correção) | **Administrador**, ou os cargos com a função **Olho de Deus** |
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
+| `/backup` | **Administrador** e dono do servidor |
 | `/cargo_cliente` (situação, sincronização e histórico do cargo de cliente) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cliente` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
@@ -1008,7 +1013,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor, convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars e segundo bot) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars e segundo bot) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

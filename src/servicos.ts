@@ -4,7 +4,7 @@ import { retomarFilaDaDm } from './automacoes/enviar-dm';
 import { iniciarLock, pararLock } from './automacoes/lock';
 import { conferirSegundoBotDoEnv } from './automacoes/segundo-bot';
 import { iniciarAvaliacoes, pararAvaliacoes } from './avaliacoes/canal';
-import { iniciarBackups, pararBackups } from './backup/painel';
+import { iniciarBackups, pararBackups } from './backup/monitor';
 import { pararExclusoes, retomarExclusoes } from './boas-vindas/evento';
 import { iniciarCargoDeCliente, pararCargoDeCliente } from './clientes/cargo-rodada';
 import { iniciarCompras, pararCompras } from './compras/canal';
@@ -14,6 +14,7 @@ import { pararCodigosNaTela, retomarCodigosNaTela } from './emails/conversa';
 import { iniciarEmails, pararEmails } from './emails/monitor';
 import { iniciarEncomendas, pararEncomendas } from './encomendas/canal';
 import { estado } from './estado';
+import { iniciarHistorico, pararHistorico } from './historico/importar';
 import { iniciarBase, pararBase } from './ia/conhecimento';
 import { iniciarGroq, pararGroq } from './ia/groq';
 import { iniciarLeiloes, pararLeiloes } from './leilao/leiloeiro';
@@ -74,6 +75,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Registros das vendas', modulo: 'vendas', iniciar: iniciarRegistrosDasVendas, parar: pararRegistrosDasVendas },
 	{ nome: 'Atualizações do site', modulo: 'atualizacoes', iniciar: iniciarAtualizacoes, parar: pararAtualizacoes },
 	{ nome: 'Backup', modulo: 'backup', iniciar: iniciarBackups, parar: pararBackups },
+	{ nome: 'Histórico dos registros', modulo: 'backup', iniciar: iniciarHistorico, parar: pararHistorico },
 	{ nome: 'Tickets', modulo: 'tickets', iniciar: iniciarRelogioDosTickets, parar: pararRelogioDosTickets },
 	{ nome: 'O que a IA sabe do site', modulo: 'ia', iniciar: (c) => iniciarBase(c, () => iaEmUso(c)), parar: pararBase },
 	// A IA grátis (Groq): confere os modelos da chave ao ligar e a cada 12 horas

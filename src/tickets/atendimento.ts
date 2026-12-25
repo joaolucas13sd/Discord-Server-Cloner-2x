@@ -667,7 +667,7 @@ export async function fecharTicket(guild: Guild, canalId: string, f: Fechamento)
 			envios.push(
 				mandarAoLog(guild, 'tickets.fechado', { ...registroDoFechamento(fechado, info), files: anexo })
 					// Se foi o arquivo que não passou (grande demais), o registro vai sem ele
-					.then((foi) => foi || !anexo.length || mandarAoLog(guild, 'tickets.fechado', registroDoFechamento(fechado, { ...info, arquivo: null }))),
+					.then((foi) => foi || !anexo.length || mandarAoLog(guild, 'tickets.fechado', registroDoFechamento(fechado, { ...info, arquivo: null }), { guardado: true })),
 			);
 		}
 		await Promise.all(envios);

@@ -118,7 +118,7 @@ const pedido = (id: string, extra: any = {}) => {
 	const pastas = fs.readdirSync(R, { withFileTypes: true }).filter((d: any) => d.isDirectory()).map((d: any) => d.name);
 	const arquivosDe = (p: string) => fs.readdirSync(path.join(R, p)).filter((f: string) => f.endsWith('.ts')).map((f: string) => `${p}/${f}`);
 	// Quem tem menu de cargo ou canal, ou guarda um canal/cargo, precisa declarar
-	const infra = new Set(['util', 'registro', 'logs', 'ia', 'tema', 'painel']);
+	const infra = new Set(['util', 'registro', 'logs', 'historico', 'ia', 'tema', 'painel']);
 	const sem = pastas.filter((p: string) => !infra.has(p) && !arquivosDe(p).includes(`${p}/dependencias.ts`) && arquivosDe(p).some((f: string) => /ChannelSelectMenuBuilder|RoleSelectMenuBuilder|canalId: string \| null|cargoId: string \| null/.test(src(f))));
 	igual(sem, [], 'nenhuma pasta usa canal ou cargo sem declarar');
 	const fontes = pastas.flatMap(arquivosDe).concat(fs.readdirSync(R).filter((f: string) => f.endsWith('.ts'))).filter((f: string) => !f.endsWith('dependencias.ts'));

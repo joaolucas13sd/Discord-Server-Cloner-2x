@@ -7,7 +7,12 @@ import {
 	GuildFeature,
 	OverwriteType,
 	PermissionFlagsBits,
+	PermissionsBitField,
+	type Client,
 	type GuildChannelCreateOptions,
+	type GuildChannelEditOptions,
+	type NonThreadGuildBasedChannel,
+	type TextChannel,
 	type Guild,
 	type GuildBasedChannel,
 	type OverwriteData,
@@ -15,13 +20,19 @@ import {
 import { colocarDadosNoServidor, dadosDoServidor, substituirDadosDoServidor, type DadosDoServidor } from '../armazenamento';
 import { reenviarMensagensDePedidos } from '../estoque/comando';
 import { quemFez } from '../logs/autor';
-import { escrito, registrarEvento } from '../logs/registrar';
+import { acharEvento, definirCanalDoEvento, definirCanalDoGrupo, definirCanalPadrao, situacaoDoEvento } from '../logs/dados';
+import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { levarLojaDePontos } from '../pontos/mudanca';
 import { refazerTicketsRestaurados } from '../tickets/atendimento';
 import { reenviarPaineisDeTicket } from '../tickets/paineis';
 import type { ContaVista } from '../tipos';
+import { diagnosticar } from '../registro/conferir';
+import { servidorPronto } from '../util/discord';
 import { explicarErro } from '../util/validacao';
+import { avisarHistoricoNoCanal } from '../historico/exportar';
+import { OPCOES_DO_CANAL, emOrdem, grupoDe, mesmaOpcao, mesmasPermissoes, voltarConfig } from './comparar';
 import {
+	canaisDosTickets,
 	guardarBackup,
 	lerBackup,
 	listarBackups,
@@ -31,38 +42,15 @@ import {
 	trocarIds,
 	type BackupDoServidor,
 	type CanalSalvo,
+	type CargoSalvo,
 	type FeedbackSalvo,
 	type ResumoDoBackup,
 } from './dados';
+import { apagarDiario, guardarRelatorio, lerDiario, relatorioVazio, salvarDiario, servidoresComDiario, type Diario, type OpcoesDaRestauracao, type RelatorioDaRestauracao, type RelatorioGuardado } from './diario';
+import { atualizarDoDiscord, fazerBackup, retratar } from './fazer';
+import { idsDe, idsTrocados, trocouDeId, uidDe, veioDe } from './identidade';
 
-/** O que fazer na restauração. */
-export interface OpcoesDaRestauracao {
-	/** Reenviar os feedbacks por webhook (com o nome e a foto de cada cliente). */
-	feedbacks: boolean;
-	/** Pôr as minhas configurações de lá aqui (com os canais e cargos novos). */
-	config: boolean;
-	/** O nome, o ícone e as configurações gerais do servidor. */
-	servidor: boolean;
-	/** Num servidor novo: apagar os canais que o Discord cria sozinho ("geral", "Geral"). */
-	limparPadrao: boolean;
-	/** Canal que não pode ser apagado (de onde pediram a restauração). */
-	manter?: string | null;
-}
-
-export interface RelatorioDaRestauracao {
-	cargos: number;
-	canais: number;
-	feedbacks: number;
-	mensagensDePedidos: number;
-	/** Painéis de ticket enviados de novo (e tickets abertos refeitos). */
-	paineisDeTicket: number;
-	/** A Loja de Pontos veio do servidor antigo (ou teve os canais e cargos trocados pelos novos). */
-	lojaDePontos: boolean;
-	config: boolean;
-	/** O que não deu certo (já explicado). */
-	avisos: string[];
-}
-
+export type { OpcoesDaRestauracao, RelatorioDaRestauracao };
 export type Progresso = (etapa: string) => void;
 
 const MOTIVO = 'Restauração do backup';
@@ -98,25 +86,54 @@ export function nomeDeWebhook(nome: string): string {
 }
 
 class Restauracao {
-	readonly mapa = new Map<string, string>();
-	readonly relatorio: RelatorioDaRestauracao = { cargos: 0, canais: 0, feedbacks: 0, mensagensDePedidos: 0, paineisDeTicket: 0, lojaDePontos: false, config: false, avisos: [] };
+	readonly mapa: Map<string, string>;
+	readonly relatorio: RelatorioDaRestauracao;
 	private readonly admin: boolean;
 	private readonly minhas: bigint;
 	readonly mesmo: boolean;
+	readonly b: BackupDoServidor;
+	readonly opcoes: OpcoesDaRestauracao;
+	private readonly so: ReadonlySet<string> | null;
 
 	constructor(
 		readonly guild: Guild,
-		readonly b: BackupDoServidor,
-		readonly opcoes: OpcoesDaRestauracao,
+		b: BackupDoServidor,
+		readonly diario: Diario,
 		readonly progresso: Progresso,
 	) {
 		const eu = guild.members.me!;
 		this.admin = eu.permissions.has(PermissionFlagsBits.Administrator);
 		this.minhas = eu.permissions.bitfield;
 		this.mesmo = guild.id === b.guildId;
+		this.opcoes = diario.opcoes;
+		this.relatorio = diario.relatorio;
+		// Neste servidor, o que já foi recriado antes tem outro ID: o backup passa a falar dos IDs de quando comecei
+		const trocados = new Map(diario.trocados);
+		this.b = this.mesmo ? trocarIds(b, trocados) : b;
+		this.so = this.mesmo && this.opcoes.so ? new Set(this.opcoes.so.map((id) => trocados.get(id) ?? id)) : null;
+		this.mapa = new Map(diario.mapa);
 		this.mapa.set(b.guildId, guild.id);
 		const meuCargo = eu.roles.botRole?.id;
 		if (b.cargoDoBot && meuCargo) this.mapa.set(b.cargoDoBot, meuCargo);
+	}
+
+	private pedido = (id: string) => !this.so || this.so.has(id);
+	private existe = (id: string | null | undefined): boolean => !!id && this.guild.channels.cache.has(id);
+
+	/** Anota cada passo na hora: se o bot cair, continuo daqui, sem criar nada duas vezes. */
+	private anotar(antigo: string, novo: string, tipo: 'canal' | 'cargo') {
+		this.mapa.set(antigo, novo);
+		this.diario.mapa = [...this.mapa];
+		salvarDiario(this.guild.id, this.diario);
+		if (this.mesmo && antigo !== novo) trocouDeId(this.guild.id, uidDe(this.guild.id, tipo, antigo), novo);
+	}
+
+	/** Faz a etapa uma vez só, mesmo que a restauração seja retomada. */
+	async etapa(nome: string, fazer: () => unknown) {
+		if (this.diario.feitas.includes(nome)) return;
+		await fazer();
+		this.diario.feitas.push(nome);
+		salvarDiario(this.guild.id, this.diario);
 	}
 
 	/** Só dá para dar as permissões que eu tenho (com Administrador, todas). */
@@ -139,6 +156,16 @@ class Restauracao {
 			this.progresso(`Cargos: ${++feitos}/${total}`);
 			if (this.mesmo && this.guild.roles.cache.has(c.id)) {
 				this.mapa.set(c.id, c.id);
+				if (this.opcoes.alterados && this.pedido(c.id)) await this.voltarCargo(c);
+				continue;
+			}
+			// Criado antes de o bot cair no meio desta restauração
+			if (this.guild.roles.cache.has(this.mapa.get(c.id) ?? '')) continue;
+			if (!this.pedido(c.id)) continue;
+			const pronto = this.guild.roles.cache.find((r) => r.name === c.nome && !r.managed && r.id !== this.guild.id && !this.b.cargos.some((x) => x.id === r.id) && ![...this.mapa.values()].includes(r.id) && (this.mesmo || r.createdTimestamp >= this.diario.em));
+			if (pronto) {
+				this.anotar(c.id, pronto.id, 'cargo');
+				this.relatorio.adotados++;
 				continue;
 			}
 			try {
@@ -151,18 +178,32 @@ class Restauracao {
 					...(icones && c.emoji ? { unicodeEmoji: c.emoji } : {}),
 					reason: MOTIVO,
 				});
-				this.mapa.set(c.id, r.id);
 				this.relatorio.cargos++;
+				this.relatorio.criados.push(`@${c.nome}`);
+				this.anotar(c.id, r.id, 'cargo');
 			} catch (e) {
 				this.aviso(`cargo @${c.nome}: ${explicarErro(e)}`);
 			}
 		}
 		if (this.mesmo && this.relatorio.cargos) await this.arrumarOrdemDosCargos();
-		// Quem ataca um servidor costuma mexer no @everyone: ele volta ao que era no backup
+		// Quem ataca um servidor costuma mexer no @everyone: ele volta ao que era no backup (só quando alguém pediu)
+		if (this.opcoes.sozinho || !this.pedido(this.guild.id)) return;
 		try {
 			if (mudaOEveryone(this.guild, this.b)) await this.guild.roles.everyone.setPermissions(this.podeDar(this.b.everyone), MOTIVO);
 		} catch (e) {
 			this.aviso(`permissões de @everyone: ${explicarErro(e)}`);
+		}
+	}
+
+	/** Um cargo que mudou volta a ser como era. */
+	private async voltarCargo(c: CargoSalvo) {
+		const r = this.guild.roles.cache.get(c.id)!;
+		if (r.name === c.nome && r.permissions.bitfield.toString() === c.permissoes && r.hoist === c.separado && r.mentionable === c.mencionavel && (r.colors?.primaryColor ?? r.color) === c.cores[0]) return;
+		try {
+			await r.edit({ name: c.nome, permissions: this.podeDar(c.permissoes), hoist: c.separado, mentionable: c.mencionavel, colors: { primaryColor: c.cores[0], ...(c.cores[1] !== null ? { secondaryColor: c.cores[1] } : {}), ...(c.cores[2] !== null ? { tertiaryColor: c.cores[2] } : {}) }, reason: MOTIVO });
+			this.relatorio.alterados++;
+		} catch (e) {
+			this.aviso(`cargo @${c.nome}: ${explicarErro(e)}`);
 		}
 	}
 
@@ -184,7 +225,8 @@ class Restauracao {
 	private permissoes(c: CanalSalvo, comPessoas: boolean): OverwriteData[] {
 		const r: OverwriteData[] = [];
 		for (const p of c.permissoes) {
-			const id = p.tipo === 1 ? p.id : this.mapa.get(p.id);
+			// Os cargos dos outros bots não entram no backup (só eles podem criar), mas neste servidor continuam os mesmos
+			const id = p.tipo === 1 ? p.id : (this.mapa.get(p.id) ?? (this.mesmo && this.guild.roles.cache.has(p.id) ? p.id : undefined));
 			if (!id || (p.tipo === 1 && !comPessoas)) continue;
 			r.push({ id, type: p.tipo === 1 ? OverwriteType.Member : OverwriteType.Role, allow: this.podeDar(p.permitir), deny: this.podeDar(p.negar) });
 		}
@@ -244,28 +286,165 @@ class Restauracao {
 		return null;
 	}
 
+	/** Um canal igual que já está aqui e não é nenhum do backup: alguém já criou de novo, ou eu criei e caí antes de anotar. */
+	private acharPronto(c: CanalSalvo): GuildBasedChannel | undefined {
+		const pai = c.paiId ? (this.mapa.get(c.paiId) ?? null) : null;
+		const usados = new Set([...this.mapa.values(), ...(this.mesmo ? this.b.canais.map((x) => x.id) : [])]);
+		return this.guild.channels.cache.find(
+			(x) =>
+				!x.isThread() &&
+				x.name === c.nome &&
+				[c.tipo, ...(PLANO_B[c.tipo] ?? [])].includes(x.type) &&
+				(x.parentId ?? null) === pai &&
+				!usados.has(x.id) &&
+				// Num servidor novo, o "geral" que o Discord cria não é o meu
+				(this.mesmo || (x.createdTimestamp ?? 0) >= this.diario.em),
+		);
+	}
+
+	/** O canal de um ticket só volta se ele continua aberto. */
+	private ticketFechado(c: CanalSalvo): boolean {
+		if (!this.mesmo || !(c.ticket || canaisDosTickets(this.b.config).has(c.id))) return false;
+		return !canaisDosTickets(dadosDoServidor(this.guild.id)).has(c.id);
+	}
+
 	async canais() {
-		const categorias = this.b.canais.filter((c) => c.tipo === ChannelType.GuildCategory).sort((x, y) => x.posicao - y.posicao);
+		const categorias = this.b.canais.filter((c) => c.tipo === ChannelType.GuildCategory).sort(emOrdem);
 		const posicaoDoPai = new Map(categorias.map((c, k) => [c.id, k]));
 		const outros = this.b.canais
 			.filter((c) => c.tipo !== ChannelType.GuildCategory)
-			.sort((x, y) => (posicaoDoPai.get(x.paiId ?? '') ?? -1) - (posicaoDoPai.get(y.paiId ?? '') ?? -1) || x.posicao - y.posicao);
+			.sort((x, y) => (posicaoDoPai.get(x.paiId ?? '') ?? -1) - (posicaoDoPai.get(y.paiId ?? '') ?? -1) || emOrdem(x, y));
 		const antes = new Set(this.guild.channels.cache.keys());
 		const total = categorias.length + outros.length;
 		let feitos = 0;
 		for (const c of [...categorias, ...outros]) {
 			this.progresso(`Canais: ${++feitos}/${total}`);
-			if (this.mesmo && this.guild.channels.cache.has(c.id)) {
+			if (this.mesmo && this.existe(c.id)) {
 				this.mapa.set(c.id, c.id);
+				continue;
+			}
+			// Criado antes de o bot cair no meio desta restauração
+			if (this.existe(this.mapa.get(c.id))) continue;
+			if (!this.pedido(c.id) || this.ticketFechado(c)) continue;
+			const pronto = this.acharPronto(c);
+			if (pronto) {
+				this.relatorio.adotados++;
+				this.anotar(c.id, pronto.id, 'canal');
 				continue;
 			}
 			const novo = await this.criarCanal(c);
 			if (novo) {
-				this.mapa.set(c.id, novo.id);
 				this.relatorio.canais++;
+				this.relatorio.criados.push(`${c.tipo === ChannelType.GuildCategory ? '' : '#'}${c.nome}`);
+				this.anotar(c.id, novo.id, 'canal');
 			}
 		}
 		if (!this.mesmo && this.opcoes.limparPadrao && Date.now() - this.guild.createdTimestamp < SERVIDOR_NOVO) await this.limparCanaisPadrao(antes);
+	}
+
+	/** Os canais do backup que estão neste servidor, com o ID de agora. */
+	private *daqui(): Generator<[salvo: CanalSalvo, canal: NonThreadGuildBasedChannel]> {
+		for (const c of this.b.canais) {
+			const canal = this.guild.channels.cache.get(this.mapa.get(c.id) ?? '');
+			if (canal && !canal.isThread()) yield [c, canal];
+		}
+	}
+
+	/** Os canais que ficaram soltos quando a categoria sumiu voltam para ela; e o que foi criado (ou mudou de lugar) volta para a posição. */
+	async lugares() {
+		const mudar = new Set<string>();
+		for (const [c, canal] of this.daqui()) {
+			const novo = canal.id !== c.id;
+			const pai = c.paiId ? this.mapa.get(c.paiId) : undefined;
+			const categoriaVoltou = !!pai && pai !== c.paiId && canal.parentId === null;
+			const voltar = !!this.opcoes.alterados && this.pedido(c.id) && !c.ticket;
+			if (novo || categoriaVoltou || voltar) mudar.add(canal.id);
+			const destino = pai && this.existe(pai) ? pai : null;
+			if (c.tipo === ChannelType.GuildCategory || !(categoriaVoltou || (voltar && (canal.parentId ?? null) !== destino && (!c.paiId || destino)))) continue;
+			try {
+				await (canal as TextChannel).setParent(destino, { lockPermissions: false, reason: MOTIVO });
+				this.relatorio.reposicionados++;
+			} catch (e) {
+				this.aviso(`#${c.nome} na categoria: ${explicarErro(e)}`);
+			}
+		}
+		if (!mudar.size) return;
+		// Num grupo (os canais de uma categoria), quem não mudou fica na ordem de agora; os outros entram depois do vizinho que tinham no backup
+		const agora = retratar(this.guild).canais;
+		const noBackup = new Map(this.b.canais.map((c) => [this.mapa.get(c.id) ?? c.id, c]));
+		const posicoes: { channel: string; position: number }[] = [];
+		for (const grupo of new Set(agora.filter((c) => mudar.has(c.id)).map(grupoDe))) {
+			const atuais = agora.filter((c) => grupoDe(c) === grupo).sort(emOrdem);
+			const comoEra = atuais.filter((c) => noBackup.has(c.id)).sort((x, y) => emOrdem(noBackup.get(x.id)!, noBackup.get(y.id)!)).map((c) => c.id);
+			const ordem = atuais.map((c) => c.id).filter((id) => !(mudar.has(id) && noBackup.has(id)));
+			for (const id of comoEra.filter((x) => mudar.has(x))) {
+				const k = comoEra.indexOf(id);
+				const antes = comoEra.slice(0, k).reverse().find((x) => ordem.includes(x));
+				const depois = comoEra.slice(k + 1).find((x) => ordem.includes(x));
+				ordem.splice(antes ? ordem.indexOf(antes) + 1 : depois ? ordem.indexOf(depois) : ordem.length, 0, id);
+			}
+			if (ordem.some((id, k) => id !== atuais[k].id)) ordem.forEach((id, k) => posicoes.push({ channel: id, position: k }));
+		}
+		if (!posicoes.length) return;
+		try {
+			await this.guild.channels.setPositions(posicoes);
+			this.relatorio.reposicionados += posicoes.length;
+		} catch (e) {
+			this.aviso(`ordem dos canais: ${explicarErro(e)}`);
+		}
+	}
+
+	/** Quando um cargo é apagado, o Discord tira as permissões dele de todos os canais: o cargo recriado ganha elas de volta. */
+	async permissoesDosCargos() {
+		for (const [c, canal] of this.daqui()) {
+			if (canal.id !== c.id) continue;
+			for (const p of c.permissoes) {
+				const novo = p.tipo === 0 ? this.mapa.get(p.id) : undefined;
+				if (!novo || novo === p.id || canal.permissionOverwrites.cache.has(novo)) continue;
+				const bits = (b: bigint, valor: boolean) => Object.fromEntries(new PermissionsBitField(b).toArray().map((nome) => [nome, valor]));
+				try {
+					await canal.permissionOverwrites.edit(novo, { ...bits(this.podeDar(p.permitir), true), ...bits(this.podeDar(p.negar), false) }, { type: OverwriteType.Role, reason: MOTIVO });
+					this.relatorio.alterados++;
+				} catch (e) {
+					this.aviso(`permissões do cargo recriado em #${c.nome}: ${explicarErro(e)}`);
+				}
+			}
+		}
+	}
+
+	/** Os canais que existiam e mudaram voltam a ser como no backup. */
+	async alterados() {
+		if (!this.mesmo || !this.opcoes.alterados) return;
+		const agora = new Map(retratar(this.guild).canais.map((c) => [c.id, c]));
+		for (const [c, canal] of this.daqui()) {
+			const hoje = agora.get(canal.id);
+			if (!hoje || canal.id !== c.id || c.ticket || hoje.ticket || !this.pedido(c.id)) continue;
+			if (hoje.tipo !== c.tipo) {
+				this.aviso(`#${c.nome}: o tipo do canal mudou, e isso o Discord não deixa eu voltar`);
+				continue;
+			}
+			const salvo = { ...c, permissoes: trocarIds(c.permissoes, this.mapa) };
+			const permissoes = !mesmasPermissoes(salvo, hoje);
+			if (!permissoes && c.nome === hoje.nome && OPCOES_DO_CANAL.every((k) => mesmaOpcao(c[k], hoje[k]))) continue;
+			const editar = async (comPessoas: boolean) => {
+				const { type: _, parent: _pai, permissionOverwrites, ...resto } = this.opcoesDoCanal(c, c.tipo, comPessoas);
+				// O que no backup estava vazio também volta a ficar vazio
+				const limpar = c.tipo === ChannelType.GuildCategory ? {} : { ...('topic' in canal && !c.topico ? { topic: null } : {}), ...('rateLimitPerUser' in canal && !c.lento ? { rateLimitPerUser: 0 } : {}), ...('rtcRegion' in canal && !c.regiao ? { rtcRegion: null } : {}) };
+				await (canal as TextChannel).edit({ ...resto, ...limpar, ...(permissoes ? { permissionOverwrites } : {}) } as GuildChannelEditOptions);
+			};
+			try {
+				try {
+					await editar(true);
+				} catch (e) {
+					// Uma pessoa da permissão pode ter saído do servidor
+					if (!permissoes || !c.permissoes.some((p) => p.tipo === 1)) throw e;
+					await editar(false);
+				}
+				this.relatorio.alterados++;
+			} catch (e) {
+				this.aviso(`#${c.nome}: ${explicarErro(e)}`);
+			}
+		}
 	}
 
 	/** Num servidor novo, os canais que o Discord criou sozinho ("geral" e as categorias de texto e voz) saem. */
@@ -319,11 +498,12 @@ class Restauracao {
 		// As contas à venda são postadas de novo onde os posts não existem mais (no mesmo servidor, só nos canais recriados)
 		const vistos = fonte.modulos.produtos_vistos as { contas?: Record<string, ContaVista> | null } | undefined;
 		for (const vista of Object.values(vistos?.contas ?? {})) {
-			if (this.mesmo && (!vista.post || this.mapa.get(vista.post.canalId) === vista.post.canalId)) continue;
+			if (this.mesmo && (!vista.post || this.existe(vista.post.canalId))) continue;
 			delete vista.post;
 			vista.qtd = 0;
 		}
 		const dados = trocarIds(fonte, this.mapa);
+		if (this.mesmo && this.opcoes.alterados && !this.so) this.relatorio.alterados += voltarConfig(dados, trocarIds(this.b.config, this.mapa)).length;
 		if (this.mesmo) substituirDadosDoServidor(this.guild.id, dados);
 		else colocarDadosNoServidor(this.guild.id, dados);
 		this.relatorio.config = true;
@@ -338,10 +518,85 @@ class Restauracao {
 		}
 	}
 
+	/** Os registros (logs) que estavam num canal que sumiu voltam a ter canal, do mesmo jeito que era. Uma escolha nova da equipe não é mexida. */
+	logs() {
+		for (const l of this.b.logs ?? []) {
+			const destino = l.canalId && this.mapa.get(l.canalId);
+			const achado = acharEvento(l.evento);
+			if (!l.ligado || !destino || !achado || !this.existe(destino)) continue;
+			const agora = situacaoDoEvento(this.guild.id, achado.modulo, achado.evento);
+			const recriado = destino !== l.canalId;
+			if (agora.canalId ? this.existe(agora.canalId) : !recriado) {
+				if (recriado && agora.canalId === destino) this.relatorio.logs++;
+				continue;
+			}
+			if (l.origem === 'evento') definirCanalDoEvento(this.guild, achado.modulo, achado.evento, destino);
+			else if (l.origem === 'modulo') definirCanalDoGrupo(this.guild, achado.modulo, destino);
+			else definirCanalPadrao(this.guild, destino);
+			this.relatorio.logs++;
+		}
+	}
+
+	/** O que o bot guardou de um canal de registros recriado aparece nele: o Discord não devolve as mensagens antigas. */
+	async historico() {
+		const deLogs = new Set((this.b.logs ?? []).map((l) => l.canalId));
+		for (const [c, canal] of this.daqui()) {
+			if (canal.id === c.id || !deLogs.has(c.id) || !canal.isTextBased()) continue;
+			const ids = this.mesmo ? idsDe(this.guild.id, uidDe(this.guild.id, 'canal', canal.id)) : [c.id];
+			await avisarHistoricoNoCanal(canal, [this.guild.id, this.b.guildId], ids).catch((e) => this.aviso(`histórico em #${c.nome}: ${explicarErro(e)}`));
+		}
+	}
+
+	/** Os webhooks dos canais recriados. O endereço muda: quem usava o antigo precisa trocar. */
+	async webhooks() {
+		const faltam = (this.b.webhooks ?? []).filter((w) => !w.deAplicativo && this.mapa.has(w.canalId) && this.mapa.get(w.canalId) !== w.canalId);
+		if (!faltam.length) return;
+		const prontos = await this.guild.fetchWebhooks().catch(() => null);
+		for (const w of faltam) {
+			const canal = this.guild.channels.cache.get(this.mapa.get(w.canalId)!);
+			if (!canal || !('createWebhook' in canal) || prontos?.some((x) => x.channelId === canal.id && x.name === w.nome)) continue;
+			try {
+				await canal.createWebhook({ name: nomeDeWebhook(w.nome), reason: MOTIVO });
+				this.relatorio.webhooks.push(`“${w.nome}” em #${canal.name}`);
+			} catch (e) {
+				this.aviso(`webhook “${w.nome}”: ${explicarErro(e)}`);
+			}
+		}
+	}
+
+	/** O que ainda está diferente do backup, e o que ainda aponta para algo apagado. */
+	async conferir() {
+		await atualizarDoDiscord(this.guild);
+		const problemas: string[] = [];
+		const agora = new Map(retratar(this.guild).canais.map((c) => [c.id, c]));
+		for (const c of this.b.canais) {
+			if (!this.pedido(c.id) || this.ticketFechado(c)) continue;
+			const id = this.mapa.get(c.id);
+			const hoje = id ? agora.get(id) : undefined;
+			if (!hoje) problemas.push(`#${c.nome} não existe`);
+			else if (id !== c.id || this.opcoes.alterados) {
+				const pai = c.paiId ? this.mapa.get(c.paiId) : null;
+				if (pai !== undefined && (hoje.paiId ?? null) !== pai) problemas.push(`#${c.nome} está fora da categoria dele`);
+				// Só entre os cargos e as pessoas que estão aqui
+				const aqui = (ps: CanalSalvo['permissoes']) => ps.filter((p) => (p.tipo === 1 ? this.guild.members.cache.has(p.id) : this.guild.roles.cache.has(p.id)));
+				if (!mesmasPermissoes({ ...c, permissoes: aqui(trocarIds(c.permissoes, this.mapa)) }, { ...hoje, permissoes: aqui(hoje.permissoes) })) problemas.push(`as permissões de #${c.nome} estão diferentes`);
+			}
+		}
+		for (const d of diagnosticar(this.guild)) for (const p of d.problemas) if (/ apagad[oa]/.test(p.motivo)) problemas.push(`${d.modulo.nome}${p.onde ? `, ${p.onde}` : ''}: ${p.motivo}`);
+		this.relatorio.problemas = problemas.slice(0, 40);
+	}
+
 	/** Reenvia os feedbacks por webhook: o nome e a foto de cada cliente, o texto e as imagens. */
 	async feedbacks() {
 		const porCanal = new Map<string, FeedbackSalvo[]>();
+		const reenviados = new Map(this.diario.feedbacks);
 		for (const f of this.b.feedbacks) {
+			// Reenviado antes de o bot cair no meio desta restauração
+			const feito = reenviados.get(f.id);
+			if (feito) {
+				[f.id, f.canalId] = [feito, this.mapa.get(f.canalId) ?? f.canalId];
+				continue;
+			}
 			const destino = this.mapa.get(f.canalId);
 			// No mesmo servidor, os feedbacks dos canais que continuam lá não saíram de lugar nenhum
 			if (!destino || (this.mesmo && destino === f.canalId)) continue;
@@ -383,6 +638,8 @@ class Restauracao {
 						allowedMentions: { parse: [] },
 						...(forum ? { threadName: (f.titulo || `Feedback de ${nome}`).slice(0, 100) } : {}),
 					});
+					this.diario.feedbacks.push([f.id, msg.id]);
+					salvarDiario(this.guild.id, this.diario);
 					f.id = msg.id;
 					f.canalId = canalId;
 					this.relatorio.feedbacks++;
@@ -413,12 +670,16 @@ class Restauracao {
 			autorizados: [...new Set([this.guild.ownerId, ...this.b.autorizados])],
 			servidor: { ...this.b.servidor, icone: null, afkId: null, sistemaId: null },
 			cargoDoBot: this.guild.members.me?.roles.botRole?.id ?? null,
-			cargos: this.b.cargos.filter((c) => this.mapa.has(c.id)).map((c) => ({ ...c, id: this.mapa.get(c.id)! })),
-			canais: trocarIds(this.b.canais.filter((c) => this.mapa.has(c.id)), this.mapa),
+			// Aqui eles são outros: o identificador começa de novo, com o ID daqui
+			cargos: this.b.cargos.filter((c) => this.mapa.has(c.id)).map((c) => ({ ...c, id: this.mapa.get(c.id)!, uid: undefined })),
+			canais: trocarIds(this.b.canais.filter((c) => this.mapa.has(c.id)), this.mapa).map((c) => ({ ...c, uid: undefined })),
+			logs: retratar(this.guild).logs,
+			webhooks: trocarIds(this.b.webhooks ?? [], this.mapa),
 			config: dadosDoServidor(this.guild.id),
 			feedbacks: this.b.feedbacks.filter((f) => this.guild.channels.cache.has(f.canalId)),
 		};
-		guardarBackup(novo);
+		guardarBackup(novo, { motivo: 'restauracao' });
+		veioDe(this.guild.id, this.b.guildId);
 	}
 }
 
@@ -427,31 +688,108 @@ const restaurando = new Map<string, Promise<RelatorioDaRestauracao>>();
 export const estaRestaurando = (guildId: string) => restaurando.has(guildId);
 
 /**
- * Restaura o backup neste servidor: cria os cargos e os canais que faltam (com as permissões),
- * põe as minhas configurações com os IDs novos e reenvia os feedbacks. Nada que já existe é apagado
- * (só, num servidor novo, os canais que o Discord cria sozinho); o @everyone volta às permissões do backup.
+ * Restaura o backup neste servidor: cria os cargos e os canais que faltam (com as permissões e na posição de antes),
+ * põe as minhas configurações com os IDs novos, religa os registros e reenvia os feedbacks. Nada que já existe é
+ * apagado (só, num servidor novo, os canais que o Discord cria sozinho). Os dados do bot (tickets, pedidos, pontos,
+ * histórico) nunca voltam no tempo: só os IDs dentro deles são trocados.
  */
 export function restaurarBackup(guild: Guild, b: BackupDoServidor, opcoes: OpcoesDaRestauracao, progresso: Progresso = () => {}): Promise<RelatorioDaRestauracao> {
-	const atual = restaurando.get(guild.id);
+	return umaPorVez(guild.id, async () => {
+		const mesmo = b.guildId === guild.id;
+		const por = opcoes.sozinho ? null : quemFez();
+		await atualizarDoDiscord(guild);
+		const diario: Diario = { em: Date.now(), por, origem: b.guildId, versao: b.n ?? null, backupDe: b.feitoEm, nome: b.servidor.nome, opcoes, tentativas: 1, feitas: [], mapa: [], trocados: mesmo ? [...idsTrocados(guild.id)] : [], feedbacks: [], relatorio: relatorioVazio() };
+		salvarDiario(guild.id, diario);
+		return executar(guild, b, diario, progresso);
+	});
+}
+
+function umaPorVez(guildId: string, fazer: () => Promise<RelatorioDaRestauracao>): Promise<RelatorioDaRestauracao> {
+	const atual = restaurando.get(guildId);
 	if (atual) return atual;
-	const tarefa = (async () => {
-		await guild.roles.fetch().catch(() => null);
-		await guild.channels.fetch().catch(() => null);
-		const r = new Restauracao(guild, b, opcoes, progresso);
-		await r.cargos();
-		await r.canais();
-		if (opcoes.servidor) await r.servidor();
-		if (opcoes.config) await r.config();
-		if (opcoes.feedbacks) await r.feedbacks();
-		r.guardarComoBackupDaqui();
-		console.log(
-			`♻️ Backup de "${b.servidor.nome}" restaurado em "${guild.name}": ${r.relatorio.cargos} cargos, ${r.relatorio.canais} canais e ${r.relatorio.feedbacks} feedbacks.`,
-		);
-		void registrarEvento(guild, 'backup.restaurado', { por: quemFez(), linhas: [['Backup de', escrito(b.servidor.nome)], ['Cargos criados', r.relatorio.cargos], ['Canais criados', r.relatorio.canais], ['Feedbacks', r.relatorio.feedbacks]] });
-		return r.relatorio;
-	})().finally(() => restaurando.delete(guild.id));
-	restaurando.set(guild.id, tarefa);
+	const tarefa = fazer().finally(() => restaurando.delete(guildId));
+	restaurando.set(guildId, tarefa);
 	return tarefa;
+}
+
+async function executar(guild: Guild, b: BackupDoServidor, diario: Diario, progresso: Progresso): Promise<RelatorioDaRestauracao> {
+	const { opcoes, relatorio } = diario;
+	const r = new Restauracao(guild, b, diario, progresso);
+	await r.etapa('antes', async () => {
+		progresso('Guardando como está agora...');
+		try {
+			await fazerBackup(guild, diario.por ?? guild.ownerId, { motivo: 'antes' });
+		} catch (e) {
+			// Sem ter como voltar atrás, não mudo o que existe. Criar o que falta não perde nada
+			if (opcoes.alterados) {
+				apagarDiario(guild.id);
+				throw new Error(`não consegui guardar como o servidor está agora, então não mudei nada (${explicarErro(e)})`);
+			}
+			relatorio.avisos.push(`backup de antes: ${explicarErro(e)}`);
+		}
+	});
+	// Os cargos e os canais conferem sozinhos o que já existe: numa retomada, passam de novo
+	await r.cargos();
+	await r.canais();
+	await r.etapa('lugares', () => r.lugares());
+	await r.etapa('permissoes', () => r.permissoesDosCargos());
+	await r.etapa('alterados', () => r.alterados());
+	if (opcoes.servidor) await r.etapa('servidor', () => r.servidor());
+	progresso('Religando os registros, os tickets e o resto...');
+	if (opcoes.config) await r.etapa('config', () => r.config());
+	r.logs();
+	await r.etapa('webhooks', () => r.webhooks());
+	if (opcoes.feedbacks) await r.etapa('feedbacks', () => r.feedbacks());
+	await r.etapa('historico', () => r.historico());
+	progresso('Conferindo se ficou tudo certo...');
+	await r.conferir().catch((e) => relatorio.avisos.push(`conferência do fim: ${explicarErro(e)}`));
+	if (r.mesmo) await fazerBackup(guild, diario.por ?? guild.ownerId, { motivo: 'restauracao' }).catch((e) => relatorio.avisos.push(`backup de depois: ${explicarErro(e)}`));
+	else r.guardarComoBackupDaqui();
+	guardarRelatorio(guild.id, paraGuardar(diario, true));
+	apagarDiario(guild.id);
+	console.log(`♻️ Backup de "${b.servidor.nome}" restaurado em "${guild.name}": ${relatorio.cargos} cargos, ${relatorio.canais} canais e ${relatorio.feedbacks} feedbacks.`);
+	// Quando o bot recupera sozinho, quem registra é ele (com o que sumiu e quem apagou)
+	if (!opcoes.sozinho) {
+		void registrarEvento(guild, 'backup.restaurado', {
+			por: diario.por,
+			cor: relatorio.problemas?.length || relatorio.avisos.length ? COR_DO_LOG.atencao : COR_DO_LOG.bom,
+			linhas: [['Backup de', escrito(b.servidor.nome)], ['Versão', b.n], ['Cargos criados', relatorio.cargos], ['Canais criados', relatorio.canais], ['Voltaram ao que eram', relatorio.alterados || null], ['Registros religados', relatorio.logs || null], ['Feedbacks', relatorio.feedbacks], ['Ainda errado', relatorio.problemas?.slice(0, 5).join('\n')], ['Não deu certo', relatorio.avisos.slice(0, 5).join('\n')]],
+		});
+	}
+	return relatorio;
+}
+
+const paraGuardar = (d: Diario, terminou: boolean): RelatorioGuardado => ({ em: d.em, ate: Date.now(), por: d.por, sozinho: !!d.opcoes.sozinho, nome: d.nome, versao: d.versao, tentativas: d.tentativas, terminou, ...d.relatorio });
+
+/** Três vezes parada no meio: insistir não vai resolver. */
+const MAX_TENTATIVAS = 3;
+
+/** O bot caiu no meio de uma restauração: continua de onde parou. Devolve o que retomou. */
+export async function retomarRestauracao(guild: Guild): Promise<RelatorioDaRestauracao | null> {
+	const diario = lerDiario(guild.id);
+	if (!diario || estaRestaurando(guild.id)) return null;
+	const b = diario.versao === null ? null : lerBackup(diario.origem, diario.versao);
+	if (!b || diario.tentativas >= MAX_TENTATIVAS) {
+		diario.relatorio.avisos.push(b ? `parou no meio ${diario.tentativas} vezes, e desisti de continuar sozinho` : 'parou no meio, e o backup que ela usava não abre mais');
+		guardarRelatorio(guild.id, paraGuardar(diario, false));
+		apagarDiario(guild.id);
+		void registrarEvento(guild, 'backup.falhou', { cor: COR_DO_LOG.ruim, linhas: [['Motivo', `a restauração ${diario.relatorio.avisos.at(-1)}`], ['O que fazer', 'use /backup verificar: ele mostra o que ainda falta']] });
+		return null;
+	}
+	diario.tentativas++;
+	console.log(`♻️ A restauração em "${guild.name}" tinha parado no meio. Continuando...`);
+	return umaPorVez(guild.id, async () => {
+		salvarDiario(guild.id, diario);
+		await atualizarDoDiscord(guild);
+		return executar(guild, b, diario, () => {});
+	});
+}
+/** Ao ligar: retoma as que ficaram pela metade. */
+export async function retomarRestauracoes(client: Client<true>) {
+	for (const id of servidoresComDiario()) {
+		const guild = servidorPronto(client, id);
+		if (guild) await retomarRestauracao(guild).catch((e) => console.warn(`Não consegui continuar a restauração de "${guild.name}": ${explicarErro(e)}.`));
+	}
 }
 
 /** Quem me adicionou nesse servidor (pelo registro de auditoria), se der para saber. */

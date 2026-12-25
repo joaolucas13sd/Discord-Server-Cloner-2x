@@ -18,6 +18,7 @@ import {
 import { salvarPendencias } from './armazenamento';
 import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
 import { aoMensagemFeedback } from './automacoes/feedbacks';
+import { aoMudarServidor } from './backup/monitor';
 import { aoEntrarNoServidor } from './backup/painel';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
 import { motivoDoFim, vigiarConexao } from './conexao';
@@ -263,6 +264,13 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	});
 	// Ticket apagado na mão: sai da lista
 	ouvir(client, Events.ChannelDelete, 'ao tirar o ticket apagado', aoApagarCanalDosTickets);
+	// O servidor mudou: o backup confere o que foi, e recria o que sumiu
+	ouvir(client, Events.ChannelDelete, 'ao acompanhar o canal apagado', (c) => (c.isDMBased() ? undefined : aoMudarServidor(c.guild)));
+	ouvir(client, Events.ChannelCreate, 'ao acompanhar o canal novo', (c) => aoMudarServidor(c.guild));
+	ouvir(client, Events.ChannelUpdate, 'ao acompanhar o canal mudado', (_antes, c) => (c.isDMBased() ? undefined : aoMudarServidor(c.guild)));
+	ouvir(client, Events.GuildRoleCreate, 'ao acompanhar o cargo novo', (r) => aoMudarServidor(r.guild));
+	ouvir(client, Events.GuildRoleUpdate, 'ao acompanhar o cargo mudado', (_antes, r) => aoMudarServidor(r.guild));
+	ouvir(client, Events.GuildRoleDelete, 'ao acompanhar o cargo apagado', (r) => aoMudarServidor(r.guild));
 	ouvir(client, Events.InviteCreate, 'no convite novo', aoCriarConvite);
 	// Call: volta se for desconectado e entra de novo quando a conexão com o Discord recomeça do zero
 	ouvir(client, Events.VoiceStateUpdate, 'na call', aoMudarVoz);

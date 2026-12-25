@@ -107,7 +107,7 @@ conferir(
 			] as const) {
 				estragar();
 				const l = backup.listarBackups();
-				igual(l.map((r: any) => [r.nome, r.feitoEm, r.canais, r.anterior?.feitoEm ?? null]), [['Loja A', 3000, 5, 2000], ['Loja B', 1500, 5, null]], `índice ${como}: refeito com todos os backups`);
+				igual(l.map((r: any) => [r.nome, r.feitoEm, r.canais, backup.lerBackup(r.guildId, 'anterior')?.feitoEm ?? null]), [['Loja A', 3000, 5, 2000], ['Loja B', 1500, 5, null]], `índice ${como}: refeito com todos os backups`);
 				ok(fs.readFileSync(indice, 'utf8').includes('Loja B'), `índice ${como}: gravado de novo`);
 			}
 			fs.writeFileSync(indice, 'nada');

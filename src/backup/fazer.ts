@@ -11,23 +11,37 @@ import {
 	type Message,
 } from 'discord.js';
 import { dadosDoServidor, verModulo } from '../armazenamento';
+import { situacaoDoEvento } from '../logs/dados';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { cargosDeAdmin } from '../permissoes';
+import { modulosDeclarados } from '../registro/registro';
 import type { ConfigFeedbacks } from '../tipos';
 import { gravarAte } from '../util/baixar';
+import { explicarErro } from '../util/validacao';
+import { compararVersoes, descreverMudanca } from './comparar';
 import {
+	canaisDosTickets,
 	guardarBackup,
 	lerBackup,
 	pastaDoBackup,
 	pastaDosFeedbacks,
 	perdeuMuito,
 	resumoDoBackup,
+	trocarIds,
 	type BackupDoServidor,
 	type CanalSalvo,
 	type CargoSalvo,
+	type Estrutura,
 	type FeedbackSalvo,
+	type LogSalvo,
+	type Motivo,
+	type PermissaoSalva,
 	type ResumoDoBackup,
+	type Versao,
+	type WebhookSalvo,
+	MOTIVOS,
 } from './dados';
+import { idsTrocados, uidDe } from './identidade';
 
 /** Feedbacks guardados por backup (os mais recentes). */
 export const MAX_FEEDBACKS = 1000;
@@ -51,6 +65,7 @@ function salvarCargos(guild: Guild): CargoSalvo[] {
 		.sort((a, b) => b.position - a.position)
 		.map((r) => ({
 			id: r.id,
+			uid: uidDe(guild.id, 'cargo', r.id),
 			nome: r.name,
 			cores: [r.colors?.primaryColor ?? r.color, r.colors?.secondaryColor ?? null, r.colors?.tertiaryColor ?? null],
 			separado: r.hoist,
@@ -71,12 +86,14 @@ const TIPOS_SALVOS = new Set<ChannelType>([
 	ChannelType.GuildMedia,
 ]);
 
-function salvarCanal(c: GuildBasedChannel): CanalSalvo | null {
+function salvarCanal(c: GuildBasedChannel, tickets?: ReadonlySet<string>): CanalSalvo | null {
 	if (c.isThread() || !TIPOS_SALVOS.has(c.type)) return null;
 	const x = c as GuildBasedChannel & Record<string, unknown>;
 	const num = (v: unknown) => (typeof v === 'number' ? v : null);
 	const salvo: CanalSalvo = {
 		id: c.id,
+		uid: uidDe(c.guildId, 'canal', c.id),
+		...(tickets?.has(c.id) ? { ticket: true } : {}),
 		tipo: c.type,
 		nome: c.name,
 		posicao: c.rawPosition,
@@ -87,12 +104,12 @@ function salvarCanal(c: GuildBasedChannel): CanalSalvo | null {
 		bitrate: num(x.bitrate),
 		limite: num(x.userLimit),
 		regiao: typeof x.rtcRegion === 'string' ? x.rtcRegion : null,
-		permissoes: [...c.permissionOverwrites.cache.values()].map((o) => ({
+		permissoes: [...c.permissionOverwrites.cache.values()].map((o): PermissaoSalva => ({
 			id: o.id,
 			tipo: o.type === OverwriteType.Member ? 1 : 0,
 			permitir: o.allow.bitfield.toString(),
 			negar: o.deny.bitfield.toString(),
-		})),
+		})).sort((a, b) => a.id.localeCompare(b.id)),
 	};
 	if (c.type === ChannelType.GuildForum || c.type === ChannelType.GuildMedia) {
 		salvo.etiquetas = c.availableTags.map((t) => ({ nome: t.name, emoji: t.emoji?.id ? null : (t.emoji?.name ?? null), moderada: t.moderated }));
@@ -230,70 +247,122 @@ export function perdaDesdeOUltimo(guild: Guild): { antes: ResumoDoBackup; cargos
 
 export class BackupSuspeito extends Error {}
 
-async function salvarIcone(guild: Guild): Promise<string | null> {
-	const url = guild.iconURL({ extension: 'png', size: 512 });
-	if (!url) return null;
+/** Para onde vai cada registro (log) dos módulos. As escolhas inteiras ficam nas configurações; isto é o que elas dão. */
+export const salvarLogs = (guildId: string): LogSalvo[] =>
+	modulosDeclarados().flatMap((m) => (m.logs ?? []).map((e) => ({ evento: `${m.id}.${e.id}`, nome: `${m.nome}: ${e.nome}`, ...situacaoDoEvento(guildId, m, e) })));
+
+/** Os webhooks dos canais, sem o endereço (ele vale como uma senha). null = não deu para ler. */
+export async function lerWebhooks(guild: Guild): Promise<WebhookSalvo[] | null> {
 	try {
-		await baixar(url, path.join(pastaDoBackup(guild.id), 'icone.png'), MAX_IMAGEM);
-		return 'icone.png';
+		return [...(await guild.fetchWebhooks()).values()].filter((w) => w.isIncoming()).map((w) => ({ nome: w.name, canalId: w.channelId, deAplicativo: !!w.applicationId }));
 	} catch {
-		return fs.existsSync(path.join(pastaDoBackup(guild.id), 'icone.png')) ? 'icone.png' : null;
+		return null;
+	}
+}
+
+/** Como o servidor está agora. */
+export function retratar(guild: Guild): Estrutura {
+	const tickets = canaisDosTickets(dadosDoServidor(guild.id));
+	return {
+		guildId: guild.id,
+		servidor: {
+			nome: guild.name,
+			icone: null,
+			verificacao: guild.verificationLevel,
+			notificacoes: guild.defaultMessageNotifications,
+			filtro: guild.explicitContentFilter,
+			afkId: guild.afkChannelId,
+			afkTempo: guild.afkTimeout,
+			sistemaId: guild.systemChannelId,
+		},
+		everyone: guild.roles.everyone.permissions.bitfield.toString(),
+		cargoDoBot: guild.members.me?.roles.botRole?.id ?? null,
+		cargos: salvarCargos(guild),
+		canais: [...guild.channels.cache.values()].map((c) => salvarCanal(c, tickets)).filter((c): c is CanalSalvo => !!c).sort((a, b) => a.id.localeCompare(b.id)),
+		logs: salvarLogs(guild.id),
+	};
+}
+
+/** Pergunta ao Discord quais são os canais e os cargos. Sem resposta, lança: um retrato pela metade não serve para nada. */
+export async function atualizarDoDiscord(guild: Guild) {
+	try {
+		await guild.roles.fetch();
+		await guild.channels.fetch();
+	} catch (e) {
+		throw new Error(`não consegui ler os cargos e os canais do servidor (${explicarErro(e)})`);
+	}
+}
+
+async function salvarIcone(guild: Guild, anterior: BackupDoServidor | null): Promise<Pick<Estrutura['servidor'], 'icone' | 'iconeDe'>> {
+	const url = guild.iconURL({ extension: 'png', size: 512 });
+	if (!url) return { icone: null, iconeDe: null };
+	const destino = path.join(pastaDoBackup(guild.id), 'icone.png');
+	const guardado = fs.existsSync(destino) ? 'icone.png' : null;
+	if (guardado && anterior?.servidor.iconeDe === url) return { icone: guardado, iconeDe: url };
+	try {
+		await baixar(url, destino, MAX_IMAGEM);
+		return { icone: 'icone.png', iconeDe: url };
+	} catch {
+		return { icone: guardado, iconeDe: anterior?.servidor.iconeDe ?? null };
 	}
 }
 
 /** Um backup por vez em cada servidor. */
-const fazendo = new Map<string, Promise<ResumoDoBackup>>();
+const fazendo = new Map<string, Promise<Versao>>();
 
 export const fazendoBackup = (guildId: string) => fazendo.has(guildId);
 
 /**
- * Faz o backup do servidor: cargos, canais (com as permissões), as minhas configurações e os
- * feedbacks. O automático não troca o backup guardado se o servidor perdeu muitos canais ou cargos
- * (BackupSuspeito): assim um ataque não estraga o backup bom.
+ * Faz o backup do servidor: cargos, canais (com as permissões), registros, webhooks, as minhas configurações e os
+ * feedbacks. O automático não toma o lugar do que está guardado se o servidor perdeu muitos canais ou cargos
+ * (BackupSuspeito): assim um ataque não estraga o backup bom. Se nada mudou desde o último, só anoto que conferi.
  */
-export function fazerBackup(guild: Guild, autorId: string, { automatico = false } = {}): Promise<ResumoDoBackup> {
-	const atual = fazendo.get(guild.id);
-	if (atual) return atual;
-	const tarefa = (async () => {
-		await guild.roles.fetch().catch(() => null);
-		await guild.channels.fetch().catch(() => null);
-		const canais = [...guild.channels.cache.values()].map(salvarCanal).filter((c): c is CanalSalvo => !!c);
-		const cargos = salvarCargos(guild);
-		const anterior = lerBackup(guild.id);
-		if (automatico && anterior && perdeuMuito({ cargos: anterior.cargos.length, canais: anterior.canais.length }, { cargos: cargos.length, canais: canais.length })) {
-			throw new BackupSuspeito(
-				`o servidor tem ${canais.length} canais e ${cargos.length} cargos, bem menos que no último backup (${anterior.canais.length} e ${anterior.cargos.length}). Mantive o backup anterior`,
-			);
-		}
-		const b: BackupDoServidor = {
-			versao: 1,
-			guildId: guild.id,
-			feitoEm: Date.now(),
-			feitoPor: autorId,
-			donoId: guild.ownerId,
-			autorizados: autorizados(guild, autorId),
-			servidor: {
-				nome: guild.name,
-				icone: await salvarIcone(guild),
-				verificacao: guild.verificationLevel,
-				notificacoes: guild.defaultMessageNotifications,
-				filtro: guild.explicitContentFilter,
-				afkId: guild.afkChannelId,
-				afkTempo: guild.afkTimeout,
-				sistemaId: guild.systemChannelId,
-			},
-			everyone: guild.roles.everyone.permissions.bitfield.toString(),
-			cargoDoBot: guild.members.me?.roles.botRole?.id ?? null,
-			cargos,
-			canais,
-			config: dadosDoServidor(guild.id),
-			feedbacks: await salvarFeedbacks(guild, anterior),
-		};
-		const resumo = guardarBackup(b);
-		void registrarEvento(guild, 'backup.feito', { cor: COR_DO_LOG.bom, por: automatico ? null : autorId, linhas: [['Cargos', b.cargos.length], ['Canais', b.canais.length], ['Feedbacks', b.feedbacks.length]] });
-		console.log(`💾 Backup de "${guild.name}": ${b.cargos.length} cargos, ${b.canais.length} canais e ${b.feedbacks.length} feedbacks.`);
-		return resumo;
-	})().finally(() => fazendo.delete(guild.id));
+export async function fazerBackup(guild: Guild, autorId: string, { automatico = false, motivo = automatico ? 'automatico' : 'manual' }: { automatico?: boolean; motivo?: Motivo } = {}): Promise<Versao> {
+	// O de antes (e o de depois) de uma restauração precisa ser feito agora: um que já estava no meio não serve
+	for (let atual = fazendo.get(guild.id); atual; atual = fazendo.get(guild.id)) {
+		if (motivo !== 'antes' && motivo !== 'restauracao') return atual;
+		await atual.catch(() => {});
+	}
+	const tarefa = criar(guild, autorId, automatico, motivo).finally(() => fazendo.delete(guild.id));
 	fazendo.set(guild.id, tarefa);
 	return tarefa;
+}
+
+async function criar(guild: Guild, autorId: string, automatico: boolean, motivo: Motivo): Promise<Versao> {
+	await atualizarDoDiscord(guild);
+	const anterior = lerBackup(guild.id);
+	const [feedbacks, icone, webhooks] = [await salvarFeedbacks(guild, anterior), await salvarIcone(guild, anterior), await lerWebhooks(guild)];
+	// O retrato é o último passo: tudo dele é do mesmo instante
+	const retrato = retratar(guild);
+	const { canais, cargos } = retrato;
+	if (automatico && anterior && perdeuMuito({ cargos: anterior.cargos.length, canais: anterior.canais.length }, { cargos: cargos.length, canais: canais.length })) {
+		throw new BackupSuspeito(
+			`o servidor tem ${canais.length} canais e ${cargos.length} cargos, bem menos que no último backup (${anterior.canais.length} e ${anterior.cargos.length}). Mantive o backup anterior`,
+		);
+	}
+	const b: BackupDoServidor = {
+		...retrato,
+		versao: 1,
+		feitoEm: Date.now(),
+		feitoPor: autorId,
+		donoId: guild.ownerId,
+		autorizados: autorizados(guild, autorId),
+		servidor: { ...retrato.servidor, ...icone },
+		webhooks: webhooks ?? anterior?.webhooks ?? [],
+		config: dadosDoServidor(guild.id),
+		feedbacks,
+	};
+	const era = anterior && trocarIds(anterior, idsTrocados(guild.id));
+	const mudancas = era ? compararVersoes(era, b).map(descreverMudanca) : [];
+	const v = guardarBackup(b, { motivo, mudancas, soSeMudou: automatico });
+	// O automático só aparece nos registros quando algo mudou (senão seria um aviso por hora), e o que veio depois de uma mudança já teve o aviso dela
+	if (v.em === b.feitoEm && motivo !== 'antes' && (!automatico || !anterior || (mudancas.length && motivo !== 'mudanca'))) {
+		void registrarEvento(guild, 'backup.feito', {
+			cor: COR_DO_LOG.bom,
+			por: automatico || motivo === 'restauracao' ? null : autorId,
+			linhas: [['Versão', v.n], ['Motivo', MOTIVOS[motivo]], ['Cargos', cargos.length], ['Canais', canais.length], ['Feedbacks', feedbacks.length], ['Mudou', mudancas.length ? mudancas.slice(0, 8).join('\n') + (mudancas.length > 8 ? `\ne mais ${mudancas.length - 8}` : '') : null]],
+		});
+		console.log(`💾 Backup de "${guild.name}" (versão ${v.n}, ${MOTIVOS[motivo]}): ${cargos.length} cargos, ${canais.length} canais e ${feedbacks.length} feedbacks.`);
+	}
+	return v;
 }

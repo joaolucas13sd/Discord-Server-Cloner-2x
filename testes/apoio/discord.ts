@@ -216,6 +216,7 @@ export function criarServidor(id: string, nome: string, donoId: string, op: { fe
 			},
 			setPositions: async (lista: any[]) => {
 				g.posicoes.push(lista);
+				if (lista.some((p) => !roles.has(p.role))) throw new DiscordAPIError({ code: 10011, message: 'Unknown Role' }, 10011, 404, 'PATCH', '/roles', {});
 				for (const p of lista) {
 					const r = roles.get(p.role);
 					if (r) r.position = p.position;
@@ -231,6 +232,8 @@ export function criarServidor(id: string, nome: string, donoId: string, op: { fe
 				return c;
 			},
 			create: async (o: any) => {
+				if (g.demorarCriacao) await esperar(g.demorarCriacao);
+				talvezFalhar(g.falharCriacao, o);
 				const comunidade = g.features.includes('COMMUNITY');
 				if (!comunidade && [ChannelType.GuildAnnouncement, ChannelType.GuildStageVoice].includes(o.type)) {
 					throw new DiscordAPIError({ code: 50035, message: 'Invalid Form Body' }, 50035, 400, 'POST', '/channels', {});
@@ -243,7 +246,12 @@ export function criarServidor(id: string, nome: string, donoId: string, op: { fe
 				registro.push(`${id}: canal ${o.name} (${o.type})`);
 				return c;
 			},
+			setPositions: async (lista: any[]) => {
+				for (const p of lista) canais.get(p.channel).rawPosition = p.position;
+			},
 		},
+		webhooks: [] as any[],
+		fetchWebhooks: async () => new Collection(g.webhooks.map((w: any) => [w.id, w])),
 		members: {
 			cache: membros,
 			get me() {
@@ -278,8 +286,22 @@ export function cargo(g: any, id: string, nome: string, posicao: number, bits: b
 		comparePositionTo(o: any) {
 			return this.position - o.position;
 		},
+		createdTimestamp: Date.now(),
 		setPermissions: async (b: bigint) => {
 			r.permissions = new PermissionsBitField(b);
+		},
+		edit: async (o: any) => {
+			if (o.name !== undefined) r.name = o.name;
+			if (o.permissions !== undefined) r.permissions = new PermissionsBitField(o.permissions);
+			if (o.hoist !== undefined) r.hoist = o.hoist;
+			if (o.mentionable !== undefined) r.mentionable = o.mentionable;
+			if (o.colors) [r.color, r.colors] = [o.colors.primaryColor, { primaryColor: o.colors.primaryColor, secondaryColor: o.colors.secondaryColor ?? null, tertiaryColor: o.colors.tertiaryColor ?? null }];
+			return r;
+		},
+		/** Como no Discord: as permissões do cargo saem de todos os canais. */
+		delete: async () => {
+			g.roles.cache.delete(id);
+			for (const c of g.channels.cache.values()) c.permissionOverwrites?.cache.delete(id);
 		},
 	};
 	g.roles.cache.set(id, r);
@@ -394,8 +416,17 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 			c.name = n;
 			return c;
 		},
-		setParent: async (pid: string) => {
+		setParent: async (pid: string | null) => {
 			c.parentId = pid;
+			return c;
+		},
+		createdTimestamp: Date.now(),
+		edit: async (o: any) => {
+			for (const k of ['name', 'topic', 'nsfw', 'rateLimitPerUser', 'bitrate', 'userLimit', 'rtcRegion', 'availableTags', 'defaultReactionEmoji', 'defaultSortOrder', 'defaultForumLayout']) if (o[k] !== undefined) c[k] = o[k];
+			if (o.permissionOverwrites) {
+				c.permissionOverwrites.cache.clear();
+				for (const ow of o.permissionOverwrites) c.permissionOverwrites.cache.set(ow.id, { id: ow.id, type: ow.type, allow: new PermissionsBitField(ow.allow), deny: new PermissionsBitField(ow.deny) });
+			}
 			return c;
 		},
 		sendTyping: async () => {
@@ -411,6 +442,8 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		permissionsFor: () => new PermissionsBitField(PermissionsBitField.All),
 		delete: async () => {
 			g.channels.cache.delete(id);
+			// Como no Discord: os canais de uma categoria apagada ficam soltos
+			for (const x of g.channels.cache.values()) if (x.parentId === id) x.parentId = null;
 			registro.push(`${g.id}: apagou ${nome}`);
 		},
 		lastMessageId: null as string | null,
@@ -468,7 +501,11 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		},
 		createWebhook: async (wo: any) => {
 			const hook = {
+				id: novoId(),
 				name: wo.name,
+				channelId: id,
+				applicationId: BOT_ID,
+				isIncoming: () => true,
 				send: async (so: any) => {
 					// A mensagem aparece no canal como as de webhook (ou como um post novo, no fórum)
 					const m = mensagem(c, { id: '500000000000000001', displayName: so.username }, so.content ?? '', { webhook: true });
@@ -477,8 +514,12 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 					webhooksEnviados.push({ canal: id, o: so, id: m.id });
 					return { id: m.id };
 				},
-				delete: async () => registro.push(`${g.id}: webhook apagado em ${nome}`),
+				delete: async () => {
+					g.webhooks = g.webhooks.filter((w: any) => w !== hook);
+					registro.push(`${g.id}: webhook apagado em ${nome}`);
+				},
 			};
+			g.webhooks.push(hook);
 			return hook;
 		},
 		threads: {

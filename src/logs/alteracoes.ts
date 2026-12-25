@@ -39,7 +39,8 @@ const itensDe = (o: unknown, caminho: string): Item[] => {
 	return Array.isArray(v) ? v.filter((x): x is Item => typeof x?.id === 'string') : [];
 };
 
-function* diferencas(a: DadosAcompanhados, antes: unknown, depois: unknown): Generator<[chave: string, nome: string, antes: unknown, depois: unknown, item: boolean]> {
+/** O que mudou nos campos declarados de um módulo. */
+export function* diferencas(a: DadosAcompanhados, antes: unknown, depois: unknown): Generator<[chave: string, nome: string, antes: unknown, depois: unknown, item: boolean]> {
 	for (const [caminho, nome] of Object.entries(a.campos)) {
 		const [x, y] = [pegar(antes, caminho), pegar(depois, caminho)];
 		if (!igual(x, y)) yield [caminho, nome, x, y, false];

@@ -7,6 +7,7 @@ import * as enviarDm from './automacoes/enviar-dm';
 import * as feedbacks from './automacoes/feedbacks';
 import * as automacoes from './automacoes/hub';
 import * as lock from './automacoes/lock';
+import * as backupComando from './backup/comando';
 import * as backup from './backup/painel';
 import * as boasVindas from './boas-vindas/comando';
 import * as compras from './compras/painel';
@@ -71,7 +72,7 @@ import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, fecharTodos, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -295,7 +296,7 @@ const MODULO_DO_PREFIXO: Record<string, string> = {
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
 	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', etg: 'entregas', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
-const MODULO_DO_COMANDO: Record<string, string> = { entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', dm: 'dm', close_all_tickets: 'tickets', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
+const MODULO_DO_COMANDO: Record<string, string> = { entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
 /** O que a pessoa usou, sem nenhum ID: "/painel" ou "tkt:fechar". */
 function usoDaInteracao(i: Interaction): { chave: string; contexto: Contexto } {

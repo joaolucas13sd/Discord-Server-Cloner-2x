@@ -1,9 +1,10 @@
-import { MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type Guild, type MessageCreateOptions, type User } from 'discord.js';
+import { MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type ButtonBuilder, type Guild, type MessageCreateOptions, type User } from 'discord.js';
 import { icone } from '../emojis';
+import { guardarArquivo, guardarNoHistorico, textoDaMensagem } from '../historico/arquivo';
 import { mandar } from '../util/discord';
-import { canalDeTexto, container, encurtar, separador, texto } from '../util/ui';
+import { canalDeTexto, container, encurtar, linha, separador, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { acharEvento, eventoAtivo, situacaoDoEvento } from './dados';
+import { acharEvento, situacaoDoEvento } from './dados';
 
 /**
  * Manda os registros. Registrar nunca atrapalha o que está sendo registrado: não lança erro, não
@@ -22,6 +23,8 @@ export interface Registro {
 	/** O resto: [rótulo, valor]. O valor aceita menções e markdown; o que alguém escreveu passa por `escrito`. Linhas sem valor não aparecem. */
 	linhas?: [rotulo: string, valor: string | number | null | undefined][];
 	cor?: number;
+	/** Botões embaixo (até 5). Quem toca neles passa pelas permissões do módulo. */
+	botoes?: ButtonBuilder[];
 }
 
 /** Registros esperando num canal: passando disso, os novos são descartados (e contados). */
@@ -57,25 +60,48 @@ function montar(guild: Guild, nomeDoModulo: string, titulo: string, r: Registro)
 	const topo = r.pessoa ? new SectionBuilder().addTextDisplayComponents(corpo).setThumbnailAccessory(new ThumbnailBuilder().setURL(r.pessoa.displayAvatarURL({ size: 256 }))) : corpo;
 	const nomeDoBot = escapeMarkdown(guild.members.me?.displayName ?? guild.client.user.username);
 	return {
-		components: [container([topo, separador(), texto(`-# ${nomeDoBot} • <t:${Math.floor(Date.now() / 1000)}:f>`)], r.cor ?? COR_DO_LOG.neutro)],
+		components: [container([topo, separador(), texto(`-# ${nomeDoBot} • <t:${Math.floor(Date.now() / 1000)}:f>`), ...(r.botoes?.length ? [linha(...r.botoes)] : [])], r.cor ?? COR_DO_LOG.neutro)],
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { parse: [] as never[] },
 	};
 }
 
+/** O que uma nova tentativa repete (o mesmo código) entra no histórico uma vez só. */
+const codigosGuardados = new Set<string>();
+function guardar(guild: Guild, evento: string, canalId: string | null, mensagem: MessageCreateOptions, codigo?: string) {
+	if (codigo) {
+		if (codigosGuardados.has(codigo)) return;
+		if (codigosGuardados.size >= 1000) codigosGuardados.clear();
+		codigosGuardados.add(codigo);
+	}
+	const anexo = (mensagem.files as { attachment?: unknown; name?: unknown }[] | undefined)?.find((f) => Buffer.isBuffer(f?.attachment) && typeof f.name === 'string');
+	const arquivo = anexo && guardarArquivo(guild.id, `${Date.now()}-${anexo.name}`, anexo.attachment as Buffer);
+	const canal = canalId ? guild.channels.cache.get(canalId)?.name : undefined;
+	guardarNoHistorico(guild.id, { em: Date.now(), evento, texto: textoDaMensagem(mensagem), canalId, ...(canal ? { canal } : {}), ...(arquivo ? { arquivo } : {}) });
+}
+
 /**
- * Manda uma mensagem já montada para o canal do evento (se ele estiver ligado). Devolve se chegou:
+ * Manda uma mensagem já montada para o canal do evento (se ele estiver ligado). Antes, ela entra no histórico
+ * (src/historico), que não depende do canal existir. Devolve false quando ela tinha para onde ir e não chegou:
  * quase ninguém precisa esperar por isso.
  */
-export async function mandarAoLog(guild: Guild, eventoId: string, mensagem: MessageCreateOptions, { teste = false, codigo }: { teste?: boolean; codigo?: string } = {}): Promise<boolean> {
+export async function mandarAoLog(
+	guild: Guild,
+	eventoId: string,
+	mensagem: MessageCreateOptions,
+	{ teste = false, codigo, guardado = false }: { teste?: boolean; codigo?: string; /** Já está no histórico (é outra tentativa). */ guardado?: boolean } = {},
+): Promise<boolean> {
 	const achado = acharEvento(eventoId);
 	if (!achado) {
 		console.error(`Registros: o evento "${eventoId}" não foi declarado em nenhum dependencias.ts.`);
 		return false;
 	}
 	const s = situacaoDoEvento(guild.id, achado.modulo, achado.evento);
-	const canal = s.ligado || teste ? canalDeTexto(guild, s.canalId) : undefined;
-	if (!canal) return false;
+	if (!s.ligado && !teste) return false;
+	if (!teste && !guardado) guardar(guild, eventoId, s.canalId, mensagem, codigo);
+	const canal = canalDeTexto(guild, s.canalId);
+	// Sem canal, o histórico é o destino: não há o que tentar de novo
+	if (!canal) return !teste;
 	const fila = filas.get(canal.id) ?? { esperando: 0, descartados: 0, ultimo: Promise.resolve() };
 	filas.set(canal.id, fila);
 	if (fila.esperando >= MAX_NA_FILA) {
@@ -105,10 +131,10 @@ export async function mandarAoLog(guild: Guild, eventoId: string, mensagem: Mess
 	return envio;
 }
 
-/** Esse evento seria mandado agora? (para não montar à toa um registro caro) */
+/** Esse evento está ligado? (para não montar à toa um registro caro) Mesmo sem canal, ele vai para o histórico. */
 export function registraEvento(guild: Guild, eventoId: string): boolean {
 	const achado = acharEvento(eventoId);
-	return !!achado && eventoAtivo(guild.id, achado.modulo, achado.evento);
+	return !!achado && situacaoDoEvento(guild.id, achado.modulo, achado.evento).ligado;
 }
 
 /** Registra um evento declarado: `registrarEvento(guild, 'estoque.avisado', { por: i.user.id, linhas: [['Produto', nome]] })`. */
