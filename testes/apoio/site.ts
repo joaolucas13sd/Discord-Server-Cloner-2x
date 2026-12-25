@@ -56,10 +56,10 @@ export const site = {
 	/** clientes/elegiveis: quantos por página, e em que página quebra */
 	porPagina: 500,
 	quebraNaPagina: 0,
-	/** O serviço de antes dos streamings: 404 em streamings/... */
-	semStreamings: false,
-	avisosDeStreaming: [] as Reg[],
-	recusadosDeStreaming: [] as Reg[],
+	/** O serviço de antes destas filas: 404 em <fila>/... */
+	semFila: '',
+	avisosDe: { streamings: [], presentes: [] } as Record<string, Reg[]>,
+	recusadosDe: { streamings: [], presentes: [] } as Record<string, Reg[]>,
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -140,6 +140,19 @@ export function voltouNoWhatsapp(id: string, mais: Reg = {}) {
 
 const falha = (status: number, erro: string, mensagem: string) => Object.assign(new Error(mensagem), { status, erro });
 const vistos = new Map<string, any>();
+/** As três rotas de uma fila de avisos (docs/streamings-site.md e docs/presentes-site.md). */
+const filaDeAvisos = (fila: string): Record<string, (d: any) => any> => ({
+	[`${fila}/eventos/pegar`]: ({ limite }) => ({ eventos: site.avisosDe[fila].slice(0, Math.min(10, limite)) }),
+	[`${fila}/eventos/confirmar`]({ ids, recusados }) {
+		if (!Array.isArray(ids) || !Array.isArray(recusados)) throw falha(400, 'dados', 'Dados inválidos.');
+		const antes = site.avisosDe[fila].length;
+		site.recusadosDe[fila].push(...recusados);
+		site.avisosDe[fila] = site.avisosDe[fila].filter((e) => !ids.includes(e.id) && !recusados.some((r: any) => r.id === e.id));
+		return { confirmados: ids.length, recusados: antes - site.avisosDe[fila].length - ids.length };
+	},
+	[`${fila}/saude`]: () => ({ pendentes: site.avisosDe[fila].length, recusados: site.recusadosDe[fila].length }),
+});
+
 const rotas: Record<string, (d: any) => any> = {
 	'entrega/pegar'({ limite }) {
 		const agora = Date.now();
@@ -277,15 +290,8 @@ const rotas: Record<string, (d: any) => any> = {
 		return { elegiveis: todos.slice(de, ate).map((id) => ({ discord_id: id, elegibilidade: elegibilidade(id) })), proximo: ate < todos.length ? String(ate) : null };
 	},
 	'clientes/saude': () => ({ elegiveis: [...site.clientes.keys()].filter((id) => elegibilidade(id).elegivel).length, avisos_pendentes: site.avisosDeCliente.length, falhas: 0 }),
-	'streamings/eventos/pegar': ({ limite }) => ({ eventos: site.avisosDeStreaming.slice(0, Math.min(10, limite)) }),
-	'streamings/eventos/confirmar'({ ids, recusados }) {
-		if (!Array.isArray(ids) || !Array.isArray(recusados)) throw falha(400, 'dados', 'Dados inválidos.');
-		const antes = site.avisosDeStreaming.length;
-		site.recusadosDeStreaming.push(...recusados);
-		site.avisosDeStreaming = site.avisosDeStreaming.filter((e) => !ids.includes(e.id) && !recusados.some((r: any) => r.id === e.id));
-		return { confirmados: ids.length, recusados: antes - site.avisosDeStreaming.length - ids.length };
-	},
-	'streamings/saude': () => ({ pendentes: site.avisosDeStreaming.length, recusados: site.recusadosDeStreaming.length }),
+	...filaDeAvisos('streamings'),
+	...filaDeAvisos('presentes'),
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
 		return { esperando: 12, na_fila: c('fila') + c('reservado'), enviados: c('enviado'), falhas: c('falha'), ...(site.saudeDoWhatsapp && { whatsapp: site.saudeDoWhatsapp }) };
@@ -315,7 +321,7 @@ async function noSite(url: URL, init: any) {
 	const f = rotas[rota];
 	if (site.semInscricoes && rota.startsWith('restock/inscricoes/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
 	if (site.semClientes && rota.startsWith('clientes/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
-	if (site.semStreamings && rota.startsWith('streamings/')) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
+	if (site.semFila && rota.startsWith(`${site.semFila}/`)) return json({ erro: 'rota', mensagem: 'Não encontrado.' }, 404);
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta

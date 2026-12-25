@@ -4,7 +4,6 @@ import { ID_LOG } from '../logs/ids';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { canalQueServe, criarCanal, visivelParaTodos } from '../painel/canais-automaticos';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
-import { faltaDoSite } from '../pedidos/site';
 import { podeUsar } from '../permissoes';
 import { assuntosDoAtendimento } from '../posvenda/ticket';
 import { comVersaoSimples } from '../util/discord';
@@ -40,25 +39,13 @@ import { CANAL, postarFila, problemaDoCanalDaEquipe } from './canal';
 import { DIA, DIAS_DE_AVISO, DIAS_PADRAO, LIMITES, codigoDa, emData, lerConfig, listar, mudarConfig, situacaoDa, verAssinatura, verDados } from './dados';
 import { ID_STM } from './ids';
 import { rodadaDosStreamings } from './rodada';
-import { buscarJa, estadoDoSite } from './site';
+import { buscarJa, situacaoDoSite } from './site';
 import { painelAssinatura, painelHistorico, painelLista } from './telas';
 
 /** Administração de streamings (/painel → Configurações → Streamings). */
 
 const LIGACAO = /^(.+)\|(.+)$/;
 const quando = (em: number) => `<t:${segundos(em)}:R>`;
-
-/** O que o site está respondendo, numa frase. */
-function situacaoDoSite(guildId: string): { bom: boolean; texto: string } {
-	const falta = faltaDoSite(guildId);
-	const { semRota, falha, lidoEm, saude, recusados } = estadoDoSite();
-	if (falta.length) return { bom: false, texto: `falta ${falta.join(' e ')}` };
-	if (semRota) return { bom: false, texto: 'o site ainda não manda as compras de streaming. Confiro de novo a cada 10 minutos; até lá, use **/streaming adicionar**' };
-	if (falha) return { bom: false, texto: `${trecho(falha.motivo, 250)} · ${quando(falha.em)}` };
-	if (!lidoEm) return { bom: true, texto: 'ainda não li os avisos' };
-	const n = saude?.recusados ?? recusados;
-	return { bom: !n, texto: `lido ${quando(lidoEm)}${saude?.pendentes ? ` · ${plural(saude.pendentes, 'aviso na fila', 'avisos na fila')}` : ''}${n ? ` · ${plural(n, 'aviso recusado', 'avisos recusados')}: veja os registros` : ''}` };
-}
 
 export function resumoDosStreamings(guildId: string): string {
 	const c = lerConfig(guildId);

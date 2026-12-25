@@ -17,7 +17,7 @@ const item = (mais: any = {}) => ({ id: `li_${++n}`, produto_id: NETFLIX, produt
 const pedido = (discord: string | null, itens: any[] = [item()], mais: any = {}) => ({ seq: 0, id: `ord_S${++n}`, pagamento: 'pago', aprovado_em: iso(), discord, email: `c${n}@exemplo.com`, nome: null as string | null, itens, ...mais });
 const avisar = (p: any, tipo = 'COMPRA_APROVADA', forcar: any = {}) => {
 	const e = { id: `stm_${++n}`, versao: 1, tipo: `STREAMING_${tipo}`, criado_em: iso(), sequencia: ++p.seq, pedido: { id: p.id, pagamento: p.pagamento, aprovado_em: p.aprovado_em, encerrado_em: null }, cliente: { nome: p.nome, email: p.email, discord_id: p.discord, vinculado: !!p.discord }, itens: structuredClone(p.itens), ...forcar };
-	site.avisosDeStreaming.push(e);
+	site.avisosDe.streamings.push(e);
 	return e;
 };
 
@@ -63,16 +63,16 @@ conferir('administração de streamings', async () => {
 	const cartoes = () => adm.mensagens.map((m: any) => comoJson(m.p ?? m));
 
 	// ---------- Compra aprovada ----------
-	igual([lista().length, site.avisosDeStreaming.length], [1, 0], 'liga, busca, registra e confirma');
+	igual([lista().length, site.avisosDe.streamings.length], [1, 0], 'liga, busca, registra e confirma');
 	const a1 = ver(1);
 	igual([a1.pessoa, a1.produto, a1.opcao, D.diasRestantes(a1.venc, a1.inicio), a1.compras[0].pedido, sit(1)], [ana.id, 'Netflix', 'Perfil privado', 30, p1.id, 'ativa'], 'cliente, produto, pedido e 30 dias');
 	ok(!/ana\.compra|Ana Silva/.test(JSON.stringify(D.verDados(G.id))) && D.clienteDa(a1).email === 'ana.compra@exemplo.com', 'nome e e-mail cifrados no disco');
 	igual(cartoes().length, 1, 'um cartão no canal');
 	ok(['📥 NOVA ASSINATURA REGISTRADA', `<@${ana.id}>`, 'Netflix (Perfil privado)', p1.id, 'ana.compra@exemplo.com', D.emData(a1.inicio), D.emData(a1.venc), '30 dias', '🟢 ATIVA', 'ST-0001'].every((t) => cartoes()[0].includes(t)), 'o cartão tem tudo o que o documento pede', cartoes()[0]);
-	site.avisosDeStreaming.push(e1);
+	site.avisosDe.streamings.push(e1);
 	avisar(p1);
 	await rodar();
-	igual([lista().length, cartoes().length, site.avisosDeStreaming.length], [1, 1, 0], 'o mesmo aviso, e outro do mesmo pedido: confirma e não repete');
+	igual([lista().length, cartoes().length, site.avisosDe.streamings.length], [1, 1, 0], 'o mesmo aviso, e outro do mesmo pedido: confirma e não repete');
 	ok(!/ana\.compra/.test(await registrado()), 'sem e-mail nos registros');
 
 	// ---------- Vários itens e quantidade ----------
@@ -92,8 +92,8 @@ conferir('administração de streamings', async () => {
 	const caioP = pedido(null);
 	avisar(caioP);
 	await rodar();
-	igual(site.recusadosDeStreaming.map((r) => r.motivo), ruins.map((r) => r[0]), 'recusa com o motivo do contrato');
-	igual([site.avisosDeStreaming.length, lista().length, ultima().pessoa], [0, 5, null], 'os recusados não seguram os certos; sem Discord também registra');
+	igual(site.recusadosDe.streamings.map((r) => r.motivo), ruins.map((r) => r[0]), 'recusa com o motivo do contrato');
+	igual([site.avisosDe.streamings.length, lista().length, ultima().pessoa], [0, 5, null], 'os recusados não seguram os certos; sem Discord também registra');
 	ok(/Avisos do site recusados/.test(await registrado()), 'a equipe sabe dos recusados');
 	ok(/sem Discord vinculado/.test(cartoes().at(-1)), 'o cartão diz que falta o Discord');
 
@@ -105,7 +105,7 @@ conferir('administração de streamings', async () => {
 	const velho = avisar(caioP, 'CLIENTE_ATUALIZADO', { cliente: { nome: null, email: null, discord_id: null, vinculado: false } });
 	velho.sequencia = 1;
 	await rodar();
-	igual([ver(5).pessoa, site.avisosDeStreaming.length], [caio.id, 0], 'aviso com sequência velha: confirma e ignora');
+	igual([ver(5).pessoa, site.avisosDe.streamings.length], [caio.id, 0], 'aviso com sequência velha: confirma e ignora');
 
 	// ---------- Os 7 avisos ----------
 	const venc1 = ver(1).venc;
@@ -232,10 +232,10 @@ conferir('administração de streamings', async () => {
 	};
 	await rodar();
 	(fs as any).writeFileSync = escrever;
-	igual(site.avisosDeStreaming.length, 1, 'disco cheio: não confirma');
+	igual(site.avisosDe.streamings.length, 1, 'disco cheio: não confirma');
 	banco.salvarModulo(G.id, 'teste', { ok: 1 });
 	await rodar(HORA);
-	igual([site.avisosDeStreaming.length, D.diasRestantes(ver(4).venc, Math.max(vencBia, Date.parse(p9.aprovado_em)))], [0, 30], 'com espaço de novo, confirma e conta uma vez só');
+	igual([site.avisosDe.streamings.length, D.diasRestantes(ver(4).venc, Math.max(vencBia, Date.parse(p9.aprovado_em)))], [0, 30], 'com espaço de novo, confirma e conta uma vez só');
 	site.fora = true;
 	await rodar();
 	ok(/Compras de streaming/.test(JSON.stringify(require(`${SRC}/registro/registro`).moduloDeclarado('streamings').problemas(G))), 'site fora: aparece no Diagnóstico');
@@ -244,10 +244,10 @@ conferir('administração de streamings', async () => {
 	await rodar(HORA);
 	ok(/recusou o segredo/.test((await cl(G, 'botao', 'stm:inicio', chefe)).texto), 'segredo errado aparece no painel');
 	site.segredoErrado = false;
-	site.semStreamings = true;
+	site.semFila = 'streamings';
 	await rodar(HORA);
 	ok(/o site ainda não manda as compras de streaming/.test((await cl(G, 'botao', 'stm:inicio', chefe)).texto), 'site antigo: diz isso em vez de erro');
-	site.semStreamings = false;
+	site.semFila = '';
 	await rodar(11 * MINUTO);
 	ok(!S.estadoDoSite().semRota && !S.estadoDoSite().falha, 'volta sozinho quando o site ganha as rotas');
 
@@ -368,7 +368,7 @@ conferir('administração de streamings', async () => {
 	for (let k = 0; k < 23; k++) avisar(pedido(novoId()));
 	const total = lista().length;
 	await rodar();
-	igual([lista().length - total, site.avisosDeStreaming.length], [23, 0], 'mais de 10 avisos: lê em partes na mesma volta');
+	igual([lista().length - total, site.avisosDe.streamings.length], [23, 0], 'mais de 10 avisos: lê em partes na mesma volta');
 	await rodar();
 	checarPainel('Cheia', (await cl(G, 'botao', 'stm:lista:todas:1', chefe, { efemera: true })).ultimo, { emojiDoUsuario: true });
 	await cl(G, 'botao', 'stm:ligar', chefe);

@@ -210,6 +210,16 @@ Passo a passo: [`docs/entregas-e-feedback.md`](docs/entregas-e-feedback.md).
 
 O nome e o e-mail ficam cifrados no disco e fora do backup do servidor.
 
+### Logs de presentes
+**Configurações → Presentes** avisa num canal privado quando um presente é criado no site e quando ele é resgatado. Vem desligado; ao ligar, o bot cria o canal `🎁・logs-presentes` se você não escolheu outro.
+
+- **Criação:** produto, ID, link, valor, data e quem criou, com o botão **ABRIR PRESENTE**.
+- **Resgate:** produto, ID, cliente, e-mail, Discord, data e link. O que o site não informa não é inventado.
+- **Sem repetir:** no máximo uma mensagem de cada tipo por presente, mesmo depois de um reinício.
+- **Quem vê:** os cargos de administrador do bot e, só para ler, os cargos com a função **logs de presentes** na hora em que o canal é criado. Quem vê o link pode resgatar o presente, então o bot não escreve em canal aberto a todos.
+
+O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
+
 ### Encomendas do site
 Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da equipe, com o jogo, o que o cliente procura, o orçamento, o nome, o WhatsApp, a data e um número (`#ENCOMENDA-0001`).
 
@@ -948,6 +958,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Ver a chave PIX, assumir, concluir e recusar um reembolso ou uma garantia | Os cargos responsáveis por aquele tipo e quem administra os Reembolsos e garantias |
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
 | Administração de streamings (painel, canal e `/streaming`) | **Administrador**, ou os cargos com a função **administração de streamings** |
+| Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cargo_cliente` (situação, sincronização e histórico do cargo de cliente) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/cliente` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |

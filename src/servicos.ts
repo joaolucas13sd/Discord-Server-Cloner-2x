@@ -23,8 +23,8 @@ import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
 import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
 import { iniciarPontos, pararPontos } from './pontos/iniciar';
+import { iniciarPresentes, pararPresentes } from './presentes/canal';
 import { iniciarPremios, pararPremios } from './premios/loja';
-import { iniciarStreamings, pararStreamings } from './streamings/rodada';
 import { iniciarPosVenda, pararPosVenda } from './posvenda/rodada';
 import { iniciarRestock, pararRestock } from './restock/envio';
 import { iniciarInscricoes, pararInscricoes } from './restock/inscricoes';
@@ -32,6 +32,7 @@ import { iniciarFila, pararFila } from './site/fila';
 import { iniciarSolicitacoes, pararSolicitacoes } from './solicitacoes/caso';
 import { iniciarSorteioDiario, pararSorteioDiario } from './sorteios/diario';
 import { iniciarSorteador, pararSorteador } from './sorteios/sorteador';
+import { iniciarStreamings, pararStreamings } from './streamings/rodada';
 import { iniciarRelogioDosTickets, pararRelogioDosTickets } from './tickets/atendimento';
 import { iaEmUso } from './tickets/eventos';
 import { iniciarRegistrosDasVendas, pararRegistrosDasVendas } from './vendas/registros';
@@ -83,6 +84,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Inscrições na lista de espera', iniciar: iniciarInscricoes, parar: pararInscricoes },
 	{ nome: 'Entregas por DM e pedidos de avaliação', iniciar: iniciarPosVenda, parar: pararPosVenda },
 	{ nome: 'Administração de streamings', iniciar: iniciarStreamings, parar: pararStreamings },
+	{ nome: 'Logs de presentes', iniciar: iniciarPresentes, parar: pararPresentes },
 	// Depois de quem recebe: busca no Worker o que o site mandou
 	{ nome: 'Fila do site', iniciar: iniciarFila, parar: pararFila },
 	// Com o token do segundo bot no .env, confiro ele em segundo plano; e retomo as DMs que faltaram

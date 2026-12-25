@@ -1,5 +1,5 @@
 import { ChannelType, OverwriteType, PermissionFlagsBits as P, type CategoryChannel, type Guild, type GuildBasedChannel, type GuildMember, type OverwriteData, type PermissionsBitField } from 'discord.js';
-import { cargosDeAdmin, cargosDeSuporte, ehAdministrador } from '../permissoes';
+import { cargosDaFuncao, cargosDeAdmin, cargosDeSuporte, ehAdministrador } from '../permissoes';
 import type { CanalAutomatico } from '../registro/registro';
 import { TIPOS_DE_CANAL } from '../util/ui';
 
@@ -35,7 +35,7 @@ export const nomeDoCanalNovo = (a: CanalAutomatico) => `${a.emoji}・${a.nome}`;
 
 const MEXER = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.EmbedLinks, P.AttachFiles, P.AddReactions];
 
-function permissoesDe(quemVe: CanalAutomatico['quemVe'], member: GuildMember, permissoes: Readonly<PermissionsBitField>): OverwriteData[] {
+function permissoesDe({ quemVe, funcao }: Pick<CanalAutomatico, 'quemVe' | 'funcao'>, member: GuildMember, permissoes: Readonly<PermissionsBitField>): OverwriteData[] {
 	const guild = member.guild;
 	const eu = guild.members.me!;
 	// O Discord recusa o canal inteiro se eu tentar mexer numa permissão que não tenho
@@ -44,10 +44,12 @@ function permissoesDe(quemVe: CanalAutomatico['quemVe'], member: GuildMember, pe
 	const todos = guild.roles.everyone.id;
 	if (quemVe === 'todos') return [{ id: todos, deny: tenho([P.SendMessages]), type: OverwriteType.Role }, meu];
 	const cargos = new Set([...cargosDeAdmin(guild.id), ...(quemVe === 'equipe' ? cargosDeSuporte(guild.id) : [])].filter((id) => id !== todos && guild.roles.cache.has(id)));
+	const soLeem = (funcao ? cargosDaFuncao(guild.id, funcao) : []).filter((id) => id !== todos && !cargos.has(id) && guild.roles.cache.has(id));
 	return [
 		{ id: todos, deny: tenho([P.ViewChannel]), type: OverwriteType.Role },
 		meu,
 		...[...cargos].map((id): OverwriteData => ({ id, allow: tenho([P.ViewChannel, P.SendMessages, P.ReadMessageHistory]), type: OverwriteType.Role })),
+		...soLeem.map((id): OverwriteData => ({ id, allow: tenho([P.ViewChannel, P.ReadMessageHistory]), type: OverwriteType.Role })),
 		// Quem não é administrador deixaria de ver o canal que acabou de criar
 		...(ehAdministrador(member, permissoes) ? [] : [{ id: member.id, allow: tenho([P.ViewChannel, P.SendMessages, P.ReadMessageHistory]), type: OverwriteType.Member }]),
 	];
@@ -63,7 +65,7 @@ async function categoriaPara(a: CanalAutomatico, member: GuildMember, permissoes
 	return guild.channels.create({
 		name,
 		type: ChannelType.GuildCategory,
-		permissionOverwrites: a.quemVe === 'todos' ? [] : permissoesDe('administradores', member, permissoes),
+		permissionOverwrites: a.quemVe === 'todos' ? [] : permissoesDe({ quemVe: 'administradores' }, member, permissoes),
 		reason: `Criação automática: por ${member.user.username}`,
 	});
 }
@@ -75,7 +77,7 @@ export async function criarCanal(a: CanalAutomatico, member: GuildMember, permis
 		name: nomeDoCanalNovo(a),
 		type: ChannelType.GuildText,
 		parent: categoria.id,
-		permissionOverwrites: permissoesDe(a.quemVe, member, permissoes),
+		permissionOverwrites: permissoesDe(a, member, permissoes),
 		reason: `Criação automática: por ${member.user.username}`,
 	});
 }

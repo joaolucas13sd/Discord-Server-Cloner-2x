@@ -19,6 +19,7 @@ import { painelPedidos } from '../pedidos/painel';
 import { painelDeEntrada } from '../premios/painel';
 import { painelProdutos } from '../loja/painel';
 import { funcoesLiberadas, painelSemPermissao, podeUsar } from '../permissoes';
+import { painelPresentes } from '../presentes/painel';
 import { painelProtecao } from '../protecao/hub';
 import { painelLeiloes } from '../leilao/comando';
 import { painelSolicitacoes } from '../solicitacoes/painel';
@@ -109,6 +110,7 @@ async function tratarPainel(i: Componente) {
 			if (podeUsar(i.member, 'identificacao', i.memberPermissions)) return trocar(painelIdentificacao(i.member));
 			if (podeUsar(i.member, 'restock', i.memberPermissions)) return trocar(painelRestock(i.member));
 			if (podeUsar(i.member, 'streamings', i.memberPermissions)) return trocar(painelStreamings(i.member));
+			if (podeUsar(i.member, 'presentes', i.memberPermissions)) return trocar(painelPresentes(i.member));
 			return trocar(podeUsar(i.member, 'solicitacoes', i.memberPermissions) ? painelSolicitacoes(i.member) : painelDeEntrada(i.member));
 	}
 }

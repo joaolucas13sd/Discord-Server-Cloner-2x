@@ -9,6 +9,7 @@ import {
 	type Client,
 	type Guild,
 	type GuildBasedChannel,
+	type GuildTextBasedChannel,
 	type Message,
 	type MessageCreateOptions,
 	type MessageManager,
@@ -52,6 +53,12 @@ export async function mensagemExiste(canal: { messages: Pick<MessageManager, 'fe
 	} catch (e) {
 		return !sumiu(e);
 	}
+}
+
+/** Procura nas últimas mensagens do canal uma minha com este texto: a que comecei a mandar e não sei se chegou. */
+export async function acharNoCanal(canal: GuildTextBasedChannel, marca: string): Promise<string | null> {
+	const ultimas = await canal.messages.fetch({ limit: 100, cache: false });
+	return ultimas.find((m) => m.author.id === canal.client.user.id && JSON.stringify(m.components.map((c) => c.toJSON())).includes(marca))?.id ?? null;
 }
 
 /**

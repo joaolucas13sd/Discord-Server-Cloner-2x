@@ -71,6 +71,8 @@ export interface CanalAutomatico {
 	aceita?: readonly string[];
 	/** Quem vê o canal criado (todos = só leitura para os clientes). */
 	quemVe: 'administradores' | 'equipe' | 'todos';
+	/** Quem também vê, só para ler: os cargos liberados para esta função. */
+	funcao?: Funcao;
 	/** O que muda só por ter um canal, para a pessoa saber antes de confirmar. */
 	nota?: string;
 }

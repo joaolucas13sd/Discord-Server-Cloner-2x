@@ -52,6 +52,7 @@ import * as protecao from './protecao/hub';
 import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
+import * as presentes from './presentes/painel';
 import { tratarDmDeStreaming } from './streamings/avisos';
 import * as streaming from './streamings/comando';
 import * as streamingsPainel from './streamings/painel';
@@ -114,6 +115,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	inscricoes,
 	posVendaPainel,
 	streamingsPainel,
+	presentes,
 	clientesPainel,
 	clientesConsulta,
 	clientesCargo,
@@ -175,6 +177,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	pve: ['posvenda'],
 	pvf: ['posvenda'],
 	stm: ['streamings'],
+	prs: ['presentes'],
 	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',

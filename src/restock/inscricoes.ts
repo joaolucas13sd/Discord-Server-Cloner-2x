@@ -6,7 +6,7 @@ import { ErroDosPedidos, type Atendente } from '../pedidos/api';
 import { conexaoDosPedidos, recebeAqui, servidorDosPedidos } from '../pedidos/dados';
 import { chamarRota, dataDe, escrita, idDoSite, objeto, objetos, pessoaDe, type Objeto } from '../pedidos/site';
 import { problemaDoCanal } from '../util/canais';
-import { codigoDe, comVersaoSimples, esperaDaTentativa, falhaPassageira, mandar, servidorPronto, sumiu } from '../util/discord';
+import { acharNoCanal, codigoDe, comVersaoSimples, esperaDaTentativa, falhaPassageira, mandar, servidorPronto, sumiu } from '../util/discord';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { lerRestock, type Inscricao } from './dados';
@@ -253,12 +253,6 @@ async function montar(guild: Guild, { tipo, id }: Qual) {
 	return g ? mensagemDaChamada(id, abrirInscricao(g), { link: linkDaChamada(c), fim: c.fim }) : null;
 }
 
-/** Procura no canal uma mensagem que comecei a mandar e não sei se chegou. */
-async function procurar(guild: Guild, canal: NonNullable<ReturnType<typeof canalDeTexto>>, marca: string): Promise<string | null> {
-	const ultimas = await canal.messages.fetch({ limit: 100, cache: false });
-	return ultimas.find((m) => m.author.id === guild.client.user.id && JSON.stringify(m.components.map((c) => c.toJSON())).includes(marca))?.id ?? null;
-}
-
 /** As mensagens de quem saiu da lista: o número some, e elas passam a dizer o que aconteceu. */
 export async function atualizarNoCanal(guild: Guild): Promise<void> {
 	if (Date.now() < (estado.falhaDaEdicao?.proxima ?? 0)) return;
@@ -311,7 +305,7 @@ async function avisar(guild: Guild, pode: () => boolean): Promise<void> {
 		if (problemaAoSalvar()) return falhou('não consigo gravar no disco: não mando nenhum aviso assim, para não repetir depois', true);
 		try {
 			const canal = canalDeTexto(guild, canalInscricoes)!;
-			let mensagemId = desde ? await procurar(guild, canal, marcaDe(q)) : null;
+			let mensagemId = desde ? await acharNoCanal(canal, marcaDe(q)) : null;
 			const m = mensagemId || (q.tipo === 'chamada' && ver(q)?.fim) ? null : await montar(guild, q);
 			// Uma tentativa só: se falhar, a próxima rodada procura no canal antes de repetir
 			if (m) mensagemId = (await comVersaoSimples(m.completa, m.simples, (x) => mandar(canal, x, { codigo: codigoDe(q.tipo, q.id), vezes: 0 }))).id;

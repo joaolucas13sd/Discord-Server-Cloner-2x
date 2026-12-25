@@ -19,6 +19,8 @@ import { resumoDasEntregas } from '../posvenda/painel-entregas';
 import { resumoDoFeedback } from '../posvenda/painel-feedback';
 import { ID_RST } from '../restock/ids';
 import { resumoDoRestock } from '../restock/painel';
+import { ID_PRS } from '../presentes/ids';
+import { resumoDosPresentes } from '../presentes/painel';
 import { ID_STM } from '../streamings/ids';
 import { resumoDosStreamings } from '../streamings/painel';
 import { estado } from '../estado';
@@ -134,6 +136,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 				{ id: ID_EDM.inicio, emoji: 'entrega', nome: 'Sistema de Entregas', situacao: () => resumoDasEntregas(guild), ajuda: 'O produto na DM de quem comprou, assim que o site libera.', pode: libera('posvenda') },
 				{ id: ID_FBK.inicio, emoji: 'feedback', nome: 'Sistema de Feedback', situacao: () => resumoDoFeedback(guild), ajuda: 'O pedido de avaliação na DM, com lembretes até o cliente avaliar.', pode: libera('posvenda') },
 				{ id: ID_STM.inicio, emoji: 'calendario', nome: 'Streamings', rotulo: 'Administração de streamings', situacao: () => resumoDosStreamings(guild.id), ajuda: 'O prazo de cada assinatura e a DM nos últimos 7 dias.', pode: libera('streamings') },
+				{ id: ID_PRS.inicio, emoji: 'presente', nome: 'Presentes', rotulo: 'Logs de presentes', situacao: () => resumoDosPresentes(guild.id), ajuda: 'Cada presente criado ou resgatado no site, no canal privado.', pode: libera('presentes') },
 				{ id: `${ID_PAINEL.ir}:automacoes`, emoji: 'automacao', nome: 'Automações', situacao: () => 'mensagens automáticas, Lock-Unlock, feedbacks, convites e DM', pode: libera('automacoes') || libera('automaticas') },
 				{ id: `${ID_PAINEL.ir}:protecao`, emoji: 'escudo', nome: 'Proteção', situacao: () => 'moderação, Anti-Raid e backup', pode: libera('protecao') },
 			],
@@ -141,6 +144,8 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 	];
 	const topo = [`## ${icone('configuracoes')} Configurações`, `${icone('seta')} O que precisa configurar?`];
 	if (aviso) topo.push(aviso);
+	// No topo, junto do título: a tela está perto do limite de componentes do Discord
+	if (geral) topo.push(`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`);
 	const itens: ItemDoContainer[] = [texto(topo.join('\n'))];
 	for (const g of grupos) {
 		// Quem só cuida de alguns módulos vê só os dele
@@ -149,14 +154,11 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		itens.push(
 			separador(),
 			texto([`### ${g.nome}`, ...daPessoa.map((x) => `${icone(x.emoji)} **${x.rotulo ?? x.nome}** · ${x.situacao()}${x.ajuda ? `\n-# ${x.ajuda}` : ''}`)].join('\n')),
-			linha(...daPessoa.map((x) => botao(x.id, x.nome, { emoji: icone(x.emoji), desativado: !x.pode }))),
+			...[daPessoa.slice(0, 5), daPessoa.slice(5)].filter((dela) => dela.length).map((dela) => linha(...dela.map((x) => botao(x.id, x.nome, { emoji: icone(x.emoji), desativado: !x.pode })))),
 		);
 	}
 	const fim = [botao(ID_PAINEL.inicio, 'Voltar', { emoji: icone('voltar') })];
-	if (geral) {
-		itens.push(separador(), texto(`${icone(problemas ? 'aviso' : 'sucesso')} **Diagnóstico** · ${problemas ? `${plural(problemas, 'coisa precisa', 'coisas precisam')} de atenção` : 'tudo certo'}`));
-		fim.push(botao(ID_CFG.diagnostico, 'Diagnóstico', { emoji: icone(problemas ? 'aviso' : 'sucesso') }));
-	}
+	if (geral) fim.push(botao(ID_CFG.diagnostico, 'Diagnóstico', { emoji: icone(problemas ? 'aviso' : 'sucesso') }));
 	return painel(container(itens), linha(...fim));
 }
 
@@ -165,7 +167,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
  * escolhe qual. Devolve quantos são.
  */
 export const areasDaPessoa = (member: GuildMember, permissoes: Permissoes): number =>
-	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
+	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
 	(podeUsar(member, 'premios', permissoes) || podeUsar(member, 'premios_pagamentos', permissoes) ? 1 : 0);
 
 // ---------- Diagnóstico ----------

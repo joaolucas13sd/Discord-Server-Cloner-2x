@@ -69,3 +69,7 @@ void registrarEvento(guild, 'cashback.pago', {
 ## Serviços
 
 O que roda sozinho (timers, filas) entra na lista de `src/servicos.ts`, com uma função para ligar e outra para desligar. Um serviço que falha ao ligar não derruba os outros e aparece no `/painel`.
+
+## Avisos do site
+
+Uma fila de avisos do site (compras de streaming, presentes) usa `criarLeitorDeAvisos`, de `src/pedidos/avisos-do-site.ts`. Ele assina, busca, confirma, recusa com motivo, espera quando dá erro e registra as falhas. O módulo diz só a rota, como ler um aviso e o que guardar, e declara o evento `integracao` nos registros.
