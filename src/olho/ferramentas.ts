@@ -1,7 +1,7 @@
 import { PermissionFlagsBits, type Client, type Guild } from 'discord.js';
 import { problemasAgora } from '../backup/painel';
 import { automaticoLigado } from '../backup/config';
-import { versaoAtual } from '../backup/dados';
+import { temBackup, versaoAtual } from '../backup/dados';
 import { conferirVersoes } from '../backup/monitor';
 import { estaRestaurando } from '../backup/restaurar';
 import { icone } from '../emojis';
@@ -95,7 +95,7 @@ function backup(guild: Guild): Parte {
 	const { certas, erradas } = conferirVersoes(guild.id);
 	return {
 		nome: 'Backup',
-		problemas: [...(v ? [] : ['Não há nenhum backup deste servidor.']), ...(automaticoLigado(guild.id) ? [] : ['O backup automático está desligado.']), ...erradas.map((e) => `Versão ${e.n}: ${e.motivo}`), ...problemasAgora(guild)],
+		problemas: [...(v ? [] : [temBackup(guild.id) ? 'Nenhum dos backups deste servidor abre.' : 'Não há nenhum backup deste servidor.']), ...(automaticoLigado(guild.id) ? [] : ['O backup automático está desligado.']), ...erradas.map((e) => `Versão ${e.n}: ${e.motivo}`), ...problemasAgora(guild)],
 		certos: v ? [`Último backup: versão ${v.n}, ${escreverData(v.em, 'dataEHora')}`, plural(certas, 'versão abre e confere', 'versões abrem e conferem')] : [],
 	};
 }

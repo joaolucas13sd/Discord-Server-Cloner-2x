@@ -115,7 +115,7 @@ declararFerramentas(
 				...(email ? [`${icone('email')} **E-mail confirmado aqui:** ${mascararEmail(email)}`] : []),
 				...(conta ? [`${icone('pedido')} **Pedidos na conta:** ${(ficha as { pedidos: unknown[] }).pedidos.length}`] : []),
 			];
-			return { resposta: linhas.length ? 'Isto é o que a loja sabe de você:' : 'Ainda não há nenhum cadastro seu na loja.', blocos: linhas.length ? [linhas.join('\n')] : [], dados: conta ? 'A conta do site está ligada a este Discord.' : 'Não há conta do site ligada a este Discord.', registro: 'cadastro mostrado à própria pessoa' };
+			return { resposta: linhas.length ? 'Isto é o que a loja sabe de você:' : 'Ainda não há nenhum cadastro seu na loja.', blocos: linhas.length ? [linhas.join('\n')] : [], dados: `${conta ? 'A conta do site está ligada a este Discord.' : typeof ficha === 'string' ? 'Não consegui ler a conta do site agora.' : ficha ? 'Não há conta do site ligada a este Discord.' : 'A consulta às contas do site está desligada: não sei se há uma.'}${email ? ' Há um e-mail de compra confirmado aqui.' : ''}`, registro: 'cadastro mostrado à própria pessoa' };
 		},
 	},
 );

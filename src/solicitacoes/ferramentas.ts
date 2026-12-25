@@ -95,7 +95,9 @@ declararFerramentas(
 		executar({ guild }, { busca }) {
 			const { secoes } = termosEmUso(guild.id)!;
 			const achadas = busca ? procurarNaLista(secoes, busca, (s) => [s.titulo, s.texto]) : [];
-			if (!achadas.length) return { resposta: `Os termos da loja falam de: ${listaCurta(secoes.map((s) => s.titulo), 20)}. Sobre qual assunto você quer saber?`, registro: 'lista dos assuntos' };
+			// Os assuntos, sem os números da página e sem o título dela
+			const assuntos = secoes.map((s) => s.titulo.replace(/^\d+[.)]?\s+/, '')).filter((t) => !/^termos\b/i.test(t));
+			if (!achadas.length) return { resposta: `Os termos da loja falam de: ${listaCurta(assuntos, 20)}. Sobre qual assunto você quer saber?`, registro: 'lista dos assuntos' };
 			const [primeira] = achadas;
 			return {
 				resposta: `Os termos da loja, em "${trecho(primeira.titulo, 80)}":`,

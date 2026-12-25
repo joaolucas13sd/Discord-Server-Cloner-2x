@@ -8,7 +8,7 @@ import { plural, quantoTempo, segundos } from '../util/texto';
 import { maiuscula, trecho } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { automaticoLigado } from './config';
-import { MOTIVOS, versaoAtual, versoesDe, versoesEstragadas } from './dados';
+import { MOTIVOS, temBackup, versaoAtual, versoesDe } from './dados';
 import { lerRelatorios } from './diario';
 import { fazendoBackup, perdaDesdeOUltimo } from './fazer';
 import { servidoresDoHistorico } from './identidade';
@@ -40,7 +40,7 @@ declararFerramentas(
 			const restauracao = lerRelatorios(guild.id)[0];
 			const mudaram = versoes.filter((x) => x.mudancas.length).slice(0, 4);
 			const resposta = !v
-				? versoesEstragadas(guild.id).length
+				? temBackup(guild.id)
 					? 'Nenhum dos backups deste servidor abre. Faça um novo agora.'
 					: 'Este servidor ainda não tem nenhum backup.'
 				: `O último backup é de ${quantoTempo(Date.now() - v.em)} atrás e está inteiro. ${automatico ? 'O automático está ligado' : 'O automático está desligado'}${problemas.length ? `, e ${plural(problemas.length, 'ponto precisa', 'pontos precisam')} de atenção` : ''}.`;
@@ -65,7 +65,7 @@ declararFerramentas(
 					...(problemas.length ? [problemas.map((p) => `${icone('aviso')} ${maiuscula(p)}`).join('\n')] : []),
 					...(mudaram.length ? [`**Últimas mudanças no servidor**\n${mudaram.map((x) => `- <t:${segundos(x.em)}:R>: ${trecho(x.mudancas[0], 150)}${x.mudancas.length > 1 ? ` (+${x.mudancas.length - 1})` : ''}`).join('\n')}`] : []),
 				],
-				registro: v ? `versão ${v.n}, ${plural(problemas.length, 'problema', 'problemas')}` : 'sem backup',
+				registro: v ? `versão ${v.n}, ${plural(problemas.length, 'problema', 'problemas')}` : temBackup(guild.id) ? 'nenhuma versão abre' : 'sem backup',
 			};
 		},
 	},

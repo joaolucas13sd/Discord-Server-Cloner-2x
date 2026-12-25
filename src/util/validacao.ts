@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { DiscordAPIError, HTTPError, RESTJSONErrorCodes, type Guild } from 'discord.js';
 import { ehIcone, emojiPorNome } from '../emojis';
 
@@ -72,6 +73,17 @@ export function formatarDuracao(segundos: number): string {
 
 /** Erro com uma mensagem pronta para mostrar a quem usa o bot. */
 export class ErroDeUsuario extends Error {}
+
+/** O token de uma interação ou de um webhook vai no endereço do pedido. */
+const semToken = (url: string) => url.replace(/\b(webhooks|interactions)\/(\d+)\/[^/?]+/g, '$1/$2/…');
+// Um erro do Discord no console traz onde foi e o código, sem o corpo do pedido, que pode ter dados de um cliente
+for (const Erro of [DiscordAPIError, HTTPError])
+	Object.defineProperty(Erro.prototype, inspect.custom, {
+		configurable: true,
+		value(this: DiscordAPIError | HTTPError) {
+			return `${this.stack ?? this.message}\n    ${this.method} ${semToken(this.url)} (${this.status})`;
+		},
+	});
 
 const ARQUIVO_GRANDE = 'o arquivo é grande demais para o limite de envio deste servidor';
 

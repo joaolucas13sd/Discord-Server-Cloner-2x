@@ -43,9 +43,9 @@ const texto = (s: any) => s.motivo ?? s.resultado?.resposta ?? s.pedido?.mudanca
 
 conferir('o acesso do Kiro', async () => {
 	await montar();
-	const { dona, donoDoBot, ceo, adm, gerente, suporte, atendente, pedidos, ana, beto, duda, comum, outro } = pessoas;
+	const { dona, donoDoBot, ceo, adm, gerente, suporte, atendente, pedidos, ana, duda, comum, outro } = pessoas;
 	const ticketDaAna = await abrirTicket(ana, 'com');
-	const ticketDoComum = await abrirTicket(comum);
+	await abrirTicket(comum);
 	const sol = mod('solicitacoes/dados');
 	const caso = sol.criarCaso(g.id, { canalId: ticketDaAna.id, ticket: 1, clienteId: ana.id, tipo: 'reembolso' });
 	sol.mudarCaso(g.id, caso.numero, (c: any) => Object.assign(c, { etapa: 'equipe', resultado: 'valido', motivo: 'não gostou' }));

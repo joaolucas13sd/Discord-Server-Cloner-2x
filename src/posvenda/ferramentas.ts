@@ -38,7 +38,7 @@ declararFerramentas('Pós-venda', {
 			resposta = sabidos.length ? `Entregas na DM: ${listaCurta(sabidos, 3)}.` : 'O site não informou os números das entregas agora.';
 			linhas.push(`${icone('sucesso')} **Entregues:** ${emTexto(entregue)}`, `${icone('aviso')} **Falhas:** ${emTexto(falhou)}`, `${icone('suporte')} **Precisam da equipe:** ${emTexto(equipe)}`, `${icone('ampulheta')} **Para preparar:** ${emTexto(n('aguardando_preparacao'))} · **prontas para sair:** ${emTexto(n('pronto_para_entrega'))}`);
 			falhas.push(...comFalha.slice(0, 8).map((e) => `${trecho(e.numero, 40)} · ${trecho(e.produto, 60)}: ${trecho(e.motivo ?? 'sem motivo', 100)}`));
-			paraAIa.push(resposta, ...falhas.map((f) => `Falha: ${f}`));
+			paraAIa.push(...falhas.map((f) => `Falha: ${f}`));
 		}
 		if (lerFeedback(guild.id).ativo) {
 			const ciclos = listarCiclos();
@@ -47,6 +47,6 @@ declararFerramentas('Pós-venda', {
 			linhas.push(`${icone('estrela')} **Avaliações pedidas:** ${plural(esperam, 'cliente ainda não avaliou', 'clientes ainda não avaliaram')} · ${plural(feitos, 'avaliou', 'avaliaram')}`);
 			paraAIa.push(`Pedidos de avaliação: ${esperam} esperando, ${plural(feitos, 'avaliado', 'avaliados')}`);
 		}
-		return { resposta, dados: paraAIa.join('\n'), blocos: [linhas.join('\n'), ...(falhas.length ? [`### ${icone('aviso')} Falhas no envio\n${falhas.map((f) => `- ${f}`).join('\n')}`] : [])], registro: resposta };
+		return { resposta, dados: [resposta, ...paraAIa].join('\n'), blocos: [linhas.join('\n'), ...(falhas.length ? [`### ${icone('aviso')} Falhas no envio\n${falhas.map((f) => `- ${f}`).join('\n')}`] : [])], registro: resposta };
 	},
 });

@@ -33,7 +33,7 @@ declararFerramentas(
 			const valem = minhas.filter((a) => !['vencida', 'cancelada'].includes(situacaoDa(a)));
 			if (!minhas.length) return { resposta: 'Não achei nenhuma assinatura ligada ao seu Discord. Se você comprou uma, abra um ticket para a equipe conferir.', registro: 'nenhuma' };
 			const lista = [...valem, ...minhas.filter((a) => !valem.includes(a)).slice(-3)].slice(0, 8);
-			return { resposta: valem.length === 1 ? `A sua assinatura de **${trecho(nomeDa(valem[0]), 60)}** ${falta(valem[0])}.` : `Você tem ${plural(valem.length, 'assinatura em andamento', 'assinaturas em andamento')}.`, dados: lista.map(paraAIa).join('\n'), blocos: [lista.map((a) => linha(a, false)).join('\n')], registro: `${valem.length} em andamento` };
+			return { resposta: valem.length === 1 ? `A sua assinatura de **${trecho(nomeDa(valem[0]), 60)}** ${falta(valem[0])}.` : valem.length ? `Você tem ${plural(valem.length, 'assinatura em andamento', 'assinaturas em andamento')}.` : 'Nenhuma assinatura sua está valendo agora.', dados: lista.map(paraAIa).join('\n'), blocos: [lista.map((a) => linha(a, false)).join('\n')], registro: `${valem.length} em andamento` };
 		},
 	},
 	{
@@ -55,7 +55,7 @@ declararFerramentas(
 			const serve = (s: Situacao) => (filtro === 'perto de vencer' ? s === 'proxima' : filtro === 'vencidas' ? s === 'vencida' : filtro === 'canceladas' ? s === 'cancelada' : busca && !filtro ? true : s !== 'vencida' && s !== 'cancelada');
 			const lista = (busca ? procurar(guild.id, busca) : listar(guild.id)).filter((a) => serve(situacaoDa(a))).sort((a, b) => a.venc - b.venc);
 			const logo = listar(guild.id).filter((a) => situacaoDa(a) === 'proxima').length;
-			const resposta = `${plural(lista.length, 'assinatura', 'assinaturas')}${filtro ? ` (${filtro})` : busca ? ' com essa busca' : ' em andamento'}. ${logo ? `${plural(logo, 'vence', 'vencem')} nos próximos 7 dias.` : 'Nenhuma vence nos próximos 7 dias.'}`;
+			const resposta = `${lista.length ? plural(lista.length, 'assinatura', 'assinaturas') : 'Nenhuma assinatura'}${filtro ? ` (${filtro})` : busca ? ' com essa busca' : ' em andamento'}. ${logo ? `${plural(logo, 'vence', 'vencem')} nos próximos 7 dias.` : 'Nenhuma vence nos próximos 7 dias.'}`;
 			return { resposta, dados: [resposta, ...lista.slice(0, 15).map(paraAIa)].join('\n'), blocos: lista.length ? [lista.slice(0, 12).map((a) => linha(a, true)).join('\n')] : [], registro: resposta };
 		},
 	},

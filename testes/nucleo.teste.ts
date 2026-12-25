@@ -2,13 +2,15 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Collection, GatewayCloseCodes, PermissionFlagsBits as P, PermissionsBitField, Status } from 'discord.js';
+import { inspect } from 'node:util';
+import { Collection, DiscordAPIError, GatewayCloseCodes, HTTPError, PermissionFlagsBits as P, PermissionsBitField, Status } from 'discord.js';
 import { DONO, SRC, ate, banco, cargo, clicar, client, conferir, criarServidor, erroDoDiscord, errosNoConsole, esperar, foraDoAr, igual, membro, novoId, ok, usuario } from './apoio/discord';
 
 const { conectado, motivoDoFim, vigiarConexao } = require(`${SRC}/conexao`);
 const { desligarDireito } = require(`${SRC}/desligar`);
 const permissoes = require(`${SRC}/permissoes`);
 const { _mudarEsperas, interacaoPerdida } = require(`${SRC}/util/discord`);
+require(`${SRC}/util/validacao`);
 
 /** Um cliente do discord.js de mentira, com uma conexão. */
 function clienteDeMentira(status: Status) {
@@ -26,6 +28,20 @@ conferir(
 	'núcleo',
 	async () => {
 		_mudarEsperas([1, 1, 1]);
+
+		// ---------- Erros do Discord no console ----------
+		{
+			const url = 'https://discord.com/api/v10/webhooks/123456789012345678/TOKEN-DA-INTERACAO/messages/@original?with_components=true';
+			const corpo = { files: undefined, body: { content: 'senha: SEGREDO-DO-CLIENTE' } };
+			for (const [nome, erro] of [
+				['recusado', new DiscordAPIError({ code: 50035, message: 'Invalid Form Body' }, 50035, 400, 'PATCH', url, corpo)],
+				['fora do ar', new HTTPError(503, 'Service Unavailable', 'PATCH', url, corpo)],
+			] as const) {
+				const t = inspect({ onde: 'no painel', erro });
+				ok(t.includes(erro.message) && t.includes('PATCH https://discord.com/api/v10/webhooks/123456789012345678/…/messages/@original') && t.includes(String(erro.status)), `erro ${nome}: o console diz o que foi e onde`, t);
+				ok(!/SEGREDO-DO-CLIENTE|TOKEN-DA-INTERACAO/.test(t), `erro ${nome}: sem o que ia na mensagem e sem o token`, t);
+			}
+		}
 
 		// ---------- Conexão ----------
 		{

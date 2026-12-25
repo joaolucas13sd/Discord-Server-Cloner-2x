@@ -30,7 +30,7 @@ declararFerramentas('Clientes', {
 		const quantos = (s: Situacao) => f.pedidos.filter((p) => situacaoDoPedido(p) === s).length;
 		const novos = [...f.pedidos].sort((a, b) => b.criadoEm - a.criadoEm).slice(0, 6);
 		const itens = (p: (typeof novos)[number]) => listaCurta(p.itens.map((i) => trecho(i.nome, 60)), 3);
-		const resposta = `<@${pessoa}> tem ${plural(f.pedidos.length, 'pedido', 'pedidos')} no site: ${quantos('entregue')} entregues, ${quantos('pendente')} sem entrega e ${quantos('cancelado')} cancelados ou reembolsados.`;
+		const resposta = `<@${pessoa}> tem ${plural(f.pedidos.length, 'pedido', 'pedidos')} no site: ${plural(quantos('entregue'), 'entregue', 'entregues')}, ${quantos('pendente')} sem entrega e ${plural(quantos('cancelado'), 'cancelado ou reembolsado', 'cancelados ou reembolsados')}.`;
 		return {
 			resposta,
 			// Sem o nome e sem o e-mail: a IA não precisa deles, e a ficha completa mostra a quem pode

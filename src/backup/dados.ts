@@ -290,6 +290,9 @@ export function problemaDaVersao(guildId: string, v: Versao, soOPrincipal = fals
 /** A de antes de uma restauração mostra o servidor quebrado: serve para voltar atrás, e não como o estado certo. */
 const valeComoAtual = (v: Versao) => v.motivo !== 'antes';
 /** A versão que vale como o estado certo do servidor: a mais nova que está inteira. */
+/** Há versões guardadas, mesmo que nenhuma abra. A que fica de antes de uma restauração não conta. */
+export const temBackup = (guildId: string) => versoesDe(guildId).some(valeComoAtual) || versoesEstragadas(guildId).length > 0;
+
 export function versaoAtual(guildId: string): Versao | null {
 	for (const v of versoesDe(guildId).filter(valeComoAtual)) {
 		const problema = problemaDaVersao(guildId, v, true);

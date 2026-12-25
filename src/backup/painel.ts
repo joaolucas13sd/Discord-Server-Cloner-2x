@@ -28,7 +28,7 @@ import {
 import { explicarErro } from '../util/validacao';
 import { compararEstruturas, compararVersoes, descreverMudanca, type Mudanca } from './comparar';
 import { automaticoLigado, estaPausado, lerConfigDoBackup, mudarConfigDoBackup } from './config';
-import { MOTIVOS, lerBackup, mudarResumo, resumoDoBackup, trocarIds, verVersao, versaoAtual, versoesDe, versoesEstragadas, type BackupDoServidor, type QualBackup, type Versao } from './dados';
+import { MOTIVOS, lerBackup, mudarResumo, resumoDoBackup, temBackup, trocarIds, verVersao, versaoAtual, versoesDe, versoesEstragadas, type BackupDoServidor, type QualBackup, type Versao } from './dados';
 import { lerRelatorios } from './diario';
 import { atualizarDoDiscord, fazerBackup, fazendoBackup, perdaDesdeOUltimo, retratar, salvarLogs } from './fazer';
 import { idsTrocados, servidoresDoHistorico } from './identidade';
@@ -93,10 +93,10 @@ export function painelBackup(guild: Guild, aviso?: string): Painel {
 	const restauracoes = lerRelatorios(guild.id).slice(0, 3);
 	const mudaram = versoes.filter((x) => x.mudancas.length).slice(0, 4);
 	const estado = [
-		`**Último backup:** ${fazendo ? `${icone('ampulheta')} fazendo agora...` : v ? `${quando(v.em)} · versão ${v.n}, ${MOTIVOS[v.motivo]}${v.conferidoEm > v.em ? ` · conferido ${quando(v.conferidoEm)}` : ''}` : 'nenhum ainda'}`,
+		`**Último backup:** ${fazendo ? `${icone('ampulheta')} fazendo agora...` : v ? `${quando(v.em)} · versão ${v.n}, ${MOTIVOS[v.motivo]}${v.conferidoEm > v.em ? ` · conferido ${quando(v.conferidoEm)}` : ''}` : temBackup(guild.id) ? 'nenhum que abra' : 'nenhum ainda'}`,
 		`**Próximo:** ${automatico ? quando(proximoBackup(guild.id)) : `${icone('cor_vermelho')} o automático está desligado`}`,
 		...(v ? [`**Guardado:** ${plural(v.resumo.categorias, 'categoria', 'categorias')}, ${plural(v.resumo.canais - v.resumo.categorias, 'canal', 'canais')}, ${plural(v.resumo.cargos, 'cargo', 'cargos')}, ${plural(v.resumo.logs, 'tipo de registro', 'tipos de registro')} e ${plural(v.resumo.feedbacks, 'feedback', 'feedbacks')}`] : []),
-		`**Integridade:** ${v ? `${icone('cor_verde')} a versão ${v.n} está inteira · ${plural(versoes.length, 'versão guardada', 'versões guardadas')}` : versoes.length ? `${icone('cor_vermelho')} nenhuma versão abre` : 'sem backup para conferir'}`,
+		`**Integridade:** ${v ? `${icone('cor_verde')} a versão ${v.n} está inteira · ${plural(versoes.length, 'versão guardada', 'versões guardadas')}` : temBackup(guild.id) ? `${icone('cor_vermelho')} nenhuma versão abre` : 'sem backup para conferir'}`,
 		`**Histórico:** ${h.total ? `${plural(h.total, 'registro', 'registros')} desde ${escreverData(h.desde!)}` : 'nenhum registro ainda'}`,
 	];
 	const itens: ItemDoContainer[] = [

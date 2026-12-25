@@ -35,7 +35,8 @@ const ondeEsta = (texto: string) => `“${escrito(texto, 80)}”`;
 
 async function oPedido(c: ConexaoDaLoja, member: GuildMember, escritoAssim: string): Promise<Pedido> {
 	const numero = lerNumero(escritoAssim);
-	if (!numeroValido(numero) && !daEreemby(numero)) throw new FaltaSaber('numero', NAO_ENTENDI);
+	// "aquele de ontem" vira AQUELE-DE-ONTEM, que tem o formato de um número
+	if (!(numeroValido(numero) && /\d/.test(numero)) && !daEreemby(numero)) throw new FaltaSaber('numero', NAO_ENTENDI);
 	const p = await daLoja(c, numero);
 	if (!p) throw new ErroDaFerramenta(`não achei o pedido **${trecho(numero, 60)}** no site`);
 	// A categoria vem da loja: o número sozinho não basta para dizer quem pode ver

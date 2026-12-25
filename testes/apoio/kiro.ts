@@ -267,6 +267,9 @@ export async function montar() {
 	mod('pedidos/painel').esperaDoTeste.ms = 2;
 	cerebro.esperas.entreTentativas = [1, 1];
 	mod('registro/registro').carregarRegistro();
+	// Os ícones do bot, como em produção
+	let idEmoji = 300000000000000000n;
+	await mod('emojis').sincronizarIcones({ get: async () => ({ items: [] }), post: async (_: string, { body }: any) => ({ id: String(idEmoji++), name: body.name, animated: false }), delete: async () => {} }, BOT_ID);
 
 	// Cargos
 	const permissoes = mod('permissoes');

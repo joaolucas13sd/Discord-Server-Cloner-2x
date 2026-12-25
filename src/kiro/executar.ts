@@ -1,11 +1,11 @@
-import type { Client, Guild, GuildMember } from 'discord.js';
+import { DiscordAPIError, RESTJSONErrorCodes, type Client, type Guild, type GuildMember } from 'discord.js';
 import { ErroDoSite } from '../clientes/api';
 import { comoAutor } from '../logs/autor';
 import { ErroDaLoja } from '../loja/ereemby';
 import { ErroDosPedidos } from '../pedidos/api';
 import { emArea } from '../util/acompanhar';
 import { buscarMembro, naoExiste } from '../util/membros';
-import { formatarDuracao } from '../util/validacao';
+import { explicarErro, formatarDuracao } from '../util/validacao';
 import { auditar, type Desfecho } from './auditoria';
 import { acharPedido, gastarPedido, guardarPedido, palavraCerta, type Pedido } from './confirmar';
 import { MODULO_KIRO } from './dados';
@@ -71,12 +71,15 @@ async function noPrazo<T>(fazer: Promise<T> | T, segundos: number): Promise<T> {
 	}
 }
 
+/** O bot sem acesso ao canal: isso a pessoa pode saber, e a equipe consegue arrumar. */
+const SEM_ACESSO = new Set<number | string>([RESTJSONErrorCodes.MissingPermissions, RESTJSONErrorCodes.MissingAccess, RESTJSONErrorCodes.UnknownChannel]);
+
 /** O motivo para a pessoa. O que é erro do código vai para o console (e para o Olho de Deus), sem detalhes na conversa. */
 function porQueFalhou(e: unknown, f: FerramentaDeclarada | undefined): string {
 	if (e instanceof ErroDaFerramenta || e instanceof ErroDoSite || e instanceof ErroDaLoja || e instanceof ErroDosPedidos) return e.message;
 	if (e instanceof PassouDoPrazo) return f?.categoria === 'consulta' ? `a consulta ${e.message}` : `a ação ${e.message}. Ela pode ter sido feita: confira antes de pedir de novo`;
 	console.error(`Kiro: a ferramenta "${f?.id ?? 'desconhecida'}" falhou:`, e);
-	return 'houve um erro por dentro do bot, e a equipe técnica foi avisada no registro';
+	return e instanceof DiscordAPIError && SEM_ACESSO.has(e.code) ? `o Discord não deixou: ${explicarErro(e)}` : 'houve um erro por dentro do bot, e a equipe técnica foi avisada no registro';
 }
 
 // ---------- Parâmetros ----------
