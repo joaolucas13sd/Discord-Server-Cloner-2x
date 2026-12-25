@@ -329,6 +329,29 @@ conferir(
 			igual(menusDe(erros.ultimo)[0].options.find((o: any) => o.default)?.value, 'erros', 'e o menu mostra o filtro escolhido');
 		}
 
+		// ---------- Quem perde o cargo com o painel aberto ----------
+		{
+			const alvo = verificada('Alvo da Equipe');
+			ok(/Desvincular esta conta\?/.test((await tela(liberado, `${ID_AUTH.pessoaSair}:${alvo}`)).t), 'com o cargo do Auth, a pessoa chega até a confirmação');
+			igual((await tela(liberado, ID_AUTH.textos)).modal !== undefined, true, 'e abre o formulário');
+			await liberado.roles.remove(cargos.liberado);
+			const antes = JSON.stringify([cfg(), eventos.listarEventos(g.id).total]);
+			const cliques: [string, Promise<any>][] = [
+				['a confirmação que já estava na tela', tela(liberado, `${ID_AUTH.pessoaSairSim}:${alvo}`)],
+				['apagar os dados', tela(liberado, `${ID_AUTH.pessoaApagarSim}:${alvo}`)],
+				['o formulário que já estava aberto', enviar(liberado, ID_AUTH.textosSalvar, { titulo: 'Trocado', texto: 'Trocado', botao: 'Trocado', porque: '' })],
+				['uma lista', lista(liberado, ID_AUTH.validade, '30')],
+				['a escolha de cargos', menuDeCargos(liberado, ID_AUTH.dar, cargos.vip)],
+				['ligar e desligar', tela(liberado, ID_AUTH.ligar)],
+				['exportar', tela(liberado, ID_AUTH.exportar)],
+			];
+			for (const [oQue, x] of cliques) ok(/Você não tem permissão para usar o Auth/.test((await x).t), `sem o cargo, nada feito: ${oQue}`, (await x).t);
+			igual([JSON.stringify([cfg(), eventos.listarEventos(g.id).total]), contas.contaDe(g.id, alvo)?.situacao], [antes, 'ativa'], 'e nada mudou');
+			await liberado.roles.add(cargos.liberado);
+			await tela(liberado, `${ID_AUTH.pessoaSairSim}:${alvo}`);
+			igual(contas.contaDe(g.id, alvo)?.situacao, 'desvinculada', 'com o cargo de volta, a mesma confirmação funciona');
+		}
+
 		// ---------- O banco que estragou, e a tela cheia de avisos ----------
 		{
 			await paineis.tirarPainel(g, canais.verificar.id);
