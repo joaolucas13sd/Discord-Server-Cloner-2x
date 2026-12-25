@@ -8,6 +8,7 @@ import {
 	OverwriteType,
 	PermissionFlagsBits,
 	PermissionsBitField,
+	RESTJSONErrorCodes,
 	type Client,
 	type GuildChannelCreateOptions,
 	type GuildChannelEditOptions,
@@ -30,7 +31,7 @@ import { acharEvento, definirCanalDoEvento, definirCanalDoGrupo, definirCanalPad
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { levarLojaDePontos } from '../pontos/mudanca';
 import { refazerTicketsRestaurados } from '../tickets/atendimento';
-import { MODULO_TICKETS, type DadosTickets } from '../tickets/dados';
+import { MAX_PAINEIS, MODULO_TICKETS, type DadosTickets } from '../tickets/dados';
 import { reenviarPaineisDeTicket } from '../tickets/paineis';
 import type { ConfigServidor, ContaVista } from '../tipos';
 import { diagnosticar } from '../registro/conferir';
@@ -66,6 +67,8 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Nomes dos canais que o Discord cria num servidor novo. */
 const PADRAO = new Set(['text channels', 'voice channels', 'canais de texto', 'canais de voz', 'general', 'geral']);
 const SERVIDOR_NOVO = 7 * 24 * 60 * 60_000;
+/** O mesmo código do Discord vale para canais e cargos: aqui é um cargo. */
+const porqueDoCargo = (e: unknown): string => (e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.MissingPermissions ? 'preciso da permissão Gerenciar cargos, com o meu cargo acima dele' : explicarErro(e));
 
 /** As permissões do @everyone daqui são diferentes das do backup? */
 export const mudaOEveryone = (guild: Guild, b: Pick<BackupDoServidor, 'everyone'>) => guild.roles.everyone.permissions.bitfield.toString() !== b.everyone;
@@ -200,7 +203,7 @@ class Restauracao {
 				this.relatorio.criados.push(`@${c.nome}`);
 				this.anotar(c.id, r.id, 'cargo');
 			} catch (e) {
-				this.aviso(`cargo @${c.nome}: ${explicarErro(e)}`);
+				this.aviso(`cargo @${c.nome}: ${porqueDoCargo(e)}`);
 			}
 		}
 		if (this.mesmo && this.relatorio.cargos) await this.arrumarOrdemDosCargos();
@@ -209,7 +212,7 @@ class Restauracao {
 		try {
 			if (mudaOEveryone(this.guild, this.b)) await this.guild.roles.everyone.setPermissions(this.podeDar(this.b.everyone), MOTIVO);
 		} catch (e) {
-			this.aviso(`permissões de @everyone: ${explicarErro(e)}`);
+			this.aviso(`permissões de @everyone: ${porqueDoCargo(e)}`);
 		}
 	}
 
@@ -220,7 +223,7 @@ class Restauracao {
 			await r.edit({ name: c.nome, permissions: this.podeDar(c.permissoes), hoist: c.separado, mentionable: c.mencionavel, colors: { primaryColor: c.cores[0], ...(c.cores[1] !== null ? { secondaryColor: c.cores[1] } : {}), ...(c.cores[2] !== null ? { tertiaryColor: c.cores[2] } : {}) }, reason: MOTIVO });
 			this.relatorio.alterados++;
 		} catch (e) {
-			this.aviso(`cargo @${c.nome}: ${explicarErro(e)}`);
+			this.aviso(`cargo @${c.nome}: ${porqueDoCargo(e)}`);
 		}
 	}
 
@@ -235,7 +238,7 @@ class Restauracao {
 		try {
 			if (posicoes.length) await this.guild.roles.setPositions(posicoes);
 		} catch (e) {
-			this.aviso(`ordem dos cargos: ${explicarErro(e)}`);
+			this.aviso(`ordem dos cargos: ${porqueDoCargo(e)}`);
 		}
 	}
 
@@ -577,7 +580,10 @@ class Restauracao {
 		if (auth && authDaqui?.paineis.length) auth.paineis = authDaqui.paineis;
 	}
 
-	/** Num servidor reserva: os cargos da equipe, os tickets, a verificação e as boas-vindas de lá, só onde ele ainda não tem nada. */
+	/**
+	 * Num servidor reserva: os cargos da equipe, os tickets, a verificação e as boas-vindas de lá, só onde ele ainda não
+	 * tem nada, ou onde a escolha dele aponta para algo que alguém apagou (e que acabei de criar de novo).
+	 */
 	async essencial() {
 		const de = trocarIds(this.configDeLa(), this.mapa);
 		const aqui = dadosDoServidor(this.guild.id);
@@ -586,17 +592,59 @@ class Restauracao {
 		const daqui = (v: unknown): unknown => (Array.isArray(v) ? v.filter(existe) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, daqui(x)])) : existe(v) ? v : null);
 		const vazio = (v: unknown): boolean => !v || (typeof v === 'object' && !Object.values(v).some((x) => !vazio(x)));
 
-		const servidor = { ...(aqui.servidor ?? {}) } as Record<string, unknown>;
-		for (const [nome, v] of Object.entries(de.servidor ?? {})) if (vazio(servidor[nome])) servidor[nome] = daqui(v);
+		/** A escolha daqui fica. Vazia, ou só com o que sumiu, vale a de lá. */
+		const juntar = (meu: unknown, dela: unknown): unknown => {
+			if (!dela || typeof dela !== 'object' || Array.isArray(dela)) return vazio(daqui(meu)) ? daqui(dela) : meu;
+			const base = (meu && typeof meu === 'object' ? meu : {}) as Record<string, unknown>;
+			return { ...base, ...Object.fromEntries(Object.entries(dela).map(([k, v]) => [k, juntar(base[k], v)])) };
+		};
+		/** Aqui, vazio também é uma escolha: só troco se tudo o que havia sumiu. */
+		const consertar = (meus: string[], deLa: string[]) => (meus.length && !meus.some(existe) ? deLa.filter(existe) : meus);
+
 		const modulos: Record<string, unknown> = {};
 		const tickets = de.modulos[MODULO_TICKETS] as DadosTickets | undefined;
-		if (tickets?.paineis.length && !(aqui.modulos[MODULO_TICKETS] as DadosTickets | undefined)?.paineis.length)
-			modulos[MODULO_TICKETS] = { ...tickets, config: { ...tickets.config, contador: 0, estatisticas: { abertos: 0, fechados: 0, notas: 0, somaNotas: 0 }, equipe: {} }, abertos: {}, fechados: [], apagar: [] } satisfies DadosTickets;
+		if (tickets?.paineis.length) modulos[MODULO_TICKETS] = this.ticketsDoReserva(tickets, aqui.modulos[MODULO_TICKETS] as DadosTickets | undefined, consertar);
 		const auth = de.modulos[MODULO_AUTH] as ConfigDoAuth | undefined;
-		const authDaqui = aqui.modulos[MODULO_AUTH] as ConfigDoAuth | undefined;
-		if (auth && !authDaqui?.ativo && !authDaqui?.dar.length && !authDaqui?.paineis.length) modulos[MODULO_AUTH] = { ...auth, dar: auth.dar.filter(existe), tirar: auth.tirar.filter(existe), ultimoErro: null } satisfies ConfigDoAuth;
-		colocarDadosNoServidor(this.guild.id, { servidor: servidor as ConfigServidor, boasVindas: aqui.boasVindas ? null : de.boasVindas, modulos, agendamentos: [] });
+		if (auth) {
+			const daquiAuth = aqui.modulos[MODULO_AUTH] as ConfigDoAuth | undefined;
+			const base = daquiAuth && (daquiAuth.ativo || daquiAuth.dar.length || daquiAuth.paineis.length) ? daquiAuth : { ...auth, dar: auth.dar.filter(existe), tirar: auth.tirar.filter(existe), ultimoErro: null };
+			modulos[MODULO_AUTH] = { ...base, dar: consertar(base.dar, auth.dar), tirar: consertar(base.tirar, auth.tirar), paineis: base.paineis.some((p) => existe(p.canalId)) ? base.paineis : auth.paineis } satisfies ConfigDoAuth;
+		}
+		const { boasVindas } = aqui;
+		const recebe = boasVindas && (!boasVindas.canalId || existe(boasVindas.canalId));
+		colocarDadosNoServidor(this.guild.id, { servidor: juntar(aqui.servidor, de.servidor ?? {}) as ConfigServidor, boasVindas: recebe ? null : de.boasVindas, modulos, agendamentos: [] });
 		await this.paineis();
+	}
+
+	/** Os painéis de ticket de lá que faltam aqui, e os daqui que perderam o canal, a categoria ou os cargos. Os tickets daqui continuam. */
+	private ticketsDoReserva(deLa: DadosTickets, daqui: DadosTickets | undefined, consertar: (meus: string[], deLa: string[]) => string[]): DadosTickets {
+		const [canal, zero] = [(id: string | null) => (this.existe(id) ? id : null), { abertos: 0, fechados: 0, notas: 0, somaNotas: 0 }];
+		const { config } = deLa;
+		const r: DadosTickets = daqui?.paineis.length
+			? daqui
+			: {
+					config: { ...config, logsId: canal(config.logsId), avaliacoesId: canal(config.avaliacoesId), contador: daqui?.config.contador ?? 0, estatisticas: daqui?.config.estatisticas ?? zero, equipe: daqui?.config.equipe ?? {} },
+					paineis: [],
+					abertos: daqui?.abertos ?? {},
+					fechados: daqui?.fechados ?? [],
+					apagar: daqui?.apagar ?? [],
+				};
+		for (const modelo of deLa.paineis) {
+			const p = r.paineis.find((x) => x.id === modelo.id);
+			if (!p) {
+				if (r.paineis.length < MAX_PAINEIS) r.paineis.push({ ...modelo, canalId: canal(modelo.canalId), opcoes: modelo.opcoes.map((o) => ({ ...o, categoriaId: canal(o.categoriaId), cargos: o.cargos.filter((id) => this.guild.roles.cache.has(id)) })) });
+				continue;
+			}
+			// O número da mensagem de lá não existe aqui: é o sinal para publicar de novo
+			if (!this.existe(p.canalId) && modelo.mensagemId) [p.canalId, p.mensagemId] = [modelo.canalId, modelo.mensagemId];
+			for (const o of p.opcoes) {
+				const igual = modelo.opcoes.find((x) => x.id === o.id);
+				if (!igual) continue;
+				if (o.categoriaId && !this.existe(o.categoriaId)) o.categoriaId = igual.categoriaId;
+				o.cargos = consertar(o.cargos, igual.cargos);
+			}
+		}
+		return r;
 	}
 
 	/** Os registros (logs) que estavam num canal que sumiu voltam a ter canal, do mesmo jeito que era. Uma escolha nova da equipe não é mexida. */

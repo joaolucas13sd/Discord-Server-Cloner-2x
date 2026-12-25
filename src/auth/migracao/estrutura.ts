@@ -4,13 +4,16 @@ import { lerBackup, type CanalSalvo, type Estrutura } from '../../backup/dados';
 import type { RelatorioDaRestauracao } from '../../backup/diario';
 import { atualizarDoDiscord, fazerBackup, perdaDesdeOUltimo, retratar } from '../../backup/fazer';
 import { estaRestaurando, restaurarBackup, type Progresso } from '../../backup/restaurar';
+import { escrito } from '../../logs/registrar';
 import { verTickets } from '../../tickets/dados';
 import { mensagemExiste, servidorPronto } from '../../util/discord';
+import { buscarMembro } from '../../util/membros';
 import { listaCurta, plural } from '../../util/texto';
 import { canalDeTexto } from '../../util/ui';
 import { explicarErro } from '../../util/validacao';
 import { estaLigado } from '../dados';
 import { paineisNoAr } from '../paineis';
+import { responsaveisDe } from './acesso';
 import { canalDoConvite } from './comum';
 import { criarConvite, falhaDoConvite } from './correio';
 import { lerReserva, mudarReserva, type Migracao } from './dados';
@@ -36,6 +39,8 @@ export interface Conferencia {
 }
 
 const ehCategoria = (c: CanalSalvo) => c.tipo === ChannelType.GuildCategory;
+/** O nome para mostrar: quem o escreveu foi alguém do servidor. */
+const nomeDo = (x: CanalSalvo | { nome: string }) => ('tipo' in x ? `${ehCategoria(x) ? '' : '#'}${escrito(x.nome, 50)}` : `@${escrito(x.nome, 50)}`);
 const { ViewChannel, SendMessages, Administrator } = PermissionFlagsBits;
 /** O que @everyone pode neste canal, só com as permissões dele e as do servidor. */
 function everyonePode(e: Estrutura, c: CanalSalvo, bit: bigint): boolean {
@@ -97,6 +102,16 @@ async function conferirAtendimento(principal: string, reserva: Guild): Promise<I
 	return publicados(principal).length ? { nivel: 'grave', titulo, detalhe: 'não há painel de tickets publicado: quem chegar não tem como falar com a equipe' } : { nivel: 'aviso', titulo, detalhe: 'o principal não usa os tickets: diga no aviso como as pessoas são atendidas' };
 }
 
+/** Sem nenhum servidor em comum, o Discord não deixa eu mandar DM: quem comanda precisa estar no reserva antes da emergência. */
+async function conferirQuemComanda(client: Client, principal: string, reserva: Guild): Promise<Item> {
+	const titulo = 'Quem comanda';
+	const longe: string[] = [];
+	for (const id of responsaveisDe(client, principal)) if (!(await buscarMembro(reserva, id).catch(() => true))) longe.push(`<@${id}>`);
+	return longe.length
+		? { nivel: 'aviso', titulo, detalhe: `${longe.join(' ')} ainda não ${longe.length === 1 ? 'entrou' : 'entraram'} neste servidor: se o principal sumir, o Discord não deixa eu avisar na DM` }
+		: { nivel: 'ok', titulo, detalhe: 'todos estão neste servidor, e recebem os avisos mesmo sem o principal' };
+}
+
 /** Compara tudo. `aFundo`: também pergunta ao Discord como o reserva está agora e testa um convite. */
 export async function conferirReserva(client: Client<true>, principal: string, { aFundo = true } = {}): Promise<Conferencia> {
 	const c = lerReserva(principal);
@@ -127,7 +142,7 @@ export async function conferirReserva(client: Client<true>, principal: string, {
 			base = de.base;
 			itens.push(...compararComReserva(de.e, la, reserva));
 		}
-		itens.push(await conferirAtendimento(principal, reserva));
+		itens.push(await conferirAtendimento(principal, reserva), await conferirQuemComanda(client, principal, reserva));
 		const temLog = la.logs?.some((l) => l.ligado && l.canalId && reserva.channels.cache.has(l.canalId));
 		itens.push(temLog ? { nivel: 'ok', titulo: 'Registros', detalhe: 'têm canal' } : { nivel: 'aviso', titulo: 'Registros', detalhe: 'nenhum registro tem canal: escolha em Configurações → Canais' });
 		if (estaLigado(principal)) itens.push(!estaLigado(reserva.id) ? { nivel: 'aviso', titulo: 'Verificação', detalhe: 'está desligada lá: quem chegar não ganha o cargo de verificado' } : paineisNoAr(reserva).length ? { nivel: 'ok', titulo: 'Verificação', detalhe: 'ligada, com painel no canal' } : { nivel: 'aviso', titulo: 'Verificação', detalhe: 'ligada, mas sem painel em nenhum canal' });
@@ -143,7 +158,7 @@ export async function conferirReserva(client: Client<true>, principal: string, {
 function compararComReserva(de: Estrutura, para: Estrutura, reserva: Guild): Item[] {
 	const p = casarEstruturas(de, para);
 	const canais = de.canais.filter((c) => !c.ticket);
-	const nomes = (l: CanalSalvo[]) => l.filter((c) => !p.canais.has(c.id)).map((c) => (ehCategoria(c) ? c.nome : `#${c.nome}`));
+	const nomes = (l: CanalSalvo[]) => l.filter((c) => !p.canais.has(c.id)).map(nomeDo);
 	const [categorias, outros] = [canais.filter(ehCategoria), canais.filter((c) => !ehCategoria(c))];
 	const juntos = [...p.canais].map(([id, la]) => ({ aqui: canais.find((c) => c.id === id)!, la }));
 
@@ -152,21 +167,21 @@ function compararComReserva(de: Estrutura, para: Estrutura, reserva: Guild): Ite
 		...(aMais(para.everyone, de.everyone).bitfield ? ['@everyone'] : []),
 		...de.cargos.flatMap((c) => {
 			const la = p.cargos.get(c.id);
-			return la && aMais(la.permissoes, c.permissoes).bitfield ? [`@${la.nome}`] : [];
+			return la && aMais(la.permissoes, c.permissoes).bitfield ? [nomeDo(la)] : [];
 		}),
 	];
 	const casados = new Set([...p.cargos.values()].map((c) => c.id));
-	const soLa = para.cargos.filter((c) => !casados.has(c.id) && (BigInt(c.permissoes) & Administrator) !== 0n).map((c) => `@${c.nome}`);
+	const soLa = para.cargos.filter((c) => !casados.has(c.id) && (BigInt(c.permissoes) & Administrator) !== 0n).map(nomeDo);
 	const outras = juntos.filter(({ aqui, la }) => {
 		const deLa = new Map(la.permissoes.map((x) => [x.id, `${x.permitir}/${x.negar}`]));
 		return aqui.permissoes.some((x) => x.tipo === 0 && p.ids.has(x.id) && (x.permitir !== '0' || x.negar !== '0') && deLa.get(p.ids.get(x.id)!) !== `${x.permitir}/${x.negar}`);
 	});
 	const permissoes: Item = abertos.length
-		? { nivel: 'grave', titulo: 'Permissões', detalhe: `${abertos.length === 1 ? 'este canal é' : 'estes canais são'} só da equipe no principal, e no reserva todos veem: ${listaCurta(abertos.map(({ la }) => `#${la.nome}`), 5)}` }
+		? { nivel: 'grave', titulo: 'Permissões', detalhe: `${abertos.length === 1 ? 'este canal é' : 'estes canais são'} só da equipe no principal, e no reserva todos veem: ${listaCurta(abertos.map(({ la }) => nomeDo(la)), 5)}` }
 		: deMais.length
 			? { nivel: 'grave', titulo: 'Permissões', detalhe: `${listaCurta(deMais, 5)}: ${deMais.length === 1 ? 'pode' : 'podem'} mais no reserva do que no principal` }
 			: outras.length || soLa.length
-				? { nivel: 'aviso', titulo: 'Permissões', detalhe: [...(outras.length ? [`diferentes em ${listaCurta(outras.map(({ la }) => (ehCategoria(la) ? la.nome : `#${la.nome}`)), 5)}`] : []), ...(soLa.length ? [`só existe lá, com Administrador: ${listaCurta(soLa, 3)}`] : [])].join('; ') }
+				? { nivel: 'aviso', titulo: 'Permissões', detalhe: [...(outras.length ? [`diferentes em ${listaCurta(outras.map(({ la }) => nomeDo(la)), 5)}`] : []), ...(soLa.length ? [`só existe lá, com Administrador: ${listaCurta(soLa, 3)}`] : [])].join('; ') }
 				: { nivel: 'ok', titulo: 'Permissões', detalhe: 'iguais às do principal' };
 
 	// Regras, avisos, como comprar: canais que todos leem e só a equipe escreve
@@ -178,9 +193,9 @@ function compararComReserva(de: Estrutura, para: Estrutura, reserva: Guild): Ite
 	return [
 		quanto('Categorias', categorias.length, nomes(categorias), ['categoria', 'categorias']),
 		quanto('Canais', outros.length, nomes(outros), ['canal', 'canais']),
-		quanto('Cargos', de.cargos.length, de.cargos.filter((c) => !p.cargos.has(c.id)).map((c) => `@${c.nome}`), ['cargo', 'cargos']),
+		quanto('Cargos', de.cargos.length, de.cargos.filter((c) => !p.cargos.has(c.id)).map(nomeDo), ['cargo', 'cargos']),
 		permissoes,
-		vazios.length ? { nivel: 'aviso', titulo: 'Mensagens da loja', detalhe: `ainda sem nenhuma mensagem: ${listaCurta(vazios.map(({ la }) => `#${la.nome}`), 5)}` } : { nivel: 'ok', titulo: 'Mensagens da loja', detalhe: daLoja.length ? 'os canais de leitura têm mensagens' : 'o principal não tem canais só de leitura' },
+		vazios.length ? { nivel: 'aviso', titulo: 'Mensagens da loja', detalhe: `ainda sem nenhuma mensagem: ${listaCurta(vazios.map(({ la }) => nomeDo(la)), 5)}` } : { nivel: 'ok', titulo: 'Mensagens da loja', detalhe: daLoja.length ? 'os canais de leitura têm mensagens' : 'o principal não tem canais só de leitura' },
 	];
 }
 
@@ -198,7 +213,7 @@ export async function iniciarMigracao(client: Client<true>, principal: string, o
  * Completa o servidor reserva com o que existe no principal: os canais e os cargos que faltam, e os painéis para atender
  * quem chegar. Nada é apagado. Com `igualar`, o que já existia lá também fica com as permissões e opções do principal.
  */
-export async function prepararReserva(client: Client<true>, principal: string, { igualar = false, por, manter = null }: { igualar?: boolean; por: string; manter?: string | null }, progresso?: Progresso): Promise<RelatorioDaRestauracao | { erro: string }> {
+export async function prepararReserva(client: Client<true>, principal: string, { igualar = false, por }: { igualar?: boolean; por: string }, progresso?: Progresso): Promise<RelatorioDaRestauracao | { erro: string }> {
 	const reserva = servidorPronto(client, lerReserva(principal).servidorId);
 	if (!reserva) return { erro: 'não consigo ver o servidor reserva agora' };
 	if (estaRestaurando(reserva.id)) return { erro: 'já estou arrumando esse servidor: espere terminar' };
@@ -207,5 +222,5 @@ export async function prepararReserva(client: Client<true>, principal: string, {
 	if (guild) await fazerBackup(guild, por, { automatico: true }).catch(() => {});
 	const b = lerBackup(principal);
 	if (!b) return { erro: 'ainda não há um backup do servidor principal' };
-	return restaurarBackup(reserva, b, { feedbacks: false, config: false, servidor: false, limparPadrao: true, manter, completar: true, ...(igualar ? { alterados: true } : {}) }, progresso);
+	return restaurarBackup(reserva, b, { feedbacks: false, config: false, servidor: false, limparPadrao: false, completar: true, ...(igualar ? { alterados: true } : {}) }, progresso);
 }

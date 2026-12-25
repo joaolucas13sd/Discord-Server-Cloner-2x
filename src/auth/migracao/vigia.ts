@@ -6,9 +6,9 @@ import { plural, quantoTempo, segundos } from '../../util/texto';
 import { trecho } from '../../util/ui';
 import { explicarErro } from '../../util/validacao';
 import { problemaDoBanco } from '../banco';
-import { ESPERA_DO_DONO_NOVO } from './acesso';
+import { ESPERA_DO_DONO_NOVO, quemMandava } from './acesso';
 import { avisarResponsaveis, nomeDoPrincipal, registrar } from './comum';
-import { abrirIncidente, contarAutorizacoes, incidenteAberto, lerReserva, migracaoAberta, migrouDesde, mudarIncidente, mudarReserva, principais, type Incidente } from './dados';
+import { abrirIncidente, contarAutorizacoes, incidenteAberto, lerReserva, migracaoAberta, migrouDesde, mudarIncidente, mudarReserva, principais, semReserva, type Incidente } from './dados';
 import { conferirReserva, iniciarMigracao } from './estrutura';
 import { pausarSozinho } from './motor';
 
@@ -48,7 +48,9 @@ let rodando: Promise<void> | null = null;
 export const rodadaDaVigia = (client: Client<true>): Promise<void> =>
 	(rodando ??= (async () => {
 		if (problemaDoBanco()) return;
-		for (const id of principais()) await olhar(client, id).catch((e) => console.error('Auth: erro ao conferir o servidor principal:', explicarErro(e)));
+		const reclamar = (e: unknown) => console.error('Auth: erro ao conferir o servidor principal:', explicarErro(e));
+		for (const id of principais()) await olhar(client, id).catch(reclamar);
+		for (const id of semReserva()) if (conectado(client) && servidorPronto(client, id)) await verDono(client, id, Date.now()).catch(reclamar);
 	})().finally(() => (rodando = null)));
 
 async function olhar(client: Client<true>, principal: string) {
@@ -88,19 +90,36 @@ async function verDono(client: Client<true>, principal: string, agora: number) {
 		if (visto.nome !== guild.name) mudarReserva(principal, (c) => c.visto && (c.visto.nome = guild.name));
 		return;
 	}
-	mudarReserva(principal, (c) => (c.visto = { nome: guild.name, donoId: guild.ownerId, desde: visto ? agora : 0, antes: visto?.donoId ?? null }));
+	const manda = visto ? quemMandava(visto, agora) : guild.ownerId;
+	const devolvido = manda === guild.ownerId;
+	mudarReserva(principal, (c) => (c.visto = { nome: guild.name, donoId: guild.ownerId, desde: devolvido ? 0 : agora, antes: devolvido ? null : manda }));
 	if (!visto) return;
-	const ate = segundos(agora + ESPERA_DO_DONO_NOVO);
 	registrar(client, principal, 'incidente', { titulo: 'O dono do servidor principal mudou', certo: false, detalhe: `de ${visto.donoId} para ${guild.ownerId}`, linhas: [['Antes', `<@${visto.donoId}>`], ['Agora', `<@${guild.ownerId}>`]] });
 	await avisarResponsaveis(client, principal, 'O dono do servidor principal mudou', [
 		`**${trecho(guild.name, 80)}** era de <@${visto.donoId}> e agora é de <@${guild.ownerId}>.`,
-		`Por segurança, até <t:${ate}:f> quem escolhe o servidor reserva continua sendo <@${visto.donoId}>: assim, quem toma um servidor não consegue levar os clientes para outro.`,
+		devolvido
+			? 'Quem escolhe o servidor reserva continua sendo a mesma pessoa.'
+			: `Por segurança, até <t:${segundos(agora + ESPERA_DO_DONO_NOVO)}:f> quem escolhe o servidor reserva continua sendo <@${manda}>: assim, quem toma um servidor não consegue levar os clientes para outro.`,
 	]);
 }
 
 // ---------- A queda ----------
 
 const chaveNoOlho = (principal: string) => `servidor:${principal}`;
+function resolverNoOlho(principal: string, como: string, em: number) {
+	const central = servidorDaCentral();
+	const o = central && abertas(central).find((x) => x.chave === chaveNoOlho(principal));
+	if (o) resolver(central, o.id, como, { em });
+}
+/** A equipe deixou de usar o reserva (ou ele virou o principal): sem vigia, o problema do servidor antigo não fica aberto para sempre. */
+export function pararDeVigiar(principal: string) {
+	const agora = Date.now();
+	suspeitas.delete(principal);
+	recusas.delete(principal);
+	const aberto = incidenteAberto(principal);
+	if (aberto) mudarIncidente(aberto.id, { fim: agora });
+	resolverNoOlho(principal, 'A equipe deixou de usar o servidor reserva: parei de vigiar este servidor.', agora);
+}
 
 async function caiu(client: Client<true>, principal: string, inc: Incidente) {
 	const nome = trecho(nomeDoPrincipal(client, principal), 80);
@@ -149,9 +168,7 @@ async function voltou(client: Client<true>, principal: string, inc: Incidente, a
 	const tempo = quantoTempo(agora - inc.inicio);
 	const nome = trecho(nomeDoPrincipal(client, principal), 80);
 	registrar(client, principal, 'incidente', { titulo: 'O servidor principal voltou', detalhe: `ficou ${tempo} fora do ar`, linhas: [['Fora desde', `<t:${segundos(inc.inicio)}:f>`]] });
-	const central = servidorDaCentral();
-	const o = central && abertas(central).find((x) => x.chave === chaveNoOlho(principal));
-	if (o) resolver(central, o.id, `O servidor voltou depois de ${tempo}.`, { em: agora });
+	resolverNoOlho(principal, `O servidor voltou depois de ${tempo}.`, agora);
 	const m = migracaoAberta(principal);
 	// Comecei porque o servidor não existia mais: agora existe, e a equipe é quem diz se a mudança continua
 	const parei = !!m && m.situacao === 'andando' && m.por === null;

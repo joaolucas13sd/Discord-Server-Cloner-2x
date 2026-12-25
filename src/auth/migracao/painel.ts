@@ -51,12 +51,13 @@ import {
 	type ConfigDaReserva,
 	type Migracao,
 } from './dados';
-import { conferirReserva, iniciarMigracao, prepararReserva, type Conferencia } from './estrutura';
+import { conferirReserva, iniciarMigracao, prepararReserva, type Conferencia, type Item } from './estrutura';
 import { ID_MIG, type AcaoDaMigracao } from './ids';
 import { MAX_MOTIVO, VARIAVEIS, previaDoConvite, problemaDoAviso, temLink } from './mensagens';
 import { cancelar, comecar, encerrar, pausar, repetirAsFalhas, retomar } from './motor';
 import { controles, exportar, lerLista, migracaoDaqui, telaHistorico, telaPessoas, telaRelatorio } from './painel-listas';
 import { barra, numerosDe, situacaoDa, tituloDa } from './relatorio';
+import { pararDeVigiar } from './vigia';
 
 /**
  * O painel da migração de emergência. Abre pelo painel do Auth, no servidor principal ou no reserva, e pela DM de quem
@@ -176,7 +177,9 @@ function telaInicial(o: Quem, aviso?: string): Painel {
 
 // ---------- Começar ----------
 
-const linhasDaConferencia = (r: Conferencia): string[] => r.itens.map((x) => `${icone(EMOJI_DO_NIVEL[x.nivel])} **${x.titulo}** · ${x.detalhe}`);
+/** O que impede vem primeiro: se não couber tudo, quem fica de fora é o que está certo. */
+const NIVEIS: Item['nivel'][] = ['grave', 'aviso', 'ok'];
+const linhasDaConferencia = (r: Conferencia): string[] => NIVEIS.flatMap((n) => r.itens.filter((x) => x.nivel === n)).map((x) => `${icone(EMOJI_DO_NIVEL[x.nivel])} **${x.titulo}** · ${x.detalhe}`);
 const base = (r: Conferencia): string => (r.base === 'backup' ? '-# Comparei com o último backup do servidor principal.' : r.base === 'agora' ? '-# Comparei com o servidor principal como ele está agora.' : '');
 
 async function telaComecar(o: Quem): Promise<Painel> {
@@ -307,7 +310,7 @@ async function telaReserva(o: Quem, aviso?: string, r?: Conferencia): Promise<Pa
 					].join('\n'),
 				),
 				separador(),
-				texto([...caber(linhasDaConferencia(conferencia), 2600), base(conferencia)].filter(Boolean).join('\n')),
+				texto([...caber(linhasDaConferencia(conferencia), Math.min(2600, 3300 - (aviso?.length ?? 0))), base(conferencia)].filter(Boolean).join('\n')),
 				separador(),
 				...(nomes.length
 					? [
@@ -392,6 +395,7 @@ async function deixar(o: Quem): Promise<string> {
 	if (migracaoAberta(o.principal)) return ruim('há uma migração aberta: encerre ou cancele antes');
 	const nome = nomeDoReserva(o.client, lerReserva(o.principal).servidorId);
 	mudar(o, `deixou de usar o servidor reserva ${nome}`, (c) => ((c.servidorId = null), (c.canalId = null), (c.conferido = null), (c.pedir = false)));
+	pararDeVigiar(o.principal);
 	await avisarResponsaveis(o.client, o.principal, 'Sem servidor reserva', [`<@${o.pessoa}> tirou **${escrito(nome, 80)}** da migração de emergência de **${escrito(nomeDoPrincipal(o.client, o.principal), 80)}**.`], COR_ATENCAO);
 	await atualizarNosCanais(o);
 	return bom('Pronto. Este servidor não é mais o reserva.');
@@ -441,9 +445,9 @@ function oQueFiz(r: RelatorioDaRestauracao): string {
 	];
 	return [bom(`Terminei: ${feito.join(' · ') || 'não faltava nada'}.`), ...(r.avisos.length ? [ruim(`não deu certo: ${r.avisos.slice(0, 4).map((a) => escrito(a, 160)).join(' · ')}${r.avisos.length > 4 ? ` (+${r.avisos.length - 4})` : ''}`)] : [])].join('\n');
 }
+const conclusao = (r: Conferencia) => (r.graves ? ruim(`${plural(r.graves, 'problema impede', 'problemas impedem')} uma migração. Toque em **Completar o servidor** ou resolva à mão`) : bom('Pronto para receber os clientes.'));
 const INTERVALO_DO_PROGRESSO = 3000;
 async function preparar(i: Clique, o: Quem, igualar: boolean) {
-	const reserva = lerReserva(o.principal).servidorId;
 	await mostrar(i, telaPreparando('Começando...'));
 	let ultima = 0;
 	const progresso = (etapa: string) => {
@@ -454,16 +458,17 @@ async function preparar(i: Clique, o: Quem, igualar: boolean) {
 	registrar(o.client, o.principal, 'admin', { por: o.pessoa, detalhe: `mandou completar o servidor reserva${igualar ? ' e igualar ao principal' : ''}` });
 	let aviso: string;
 	try {
-		const r = await prepararReserva(o.client, o.principal, { igualar, por: o.pessoa, manter: i.guildId === reserva ? i.channelId : null }, progresso);
+		const r = await prepararReserva(o.client, o.principal, { igualar, por: o.pessoa }, progresso);
 		aviso = 'erro' in r ? ruim(r.erro) : oQueFiz(r);
 	} catch (e) {
 		aviso = ruim(`parei no meio: ${explicarErro(e)}. Tente de novo: continuo sem duplicar nada`);
 	}
 	const conferencia = await conferirReserva(o.client, o.principal);
+	aviso += `\n${conclusao(conferencia)}`;
 	// Depois de 15 minutos o Discord não deixa mais mudar esta tela: o resultado também vai na DM
 	await i.editReply({ ...(await telaReserva(o, aviso, conferencia)), flags: FLAGS_PAINEL }).catch(() => {});
 	await mandarNaDm(o.client, o.pessoa, {
-		...painel(container([texto(`## ${icone('escudo')} Servidor reserva\n${aviso}\n${conferencia.graves ? ruim(`ainda há ${plural(conferencia.graves, 'problema que impede', 'problemas que impedem')} uma migração`) : bom('Pronto para receber os clientes.')}`), separador(), linha(botao(ir(ID_MIG.abrir, o), 'Abrir a migração', { emoji: icone('raid') }))])),
+		...painel(container([texto(`## ${icone('escudo')} Servidor reserva\n${aviso}`), separador(), linha(botao(ir(ID_MIG.abrir, o), 'Abrir a migração', { emoji: icone('raid') }))])),
 		flags: MessageFlags.IsComponentsV2,
 	});
 }
@@ -719,7 +724,7 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 		case ID_MIG.conferir: {
 			await adiar();
 			const r = await conferirReserva(o.client, o.principal);
-			return mostrar(i, await telaReserva(o, r.graves ? ruim(`${plural(r.graves, 'problema impede', 'problemas impedem')} uma migração. Toque em **Completar o servidor** ou resolva à mão`) : bom('Pronto para receber os clientes.'), r));
+			return mostrar(i, await telaReserva(o, conclusao(r), r));
 		}
 		case ID_MIG.preparar: {
 			const g = servidorPronto(o.client, lerReserva(o.principal).servidorId);

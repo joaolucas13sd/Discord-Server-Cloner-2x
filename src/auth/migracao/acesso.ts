@@ -1,6 +1,6 @@
 import { PermissionsBitField, type Client, type GuildMember } from 'discord.js';
 import { ehDonoDoBot, podeUsar } from '../../permissoes';
-import { lerReserva } from './dados';
+import { lerReserva, type ConfigDaReserva } from './dados';
 
 /**
  * Quem pode o quê na migração de um servidor. É conferido de novo a cada clique, com o que o Discord diz naquela hora, e
@@ -17,15 +17,16 @@ export const ESPERA_DO_DONO_NOVO = 3 * 24 * 60 * 60_000;
  */
 export type Nivel = 0 | 1 | 2 | 3;
 
+/** Quem manda, pelo que anotei até agora. Trocar de dono de novo durante a espera não tira a vez de quem mandava antes. */
+export const quemMandava = (visto: NonNullable<ConfigDaReserva['visto']>, agora: number): string => (visto.antes && agora < visto.desde + ESPERA_DO_DONO_NOVO ? visto.antes : visto.donoId);
 /** O dono do servidor principal e, se ele mudou há pouco, até quando o anterior continua mandando. */
 export function donoDe(client: Client, principal: string, agora = Date.now()): { id: string | null; novo: { id: string; ate: number } | null } {
 	const { visto } = lerReserva(principal);
 	const atual = client.guilds.cache.get(principal)?.ownerId ?? visto?.donoId ?? null;
-	if (!visto || !atual) return { id: atual, novo: null };
-	// Ainda não anotei a troca: conta a partir de agora
-	if (atual !== visto.donoId) return { id: visto.donoId, novo: { id: atual, ate: agora + ESPERA_DO_DONO_NOVO } };
-	const ate = visto.desde + ESPERA_DO_DONO_NOVO;
-	return visto.antes && agora < ate ? { id: visto.antes, novo: { id: atual, ate } } : { id: atual, novo: null };
+	const id = visto ? quemMandava(visto, agora) : atual;
+	if (!visto || !atual || atual === id) return { id, novo: null };
+	// Se ainda não anotei esta troca, a espera começa agora
+	return { id, novo: { id: atual, ate: (atual === visto.donoId ? visto.desde : agora) + ESPERA_DO_DONO_NOVO } };
 }
 
 /** `member`: a pessoa no servidor de onde ela clicou (null = na DM). */

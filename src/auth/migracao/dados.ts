@@ -66,6 +66,8 @@ export const mudarReserva = (guildId: string, f: (c: ConfigDaReserva) => void): 
 const ver = (guildId: string) => verModulo<ConfigDaReserva>(guildId, MODULO_RESERVA);
 /** Os servidores que têm um reserva escolhido. */
 export const principais = (): string[] => servidoresComModulo(MODULO_RESERVA).filter((id) => !!ver(id)?.servidorId);
+/** Os que já não têm reserva, mas têm clientes que autorizaram e um dono anotado: a troca de dono também conta neles. */
+export const semReserva = (): string[] => servidoresComModulo(MODULO_RESERVA).filter((id) => ver(id)?.visto && !ver(id)?.servidorId);
 /** De quem este servidor é o reserva. */
 export const principaisDe = (reservaId: string): string[] => principais().filter((id) => ver(id)?.servidorId === reservaId);
 export const estaPedindo = (guildId: string): boolean => ver(guildId)?.pedir === true;
