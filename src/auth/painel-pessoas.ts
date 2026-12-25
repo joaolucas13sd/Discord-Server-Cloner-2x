@@ -1,4 +1,4 @@
-import { AttachmentBuilder, ButtonStyle, FileBuilder, ModalBuilder, type Client, type Guild, type User } from 'discord.js';
+import { ButtonStyle, ModalBuilder, type Client, type Guild, type User } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
 import { escrito } from '../logs/registrar';
 import { podeUsar } from '../permissoes';
@@ -8,7 +8,6 @@ import { Tentativas } from '../util/tentativas';
 import { bom, caber, plural, ruim, segundos, voltarPara } from '../util/texto';
 import {
 	COR_PERIGO,
-	FLAGS_PAINEL_NOVO,
 	botao,
 	campo,
 	container,
@@ -33,6 +32,8 @@ import { acertarCargos } from './cargos';
 import { contaDe, listarContas, servidoresDaConta, todasAsContas, type Conta, type Filtro } from './contas';
 import { TIPOS, anotar, listarEventos, type Evento, type TipoDeEvento } from './eventos';
 import { ID_AUTH } from './ids';
+import { autorizacaoParaAEquipe, mostrarAutorizacao } from './migracao/autorizacao';
+import { dataDaCelula, planilha, respostaComPlanilha } from './planilha';
 import { contaNoSite } from './publico';
 
 /** As telas de quem se verificou e do que aconteceu: lista, busca, detalhes de uma pessoa, histórico e exportação. */
@@ -99,10 +100,6 @@ function painelUsuarios(guild: Guild, v: Vista, aviso?: string): Painel {
 
 // ---------- Uma pessoa ----------
 
-/** O que outra parte do Auth sabe da pessoa (a autorização da migração). */
-const daPessoa: ((guild: Guild, pessoa: string) => string[])[] = [];
-export const acrescentarNaPessoa = (f: (typeof daPessoa)[number]) => void daPessoa.push(f);
-
 const NOME_DA_SITUACAO: Record<Conta['situacao'], string> = { ativa: 'verificada', expirada: 'a verificação venceu', desvinculada: 'desvinculada' };
 
 /** Os outros servidores em que ela se verificou, só os que quem está olhando também administra. */
@@ -143,7 +140,7 @@ export async function painelPessoa(i: QuemOlha, pessoa: string, aviso?: string):
 					`${icone('cargo')} **Cargos da verificação** · ${c.pendente ? `falta acertar: ${escrito(c.pendente, 200)}` : 'em dia'}`,
 					...(site ? [`${icone('globo')} **Conta do site** · ${site.texto}`] : []),
 					...(outros.length ? [`${icone('link')} **Também verificada em** · ${outros.join(', ')}`] : []),
-					...daPessoa.flatMap((f) => f(guild, pessoa)),
+					...(mostrarAutorizacao(guild.id, pessoa) ? [autorizacaoParaAEquipe(guild.id, pessoa)] : []),
 				].join('\n'),
 			),
 			...(eventos.length ? [separador(), texto(['### Últimos acontecimentos', ...caber(eventos.map((e) => linhaDoEvento(e, false)), 1500)].join('\n'))] : []),
@@ -198,45 +195,19 @@ function painelHistorico(guild: Guild, quais: Quais, pagina: number, pessoa: str
 
 // ---------- Exportar ----------
 
-const MAX_LINHAS = 50_000;
-/** Uma célula que começa assim vira fórmula no Excel e no Google Planilhas, e o nome quem escolhe é a pessoa. */
-const celula = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
-const dataDaCelula = (em: number | null) => (em === null ? '' : new Date(em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }));
-
 /** Só o que a equipe precisa: quem é, a situação e as datas. O ID vai como <@ID>: um número desse tamanho a planilha arredonda. */
-export function planilhaDasContas(guildId: string, filtro: Filtro): { csv: string; linhas: number; cortou: boolean } {
-	const linhas = [['Discord', 'Usuário', 'Nome', 'Situação', 'Primeira verificação', 'Última verificação', 'Vale até', 'Vezes']];
-	let cortou = false;
-	for (const c of todasAsContas(guildId, filtro)) {
-		if (linhas.length > MAX_LINHAS) {
-			cortou = true;
-			break;
-		}
-		linhas.push([`<@${c.pessoa}>`, c.nome, c.apelido ?? '', FILTROS[c.situacao].uma, dataDaCelula(c.primeira), dataDaCelula(c.ultima), dataDaCelula(c.vale_ate), String(c.vezes)]);
-	}
-	// O Excel em português separa por ponto e vírgula e só entende os acentos com esta marca no começo
-	return { csv: `\uFEFF${linhas.map((l) => l.map(celula).join(';')).join('\r\n')}\r\n`, linhas: linhas.length - 1, cortou };
+function* linhasDasContas(guildId: string, filtro: Filtro) {
+	for (const c of todasAsContas(guildId, filtro)) yield [`<@${c.pessoa}>`, c.nome, c.apelido ?? '', FILTROS[c.situacao].uma, dataDaCelula(c.primeira), dataDaCelula(c.ultima), dataDaCelula(c.vale_ate), String(c.vezes)];
 }
+export const planilhaDasContas = (guildId: string, filtro: Filtro) =>
+	planilha(['Discord', 'Usuário', 'Nome', 'Situação', 'Primeira verificação', 'Última verificação', 'Vale até', 'Vezes'], linhasDasContas(guildId, filtro));
 
 async function exportar(i: Interacao) {
 	const { filtro } = vistaDe(i);
-	const { csv, linhas, cortou } = planilhaDasContas(i.guild.id, filtro);
-	const nome = `auth-${new Date().toISOString().slice(0, 10)}.csv`;
-	anotar(i.guild, 'admin', { por: i.user.id, detalhe: `exportou a lista de contas (${FILTROS[filtro].nome.toLowerCase()}, ${plural(linhas, 'linha', 'linhas')})` });
-	const p = painel(
-		container([
-			texto(
-				[
-					`## ${icone('arquivo')} Lista de contas`,
-					`${plural(linhas, 'conta', 'contas')} · ${FILTROS[filtro].nome.toLowerCase()}. Abre no Excel e no Google Planilhas.`,
-					...(cortou ? [ruim(`são contas demais para um arquivo: vão as primeiras ${MAX_LINHAS.toLocaleString('pt-BR')}`)] : []),
-					'-# São dados de clientes: não publique este arquivo.',
-				].join('\n'),
-			),
-			new FileBuilder().setURL(`attachment://${nome}`),
-		]),
-	);
-	await i.reply({ ...p, files: [new AttachmentBuilder(Buffer.from(csv, 'utf8'), { name: nome })], flags: FLAGS_PAINEL_NOVO });
+	const p = planilhaDasContas(i.guild.id, filtro);
+	const quais = FILTROS[filtro].nome.toLowerCase();
+	anotar(i.guild, 'admin', { por: i.user.id, detalhe: `exportou a lista de contas (${quais}, ${plural(p.linhas, 'linha', 'linhas')})` });
+	await i.reply(respostaComPlanilha({ ...p, titulo: 'Lista de contas', linha: `${plural(p.linhas, 'conta', 'contas')} · ${quais}.`, arquivo: 'auth' }));
 }
 
 // ---------- Ações ----------

@@ -69,6 +69,77 @@ const VERSOES: readonly string[] = [
 	CREATE INDEX eventos_da_pessoa ON eventos (guild, pessoa, id);
 	CREATE INDEX eventos_por_tipo ON eventos (guild, tipo, id);
 	CREATE INDEX eventos_por_data ON eventos (em);`,
+
+	// A migração de emergência (src/auth/migracao): quem autorizou, cada migração, a fila dela e as quedas do servidor
+	`CREATE TABLE autorizacoes (
+		guild TEXT NOT NULL,
+		pessoa TEXT NOT NULL,
+		resposta TEXT NOT NULL CHECK (resposta IN ('aceita', 'recusada', 'revogada')),
+		em INTEGER NOT NULL,
+		aceita_em INTEGER,
+		versao INTEGER NOT NULL,
+		origem TEXT NOT NULL CHECK (origem IN ('discord', 'pagina')),
+		por TEXT,
+		PRIMARY KEY (guild, pessoa)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX autorizacoes_lista ON autorizacoes (guild, resposta, em);
+	CREATE INDEX autorizacoes_da_pessoa ON autorizacoes (pessoa);
+
+	CREATE TABLE migracoes (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		guild TEXT NOT NULL,
+		reserva TEXT NOT NULL,
+		cenario TEXT CHECK (cenario IN ('certo', 'falhas')),
+		situacao TEXT NOT NULL CHECK (situacao IN ('andando', 'pausada', 'concluida', 'cancelada')),
+		motivo TEXT NOT NULL,
+		por TEXT,
+		elegiveis INTEGER NOT NULL DEFAULT 0,
+		inicio INTEGER NOT NULL,
+		fim INTEGER,
+		espera TEXT,
+		proxima INTEGER NOT NULL DEFAULT 0,
+		seguidas INTEGER NOT NULL DEFAULT 0
+	) STRICT;
+	CREATE UNIQUE INDEX migracoes_uma_por_vez ON migracoes (guild, cenario IS NULL) WHERE situacao IN ('andando', 'pausada');
+	CREATE INDEX migracoes_do_servidor ON migracoes (guild, id);
+	CREATE INDEX migracoes_da_reserva ON migracoes (reserva, id);
+
+	CREATE TABLE migracao_pessoas (
+		migracao INTEGER NOT NULL REFERENCES migracoes (id) ON DELETE CASCADE,
+		pessoa TEXT NOT NULL,
+		situacao TEXT NOT NULL CHECK (situacao IN ('pendente', 'enviando', 'notificada', 'dm_fechada', 'sem_servidor', 'falhou', 'entrou', 'ja_estava', 'revogou')),
+		tentativas INTEGER NOT NULL DEFAULT 0,
+		tentar_em INTEGER NOT NULL DEFAULT 0,
+		convite TEXT,
+		convite_ate INTEGER,
+		motivo TEXT,
+		notificada_em INTEGER,
+		entrou_em INTEGER,
+		conferida_em INTEGER NOT NULL DEFAULT 0,
+		em INTEGER NOT NULL,
+		PRIMARY KEY (migracao, pessoa)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX migracao_fila ON migracao_pessoas (migracao, situacao, tentar_em);
+	CREATE INDEX migracao_da_pessoa ON migracao_pessoas (pessoa);
+
+	CREATE TABLE convites_soltos (
+		codigo TEXT NOT NULL PRIMARY KEY,
+		reserva TEXT NOT NULL,
+		ate INTEGER NOT NULL
+	) STRICT, WITHOUT ROWID;
+
+	CREATE TABLE incidentes (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		guild TEXT NOT NULL,
+		tipo TEXT NOT NULL CHECK (tipo IN ('fora', 'removido')),
+		inicio INTEGER NOT NULL,
+		confirmado INTEGER,
+		avisado INTEGER,
+		sozinho INTEGER,
+		fim INTEGER
+	) STRICT;
+	CREATE UNIQUE INDEX incidentes_um_aberto ON incidentes (guild) WHERE fim IS NULL;
+	CREATE INDEX incidentes_do_servidor ON incidentes (guild, id);`,
 ];
 
 /** Para os testes. */

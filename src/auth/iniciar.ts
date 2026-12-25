@@ -8,10 +8,18 @@ import { acertarPendentes } from './cargos';
 import { limparDesvinculadas } from './contas';
 import { MODULO_AUTH, estaLigado, lerAplicativo } from './dados';
 import { limparEventos } from './eventos';
-import { expirarSessoes, limparSessoes, pararSessoes, ritmoDosRetornos, rodadaDosRetornos } from './sessoes';
+import { limparMigracoes } from './migracao/dados';
+import { rodadaDaConferencia, rodadaDasMigracoes } from './migracao/motor';
+import { entrarPelaPagina, paginaAberta, sincronizarPagina } from './migracao/pagina';
+import { rodadaDaVigia } from './migracao/vigia';
+import { buscarTambemQuando, expirarSessoes, limparSessoes, pararSessoes, ritmoDosRetornos, rodadaDosRetornos, tratarLoginDaPagina } from './sessoes';
 import { problemaDoWorker, problemaFixoDoWorker } from './site';
 
-/** O que o Auth faz sozinho: termina os logins, vence as verificações, repete os cargos que faltaram e cuida do banco. */
+/** O que o Auth faz sozinho: termina os logins, vence as verificações, repete os cargos que faltaram, anda com as migrações e cuida do banco. */
+
+// Quem entra pela página de contingência não tocou em nenhum botão: é a migração que atende
+tratarLoginDaPagina(entrarPelaPagina);
+buscarTambemQuando(paginaAberta);
 
 const MINUTO = 60_000;
 let relogios: NodeJS.Timeout[] = [];
@@ -43,6 +51,10 @@ export function iniciarAuth(client: Client<true>) {
 		repetir('Auth: cargos que faltaram', comBanco(() => acertar(false)), 10 * MINUTO),
 		repetir('Auth: verificações vencidas', comBanco(() => vencer(client)), 5 * MINUTO),
 		repetir('Auth: conferir o site', () => (problemaFixoDoWorker() || lerAplicativo().conferido?.problema ? conferirSite(client) : undefined), 10 * MINUTO),
+		repetir('Auth: migração de emergência', comBanco(() => rodadaDasMigracoes(client)), 1000),
+		repetir('Auth: quem já migrou', comBanco(() => rodadaDaConferencia(client)), MINUTO),
+		repetir('Auth: servidor principal', comBanco(() => rodadaDaVigia(client)), MINUTO),
+		repetir('Auth: página de contingência', comBanco(() => sincronizarPagina(client)), 10_000),
 		repetir(
 			'Auth: banco',
 			() => {
@@ -51,6 +63,7 @@ export function iniciarAuth(client: Client<true>) {
 				limparSessoes();
 				limparEventos();
 				limparDesvinculadas();
+				limparMigracoes();
 			},
 			60 * MINUTO,
 		),

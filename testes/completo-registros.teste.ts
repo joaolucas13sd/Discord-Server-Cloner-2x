@@ -116,7 +116,7 @@ const pedido = (id: string, extra: any = {}) => {
 	igual(registroCentral.falhasDoRegistro(), [], 'todos os dependencias.ts carregam');
 	const src = (f: string) => fs.readFileSync(path.join(R, f), 'utf8');
 	const pastas = fs.readdirSync(R, { withFileTypes: true }).filter((d: any) => d.isDirectory()).map((d: any) => d.name);
-	const arquivosDe = (p: string) => fs.readdirSync(path.join(R, p)).filter((f: string) => f.endsWith('.ts')).map((f: string) => `${p}/${f}`);
+	const arquivosDe = (p: string) => (fs.readdirSync(path.join(R, p), { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => `${p}/${f}`);
 	// Quem tem menu de cargo ou canal, ou guarda um canal/cargo, precisa declarar
 	const infra = new Set(['util', 'registro', 'logs', 'historico', 'ia', 'tema', 'painel']);
 	const sem = pastas.filter((p: string) => !infra.has(p) && !arquivosDe(p).includes(`${p}/dependencias.ts`) && arquivosDe(p).some((f: string) => /ChannelSelectMenuBuilder|RoleSelectMenuBuilder|canalId: string \| null|cargoId: string \| null/.test(src(f))));

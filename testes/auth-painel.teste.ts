@@ -411,7 +411,7 @@ conferir(
 		{
 			const { moduloDeclarado } = mod('registro/registro');
 			const m = moduloDeclarado('auth');
-			igual([m.cargos(g).map((c: any) => c.id), m.canais(g).map((c: any) => c.id), m.logs.length], [['dar', 'tirar'], ['painel'], 11], 'o Auth declara os cargos, o canal e os registros');
+			igual([m.cargos(g).map((c: any) => c.id), m.canais(g).map((c: any) => c.id), m.logs.length], [['dar', 'tirar'], ['painel'], 19], 'o Auth declara os cargos, o canal e os registros (os 8 da migração também)');
 			igual(m.problemas(g), [], 'com tudo certo, o Diagnóstico não tem o que dizer');
 			const quem = { member: adm, permissoes: adm.permissions };
 			ok(/já está na outra lista/.test(await m.cargos(g)[0].salvar([cargos.naoVerificado.id], quem)), 'Configurações → Cargos segue as mesmas regras');

@@ -20,6 +20,11 @@ export interface OpcoesDaRestauracao {
 	alterados?: boolean;
 	/** O bot recuperou sozinho: não mexe em nada além do que sumiu. */
 	sozinho?: boolean;
+	/**
+	 * Num servidor que já está montado (o reserva da migração): o que tem o mesmo nome é o mesmo, e só o que falta é
+	 * criado. Sem `config`, vai só o essencial para atender quem chegar, e só onde ele ainda não tem nada.
+	 */
+	completar?: boolean;
 }
 
 export interface RelatorioDaRestauracao {

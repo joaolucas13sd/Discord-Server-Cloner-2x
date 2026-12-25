@@ -67,4 +67,18 @@ export const ID_VERIF = {
 	renovar: 'verif:renovar',
 	sair: 'verif:sair',
 	sairSim: 'verif:sairsim',
+	/** A autorização para receber o convite do servidor reserva. */
+	reserva: 'verif:reserva',
+	reservaSim: 'verif:reservasim',
+	reservaNao: 'verif:reservanao',
+} as const;
+
+/** Na DM de quem autorizou: o número da migração, ou o ID do servidor principal, vem depois. */
+export const ID_AUTDM = {
+	/** autdm:novo:<migração> */
+	novo: 'autdm:novo',
+	/** autdm:preciso:<principal> */
+	preciso: 'autdm:preciso',
+	revogar: 'autdm:revogar',
+	revogarSim: 'autdm:revogarsim',
 } as const;

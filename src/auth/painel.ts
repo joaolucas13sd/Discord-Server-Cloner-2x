@@ -56,11 +56,13 @@ import {
 } from './dados';
 import { anotar, estatisticas } from './eventos';
 import { ID_AUTH } from './ids';
+import { publicarPagina } from './migracao/pagina';
+import { naTelaDoAuth } from './migracao/painel';
 import { problemaDoSegredo, retornosDoPortal } from './oauth';
 import { atualizarPaineis, mensagemDoPainel, paineisNoAr } from './paineis';
 import { tratarPessoas } from './painel-pessoas';
 import { encerrarSessoes, sessoesAbertas } from './sessoes';
-import { atualizarPagina, enderecoDeRetorno, lerRetorno, problemaDoWorker } from './site';
+import { enderecoDeRetorno, lerRetorno, problemaDoWorker } from './site';
 
 /** O painel do Auth (/painel → Auth ou /auth): o login do Discord, o que aparece nos canais, os cargos e as mensagens. */
 
@@ -73,10 +75,6 @@ export function resumoDoAuth(guild: Guild): string {
 	return `ligado · ${plural(contagem(guild.id).ativa, 'conta verificada', 'contas verificadas')}`;
 }
 
-/** Outros módulos põem botões na tela inicial (a migração). */
-const botoesDaTela: ((guild: Guild) => { linha: string; botao: ReturnType<typeof botao> })[] = [];
-export const acrescentarNoInicio = (f: (typeof botoesDaTela)[number]) => void botoesDaTela.push(f);
-
 export function painelAuth(member: GuildMember, aviso?: string): Painel {
 	const { guild } = member;
 	const c = lerConfig(guild.id);
@@ -85,7 +83,7 @@ export function painelAuth(member: GuildMember, aviso?: string): Painel {
 	const n = fora ? null : contagem(guild.id);
 	const noAr = paineisNoAr(guild);
 	const pendentes = fora ? 0 : quantasPendentes(guild.id);
-	const mais = botoesDaTela.map((f) => f(guild));
+	const migracao = naTelaDoAuth(guild);
 	const recuperado = bancoRecuperado();
 	const atencao = [
 		...(c.ativo ? problemasDoAuth(guild) : falta.map((f) => `falta ${f}`)),
@@ -103,7 +101,7 @@ export function painelAuth(member: GuildMember, aviso?: string): Painel {
 					`${icone('cargo')} **Quem se verifica** · ${c.dar.length ? `ganha ${mencoes(c.dar)}` : 'não ganha nenhum cargo'}${c.tirar.length ? ` e perde ${mencoes(c.tirar)}` : ''}`,
 					`${icone('canal')} **Painel** · ${noAr.length ? `em ${noAr.map((id) => `<#${id}>`).join(' ')}` : 'em nenhum canal ainda'}`,
 					...(n ? [`${icone('usuarios')} **Contas** · ${plural(n.ativa, 'verificada', 'verificadas')}${n.expirada ? ` · ${plural(n.expirada, 'vencida', 'vencidas')}` : ''}${n.desvinculada ? ` · ${plural(n.desvinculada, 'desvinculada', 'desvinculadas')}` : ''}${pendentes ? ` · ${pendentes} esperando cargo` : ''}`] : []),
-					...mais.map((x) => x.linha),
+					migracao.linha,
 				].join('\n'),
 			),
 			...(atencao.length ? [texto(atencao.slice(0, 5).map((t) => `-# ${icone('aviso')} ${trecho(t, 300)}`).join('\n'))] : []),
@@ -120,7 +118,7 @@ export function painelAuth(member: GuildMember, aviso?: string): Painel {
 				botao(ID_AUTH.estatisticas, 'Estatísticas', { emoji: icone('grafico'), desativado: !!fora }),
 				botao(`${ID_AUTH.historico}:todos:0`, 'Histórico', { emoji: icone('historico'), desativado: !!fora }),
 				botao(`${ID_AUTH.historico}:erros:0`, 'Erros', { emoji: icone('aviso'), desativado: !!fora }),
-				...mais.map((x) => x.botao),
+				migracao.botao,
 			),
 		]),
 		linha(
@@ -212,7 +210,7 @@ async function testar(i: Interacao): Promise<string> {
 		: portal && !portal.includes(retorno)
 			? 'falta adicionar o endereço de retorno em **OAuth2 → Redirects** no portal do Discord (e salvar)'
 			: null;
-	if (!site && retorno) await atualizarPagina(i.guild.name).catch(() => null);
+	if (!site && retorno) await publicarPagina(i.client, i.guild.name).catch(() => null);
 	return [
 		linha('Site', site, 'as páginas do login estão no ar'),
 		linha('Client Secret', segredo, 'o Discord aceitou'),
@@ -398,7 +396,7 @@ async function ligar(i: Interacao): Promise<string> {
 	const site = await problemaDoWorker();
 	if (site) return ruim(`não liguei: as páginas do login não estão no ar. ${maiuscula(site)}`);
 	// O nome que as páginas mostram; sem ele, elas funcionam do mesmo jeito
-	await atualizarPagina(guild.name).catch(() => null);
+	await publicarPagina(i.client, guild.name).catch(() => null);
 	mudar(guild, por, 'verificação ligada', (x) => {
 		x.ativo = true;
 		x.ultimoErro = null;

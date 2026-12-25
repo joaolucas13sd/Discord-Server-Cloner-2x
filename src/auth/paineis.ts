@@ -9,6 +9,8 @@ import { botao, canalDeTexto, container, encurtar, linha, separador, texto, trec
 import { explicarErro } from '../util/validacao';
 import { MAX_PAINEIS, lerConfig, mudarConfig, preencher } from './dados';
 import { ID_VERIF } from './ids';
+import { botaoDaAutorizacao } from './migracao/autorizacao';
+import { estaPedindo } from './migracao/dados';
 
 /** O painel de verificação que fica nos canais: montar, publicar, atualizar e mandar de novo depois de um backup. */
 
@@ -21,7 +23,11 @@ export function mensagemDoPainel(guild: Guild): MessageCreateOptions & { files: 
 		texto(`## ${icone('verificado')} ${preencher(a.titulo, valores)}\n${preencher(a.texto, valores)}`.slice(0, 3800)),
 		texto(`-# ${icone('escudo')} Login oficial do Discord: só vejo o seu nome e o seu ID.`),
 		separador(),
-		linha(botao(ID_VERIF.comecar, encurtar(a.botao, 80), { estilo: ButtonStyle.Success, emoji: icone('verificado') }), ...(a.porque ? [botao(ID_VERIF.porque, 'Por que verificar?', { emoji: icone('ajuda') })] : [])),
+		linha(
+			botao(ID_VERIF.comecar, encurtar(a.botao, 80), { estilo: ButtonStyle.Success, emoji: icone('verificado') }),
+			...(a.porque ? [botao(ID_VERIF.porque, 'Por que verificar?', { emoji: icone('ajuda') })] : []),
+			...(estaPedindo(guild.id) ? [botaoDaAutorizacao()] : []),
+		),
 	];
 	return { components: [container(itens, a.cor ?? corDoTema())], files: imagem?.arquivo ? [imagem.arquivo] : [], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }

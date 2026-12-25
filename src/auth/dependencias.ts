@@ -4,6 +4,8 @@ import { definirCanais, definirCargos, problemasDoAuth } from './ajustes';
 import { MAX_CARGOS, MAX_PAINEIS, MODULO_AUTH, lerConfig } from './dados';
 import { TIPOS, type TipoDeEvento } from './eventos';
 import { ID_AUTH } from './ids';
+import { problemasDaReserva } from './migracao/comum';
+import { MODULO_RESERVA } from './migracao/dados';
 import { falhaDoSite } from './sessoes';
 
 /** O que cada registro do Auth mostra. As mudanças de configuração vão para "Alterações", como as dos outros módulos. */
@@ -19,7 +21,17 @@ const DESCRICOES: Record<Exclude<TipoDeEvento, 'config'>, string> = {
 	cargo_falhou: 'Um cargo que não consegui dar ou tirar, com o motivo. Tento de novo sozinho.',
 	admin: 'O que a equipe fez no painel do Auth: trocar o login do Discord, exportar a lista, apagar dados ou reiniciar.',
 	api: 'O login do Discord ou o site não respondeu como deveria.',
+	autorizou: 'Alguém autorizou receber o convite do servidor reserva numa emergência: quem e quando.',
+	recusou: 'Alguém respondeu que não quer receber o convite do servidor reserva.',
+	revogou: 'Uma autorização que deixou de valer: a própria pessoa mudou de ideia, ou a conta foi desvinculada.',
+	migracao: 'Cada passo de uma migração: começou, pausou, continuou, terminou ou foi cancelada, com os números. As simulações aparecem marcadas.',
+	convite: 'O convite do servidor reserva chegou na DM de alguém que autorizou.',
+	convite_falhou: 'Um convite que não chegou, com o motivo (DM fechada, sem servidor em comum...).',
+	entrou: 'Alguém da migração entrou no servidor reserva.',
+	incidente: 'O servidor principal caiu ou voltou: desde quando, por quanto tempo e o que o Discord respondeu.',
 };
+
+const SEMPRE: ReadonlySet<TipoDeEvento> = new Set(['admin', 'migracao', 'incidente']);
 
 declararModulo({
 	id: MODULO_AUTH,
@@ -77,8 +89,8 @@ declararModulo({
 		];
 	},
 	logs: (Object.keys(DESCRICOES) as (keyof typeof DESCRICOES)[]).map(
-		// O que a equipe faz fica sempre no histórico, mesmo que tirem do canal
-		(id): EventoDeclarado => ({ id, nome: TIPOS[id].nome, descricao: DESCRICOES[id], emoji: TIPOS[id].emoji, ...(id === 'admin' ? { sempreGuarda: true } : {}) }),
+		// O que a equipe faz e as emergências ficam sempre no histórico, mesmo que tirem do canal
+		(id): EventoDeclarado => ({ id, nome: TIPOS[id].nome, descricao: DESCRICOES[id], emoji: TIPOS[id].emoji, ...(SEMPRE.has(id) ? { sempreGuarda: true } : {}) }),
 	),
 	logsNaLista: { curto: 'Registros do Auth', automatico: { nome: 'logs-auth', emoji: '🔐', quemVe: 'administradores', funcao: 'auth' } },
 	alteracoes: [
@@ -102,11 +114,28 @@ declararModulo({
 				erro: 'Mensagem de quando não dá certo',
 			},
 		},
+		{
+			dados: MODULO_RESERVA,
+			campos: {
+				servidorId: 'Migração: servidor reserva',
+				canalId: 'Migração: canal que abre com o convite',
+				responsaveis: 'Migração: quem comanda',
+				sozinho: 'Migração: recuperação automática (horas)',
+				pedir: 'Migração: pedir a autorização',
+				nota: 'Migração: texto do pedido de autorização',
+				ritmo: 'Migração: segundos entre as mensagens',
+				pagina: 'Migração: página de contingência',
+				'aviso.titulo': 'Migração: título da mensagem',
+				'aviso.texto': 'Migração: texto da mensagem',
+				'aviso.atendimento': 'Migração: como a pessoa é atendida',
+			},
+		},
 	],
 	problemas: (guild) => {
 		const c = lerConfig(guild.id);
-		if (!c.ativo) return [];
+		const reserva = problemasDaReserva(guild);
+		if (!c.ativo) return reserva;
 		const site = falhaDoSite();
-		return [...problemasDoAuth(guild), ...erroGuardado(c.ultimoErro), ...(site ? [`não consigo buscar os logins no site: ${site}`] : [])];
+		return [...problemasDoAuth(guild), ...erroGuardado(c.ultimoErro), ...(site ? [`não consigo buscar os logins no site: ${site}`] : []), ...reserva];
 	},
 });

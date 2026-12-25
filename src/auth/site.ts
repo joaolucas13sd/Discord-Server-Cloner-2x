@@ -84,11 +84,8 @@ export interface PaginaDoSite {
 	/** null = ninguém entra por ela agora. */
 	contingencia: { client_id: string; titulo: string; texto: string } | null;
 }
-let contingenciaAgora: () => PaginaDoSite['contingencia'] = () => null;
-/** Quem decide se a página de contingência está no ar (a migração). */
-export const contingenciaPor = (f: typeof contingenciaAgora) => void (contingenciaAgora = f);
-/** Manda ao Worker o que as páginas dele mostram agora. */
-export const atualizarPagina = (nome: string) => pedirAoSite('/v1/bot/auth/pagina', { nome: nome.slice(0, 60), contingencia: contingenciaAgora(), retorno: enderecoDeRetorno() } satisfies PaginaDoSite & { retorno: string | null });
+/** Manda ao Worker o que as páginas dele mostram agora (quem decide a de contingência é a migração). */
+export const atualizarPagina = ({ nome, contingencia }: PaginaDoSite) => pedirAoSite('/v1/bot/auth/pagina', { nome: nome.slice(0, 60), contingencia, retorno: enderecoDeRetorno() });
 
 /** O que falta no Worker publicado e não se resolve sozinho (null = nada, ou ainda não conferi). */
 let faltaNoWorker: string | null = null;

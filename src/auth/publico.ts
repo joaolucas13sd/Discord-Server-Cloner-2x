@@ -12,6 +12,8 @@ import { acertarCargos } from './cargos';
 import { contaDe, type Conta } from './contas';
 import { estaLigado, lerConfig, preencher } from './dados';
 import { ID_VERIF } from './ids';
+import { autorizacaoNaConta, botaoDaAutorizacao } from './migracao/autorizacao';
+import { estaPedindo } from './migracao/dados';
 import { abrirSessao, aoTerminar, desenharCom, mensagemDeCerto, type Desfecho } from './sessoes';
 
 /** O que qualquer pessoa usa: o botão do painel de verificação, a própria conta e o /verificar. Só ela vê as respostas. */
@@ -22,10 +24,17 @@ const DIA = 24 * 60 * 60_000;
 const PERTO_DE_VENCER = 7 * DIA;
 
 /** O fim de um login, no Discord. */
-desenharCom((d: Desfecho) =>
+desenharCom((d: Desfecho, guild) =>
 	painel(
 		container([texto(`## ${icone(d.certo ? 'verificado' : 'aviso')} ${d.titulo}\n${d.texto}`)], d.certo ? VERDE : COR_ATENCAO),
-		...(d.certo || d.deNovo ? [linha(...(d.deNovo ? [botao(ID_VERIF.renovar, 'Gerar outro link', { estilo: ButtonStyle.Primary, emoji: icone('repetir') })] : []), ...(d.certo ? [botao(ID_VERIF.conta, 'Minha conta', { emoji: icone('usuario') })] : []))] : []),
+		...(d.certo || d.deNovo
+			? [
+					linha(
+						...(d.deNovo ? [botao(ID_VERIF.renovar, 'Gerar outro link', { estilo: ButtonStyle.Primary, emoji: icone('repetir') })] : []),
+						...(d.certo ? [botao(ID_VERIF.conta, 'Minha conta', { emoji: icone('usuario') }), ...(guild && estaPedindo(guild.id) ? [botaoDaAutorizacao()] : [])] : []),
+					),
+				]
+			: []),
 	),
 );
 
@@ -82,18 +91,13 @@ export async function contaNoSite(guild: Guild, pessoa: string): Promise<{ texto
 
 const SITUACAO: Record<Conta['situacao'], string> = { ativa: 'verificada', expirada: 'a verificação venceu', desvinculada: 'desvinculada' };
 
-/** Quem acrescenta uma parte na tela da conta (a autorização do servidor reserva). */
-type Parte = (guild: Guild, pessoa: string) => { linhas: string[]; botoes: ReturnType<typeof botao>[] } | null;
-const partes: Parte[] = [];
-export const acrescentarNaConta = (f: Parte) => void partes.push(f);
-
 export async function painelDaConta(guild: Guild, pessoa: User, aviso?: string): Promise<Painel> {
 	const c = problemaDoBanco() ? null : contaDe(guild.id, pessoa.id);
 	const cargos = lerConfig(guild.id).dar.filter((id) => guild.roles.cache.has(id));
 	const site = await contaNoSite(guild, pessoa.id);
 	const pagina = lerIntegracao().paginaDeConexao;
 	const ativa = c?.situacao === 'ativa';
-	const mais = ativa ? partes.map((f) => f(guild, pessoa.id)).filter((x) => x !== null) : [];
+	const reserva = c && c.situacao !== 'desvinculada' ? autorizacaoNaConta(guild.id, pessoa.id) : null;
 	const renovar = ativa && c.vale_ate !== null && c.vale_ate - Date.now() < PERTO_DE_VENCER;
 	return painel(
 		container([
@@ -106,14 +110,14 @@ export async function painelDaConta(guild: Guild, pessoa: User, aviso?: string):
 					...(ativa && c.vale_ate !== null ? [`${icone('relogio')} **Vale até** · <t:${segundos(c.vale_ate)}:D> (<t:${segundos(c.vale_ate)}:R>)`] : []),
 					...(ativa && cargos.length ? [`${icone('cargo')} **Cargos** · ${cargos.map((id) => `<@&${id}>`).join(' ')}`] : []),
 					...(site ? [`${icone('globo')} **Conta do site** · ${site.texto}`] : []),
-					...mais.flatMap((x) => x.linhas),
+					...(reserva ? [reserva.linha] : []),
 				].join('\n'),
 			),
 			texto('-# Do login do Discord eu guardo só o seu nome, o seu ID e quando você se verificou.'),
 		]),
 		linha(
 			...(ativa ? (renovar ? [botao(ID_VERIF.renovar, 'Renovar', { estilo: ButtonStyle.Success, emoji: icone('repetir') })] : []) : [botao(ID_VERIF.comecar, c?.situacao === 'expirada' ? 'Verificar de novo' : 'Verificar minha conta', { estilo: ButtonStyle.Success, emoji: icone('verificado'), desativado: !estaLigado(guild.id) })]),
-			...mais.flatMap((x) => x.botoes),
+			...(reserva ? [reserva.botao] : []),
 			...(site?.conectar && pagina ? [botaoLink('Conectar ao site', pagina, icone('link'))] : []),
 			...(c && c.situacao !== 'desvinculada' ? [botao(ID_VERIF.sair, 'Desvincular', { emoji: icone('sem_link') })] : []),
 		),

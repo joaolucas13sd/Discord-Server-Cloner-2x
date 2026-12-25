@@ -2,6 +2,8 @@ import { MessageFlags, REST, Routes, type APIApplication, type ChatInputCommandI
 import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
 import * as authComando from './auth/comando';
+import { tratarComponente as tratarAutorizacao, tratarDm as tratarDmDoAuth } from './auth/migracao/autorizacao';
+import { tratarMigracao } from './auth/migracao/painel';
 import * as authPainel from './auth/painel';
 import * as authPublico from './auth/publico';
 import * as avaliacoes from './avaliacoes/painel';
@@ -133,6 +135,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	kiroConversa,
 	authPainel,
 	authPublico,
+	{ tratarComponente: tratarAutorizacao },
 	clientesPainel,
 	clientesConsulta,
 	clientesCargo,
@@ -241,6 +244,10 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	kib: 'publico',
 	// O painel de verificação nos canais e a tela da própria conta (cada um só mexe na sua)
 	verif: 'publico',
+	// O convite do servidor reserva e a autorização, na DM (conferem de quem são)
+	autdm: 'publico',
+	// A migração de emergência, no servidor principal, no reserva ou na DM (confere a cada clique quem é a pessoa)
+	mig: 'publico',
 };
 
 const prefixoDe = (customId: string) => customId.split(':')[0];
@@ -310,7 +317,7 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 const MODULO_DO_PREFIXO: Record<string, string> = {
 	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
-	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', etg: 'entregas', kib: 'kiro', verif: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', etg: 'entregas', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
 const MODULO_DO_COMANDO: Record<string, string> = { auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
@@ -356,6 +363,16 @@ async function tratar(i: Interaction): Promise<{ erro?: unknown; demorou?: strin
 		// O botão do aviso de vencimento também fica na DM
 		if (i.isButton() && i.customId.startsWith('stdm:')) {
 			await tratarDmDeStreaming(i);
+			return;
+		}
+		// O convite do servidor reserva: funciona mesmo que a pessoa não tenha mais nenhum servidor em comum comigo
+		if (i.isButton() && i.customId.startsWith('autdm:')) {
+			await tratarDmDoAuth(i);
+			return;
+		}
+		// Quem comanda a migração usa o mesmo painel em um servidor e na DM, para quando o servidor principal não existe mais
+		if ((i.isButton() || i.isStringSelectMenu() || i.isUserSelectMenu() || i.isModalSubmit()) && i.customId.startsWith('mig:')) {
+			if ((await tratarMigracao(i)) && i.inCachedGuild()) registrarNegado(i, 'a migração de emergência');
 			return;
 		}
 		if (!i.inCachedGuild()) return;

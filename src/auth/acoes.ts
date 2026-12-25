@@ -5,19 +5,17 @@ import { acertarCargos, receberMembro, type Acerto } from './cargos';
 import { apagarDadosDaPessoa, desvincularConta, vencerContas } from './contas';
 import { credenciais, estaLigado, lerAplicativo, mudarAplicativo, segredoIlegivel } from './dados';
 import { anotar } from './eventos';
+import { aoDesvincular } from './migracao/autorizacao';
+import { aoChegar } from './migracao/motor';
 import { problemaDoSegredo } from './oauth';
 import { enderecoDeRetorno, problemaFixoDoWorker } from './site';
 
 /** O que dá para fazer com uma conta verificada, pela própria pessoa ou pela equipe, e o que acontece sozinho. */
 
-/** Quem mais precisa saber que a pessoa se desvinculou (a autorização da migração cai junto). */
-const aoSair: ((guild: Guild, pessoa: string, por: string) => void)[] = [];
-export const quandoDesvincular = (f: (typeof aoSair)[number]) => void aoSair.push(f);
-
 /** Desfaz a verificação: a pessoa perde os cargos dela e pode se verificar de novo quando quiser. null = não estava vinculada. */
 export async function desvincular(guild: Guild, pessoa: string, por: string): Promise<Acerto | null> {
 	if (!desvincularConta(guild.id, pessoa, por)) return null;
-	for (const f of aoSair) f(guild, pessoa, por);
+	aoDesvincular(guild, pessoa, por);
 	anotar(guild, 'desvinculada', { pessoa, por, detalhe: por === pessoa ? 'a própria pessoa desvinculou' : 'a equipe desvinculou' });
 	return acertarCargos(guild, pessoa, { por });
 }
@@ -34,8 +32,10 @@ export async function apagarDados(guild: Guild, pessoa: string, por: string): Pr
 /** Alguém entrou (ou aceitou as regras): quem já se verificou recebe os cargos de volta; os outros, o de "não verificado". */
 export async function aoEntrarNoAuth(member: GuildMember) {
 	const { guild } = member;
-	if (member.user.bot || member.pending || problemaDoBanco() || !estaLigado(guild.id)) return;
-	await receberMembro(member);
+	if (member.user.bot || problemaDoBanco()) return;
+	// Num servidor reserva: a migração sabe que ela chegou, e a verificação do principal vale aqui
+	aoChegar(guild.client, guild.id, member.id);
+	if (!member.pending && estaLigado(guild.id)) await receberMembro(member);
 }
 
 /** As verificações que passaram da validade. */

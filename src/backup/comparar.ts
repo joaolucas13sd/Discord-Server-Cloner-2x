@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { DADOS_DAS_BOAS_VINDAS, DADOS_DO_SERVIDOR, type DadosDoServidor } from '../armazenamento';
 import { diferencas } from '../logs/alteracoes';
 import { modulosDeclarados } from '../registro/registro';
+import { semAcentos } from '../util/busca';
 import { trecho } from '../util/ui';
 import type { BackupDoServidor, CanalSalvo, CargoSalvo, Estrutura } from './dados';
 
@@ -121,6 +122,55 @@ export function compararEstruturas(antes: Estrutura, depois: Estrutura): Mudanca
 		}
 	}
 	return r;
+}
+
+/** Num servidor sem Comunidade, um canal de anúncios vira um de texto, e assim por diante: para casar, são o mesmo. */
+const FAMILIAS: Partial<Record<number, string>> = {
+	[ChannelType.GuildText]: 'texto',
+	[ChannelType.GuildAnnouncement]: 'texto',
+	[ChannelType.GuildForum]: 'texto',
+	[ChannelType.GuildMedia]: 'texto',
+	[ChannelType.GuildVoice]: 'voz',
+	[ChannelType.GuildStageVoice]: 'voz',
+};
+export const familiaDe = (c: CanalSalvo): string => FAMILIAS[c.tipo] ?? `tipo ${c.tipo}`;
+
+/** O que é o mesmo em dois servidores. As chaves são os IDs do primeiro. */
+export interface Pares {
+	canais: Map<string, CanalSalvo>;
+	cargos: Map<string, CargoSalvo>;
+	/** Os IDs dos canais, dos cargos, do cargo do bot e do próprio servidor. */
+	ids: Map<string, string>;
+}
+/** Em servidores diferentes os IDs não dizem nada: vale o nome, o tipo e, se der, a categoria. Os canais dos tickets não contam. */
+export function casarEstruturas(de: Estrutura, para: Estrutura): Pares {
+	const canais = new Map<string, CanalSalvo>();
+	const cargos = new Map<string, CargoSalvo>();
+	const limpo = (nome: string) => semAcentos(nome.trim());
+	const chave = (c: CanalSalvo) => `${familiaDe(c)}|${limpo(c.nome)}`;
+	const juntar = <T>(lista: T[], de: (x: T) => string) => {
+		const r = new Map<string, T[]>();
+		for (const x of lista) r.set(de(x), [...(r.get(de(x)) ?? []), x]);
+		return r;
+	};
+	const [canaisDeLa, cargosDeLa] = [juntar(para.canais.filter((c) => !c.ticket), chave), juntar(para.cargos, (c) => limpo(c.nome))];
+	/** Cada um só vale uma vez: dois canais “geral” são dois canais. */
+	const pegar = <T>(de: T[] | undefined, serve: (x: T) => boolean = () => true): T | undefined => {
+		const k = de?.findIndex(serve) ?? -1;
+		return k < 0 ? undefined : de!.splice(k, 1)[0];
+	};
+	const par = <T extends { id: string }>(onde: Map<string, T>, id: string, achado: T | undefined) => achado && onde.set(id, achado);
+	for (const c of de.cargos) par(cargos, c.id, pegar(cargosDeLa.get(limpo(c.nome))));
+	const daqui = de.canais.filter((c) => !c.ticket);
+	for (const c of daqui.filter(ehCategoria)) par(canais, c.id, pegar(canaisDeLa.get(chave(c))));
+	const outros = daqui.filter((c) => !ehCategoria(c));
+	// Primeiro na mesma categoria; depois em qualquer uma: alguém pode ter arrumado de outro jeito
+	for (const c of outros) par(canais, c.id, pegar(canaisDeLa.get(chave(c)), (x) => x.paiId === (c.paiId ? (canais.get(c.paiId)?.id ?? '') : null)));
+	for (const c of outros) if (!canais.has(c.id)) par(canais, c.id, pegar(canaisDeLa.get(chave(c))));
+	const ids = new Map([[de.guildId, para.guildId]]);
+	if (de.cargoDoBot && para.cargoDoBot) ids.set(de.cargoDoBot, para.cargoDoBot);
+	for (const [id, x] of [...canais, ...cargos]) ids.set(id, x.id);
+	return { canais, cargos, ids };
 }
 
 /** Uma parte do que o bot guarda, pelo nome que os módulos usam em `alteracoes`. */

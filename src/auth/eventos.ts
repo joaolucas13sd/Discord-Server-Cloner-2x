@@ -22,6 +22,14 @@ export const TIPOS = {
 	admin: { nome: 'Ação administrativa', emoji: 'coroa' },
 	config: { nome: 'Configuração alterada', emoji: 'configuracoes' },
 	api: { nome: 'Erro de API', emoji: 'aviso' },
+	autorizou: { nome: 'Migração autorizada', emoji: 'sucesso' },
+	recusou: { nome: 'Migração não autorizada', emoji: 'proibido' },
+	revogou: { nome: 'Autorização revogada', emoji: 'sem_link' },
+	migracao: { nome: 'Migração de emergência', emoji: 'raid' },
+	convite: { nome: 'Convite enviado', emoji: 'enviar' },
+	convite_falhou: { nome: 'Convite não entregue', emoji: 'aviso' },
+	entrou: { nome: 'Entrou no servidor reserva', emoji: 'entrada' },
+	incidente: { nome: 'Queda do servidor', emoji: 'sino' },
 } as const satisfies Record<string, { nome: string; emoji: NomeIcone }>;
 export type TipoDeEvento = keyof typeof TIPOS;
 
@@ -47,25 +55,35 @@ interface Novo {
 	titulo?: string;
 }
 
-const CORES: Partial<Record<TipoDeEvento, number>> = { concluida: COR_DO_LOG.bom, vinculada: COR_DO_LOG.bom, cargo: COR_DO_LOG.bom, falhou: COR_DO_LOG.ruim, cargo_falhou: COR_DO_LOG.ruim, api: COR_DO_LOG.ruim, desvinculada: COR_DO_LOG.atencao, venceu: COR_DO_LOG.atencao, expirada: COR_DO_LOG.atencao };
+const CORES: Partial<Record<TipoDeEvento, number>> = {
+	concluida: COR_DO_LOG.bom, vinculada: COR_DO_LOG.bom, cargo: COR_DO_LOG.bom, autorizou: COR_DO_LOG.bom, convite: COR_DO_LOG.bom, entrou: COR_DO_LOG.bom,
+	falhou: COR_DO_LOG.ruim, cargo_falhou: COR_DO_LOG.ruim, api: COR_DO_LOG.ruim, convite_falhou: COR_DO_LOG.ruim,
+	desvinculada: COR_DO_LOG.atencao, venceu: COR_DO_LOG.atencao, expirada: COR_DO_LOG.atencao, revogou: COR_DO_LOG.atencao, migracao: COR_DO_LOG.atencao,
+};
 
 /** Guarda no histórico e manda para os registros. Nunca lança erro: não pode atrapalhar o que está sendo registrado. */
-export function anotar(guild: Guild, tipo: TipoDeEvento, { certo = true, pessoa = null, por, detalhe = null, linhas = [], titulo }: Novo = {}): void {
+export const anotar = (guild: Guild, tipo: TipoDeEvento, novo: Novo = {}): void => anotarEm({ id: guild.id, nome: guild.name }, guild, tipo, novo);
+
+/**
+ * O mesmo, para um servidor que pode ter caído: o histórico é sempre o dele, e o registro sai no servidor em que ainda
+ * dá para escrever (`onde`: null = nenhum agora).
+ */
+export function anotarEm(servidor: { id: string; nome: string }, onde: Guild | null | undefined, tipo: TipoDeEvento, { certo = true, pessoa = null, por, detalhe = null, linhas = [], titulo }: Novo = {}): void {
 	const id = typeof pessoa === 'string' ? pessoa : (pessoa?.id ?? null);
 	try {
-		if (!problemaDoBanco()) rodar('INSERT INTO eventos (guild, tipo, certo, pessoa, por, detalhe, em) VALUES (?, ?, ?, ?, ?, ?, ?)', guild.id, tipo, certo ? 1 : 0, id, por ?? null, detalhe && encurtar(detalhe, 300), Date.now());
+		if (!problemaDoBanco()) rodar('INSERT INTO eventos (guild, tipo, certo, pessoa, por, detalhe, em) VALUES (?, ?, ?, ?, ?, ?, ?)', servidor.id, tipo, certo ? 1 : 0, id, por ?? null, detalhe && encurtar(detalhe, 300), Date.now());
 	} catch (e) {
 		console.error('Auth: não consegui guardar no histórico:', e instanceof Error ? e.message : e);
 	}
 	// As mudanças de configuração já vão para o registro de alterações do bot, com o antes e o depois
-	if (tipo === 'config') return;
-	const usuario = typeof pessoa === 'string' ? (guild.client.users.cache.get(pessoa) ?? null) : pessoa;
-	void registrarEvento(guild, `auth.${tipo}`, {
+	if (tipo === 'config' || !onde) return;
+	const usuario = typeof pessoa === 'string' ? (onde.client.users.cache.get(pessoa) ?? null) : pessoa;
+	void registrarEvento(onde, `auth.${tipo}`, {
 		...(titulo ? { titulo } : {}),
 		cor: certo ? (CORES[tipo] ?? COR_DO_LOG.neutro) : COR_DO_LOG.ruim,
 		pessoa: usuario,
 		...(por ? { por } : {}),
-		linhas: [...(id && !usuario ? ([['Pessoa', `<@${id}> (\`${id}\`)`]] as [string, string][]) : id ? ([['ID', `\`${id}\``]] as [string, string][]) : []), ['Servidor', guild.name], ...linhas, ['Detalhe', detalhe]],
+		linhas: [...(id && !usuario ? ([['Pessoa', `<@${id}> (\`${id}\`)`]] as [string, string][]) : id ? ([['ID', `\`${id}\``]] as [string, string][]) : []), ['Servidor', servidor.nome], ...linhas, ['Detalhe', detalhe]],
 	});
 }
 
