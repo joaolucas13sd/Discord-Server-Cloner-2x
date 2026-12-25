@@ -1,5 +1,5 @@
 /*
- * As 58 ferramentas do Kiro, uma a uma, com os módulos de verdade: o que cada uma responde, o que a IA recebe dela, o que
+ * As 59 ferramentas do Kiro, uma a uma, com os módulos de verdade: o que cada uma responde, o que a IA recebe dela, o que
  * muda depois da confirmação (e só depois) e como ela conta que não deu. Quem pode usar cada uma está em kiro-acesso.
  */
 import { readFileSync } from 'node:fs';
@@ -10,6 +10,7 @@ import { CONTAS, SEGREDOS, abrirTicket, aSos, atividade, canais, cargos, confirm
 
 const mod = (nome: string) => require(`${SRC}/${nome}`);
 const { painelDaResposta, painelDaConfirmacao } = mod('kiro/mensagens');
+const { iniciarAlteracoes, mandarAlteracoes } = mod('logs/alteracoes');
 type Reg = Record<string, any>;
 
 /** Estas mostram as bolinhas coloridas do Olho de Deus. */
@@ -73,6 +74,7 @@ conferir('as ferramentas do Kiro', async () => {
 	// Um produto que as regras do Discord não deixam mostrar
 	vitrine.produtos.push({ ...vitrine.produtos[3], id: 'prod_barrado', name: 'Conta Discord com Nitro', category_id: 'cat_contas', unit_amount: 1500 });
 	await montar();
+	iniciarAlteracoes(client);
 	const { dona, ceo, adm, gerente, suporte, atendente, pedidos, ana, beto, duda, comum, outro } = pessoas;
 
 	// ---------- A loja ----------
@@ -107,6 +109,31 @@ conferir('as ferramentas do Kiro', async () => {
 		await naoDa('falha', comum, 'conferir_cupom', { codigo: 'CHUTE6' }, /^foram muitas tentativas de cupom seguidas\. Tente de novo <t:\d+:R>$/, 'ninguém fica chutando códigos');
 		await naoDa('falta', ana, 'conferir_cupom', {}, /^Qual é o código do cupom\?$/, 'sem o código, pergunta');
 		await naoDa('falta', ana, 'conferir_cupom', { codigo: 'BEMVINDO10', produto: 'playstation' }, /^Não achei nenhum produto com "playstation"\. Como ele aparece na loja\?$/, 'um produto que não existe');
+
+		// Os cupons que a equipe escolheu divulgar: só os que valem agora, e nenhum outro
+		const { mudarKiro } = mod('kiro/dados');
+		await diz(comum, 'cupons_da_loja', {}, /^A loja não está divulgando nenhum cupom agora\. Se você tem um código, me diga que eu confiro\.$/, 'nenhum escolhido');
+		await diz(dona, 'cupons_da_loja', {}, /nenhum cupom agora\..*\n-# Os que eu divulgo você escolhe em \*\*\/painel → Kiro\*\*\.$/s, 'a dona fica sabendo onde escolher');
+		const fim = Date.now() + 3 * DIA;
+		vitrine.cupons.push(
+			{ code: 'EQUIPE90', percent_off: 90, amount_off: null, use_count: 0, max_uses: null, active: true },
+			{ code: 'GIFT5', percent_off: null, amount_off: 500, min_order_amount: 5000, max_order_amount: 20000, product_ids: ['prod_steam'], use_count: 0, max_uses: null, max_uses_per_customer: 1, ends_at: iso(fim), active: true },
+			{ code: 'ONTEM', percent_off: 20, amount_off: null, use_count: 0, max_uses: null, ends_at: iso(Date.now() - DIA), active: true },
+		);
+		mudarKiro(g.id, (c: Reg) => void (c.cupons = ['BEMVINDO10', 'GIFT5', 'ACABOU', 'ONTEM', 'SUMIU']));
+		const cupons = await diz(comum, 'cupons_da_loja', {}, /^Estes cupons valem agora\. É só usar o código no pagamento, no site\.$/, 'os que valem');
+		ok(/\*\*BEMVINDO10\*\* · 10% de desconto/.test(cupons.tela) && /\*\*GIFT5\*\* · R\$\s5,00 de desconto/.test(cupons.tela), 'cupons_da_loja: cada um com o desconto', cupons.tela);
+		for (const condicao of [/a partir de R\$\s50,00/, /de até R\$\s200,00/, /só para alguns produtos/, /Cada cliente pode usar uma vez/, new RegExp(`Vale até <t:${Math.floor(fim / 1000)}:f>`)]) ok(condicao.test(cupons.tela), `cupons_da_loja: conta a condição ${condicao}`, cupons.tela);
+		ok(!/ACABOU|ONTEM|SUMIU|EQUIPE90/.test(cupons.tela + cupons.dados), 'cupons_da_loja: nem os que não valem, nem os que a equipe não escolheu', cupons.tela);
+		mudarKiro(g.id, (c: Reg) => void (c.cupons = ['BEMVINDO10']));
+		await diz(ana, 'cupons_da_loja', {}, /^Este cupom vale agora\. /, 'um só');
+		andar(2 * MINUTO);
+		vitrine.fora = true;
+		await naoDa('falha', ana, 'cupons_da_loja', {}, /^a loja não respondeu agora\. Tente de novo daqui a pouco$/, 'com a loja fora do ar, não inventa, e o cliente não lê o erro técnico');
+		ok(/fetch failed/.test((await atividade('kiro.falha', 1))[0].texto), 'cupons_da_loja: o registro guarda o motivo técnico');
+		await naoDa('falha', suporte, 'cupons_da_loja', {}, /^não consegui falar com a Ereemby \(fetch failed\)$/, 'a equipe vê o motivo como veio');
+		vitrine.fora = false;
+		mudarKiro(g.id, (c: Reg) => void (c.cupons = []));
 
 		// Aviso de estoque
 		const temAviso = () => mod('vendas/dados').temAviso(g.id, ana.id, 'prod_steam', null);
@@ -482,6 +509,9 @@ conferir('as ferramentas do Kiro', async () => {
 		const sorteios = () => cargosDaFuncao(g.id, 'sorteios');
 		await muda(dona, 'mudar_permissao', { acao: 'dar', cargo: `<@&${cargos.vip.id}>`, area: 'sorteios' }, { titulo: 'Liberar uma parte do bot', mostra: [/\*\*O quê:\*\* .*[Ss]orteios/, new RegExp(`\\*\\*Cargo:\\*\\* <@&${cargos.vip.id}>`), /\*\*Antes:\*\* nenhum cargo/, new RegExp(`\\*\\*Depois:\\*\\* <@&${cargos.vip.id}>`), /você digita \*\*LIBERAR\*\*/], botao: 'Liberar', resposta: new RegExp(`^Pronto: <@&${cargos.vip.id}> agora está em ".*[Ss]orteios.*"\\.$`), estado: sorteios }, 'liberar');
 		igual(sorteios(), [cargos.vip.id], 'mudar_permissao: o cargo ficou na lista de verdade');
+		await mandarAlteracoes();
+		const [mudou] = await atividade('alteracoes.configuracao');
+		ok(mudou?.texto.includes(`<@${dona.id}>`) && mudou.texto.includes(`<@&${cargos.vip.id}>`), 'mudar_permissao: o registro das configurações diz que foi a dona, e não o bot', mudou?.texto);
 		await naoDa('falha', dona, 'mudar_permissao', { acao: 'dar', cargo: cargos.vip.id, area: 'sorteios' }, /já está em "/, 'duas vezes não');
 		await muda(dona, 'mudar_permissao', { acao: 'tirar', cargo: cargos.vip.name, area: 'sorteios' }, { titulo: 'Tirar uma permissão do bot', mostra: [/\*\*Depois:\*\* nenhum cargo/, /você digita \*\*TIRAR\*\*/], botao: 'Tirar', resposta: /saiu de "/, estado: sorteios }, 'tirar, pelo nome do cargo');
 		await naoDa('falha', dona, 'mudar_permissao', { acao: 'tirar', cargo: cargos.vip.id, area: 'sorteios' }, /não está em "/, 'tirar o que não está');
@@ -612,7 +642,7 @@ conferir('as ferramentas do Kiro', async () => {
 
 	// ---------- O próprio Kiro ----------
 	{
-		const daDona = await diz(dona, 'o_que_posso_fazer', {}, /faço 58 coisas por você\.$/, 'a proprietária');
+		const daDona = await diz(dona, 'o_que_posso_fazer', {}, /faço 59 coisas por você\.$/, 'a proprietária');
 		const deTodos = await diz(comum, 'o_que_posso_fazer', {}, /faço \d+ coisas por você\.$/, 'um membro');
 		ok(/Auditoria geral/.test(daDona.dados) && !/Auditoria geral|Resumo de vendas|Ver um cliente/.test(deTodos.dados + deTodos.tela), 'o_que_posso_fazer: cada um só ouve o que é dele', deTodos.dados);
 		const noCanal = await diz(dona, 'o_que_posso_fazer', {}, /faço \d+ coisas por você\.$/, 'num canal com mais gente', { tipo: 'canal', canalId: canais.geral.id, audiencia: 5 });
@@ -632,7 +662,7 @@ conferir('as ferramentas do Kiro', async () => {
 	// ---------- Nada que não podia ----------
 	{
 		igual(registro.ferramentasDeclaradas().map((f: any) => f.id).filter((id: string) => !usadas.has(id)), [], 'todas as ferramentas foram usadas');
-		igual(registro.ferramentasDeclaradas().length, 58, 'são 58');
+		igual(registro.ferramentasDeclaradas().length, 59, 'são 59');
 		await mod('logs/registrar')._filasVazias();
 		await mod('armazenamento').salvarPendencias?.();
 		const PROIBIDO = { ...SEGREDOS, comprador: 'Nome Do Comprador', ganhador: 'Ganhador Secreto', premio: 'PREMIO-SECRETO', daEncomenda: 'Fulano Do Site', whatsapp: '11988887777', telefone: '98888-7777' };

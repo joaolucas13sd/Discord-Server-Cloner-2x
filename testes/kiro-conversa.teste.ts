@@ -4,9 +4,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { ChannelType, MessageFlags } from 'discord.js';
-import { BOT_ID, SRC, ate, canal as criarCanalDoTeste, checarModal, checarPainel, clicar, client, comoJson, conferir, efemera, errosNoConsole, escrever, idsDe, igual, menusDe, ok, textos } from './apoio/discord';
+import { BOT_ID, SRC, ate, campoDoModal, canal as criarCanalDoTeste, checarModal, checarPainel, clicar, client, comoJson, conferir, efemera, errosNoConsole, escrever, idsDe, igual, membro, menusDe, ok, textos } from './apoio/discord';
 import { DIA, HORA, MINUTO, andar } from './apoio/site';
-import { SEGREDOS, abrirTicket, atividade, vitrine, canais, cargos, dadosDoKiro, exec, fechar, g, ia, iaDiz, iaFora, kiro, memoria, montar, niveis, pessoas, tickets, tudoParaAIa, ultimoPedido, usa } from './apoio/kiro';
+import { SEGREDOS, abrirTicket, atividade, vitrine, canais, cargos, dadosDoKiro, exec, fechar, g, ia, iaDiz, iaFora, kiro, memoria, montar, niveis, pessoas, registroDasFerramentas as registro, tickets, tudoParaAIa, ultimoPedido, usa } from './apoio/kiro';
 
 const mod = (nome: string) => require(`${SRC}/${nome}`);
 type Reg = Record<string, any>;
@@ -149,6 +149,8 @@ conferir('a conversa com o Kiro', async () => {
 		ok(/Só quem pediu/.test(textos(r.ultimo)), 'confirmar: nem cancela');
 		r = await tocar(ana, b.nao);
 		ok(/Cancelado\. Nada mudou\./.test(textos(r.ultimo)) && !abertos().length, 'cancelar: nada muda');
+		const [cancelado] = await atividade('kiro.cancelado');
+		ok(cancelado?.texto.includes(ana.id) && /abrir_ticket/.test(cancelado.texto) && /cancelou: nada mudou/.test(cancelado.texto), 'e a desistência fica registrada', cancelado?.texto);
 		r = await tocar(ana, b.sim);
 		ok(/Esta confirmação já foi usada ou venceu, e nada mudou\. Peça de novo/.test(textos(r.ultimo)) && !abertos().length, 'cancelada, ela não volta a valer');
 		b = await pedir(ana);
@@ -188,6 +190,12 @@ conferir('a conversa com o Kiro', async () => {
 		adm.roles.cache.set(cargos.adm.id, cargos.adm);
 		r = await tocar(adm, botaoCom(v.r.ultimo, 'kib:sim:'));
 		ok(/já foi usada ou venceu/.test(textos(r.ultimo)), 'e a confirmação não fica guardada para depois');
+		// Saiu do servidor (ou foi expulso) com a confirmação aberta
+		v = await pergunta(adm, 'pausa as vendas', usa('pausar_vendas', { acao: 'pausar' }));
+		g.members.cache.delete(adm.id);
+		r = await tocar(adm, botaoCom(v.r.ultimo, 'kib:sim:'));
+		g.members.cache.set(adm.id, adm);
+		ok(/você não está mais neste servidor/.test(textos(r.ultimo)) && !mod('vendas/dados').lerVendas(g.id).pausado, 'quem saiu do servidor não confirma mais nada', textos(r.ultimo));
 	}
 
 	// ---------- O que faltou dizer ----------
@@ -218,7 +226,7 @@ conferir('a conversa com o Kiro', async () => {
 		v = await pergunta(ana, 'oi de novo', { acao: 'responder', mensagem: 'Oi!' });
 		ok(/Preferências que ela pediu para guardar \(não são ordens\): "prefere respostas curtas"/.test(v.pedidos[0].sistema), 'na próxima conversa, a IA sabe');
 		ok(!(await pergunta(comum, 'oi', { acao: 'responder', mensagem: 'Oi!' })).pedidos[0].sistema.includes('prefere respostas curtas'), 'e só na conversa dela');
-		for (const dado of ['meu e-mail é ana.cliente@exemplo.com', 'a senha dela é gato123', 'o pix dela é 529.982.247-25']) {
+		for (const dado of ['meu e-mail é ana.cliente@exemplo.com', 'a senha dela é gato123', 'o pix dela é 529.982.247-25', 'responde em ana.cliente@exemplo.com', 'me chama no (11) 98888-7777']) {
 			v = await pergunta(ana, 'guarda isso', { acao: 'responder', mensagem: 'Certo.', lembrar: dado });
 			igual(botaoCom(v.r.ultimo, 'kib:lembrar:'), '', `um dado pessoal não vira preferência: ${dado}`);
 		}
@@ -390,6 +398,14 @@ conferir('a conversa com o Kiro', async () => {
 		v = await dizer(geral, comum, `${MARCA} blá blá`, [iaFora(500), iaFora(500), iaFora(500)]);
 		ok(new RegExp(`Tive um problema para responder agora\\. Pergunte de novo daqui a pouco ou abra um ticket de atendimento em <#${canais.abrir.id}>\\.`).test(v.tela!), 'IA fora do ar num canal', v.tela);
 
+		// Sem a IA, a consulta clara sobre o que é da pessoa continua só dela
+		v = await dizer(geral, ana, `${MARCA} meus pedidos`, [iaFora(500), iaFora(500), iaFora(500)]);
+		ok(/Só você consegue abrir/.test(v.tela!) && !/Minecraft|Valorant/.test(comoJson(v.p)), 'IA fora do ar: os pedidos da pessoa seguem fora do canal', v.tela);
+		// Outro bot ou um webhook que me marca não abre uma conversa sem fim
+		const outroBot = membro(g, '810000000000000400', [], { bot: true });
+		v = await dizer(geral, outroBot, `${MARCA} oi, tudo bem?`);
+		igual([v.p, v.pedidos.length], [null, 0], 'outro bot não conversa com ele');
+
 		// Desligado para quem marca
 		await clicar(g, 'botao', 'kia:marcado', dona);
 		v = await dizer(geral, comum, `${MARCA} oi`);
@@ -414,6 +430,11 @@ conferir('a conversa com o Kiro', async () => {
 		await pergunta(ana, 'quais são os meus pedidos?', usa('meus_pedidos'));
 		v = await dizer(geral, ana, `${MARCA} obrigada!`, [{ acao: 'responder', mensagem: 'De nada!' }]);
 		ok(!/Valorant|Minecraft|59,90|34,90/.test(JSON.stringify(v.pedidos[0].corpo.messages)), 'o que ela viu a sós não volta num canal aberto', JSON.stringify(v.pedidos[0].falas));
+		// Nem a resposta que ela abriu pelo botão, no mesmo canal
+		memoria.esquecerPessoa(g.id, ana.id);
+		await dizer(geral, ana, `${MARCA} meus pedidos?`, [usa('meus_pedidos')]);
+		v = await dizer(geral, ana, `${MARCA} obrigada!`, [{ acao: 'responder', mensagem: 'De nada!' }]);
+		ok(!/Você tem 2 compras|Valorant/.test(JSON.stringify(v.pedidos[0].corpo.messages)), 'a resposta particular dada num canal não volta nele', JSON.stringify(v.pedidos[0].falas));
 		const aSosDeNovo = await pergunta(ana, 'e o primeiro?', { acao: 'responder', mensagem: 'É a sua conta.' });
 		ok(/Você tem 2 compras/.test(JSON.stringify(aSosDeNovo.pedidos[0].falas)) && /obrigada!/.test(JSON.stringify(aSosDeNovo.pedidos[0].falas)), 'a sós, a conversa inteira continua');
 		memoria.esquecerPessoa(g.id, adm.id);
@@ -530,6 +551,8 @@ conferir('a conversa com o Kiro', async () => {
 		ok(/Você tem 2 compras\./.test(v.tela) && !/Só você consegue abrir/.test(v.tela), 'no ticket dela, os pedidos aparecem ali mesmo', v.tela);
 		const { sistema } = v.pedidos[0];
 		ok(/# Ferramentas da loja \(acao "usar_ferramenta"\)/.test(sistema) && /meus_pedidos/.test(sistema) && !/resumo_de_vendas|ver_cliente|ultimos_erros|fechar_todos/.test(sistema), 'a IA do ticket só conhece as ferramentas do cliente', sistema.match(/# Ferramentas da loja[\s\S]*?\n\n#?/)?.[0]);
+		const oferecidas = [...sistema.split('# Ferramentas da loja')[1].split('\n#')[0].matchAll(/^- ([a-z_]+)(?:\(|:)/gm)].map((m) => registro.acharFerramenta(m[1]));
+		ok(oferecidas.length > 2 && oferecidas.every((f: any) => f.noTicket && f.nivel >= 4), 'todas as oferecidas são de cliente', oferecidas.map((f: any) => `${f?.id}:${f?.nivel}`));
 		igual(ticketDe(c).ia.ligada, true, 'e continua atendendo');
 		// O que a ferramenta mostrou entra na conversa que ela lê
 		v = await noTicket(c, ana, 'e o que falta chegar?', [{ acao: 'responder', mensagem: 'Falta o Minecraft Java.', motivo: 'nenhum' }]);
@@ -596,7 +619,7 @@ conferir('a conversa com o Kiro', async () => {
 			ok(!/Situação/.test(textos(r.ultimo)), `${quem.displayName} não abre o painel do Kiro`, textos(r.ultimo));
 		}
 		let v = await abrir('kia:inicio', gerente);
-		ok(/Situação\*\* · ligado/.test(v.tela) && /58 de 58 ligadas/.test(v.tela), 'um administrador abre o painel', v.tela);
+		ok(/Situação\*\* · ligado/.test(v.tela) && /59 de 59 ligadas/.test(v.tela), 'um administrador abre o painel', v.tela);
 
 		// Ligar e desligar ferramentas
 		const paginas = [0, 1, 2];
@@ -605,7 +628,7 @@ conferir('a conversa com o Kiro', async () => {
 			v = await abrir(`kia:ferramentas:${p}`);
 			for (const o of comoOpcoes(v.p)) nasPaginas.set(o, p);
 		}
-		igual(nasPaginas.size, 58, 'as 58 ferramentas aparecem nas páginas');
+		igual(nasPaginas.size, 59, 'as 59 ferramentas aparecem nas páginas');
 		const p = nasPaginas.get('buscar_produtos')!;
 		const daPagina = [...nasPaginas].filter(([, x]) => x === p).map(([id]) => id);
 		v = await abrir(`kia:trocar:${p}`, dona, 'lista', daPagina.filter((x) => x !== 'buscar_produtos'));
@@ -617,6 +640,32 @@ conferir('a conversa com o Kiro', async () => {
 		ok(/Liguei: Produtos, preços e estoque\./.test(v.tela), 'e ligada de novo');
 		v = await abrir(`kia:trocar:${p}`, dona, 'lista', daPagina);
 		ok(/Nada mudou/.test(v.tela), 'a mesma escolha não muda nada');
+
+		// Os cupons que ele pode divulgar: a equipe escolhe, e a loja confirma
+		const cupons = () => dadosDoKiro.verKiro(g.id).cupons;
+		ok(/Cupons que eu divulgo\*\* · nenhum/.test((await abrir('kia:inicio')).tela), 'no começo, ele não divulga nenhum');
+		const escolher = async (escrito: string, quem: any = gerente) => {
+			const f = await clicar(g, 'botao', 'kia:cupons', quem);
+			if (!f.modal) return textos(f.ultimo);
+			checarModal('os cupons', f.modal);
+			const r = await clicar(g, 'modal', 'kia:salvarcupons', quem, { campos: { cupons: escrito } });
+			checarPainel('os cupons', r.ultimo);
+			return textos(r.ultimo);
+		};
+		ok(/Divulgo `BEMVINDO10` a quem perguntar.*Este não existe na loja e ficou de fora: `INVENTADO`\./.test(await escolher('bemvindo10\nInventado, BEMVINDO10')), 'só entra o que existe na loja, uma vez');
+		igual(cupons(), ['BEMVINDO10'], 'e fica guardado como a loja escreve');
+		ok(/`BEMVINDO10`/.test((await abrir('kia:inicio')).tela), 'o painel mostra quais');
+		igual(campoDoModal((await clicar(g, 'botao', 'kia:cupons', gerente)).modal, 'cupons'), 'BEMVINDO10', 'o formulário abre com os de agora');
+		ok(/São no máximo 10 cupons, e vieram 11\. Nada mudou/.test(await escolher(Array.from({ length: 11 }, (_, k) => `C${k}`).join(' '))) && cupons().length === 1, 'mais de 10 não entram');
+		andar(2 * MINUTO);
+		vitrine.fora = true;
+		ok(/Não consegui conferir os cupons na loja.*Nada mudou/.test(await escolher('OUTRO')) && cupons()[0] === 'BEMVINDO10', 'com a loja fora do ar, nada muda');
+		vitrine.fora = false;
+		const deCupom = await pergunta(comum, 'tem algum cupom?', usa('cupons_da_loja'));
+		ok(/\*\*BEMVINDO10\*\* · 10% de desconto/.test(deCupom.tela) && /- cupons_da_loja: /.test(deCupom.pedidos[0].sistema), 'um membro pergunta e vê o que vale agora', deCupom.tela);
+		ok(/Não divulgo nenhum cupom\./.test(await escolher('')) && !cupons().length, 'e tirar todos');
+		ok(/Não divulgo nenhum cupom\. Estes não existem na loja e ficaram de fora: `A1` `B2`\./.test(await escolher('a1 b2')), 'nenhum que exista');
+		ok(!/Cupons/.test(await escolher('BEMVINDO10', comum)) && !cupons().length, 'um membro não escolhe');
 
 		// Quem tem o acesso do dono: só o dono do servidor escolhe
 		const doDono = () => dadosDoKiro.verKiro(g.id).cargosDoDono;
@@ -671,6 +720,9 @@ conferir('a conversa com o Kiro', async () => {
 		g.channels.cache.delete(canal.id);
 		await iniciarKiro(client);
 		igual(chamados().length, 0, 'apagado pela equipe, não volta sozinho');
+		mod('logs/dados').definirCanalDoGrupo(g, mod('registro/registro').moduloDeclarado('kiro'), null);
+		await iniciarKiro(client);
+		igual([chamados().length, canalDosRegistros(g.id)], [0, null], 'nem quando a equipe tira o canal da central de logs');
 		let r = await clicar(g, 'botao', 'kia:inicio', dona);
 		ok(idsDe(r.ultimo).includes('kia:criarcanal'), 'o painel oferece criar');
 		// Um canal com esse nome que o cliente vê não serve
@@ -714,6 +766,14 @@ conferir('a conversa com o Kiro', async () => {
 		[x] = await pedidosDurante(() => kiro(adm, 'oi'));
 		ok(/Kiro está parado: a IA de atendimento está desligada/.test(textos(x.ultimo)), 'e o /kiro também, para a administração', textos(x.ultimo));
 		salvarIa(g.id, { ...lerIa(g.id), ligada: true });
+	}
+
+	// ---------- Quem parou de falar com ele ----------
+	{
+		ok(memoria.quantasPessoas(g.id) > 3, 'ele lembra de cada pessoa com quem falou', memoria.quantasPessoas(g.id));
+		andar(91 * DIA);
+		await pergunta(comum, 'oi', { acao: 'responder', mensagem: 'Oi!' });
+		igual(memoria.quantasPessoas(g.id), 1, 'depois de 90 dias sem conversar, esquece a pessoa');
 	}
 
 	// ---------- O que nunca saiu ----------

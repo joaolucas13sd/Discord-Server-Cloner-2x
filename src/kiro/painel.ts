@@ -1,14 +1,15 @@
-import { ButtonStyle, RoleSelectMenuBuilder, type Guild, type GuildMember } from 'discord.js';
+import { ButtonStyle, ModalBuilder, RoleSelectMenuBuilder, type Guild, type GuildMember } from 'discord.js';
 import { icone } from '../emojis';
 import { lerHistorico } from '../historico/arquivo';
 import { verIa } from '../ia/dados';
 import { ID_LOG } from '../logs/ids';
+import { buscarCupom, lojaConfigurada } from '../loja/ereemby';
 import { ID_PAINEL } from '../painel/ids';
 import { podeUsar } from '../permissoes';
 import { porQueAIaEstaParada } from '../tickets/atendimento';
 import { ID_IAC } from '../tickets/ids';
 import { bom, emPartes, plural, ruim, voltarPara } from '../util/texto';
-import { botao, canalDeTexto, container, linha, lista, maiuscula, mostrar, opcao, painel, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
+import { botao, campo, canalDeTexto, container, emCodigo, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, secao, separador, texto, trecho, valorDoCampo, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { linhaDaAtividade } from './auditoria';
 import { canalDosRegistros, prepararCanal } from './canal';
@@ -34,6 +35,8 @@ export function resumoDoKiro(guildId: string): string {
 	const [motivo] = porQueParou(guildId);
 	return kiroLigado(guildId) ? `ligado, com ${plural(ligadas(guildId).length, 'ferramenta', 'ferramentas')}` : `parado: ${motivo}`;
 }
+
+const emLista = (codigos: readonly string[]) => codigos.map((x) => emCodigo(x, 40)).join(' ');
 
 export function painelKiro(member: GuildMember, aviso?: string): Painel {
 	const { guild } = member;
@@ -65,6 +68,10 @@ export function painelKiro(member: GuildMember, aviso?: string): Painel {
 					`${icone('logs')} **Registros** · ${canal ?? 'sem um canal só para eles: ficam no histórico'}`,
 					`${icone('usuarios')} **Memória** · ${pessoas ? `converso com ${plural(pessoas, 'pessoa', 'pessoas')}, cada uma com a sua` : 'vazia'}`,
 				].join('\n'),
+			),
+			secao(
+				`${icone('desconto')} **Cupons que eu divulgo** · ${emLista(c.cupons) || 'nenhum'}\n-# Mostro a quem perguntar, com o desconto e as condições. Os outros, só confiro para quem já tem o código.`,
+				botao(ID_KIA.cupons, 'Escolher', { emoji: icone('editar') }),
 			),
 			separador(),
 			linha(
@@ -223,6 +230,33 @@ function painelAtividade(guild: Guild, pagina: number): Painel {
 	);
 }
 
+// ---------- Cupons ----------
+
+const MAX_CUPONS = 10;
+
+const modalCupons = (guildId: string) =>
+	new ModalBuilder()
+		.setCustomId(ID_KIA.salvarCupons)
+		.setTitle('Cupons que o Kiro divulga')
+		.addLabelComponents(rotulo('Códigos', `Um por linha, até ${MAX_CUPONS}. Deixe vazio para não divulgar nenhum.`).setTextInputComponent(campo('cupons', { longo: true, max: 450, valor: verKiro(guildId).cupons.join('\n') || undefined })));
+
+/** Só ficam os que a loja conhece, escritos como lá. */
+async function definirCupons(guild: Guild, escrito: string): Promise<string> {
+	const codigos = [...new Set(escrito.toUpperCase().split(/[\s,;]+/).filter(Boolean))];
+	if (codigos.length > MAX_CUPONS) return ruim(`são no máximo ${MAX_CUPONS} cupons, e vieram ${codigos.length}. Nada mudou`);
+	if (codigos.length && !lojaConfigurada()) return ruim('a loja não está conectada ao bot, e sem ela não dá para conferir os cupons. Nada mudou');
+	try {
+		const lidos = await Promise.all(codigos.map(buscarCupom));
+		const { cupons } = mudarKiro(guild.id, (c) => void (c.cupons = lidos.flatMap((x) => (x ? [x.codigo] : []))));
+		const faltam = codigos.filter((_, k) => !lidos[k]);
+		const semEles = faltam.length ? `${faltam.length > 1 ? 'Estes não existem na loja e ficaram' : 'Este não existe na loja e ficou'} de fora: ${emLista(faltam)}.` : '';
+		if (!cupons.length) return faltam.length ? ruim(`não divulgo nenhum cupom. ${semEles}`) : bom('Não divulgo nenhum cupom. Continuo conferindo o código que a pessoa disser.');
+		return `${bom(`Divulgo ${emLista(cupons)} a quem perguntar, enquanto valerem na loja.`)}${semEles ? ` ${semEles}` : ''}`;
+	} catch (e) {
+		return ruim(`não consegui conferir os cupons na loja (${explicarErro(e)}). Nada mudou`);
+	}
+}
+
 // ---------- Ações ----------
 
 /** Cria o canal dos registros, se ainda não há um, e conta como foi. */
@@ -245,7 +279,13 @@ async function ligar(i: Interacao): Promise<string> {
 }
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {
-	if (!i.customId.startsWith('kia:') || i.isModalSubmit()) return false;
+	if (!i.customId.startsWith('kia:')) return false;
+	if (i.isModalSubmit()) {
+		if (i.customId !== ID_KIA.salvarCupons || !i.isFromMessage()) return false;
+		await i.deferUpdate();
+		await mostrar(i, painelKiro(i.member, await definirCupons(i.guild, valorDoCampo(i, 'cupons'))));
+		return true;
+	}
 	const [, acao, a = ''] = i.customId.split(':');
 	const pagina = Number(a) || 0;
 	switch (`kia:${acao}`) {
@@ -267,6 +307,9 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			await mostrar(i, painelKiro(i.member, 'id' in canal ? bom(`Os registros do Kiro vão para <#${canal.id}>.`) : ruim(`não consegui criar o canal: ${canal.erro}`)));
 			break;
 		}
+		case ID_KIA.cupons:
+			if (i.isButton()) await i.showModal(modalCupons(i.guild.id));
+			break;
 		case ID_KIA.ferramentas:
 			await mostrar(i, painelFerramentas(i.guild, pagina));
 			break;

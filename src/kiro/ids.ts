@@ -31,4 +31,7 @@ export const ID_KIA = {
 	/** kia:atividade:<página> */
 	atividade: 'kia:atividade',
 	criarCanal: 'kia:criarcanal',
+	cupons: 'kia:cupons',
+	/** O formulário dos cupons. */
+	salvarCupons: 'kia:salvarcupons',
 } as const;

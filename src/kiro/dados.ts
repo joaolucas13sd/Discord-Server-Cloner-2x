@@ -15,11 +15,13 @@ export interface ConfigKiro {
 	desligadas: string[];
 	/** Cargos que valem como o do proprietário. Só o dono do servidor escolhe. */
 	cargosDoDono: string[];
+	/** Os cupons que ele divulga para quem perguntar. A loja não diz quais são públicos: quem escolhe é a equipe. */
+	cupons: string[];
 	/** Já preparei o canal de registros uma vez: se o apagarem, não crio outro sozinho. */
 	canalCriado: boolean;
 }
 
-const padrao = (): ConfigKiro => ({ ativo: true, marcado: true, desligadas: [], cargosDoDono: [], canalCriado: false });
+const padrao = (): ConfigKiro => ({ ativo: true, marcado: true, desligadas: [], cargosDoDono: [], cupons: [], canalCriado: false });
 
 /** Não mude o objeto: use mudarKiro. */
 export const verKiro = (guildId: string): Readonly<ConfigKiro> => ({ ...padrao(), ...verModulo<ConfigKiro>(guildId, MODULO_KIRO) });

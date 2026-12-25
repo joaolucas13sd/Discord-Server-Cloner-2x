@@ -1,14 +1,15 @@
 import { ButtonStyle, type ButtonBuilder } from 'discord.js';
 import { icone } from '../emojis';
+import { verKiro } from '../kiro/dados';
 import { declararFerramentas } from '../kiro/registro';
 import { ErroDaFerramenta, FaltaSaber } from '../kiro/tipos';
-import { buscarCatalogo, buscarCupom, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
+import { buscarCatalogo, buscarCupom, formatarPreco, lojaConfigurada, type Catalogo, type Cupom } from '../loja/ereemby';
 import { itensDaLoja, temEstoque, type ItemDaLoja } from '../loja/itens';
 import { oUnico, procurarNaLista } from '../util/busca';
 import { listaCurta, plural, segundos, tabela } from '../util/texto';
 import { botao, encurtar, trecho } from '../util/ui';
 import { categoriasDoProduto, dadosDaLojaJa, estoqueEmTexto, nomeDaOpcao, nomeSeguro, opcaoPadrao, opcoesDeAgora, precoEmTexto, produtoAVenda, vitrineDasVendas, type ProdutoDaVitrine, type Vitrine } from './catalogo';
-import { conferirCupom, descreverCupom, tentarCupom } from './cupom';
+import { conferirCupom, descreverCupom, tentarCupom, type AlvoDoCupom } from './cupom';
 import { alternarAviso, avisosDe, lerVendas, mudarVendas, temAviso } from './dados';
 import { ID_VNDC } from './ids';
 import { botaoDoSite } from './mensagens';
@@ -56,6 +57,14 @@ function resumoDasCategorias(v: Vitrine): { linhas: string[]; dados: string } {
 		dados: linhas.map((c) => `${c.nome}: ${plural(c.qtd, 'produto', 'produtos')}, ${c.menor ? `a partir de ${c.menor}` : 'esgotados'}`).join('\n'),
 	};
 }
+
+/** Sem um produto escolhido, confiro só as datas e os usos do cupom. */
+const semProduto = (c: Cupom | null): AlvoDoCupom => ({ produtoId: c?.produtos[0] ?? '', varianteId: c?.variacoes[0] ?? null, categorias: c?.categorias ?? [], preco: c?.minimo ?? 0, moeda: 'BRL' });
+const condicoes = (c: Cupom): string[] => [
+	...(c.minimo !== null ? [`Vale em compras a partir de ${formatarPreco(c.minimo)}.`] : []),
+	...(c.maximo !== null ? [`Vale em compras de até ${formatarPreco(c.maximo)}.`] : []),
+	...(c.produtos.length + c.categorias.length + c.variacoes.length ? ['Vale só para alguns produtos: me diga qual você quer que eu confiro.'] : []),
+];
 
 declararFerramentas(
 	'Vendas',
@@ -124,9 +133,30 @@ declararFerramentas(
 		},
 	},
 	{
+		id: 'cupons_da_loja',
+		nome: 'Cupons da loja',
+		paraQue: 'mostra os cupons que a loja divulga e que valem agora',
+		emoji: 'desconto',
+		categoria: 'consulta',
+		nivel: 5,
+		noTicket: 'assunto',
+		pistas: /\bcupons\b|\b(?:tem|algum|qual)\b.*\bcupom\b/,
+		parada: semLoja,
+		async executar({ guild, nivel }) {
+			const lidos = await Promise.all(verKiro(guild.id).cupons.map(buscarCupom));
+			const valem = lidos.flatMap((c) => {
+				const r = conferirCupom(c, semProduto(c));
+				return c && r.ok ? [`${icone('desconto')} **${trecho(c.codigo, 40)}** · ${descreverCupom(c, 'BRL')}${[...condicoes(c), ...r.avisos].map((x) => `\n-# ${x}`).join('')}`] : [];
+			});
+			const registro = `cupons divulgados: ${valem.length}`;
+			if (!valem.length) return { resposta: `A loja não está divulgando nenhum cupom agora. Se você tem um código, me diga que eu confiro.${nivel <= 2 ? '\n-# Os que eu divulgo você escolhe em **/painel → Kiro**.' : ''}`, registro, pronta: true };
+			return { resposta: valem.length > 1 ? 'Estes cupons valem agora. É só usar o código no pagamento, no site.' : 'Este cupom vale agora. É só usar o código no pagamento, no site.', blocos: [valem.join('\n')], registro, pronta: true };
+		},
+	},
+	{
 		id: 'conferir_cupom',
 		nome: 'Conferir cupom',
-		paraQue: 'diz se um código de cupom vale, o desconto e as condições. Não existe uma lista de cupons',
+		paraQue: 'diz se um código de cupom que a pessoa tem vale, o desconto e as condições',
 		emoji: 'desconto',
 		categoria: 'consulta',
 		nivel: 5,
@@ -144,20 +174,12 @@ declararFerramentas(
 			const item = p && (opcaoPadrao((await opcoesDeAgora(cat, p.item.produto)).itens) ?? p.item);
 			const cupom = await buscarCupom(codigo);
 			const nome = `**${trecho(codigo.toUpperCase(), 40)}**`;
-			const restrito = !!cupom && cupom.produtos.length + cupom.categorias.length + cupom.variacoes.length > 0;
-			const r = conferirCupom(
-				cupom,
-				item
-					? { produtoId: item.produto.id, varianteId: item.variante?.id ?? null, categorias: categoriasDoProduto(cat, item.produto), preco: item.preco, moeda: item.moeda }
-					: // Sem produto: só as datas e os usos
-						{ produtoId: cupom?.produtos[0] ?? '', varianteId: cupom?.variacoes[0] ?? null, categorias: cupom?.categorias ?? [], preco: cupom?.minimo ?? 0, moeda: 'BRL' },
-			);
+			const r = conferirCupom(cupom, item ? { produtoId: item.produto.id, varianteId: item.variante?.id ?? null, categorias: categoriasDoProduto(cat, item.produto), preco: item.preco, moeda: item.moeda } : semProduto(cupom));
 			const registro = `cupom conferido: ${r.ok ? 'vale' : 'não vale'}`;
 			if (!r.ok) return { resposta: `Cupom ${nome}: ${r.motivo}.`, registro };
 			const linhas = [
 				...(item ? [`Em **${trecho(item.variante ? `${p!.nome} (${nomeDaOpcao(item, 50)})` : p!.nome, 100)}**, de ${formatarPreco(item.preco, item.moeda)} por **${formatarPreco(r.final, item.moeda)}**.`] : []),
-				...(!item && cupom!.minimo !== null ? [`Vale em compras a partir de ${formatarPreco(cupom!.minimo)}.`] : []),
-				...(!item && restrito ? ['Vale só para alguns produtos: me diga qual você quer que eu confiro.'] : []),
+				...(item ? [] : condicoes(cupom!)),
 				...r.avisos,
 			];
 			return { resposta: `O cupom ${nome} vale: ${descreverCupom(cupom!, 'BRL')}.${linhas.length ? `\n${linhas.join('\n')}` : ''}\n-# Use o código no pagamento, no site.`, registro, pronta: true };

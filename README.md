@@ -1,10 +1,11 @@
 # Bot do Discord com Painel de Controle
 
-Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem anúncios, mensagens automáticas, boas-vindas, tickets com um assistente virtual (IA) que aprende com a equipe, sorteios (inclusive um sorteio diário com produtos da loja), leilões, vendas dos produtos do site no próprio Discord (vitrine, estoque de agora, cupom e aviso de reestoque), a Loja de Pontos (Kiro Points: pontos por compra e uma loja de recompensas), posts automáticos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
+Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência artificial (o [Kiro](docs/kiro.md)) que conversa, consulta e age com as ferramentas do bot conforme o acesso de cada pessoa, anúncios, mensagens automáticas, boas-vindas, tickets com atendimento por IA que aprende com a equipe, sorteios (inclusive um sorteio diário com produtos da loja), leilões, vendas dos produtos do site no próprio Discord (vitrine, estoque de agora, cupom e aviso de reestoque), a Loja de Pontos (Kiro Points: pontos por compra e uma loja de recompensas), posts automáticos da loja e das atualizações do site, automações, proteção do servidor e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
 
 | Comando | O que faz |
 |---|---|
 | `/painel` | Abre o painel de controle, com um botão para cada função |
+| `/kiro` | Pergunta ou pede algo ao Kiro, a IA da loja. Só você vê a resposta |
 | `/anúncio` | Editor de anúncios com pré-visualização e agendamento |
 | `/mensagens_automáticas` | Lista e gerencia os anúncios agendados |
 | `/boas_vindas` | Mensagem automática para quem entra |
@@ -29,6 +30,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Boas-vindas** | O painel do `/boas_vindas` |
 | **Tickets** | Painéis de ticket, as configurações do atendimento, a IA de atendimento, os canais de dúvidas e o ranking da equipe |
 | **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
+| **Kiro** | A IA da loja: as ferramentas dela, quem alcança o quê, os cupons que ela divulga e o que já foi pedido |
 | **Leilões** | Leilões com lances, dou-lhe e tópico de discussão, e os que estão acontecendo |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
 | **Loja de Pontos** | Os Kiro Points: a loja pública de recompensas, as recompensas, os resgates, os clientes e os saldos, os pedidos que deram pontos, as estatísticas e a auditoria |
@@ -69,7 +71,7 @@ Uma lista com uma linha por canal: os mais usados na primeira página e os outro
 A tela **Cargos** funciona do mesmo jeito, sem os dois últimos botões.
 
 ### Registros (logs)
-Em **Configurações → Registros** você escolhe o que o bot registra e onde. **Nada é registrado até você escolher um canal** (os canais de entradas, saídas, tickets e proteção que você já usava continuam valendo).
+Em **Configurações → Registros** você escolhe o que o bot registra e onde. **Nada é registrado até você escolher um canal** (os canais de entradas, saídas, tickets e proteção que você já usava continuam valendo). O Kiro é a exceção: ele cria o canal privado dele, **logs-kiro**, uma vez.
 
 1. **Canal padrão** (na tela Canais, **Logs gerais**): recebe tudo o que não tem um canal próprio. Deixe visível só para a equipe.
 2. **Por módulo**: marque o que é registrado e, se quiser, um canal só para o módulo.
@@ -475,6 +477,18 @@ Em **Ver lições** a equipe vê o que ela aprendeu, edita, apaga, escreve liç�
 Com o Claude, o uso é cobrado na conta da Anthropic dona da chave; o bot guarda o que se repete em todo pedido (as instruções e o que ela sabe) para cada resposta sair bem mais barata. Com o Groq, é grátis dentro dos limites do plano: cada pedido é montado sob medida para caber (as regras, a memória permanente inteira, a conversa recente e só os trechos do site e do que a equipe ensinou que têm a ver com a conversa), o painel da IA mostra quantos pedidos restam e, quando o limite do dia acaba, a IA chama a equipe até o Groq liberar de novo.
 
 Para abrir os tickets, o bot precisa de **Gerenciar canais**, **Ver canais**, **Enviar mensagens**, **Ler histórico de mensagens** e **Anexar arquivos**; para adicionar e tirar pessoas e mudar o assunto, também de **Gerenciar cargos**. O painel dos Tickets avisa o que falta. O bot guarda os últimos 300 tickets fechados de cada servidor (para as avaliações e o ranking).
+
+## Kiro
+
+A IA que entende o pedido, escolhe a ferramenta do bot, usa e conta o resultado, sem comandos. *"Qual é o status do meu pedido?"*, *"quantos pedidos estão pendentes?"*, *"verifique os últimos erros do bot"*: ela descobre pelo Discord quem está pedindo e só alcança o que o nível da pessoa permite (proprietário, administrador, equipe, cliente ou membro).
+
+- **Onde:** `/kiro`, marcando o bot em qualquer canal, nos canais de dúvidas e nos tickets com IA.
+- **Mudar algo** pede a sua confirmação, com o que vai mudar. **Ações críticas** pedem também uma palavra digitada.
+- **Num canal**, o que é particular vira um botão que só quem perguntou abre.
+- **Tudo fica registrado** no canal **logs-kiro**, criado só para a administração, e no histórico.
+- Ela usa a chave, a memória e o que a [IA de atendimento](#ia-de-atendimento) sabe. Desligada em **/painel → Kiro**, a IA dos tickets continua como antes, sem ferramentas.
+
+Os níveis, as 59 ferramentas, a memória, os registros e o que ela não faz estão em [docs/kiro.md](docs/kiro.md).
 
 ## Sorteios
 
@@ -986,6 +1000,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Administração de streamings (painel, canal e `/streaming`) | **Administrador**, ou os cargos com a função **administração de streamings** |
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
 | Olho de Deus (painel, canais, autorizar uma correção) | **Administrador**, ou os cargos com a função **Olho de Deus** |
+| Painel do Kiro | **Administrador**, ou os cargos com a função **Kiro**. O acesso de proprietário no Kiro, só o dono do servidor dá |
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/backup` | **Administrador** e dono do servidor |
 | `/cargo_cliente` (situação, sincronização e histórico do cargo de cliente) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
@@ -1000,7 +1015,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 
 Em **Configurações → Cargos** dá para liberar uma função só para um cargo, sem as permissões da tabela.
 
-O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras), usar a loja de Kiro Points (`/loja`, `/extrato`, `/ranking` e os botões da mensagem da loja) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode conversar com o Kiro (cada uma com as ferramentas do nível dela), abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras), usar a loja de Kiro Points (`/loja`, `/extrato`, `/ranking` e os botões da mensagem da loja) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
 ## Quando algo falha
 
@@ -1014,7 +1029,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars e segundo bot) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars e segundo bot) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

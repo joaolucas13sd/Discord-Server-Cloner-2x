@@ -65,12 +65,70 @@ void registrarEvento(guild, 'cashback.pago', {
 - O que uma pessoa escreveu passa por `escrito`, para não virar link nem formatação.
 - Um evento que não foi declarado não sai, e o console avisa.
 - Eventos que acontecem demais levam `desligado: true`.
+- `sempreGuarda: true` guarda o evento no histórico mesmo com ele desligado nas telas. Use no que é auditoria.
 
 ## Serviços
 
 O que roda sozinho (timers, filas) entra na lista de `src/servicos.ts`, com uma função para ligar e outra para desligar. Um serviço que falha ao ligar não derruba os outros e aparece no `/painel`.
 
 Um timer usa `repetir(nome, fazer, ms)`, de `src/util/acompanhar.ts`, em vez de `setInterval`, e `setTimeout(tarefa(nome, fazer), ms)` em vez de `setTimeout(fazer, ms)`. Assim o Olho de Deus sabe se ele parou, se ficou preso e de qual serviço é.
+
+## Uma ferramenta para o Kiro
+
+Para o [Kiro](kiro.md) usar algo do módulo, declare em `src/<pasta>/ferramentas.ts`. O arquivo também é achado sozinho: a ferramenta aparece no painel do Kiro e no cardápio de quem tem o nível dela.
+
+```ts
+// src/cashback/ferramentas.ts
+import { declararFerramentas } from '../kiro/registro';
+import { ErroDaFerramenta } from '../kiro/tipos';
+import { creditar, saldoDe } from './dados';
+
+declararFerramentas(
+	'Cashback',
+	{
+		id: 'meu_cashback',
+		nome: 'Meu cashback',
+		paraQue: 'mostra o cashback da própria pessoa', // para a IA: curto, vai em todo pedido
+		emoji: 'dinheiro',
+		categoria: 'consulta',
+		nivel: 4, // 4 = clientes, equipe, administradores e dono
+		pessoal: true, // só aparece para a pessoa
+		executar: ({ guild, member }) => {
+			const saldo = saldoDe(guild.id, member.id);
+			return { resposta: `Você tem **${saldo}** de cashback.`, registro: 'mostrei o saldo' };
+		},
+	},
+	{
+		id: 'dar_cashback',
+		nome: 'Dar cashback',
+		paraQue: 'credita cashback a um cliente',
+		emoji: 'dinheiro',
+		categoria: 'alteracao',
+		nivel: 2,
+		funcao: 'produtos', // além do nível, a pessoa precisa poder usar esta função
+		parametros: [
+			{ nome: 'pessoa', oQue: 'o cliente', obrigatorio: true, tipo: 'pessoa', pergunta: 'Para qual cliente?' },
+			{ nome: 'valor', oQue: 'quanto, em reais', obrigatorio: true, tipo: 'numero', pergunta: 'Quanto?' },
+		],
+		mudanca: ({ guild }, { pessoa, valor }) => ({
+			titulo: 'Dar cashback',
+			linhas: [`**Cliente:** <@${pessoa}>`, `**Antes:** ${saldoDe(guild.id, pessoa)}`, `**Depois:** mais ${valor}`],
+			botao: 'Dar cashback',
+		}),
+		executar: ({ guild }, { pessoa, valor }) => {
+			if (!creditar(guild.id, pessoa, Number(valor))) throw new ErroDaFerramenta('o cashback está desligado');
+			return { resposta: `Pronto: creditei para <@${pessoa}>.` };
+		},
+	},
+);
+```
+
+- **O nível não basta.** Se o módulo tem uma regra própria (o ticket é de outra pessoa, o cargo está acima), confira em `recusa` ou lance `SemPermissao`: entra nos registros como pedido negado. `ErroDaFerramenta` é para o que a pessoa pode entender e resolver, e `FaltaSaber`, para perguntar de novo.
+- **`alteracao` e `critica` precisam de `mudanca`**, com o antes e o depois. A `critica` leva também a `palavra` que a pessoa digita. Entre o pedido e a confirmação, `mudanca` roda de novo: se saiu diferente, o Kiro mostra outra vez.
+- **Use as funções do próprio módulo.** Os logs, os avisos e as travas dele continuam valendo, e quem aparece como responsável é quem pediu.
+- **`dados` vai para a IA**: sem e-mail, telefone, chave Pix, nome completo nem segredo. O que mostra dados de um cliente leva `reservada: true`, e aí só aparece para quem pediu.
+- `noTicket` oferece a ferramenta ao cliente dentro do ticket; `parada` diz por que ela não funciona agora; `pistas` permite usar quando a IA está fora do ar.
+- Some a ferramenta à tabela de `testes/kiro-acesso.teste.ts`, com o nível e a categoria.
 
 ## Olho de Deus
 

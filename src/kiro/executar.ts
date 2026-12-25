@@ -3,11 +3,11 @@ import { ErroDoSite } from '../clientes/api';
 import { comoAutor } from '../logs/autor';
 import { ErroDaLoja } from '../loja/ereemby';
 import { ErroDosPedidos } from '../pedidos/api';
-import { emArea } from '../util/acompanhar';
+import { emArea, tarefa } from '../util/acompanhar';
 import { buscarMembro, naoExiste } from '../util/membros';
 import { explicarErro, formatarDuracao } from '../util/validacao';
 import { auditar, type Desfecho } from './auditoria';
-import { acharPedido, gastarPedido, guardarPedido, palavraCerta, type Pedido } from './confirmar';
+import { VALE_POR, acharPedido, gastarPedido, guardarPedido, palavraCerta, venceuSemResposta, type Pedido } from './confirmar';
 import { MODULO_KIRO } from './dados';
 import { autorizar, comoOsModulosVeem, nivelDe } from './niveis';
 import { acharFerramenta, type FerramentaDeclarada } from './registro';
@@ -74,9 +74,11 @@ async function noPrazo<T>(fazer: Promise<T> | T, segundos: number): Promise<T> {
 /** O bot sem acesso ao canal: isso a pessoa pode saber, e a equipe consegue arrumar. */
 const SEM_ACESSO = new Set<number | string>([RESTJSONErrorCodes.MissingPermissions, RESTJSONErrorCodes.MissingAccess, RESTJSONErrorCodes.UnknownChannel]);
 
-/** O motivo para a pessoa. O que é erro do código vai para o console (e para o Olho de Deus), sem detalhes na conversa. */
+const veioDaLoja = (e: unknown): e is Error => e instanceof ErroDaLoja || e instanceof ErroDoSite || e instanceof ErroDosPedidos;
+
+/** O motivo. O que é erro do código vai para o console (e para o Olho de Deus), sem detalhes na conversa. */
 function porQueFalhou(e: unknown, f: FerramentaDeclarada | undefined): string {
-	if (e instanceof ErroDaFerramenta || e instanceof ErroDoSite || e instanceof ErroDaLoja || e instanceof ErroDosPedidos) return e.message;
+	if (e instanceof ErroDaFerramenta || veioDaLoja(e)) return e.message;
 	if (e instanceof PassouDoPrazo) return f?.categoria === 'consulta' ? `a consulta ${e.message}` : `a ação ${e.message}. Ela pode ter sido feita: confira antes de pedir de novo`;
 	console.error(`Kiro: a ferramenta "${f?.id ?? 'desconhecida'}" falhou:`, e);
 	return e instanceof DiscordAPIError && SEM_ACESSO.has(e.code) ? `o Discord não deixou: ${explicarErro(e)}` : 'houve um erro por dentro do bot, e a equipe técnica foi avisada no registro';
@@ -149,9 +151,9 @@ async function executarAgora(c: Chamada, id: string, brutos: Readonly<Record<str
 		registrar('negado', motivo);
 		return { tipo: 'negado', motivo };
 	};
-	const falhar = (motivo: string): Saida => {
+	const falhar = (motivo: string, paraAPessoa = motivo): Saida => {
 		registrar('falha', motivo);
-		return { tipo: 'falha', motivo, ferramenta: f };
+		return { tipo: 'falha', motivo: paraAPessoa, ferramenta: f };
 	};
 	try {
 		// Buscada de novo no Discord, e não na memória: um cargo tirado agora já não vale
@@ -181,7 +183,9 @@ async function executarAgora(c: Chamada, id: string, brutos: Readonly<Record<str
 			// Sem a palavra não haveria como confirmar: é um erro de quem escreveu a ferramenta
 			if (f.categoria === 'critica' && !mudanca.palavra) throw new Error('uma ação crítica precisa da palavra de confirmação');
 			if (!confirmado || JSON.stringify(mudanca) !== JSON.stringify(confirmado.pedido.mudanca)) {
-				return { tipo: 'confirmar', ferramenta: f, pedido: guardarPedido({ guildId: c.guild.id, pessoaId: c.pessoaId, ferramenta: f.id, valores, mudanca, lugar: c.lugar }), mudou: !!confirmado };
+				const pedido = guardarPedido({ guildId: c.guild.id, pessoaId: c.pessoaId, ferramenta: f.id, valores, mudanca, lugar: c.lugar });
+				setTimeout(tarefa('Kiro: confirmações sem resposta', () => fecharVencido(c, pedido)), VALE_POR + 1000).unref();
+				return { tipo: 'confirmar', ferramenta: f, pedido, mudou: !!confirmado };
 			}
 		}
 		if (f.andamento) c.andamento?.(f.andamento);
@@ -192,7 +196,8 @@ async function executarAgora(c: Chamada, id: string, brutos: Readonly<Record<str
 		if (e instanceof SemPermissao) return negar(e.message);
 		const parametro = e instanceof FaltaSaber && f?.parametros?.find((p) => p.nome === e.parametro);
 		if (f && parametro) return { tipo: 'falta', ferramenta: f, parametro, motivo: (e as Error).message, valores };
-		return falhar(porQueFalhou(e, f));
+		// O motivo técnico ("a chave não tem a permissão tal") ajuda a equipe e fica no registro. Um cliente não precisa dele
+		return falhar(porQueFalhou(e, f), veioDaLoja(e) && nivel !== null && nivel > 3 ? 'a loja não respondeu agora. Tente de novo daqui a pouco' : undefined);
 	}
 }
 
@@ -207,6 +212,11 @@ export const usarFerramenta = (c: Chamada, id: string, brutos: Readonly<Record<s
 async function semConfirmar(c: Chamada, p: Pedido, resultado: string) {
 	const member = await buscarMembro(c.guild, c.pessoaId).catch(() => null);
 	auditar({ guild: c.guild, pessoaId: c.pessoaId, member, nivel: member && (await nivelDe(c.client, member)), ferramenta: acharFerramenta(p.ferramenta) ?? null, pedida: p.ferramenta, valores: p.valores, lugar: p.lugar, desfecho: 'cancelado', autorizada: true, resultado, confirmacao: 'não' });
+}
+
+/** Ninguém respondeu a tempo: some da espera e fica registrado. */
+export async function fecharVencido(c: Chamada, p: Pedido) {
+	if (venceuSemResposta(p) && gastarPedido(p)) await semConfirmar(c, p, 'ninguém confirmou a tempo: nada mudou');
 }
 
 /** A pessoa confirmou. Nas ações críticas, `palavra` é o que ela digitou. */

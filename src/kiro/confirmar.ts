@@ -24,7 +24,6 @@ const pedidos = new Map<string, Pedido>();
 const venceu = (p: Pedido) => Date.now() - p.em > VALE_POR;
 
 export function guardarPedido(p: Omit<Pedido, 'id' | 'em' | 'erros'>): Pedido {
-	for (const [id, x] of pedidos) if (venceu(x)) pedidos.delete(id);
 	const novo: Pedido = { ...p, id: randomBytes(6).toString('hex'), em: Date.now(), erros: 0 };
 	pedidos.set(novo.id, novo);
 	return novo;
@@ -36,6 +35,9 @@ export function acharPedido(id: string, guildId: string, pessoaId: string): Pedi
 	if (!p || p.guildId !== guildId || venceu(p)) return 'venceu';
 	return p.pessoaId === pessoaId ? p : 'de_outra_pessoa';
 }
+
+/** Este pedido venceu sem ninguém responder? */
+export const venceuSemResposta = (p: Pedido): boolean => venceu(p) && pedidos.has(p.id);
 
 /** Tira da espera: dois cliques seguidos só executam uma vez. false = outro clique já levou. */
 export const gastarPedido = (p: Pedido): boolean => pedidos.delete(p.id);

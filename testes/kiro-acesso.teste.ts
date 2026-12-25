@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { ChannelType, OverwriteType, PermissionFlagsBits as P, PermissionsBitField } from 'discord.js';
-import { SRC, canal, client, conferir, criarServidor, erroDoDiscord, igual, membro, ok, usuario } from './apoio/discord';
+import { SRC, canal, cargo as cargoNovo, client, conferir, criarServidor, erroDoDiscord, esperar, igual, membro, ok, usuario } from './apoio/discord';
 import { DIA, MINUTO, andar } from './apoio/site';
 import { POR_NIVEL, SEGREDOS, abrirTicket, aSos, atividade, canais, cargos, chamada, confirmacoes, confirmar, dadosDoKiro, exec, fazer, fechar, g, memoria, montar, niveis, pessoas, registroDasFerramentas as registro, usar, vitrine, type Pessoa } from './apoio/kiro';
 
@@ -13,7 +13,7 @@ const mod = (nome: string) => require(`${SRC}/${nome}`);
 /** O nível e a categoria de cada uma, escritos à mão: mudar um deles sem querer quebra aqui. */
 const FERRAMENTAS: Record<string, [nivel: number, categoria: string, exigencias?: string]> = {
 	// 5: qualquer pessoa
-	avaliacoes_da_loja: [5, 'consulta'], buscar_produtos: [5, 'consulta'], conferir_cupom: [5, 'consulta'], horario_do_atendimento: [5, 'consulta'], informacoes_do_servidor: [5, 'consulta'], o_que_posso_fazer: [5, 'consulta'], regras_do_servidor: [5, 'consulta'], sorteios_e_leiloes: [5, 'consulta'], termos_da_loja: [5, 'consulta'],
+	avaliacoes_da_loja: [5, 'consulta'], buscar_produtos: [5, 'consulta'], conferir_cupom: [5, 'consulta'], cupons_da_loja: [5, 'consulta'], horario_do_atendimento: [5, 'consulta'], informacoes_do_servidor: [5, 'consulta'], o_que_posso_fazer: [5, 'consulta'], regras_do_servidor: [5, 'consulta'], sorteios_e_leiloes: [5, 'consulta'], termos_da_loja: [5, 'consulta'],
 	meu_cadastro: [5, 'consulta', 'pessoal'], meus_avisos_de_estoque: [5, 'consulta', 'pessoal'], meus_tickets: [5, 'consulta', 'pessoal'], minha_memoria: [5, 'consulta', 'pessoal'], minhas_assinaturas: [5, 'consulta', 'pessoal'], minhas_solicitacoes: [5, 'consulta', 'pessoal'],
 	abrir_ticket: [5, 'alteracao'], avisar_estoque: [5, 'alteracao'], esquecer_de_mim: [5, 'alteracao', 'pessoal'], fechar_ticket: [5, 'alteracao'],
 	// 4: clientes
@@ -56,7 +56,7 @@ conferir('o acesso do Kiro', async () => {
 	{
 		const lista = registro.ferramentasDeclaradas();
 		igual(registro.falhasDasFerramentas(), [], 'ferramentas: todos os arquivos carregam');
-		igual(lista.map((f: any) => f.id).sort(), Object.keys(FERRAMENTAS).sort(), 'ferramentas: as 58, e nenhuma a mais');
+		igual(lista.map((f: any) => f.id).sort(), Object.keys(FERRAMENTAS).sort(), 'ferramentas: as 59, e nenhuma a mais');
 		for (const f of lista) {
 			const exigencias = [f.pessoal && 'pessoal', f.reservada && 'reservada', f.funcao].filter(Boolean).join(' ');
 			igual([f.nivel, f.categoria, exigencias], [FERRAMENTAS[f.id][0], FERRAMENTAS[f.id][1], FERRAMENTAS[f.id][2] ?? ''], `ferramentas: ${f.id} tem o nível e a categoria combinados`);
@@ -77,7 +77,7 @@ conferir('o acesso do Kiro', async () => {
 		recusa('uma com o nome de outra', { id: 'meus_pedidos' });
 		recusa('uma com um nome que a IA erraria', { id: 'Meus Pedidos!' });
 		recusa('uma que muda algo sem dizer o quê', { id: 'muda_calada', categoria: 'alteracao' });
-		igual(registro.ferramentasDeclaradas().length, 58, 'ferramentas: as recusadas não ficaram');
+		igual(registro.ferramentasDeclaradas().length, 59, 'ferramentas: as recusadas não ficaram');
 	}
 
 	// ---------- Os níveis ----------
@@ -275,11 +275,33 @@ conferir('o acesso do Kiro', async () => {
 		ok(vendas().pausado === true, 'confirmar: agora sim, as vendas pararam');
 		const [linha] = await atividade('kiro.alteracao', 1);
 		ok(/Confirmação:\S* sim, no botão/.test(linha.texto) && /Pausar/.test(linha.texto), 'confirmar: o registro diz como foi confirmado', linha.texto);
-		// Vence em 5 minutos
+		// Vence em 5 minutos, e o registro conta que ninguém confirmou
+		const relogio = globalThis.setTimeout;
+		const vencimentos: (() => void)[] = [];
+		globalThis.setTimeout = ((f: () => void, ms: number, ...a: any[]) => (ms === confirmacoes.VALE_POR + 1000 ? (vencimentos.push(f), { unref: () => undefined }) : relogio(f, ms, ...a))) as any;
 		const velho = await usar(dona, 'pausar_vendas', { acao: 'retomar' });
+		const semResposta = async () => (await atividade('kiro.cancelado')).filter((x: any) => /ninguém confirmou a tempo/.test(x.texto));
+		igual(vencimentos.length, 1, 'confirmar: cada pedido tem hora para vencer');
+		vencimentos[0]();
+		await esperar(5);
+		igual((await semResposta()).length, 0, 'confirmar: antes da hora, nada acontece');
 		confirmacoes._envelhecerPedidos(5 * MINUTO + 1000);
 		const venceu = await confirmar(dona, velho);
 		ok(venceu.tipo === 'falha' && vendas().pausado === true, 'confirmar: depois de 5 minutos não vale', texto(venceu));
+		vencimentos[0]();
+		vencimentos[0]();
+		await esperar(5);
+		const vencidos = await semResposta();
+		ok(vencidos.length === 1 && vencidos[0].texto.includes(dona.id) && /pausar_vendas/.test(vencidos[0].texto) && /Confirmação:\S* não/.test(vencidos[0].texto), 'confirmar: o que ninguém respondeu fica registrado, uma vez', vencidos.map((x: any) => x.texto));
+		// O que foi confirmado não vira "sem resposta"
+		const respondido = await usar(dona, 'pausar_vendas', { acao: 'retomar' });
+		await confirmar(dona, respondido);
+		confirmacoes._envelhecerPedidos(6 * MINUTO);
+		vencimentos[1]();
+		await esperar(5);
+		igual((await semResposta()).length, 1, 'confirmar: o que foi confirmado não conta como sem resposta');
+		globalThis.setTimeout = relogio;
+		await fazer(dona, 'pausar_vendas', { acao: 'pausar' });
 		// Algo mudou entre o pedido e a confirmação
 		const estoque = await usar(suporte, 'mudar_encomenda', { encomenda: '1', acao: 'atender' });
 		await fazer(adm, 'mudar_encomenda', { encomenda: '1', acao: 'atender' });
@@ -400,6 +422,12 @@ conferir('o acesso do Kiro', async () => {
 		igual(niveis.audienciaDe(canais.clientes), 4, 'onde: o canal dos clientes');
 		igual(niveis.audienciaDe(canais.equipe), 3, 'onde: o canal da equipe');
 		igual(niveis.audienciaDe(canais.admins), 2, 'onde: o canal da administração');
+		// O cargo de um bot é só dele: um bot que vê o canal não o abre para os membros
+		const doBot = cargoNovo(g, '810000000000000450', 'Bot de Música', 3, 0n, true, { tags: { botId: '999999999999999998' } });
+		canais.admins.permissionOverwrites.cache.set(doBot.id, { id: doBot.id, type: OverwriteType.Role, allow: new PermissionsBitField(P.ViewChannel), deny: new PermissionsBitField(0n) });
+		igual(niveis.audienciaDe(canais.admins), 2, 'onde: o cargo de um bot não conta');
+		canais.admins.permissionOverwrites.cache.delete(doBot.id);
+		g.roles.cache.delete(doBot.id);
 		const convidado = fechar(canal(g, '810000000000000300', 'reuniao', ChannelType.GuildText), cargos.gerente, comum);
 		igual(niveis.audienciaDe(convidado), 5, 'onde: alguém convidado pelo nome conta como membro');
 		convidado.permissionOverwrites.cache.set(comum.id, { id: comum.id, type: OverwriteType.Member, allow: new PermissionsBitField(0n), deny: new PermissionsBitField(P.ViewChannel) });
