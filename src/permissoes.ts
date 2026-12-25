@@ -30,6 +30,7 @@ export type Funcao =
 	| 'presentes'
 	| 'olho'
 	| 'kiro'
+	| 'auth'
 	| 'solicitacoes'
 	| 'boas_vindas'
 	| 'automacoes'
@@ -62,6 +63,8 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	olho: { nome: 'o Olho de Deus', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Liga e desliga o que a IA pode fazer e mostra o que cada pessoa pediu a ela
 	kiro: { nome: 'o Kiro (a IA com ferramentas)', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
+	// Dá e tira os cargos de acesso, mostra quem se verificou e conduz a migração de emergência
+	auth: { nome: 'o Auth (verificação das contas e migração)', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	identificacao: { nome: 'o Sistema de Compras (identificação nos tickets)', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	solicitacoes: { nome: 'os reembolsos e garantias', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	pedidos: { nome: 'os pedidos do site (Robux, Gamepass, Roleta e Raspadinha)', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },

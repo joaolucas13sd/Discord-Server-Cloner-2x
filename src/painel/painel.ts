@@ -13,6 +13,7 @@ import { listarAgendamentos, listarSorteios, obterBoasVindas, problemaAoSalvar }
 import { icone } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
 import { resumoDoKiro } from '../kiro/painel';
+import { resumoDoAuth } from '../auth/painel';
 import { resumoLeiloes } from '../leilao/comando';
 import { resumoProdutos } from '../loja/produtos';
 import { resumoTickets } from '../tickets/comando';
@@ -64,6 +65,7 @@ export const DESTINOS = {
 	protecao: ['protecao'],
 	customizar: ['customizar'],
 	kiro: ['kiro'],
+	auth: ['auth'],
 	icones: null,
 	// Quem só cuida dos e-mails, das encomendas, dos pedidos ou dos prêmios entra direto no painel deles
 	configuracoes: ['configuracoes', 'emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'olho', 'solicitacoes', 'premios', 'premios_pagamentos'],
@@ -101,6 +103,7 @@ function resumo(guild: Guild): string[] {
 		`${icone('ticket')} **Tickets** · ${resumoTickets(guild)}`,
 		`${icone('moedas')} **Loja de Pontos** · ${resumoPontos(guild)}`,
 		`${icone('cerebro')} **Kiro** · ${resumoDoKiro(guild.id)}`,
+		`${icone('verificado')} **Auth** · ${resumoDoAuth(guild)}`,
 	];
 }
 
@@ -176,6 +179,7 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 				botao(ir('protecao'), 'Proteção', { emoji: icone('escudo'), desativado: bloqueado('protecao') }),
 				botao(ir('icones'), 'Ícones', { emoji: icone('brilho') }),
 			),
+			linha(botao(ir('auth'), 'Auth', { estilo: ButtonStyle.Success, emoji: icone('verificado'), desativado: bloqueado('auth') })),
 			texto(`-# ${nomeDoBot}${VERSAO ? ` © v${VERSAO}` : ''}`),
 		),
 		files: temBanner ? [{ attachment: BANNER, name: 'painel.png' }] : [],

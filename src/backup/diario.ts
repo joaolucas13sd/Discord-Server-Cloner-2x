@@ -29,6 +29,8 @@ export interface RelatorioDaRestauracao {
 	mensagensDePedidos: number;
 	/** Painéis de ticket enviados de novo (e tickets abertos refeitos). */
 	paineisDeTicket: number;
+	/** Painéis de verificação (0 nos relatórios de antes do Auth). */
+	paineisDoAuth: number;
 	/** A Loja de Pontos veio do servidor antigo (ou teve os canais e cargos trocados pelos novos). */
 	lojaDePontos: boolean;
 	config: boolean;
@@ -50,7 +52,7 @@ export interface RelatorioDaRestauracao {
 	avisos: string[];
 }
 export const relatorioVazio = (): RelatorioDaRestauracao => ({
-	cargos: 0, canais: 0, feedbacks: 0, mensagensDePedidos: 0, paineisDeTicket: 0, lojaDePontos: false, config: false,
+	cargos: 0, canais: 0, feedbacks: 0, mensagensDePedidos: 0, paineisDeTicket: 0, paineisDoAuth: 0, lojaDePontos: false, config: false,
 	adotados: 0, reposicionados: 0, alterados: 0, logs: 0, webhooks: [], criados: [], problemas: null, avisos: [],
 });
 

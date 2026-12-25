@@ -1,0 +1,163 @@
+/* O banco do Auth: nada repetido, nada pela metade, cópia todo dia, e o que acontece quando o arquivo estraga. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { conferir, criarServidor, errosNoConsole, igual, ok } from './apoio/discord';
+import { DIA, andar, bancoDoAuth as b, contas, eventos, g, mod, montar, sessoes } from './apoio/auth-mundo';
+
+const pasta = process.env.DATA_DIR!;
+const arquivo = path.join(pasta, 'auth.db');
+const copias = path.join(pasta, 'backups-auth');
+const nomes = () => (fs.existsSync(copias) ? fs.readdirSync(copias).sort() : []);
+const estragados = () => fs.readdirSync(pasta).filter((n) => n.startsWith('auth.db.corrompido-'));
+const erroDe = (f: () => unknown): string => {
+	try {
+		f();
+		return '';
+	} catch (e) {
+		return String(e);
+	}
+};
+const pessoa = (n: number) => ({ id: `6400000000000${String(n).padStart(5, '0')}`, nome: `pessoa${n}`, apelido: `Pessoa ${n}` });
+const avisos: string[] = [];
+const avisoOriginal = console.warn;
+console.warn = (...a: unknown[]) => void avisos.push(a.map(String).join(' '));
+
+conferir('o banco do Auth', async () => {
+	await montar();
+
+	// ---------- Nada repetido, nada pela metade ----------
+	{
+		contas.registrarConta(g.id, pessoa(1), null);
+		contas.registrarConta(g.id, pessoa(1), null);
+		igual([b.todos('SELECT * FROM contas').length, contas.contaDe(g.id, pessoa(1).id).vezes], [1, 2], 'a mesma pessoa no mesmo servidor é uma conta só');
+		const abrir = () => b.rodar("INSERT INTO sessoes (id, guild, pessoa, situacao, criada, ate) VALUES (?, ?, ?, 'aberta', 1, 2)", String(Math.random()), g.id, 'x');
+		abrir();
+		ok(/UNIQUE/.test(erroDe(abrir)), 'o banco não aceita dois logins abertos da mesma pessoa, nem se o código errar');
+		ok(/CHECK/.test(erroDe(() => b.rodar("UPDATE contas SET situacao = 'inventada'"))), 'nem uma situação inventada');
+		ok(/cannot store|datatype|NOT NULL/i.test(erroDe(() => b.rodar("UPDATE contas SET ultima = 'ontem'"))), 'nem uma data que não é data');
+		b.rodar("DELETE FROM sessoes WHERE pessoa = 'x'");
+		const antes = b.um('SELECT COUNT(*) AS n FROM contas').n;
+		ok(/de propósito/.test(erroDe(() => b.transacao(() => {
+			contas.registrarConta(g.id, pessoa(2), null);
+			b.transacao(() => contas.registrarConta(g.id, pessoa(3), null));
+			throw new Error('de propósito');
+		}))) && b.um('SELECT COUNT(*) AS n FROM contas').n === antes, 'um erro no meio desfaz tudo o que veio antes');
+		igual(b.transacao(() => 7), 7, 'e a próxima gravação funciona');
+	}
+
+	// ---------- A cópia do dia ----------
+	{
+		igual(nomes().length, 1, 'ao abrir, sai a cópia do dia');
+		const primeira = fs.statSync(path.join(copias, nomes()[0])).mtimeMs;
+		b.copiarDoDia();
+		igual([nomes().length, fs.statSync(path.join(copias, nomes()[0])).mtimeMs], [1, primeira], 'uma por dia');
+		for (let k = 1; k <= 20; k++) {
+			const d = new Date(Date.UTC(2020, 0, k)).toISOString().slice(0, 10);
+			fs.writeFileSync(path.join(copias, `auth-${d}.db`), 'velha');
+		}
+		fs.writeFileSync(path.join(copias, 'nao-e-minha.txt'), 'x');
+		fs.rmSync(path.join(copias, nomes().find((n) => n.startsWith('auth-2') && !n.startsWith('auth-2020'))!));
+		contas.registrarConta(g.id, pessoa(4), null);
+		b.copiarDoDia();
+		igual([nomes().filter((n) => n.startsWith('auth-')).length, nomes().includes('auth-2020-01-01.db'), nomes().includes('nao-e-minha.txt')], [14, false, true], 'guardo as 14 mais novas, e não mexo no que não é meu');
+		ok(!nomes().some((n) => n.endsWith('.parte')), 'sem restos');
+	}
+
+	// ---------- O arquivo estraga ----------
+	{
+		const total = contas.contagem(g.id).ativa;
+		b.fecharBanco();
+		fs.writeFileSync(arquivo, 'isto não é um banco');
+		ok(b.abrirBanco() && contas.contagem(g.id).ativa === total, 'com o arquivo estragado, volto para a cópia mais nova', [b.problemaDoBanco(), total]);
+		ok(b.bancoRecuperado().de.startsWith('auth-') && estragados().length === 1 && avisos.some((a) => /estragou/.test(a)), 'com aviso, e o estragado fica guardado ao lado');
+		ok(mod('auth/painel').painelAuth(g.members.cache.get(g.ownerId)).components.length > 0, 'e o painel conta');
+
+		// Um pedaço do meio do arquivo trocado (o começo continua certo)
+		for (let k = 10; k < 400; k++) contas.registrarConta(g.id, pessoa(k), null);
+		const hoje = nomes().find((n) => n.startsWith('auth-2') && !n.startsWith('auth-2020'))!;
+		fs.rmSync(path.join(copias, hoje));
+		b.copiarDoDia();
+		b.fecharBanco();
+		const dados = fs.readFileSync(arquivo);
+		dados.fill(0xaa, 4096 * 3, 4096 * 9);
+		fs.writeFileSync(arquivo, dados);
+		ok(b.abrirBanco() && contas.contagem(g.id).ativa === total + 390, 'um estrago no meio também é percebido', [b.problemaDoBanco(), contas.contagem(g.id)]);
+
+		// A cópia mais nova também estragada: a de antes serve
+		fs.copyFileSync(path.join(copias, hoje), path.join(copias, 'auth-2020-01-20.db'));
+		fs.writeFileSync(path.join(copias, hoje), 'estragada também');
+		b.fecharBanco();
+		fs.writeFileSync(arquivo, 'estragado');
+		ok(b.abrirBanco() && b.bancoRecuperado().de === 'auth-2020-01-20.db' && contas.contagem(g.id).ativa === total + 390, 'uma cópia ruim é pulada');
+
+		// Sem nenhuma cópia
+		b.fecharBanco();
+		for (const n of nomes()) fs.rmSync(path.join(copias, n));
+		fs.writeFileSync(arquivo, 'estragado');
+		ok(b.abrirBanco() && b.bancoRecuperado().de === null && contas.contagem(g.id).ativa === 0, 'sem cópia nenhuma, começo outro e aviso');
+		ok(estragados().length >= 3, 'os arquivos estragados nunca são apagados');
+		contas.registrarConta(g.id, pessoa(1), null);
+	}
+
+	// ---------- O que não é estrago ----------
+	{
+		b.rodar('PRAGMA user_version = 99');
+		b.fecharBanco();
+		const guardados = estragados().length;
+		ok(!b.abrirBanco() && /versão mais nova/.test(b.problemaDoBanco()) && estragados().length === guardados, 'um banco de uma versão mais nova do bot não é mexido');
+		ok(/fechado/.test(erroDe(() => contas.contaDe(g.id, pessoa(1).id))), 'e quem tenta usar recebe o motivo');
+		// O dono volta a versão certa
+		const { DatabaseSync } = require('node:sqlite');
+		const x = new DatabaseSync(arquivo);
+		const { n } = x.prepare('SELECT COUNT(*) AS n FROM contas').get();
+		x.exec(`PRAGMA user_version = ${mod('auth/banco')._VERSAO_ATUAL}`);
+		x.close();
+		ok(b.abrirBanco() && n === 1, 'com a versão certa, abre com tudo no lugar');
+
+		// Um Node sem SQLite: só o Auth para
+		const original = process.getBuiltinModule;
+		b.fecharBanco();
+		(process as any).getBuiltinModule = () => undefined;
+		ok(!b.abrirBanco() && /22\.13/.test(b.problemaDoBanco()), 'num Node sem SQLite, digo qual versão usar');
+		mod('auth/iniciar').iniciarAuth(g.client);
+		ok(errosNoConsole.some((e) => /O resto do bot funciona|o resto do bot funciona/.test(e)), 'e o bot liga do mesmo jeito');
+		mod('auth/iniciar').pararAuth();
+		process.getBuiltinModule = original;
+		ok(b.abrirBanco(), 'voltando o SQLite, abre');
+	}
+
+	// ---------- As limpezas ----------
+	{
+		const guardaId = pessoa(50).id, sumirId = pessoa(51).id;
+		for (const id of [50, 51]) contas.registrarConta(g.id, pessoa(id), null);
+		eventos.anotar(g, 'concluida', { pessoa: guardaId });
+		contas.desvincularConta(g.id, sumirId, sumirId);
+		andar(91 * DIA);
+		igual(contas.limparDesvinculadas(), 1, 'a conta desvinculada some depois de 90 dias');
+		ok(contas.contaDe(g.id, guardaId) && !contas.contaDe(g.id, sumirId), 'e as outras ficam');
+		igual(eventos.limparEventos(), 0, 'o histórico fica por um ano');
+		andar(280 * DIA);
+		ok(eventos.limparEventos() >= 1 && eventos.listarEventos(g.id).total === 0, 'e depois sai');
+		b.rodar("INSERT INTO sessoes (id, guild, pessoa, situacao, criada, ate) VALUES ('velha', ?, 'y', 'concluida', 1, 2), ('aberta', ?, 'z', 'aberta', 1, 2)", g.id, g.id);
+		igual([sessoes.limparSessoes(), b.todos('SELECT id FROM sessoes').map((x: any) => x.id)], [1, ['aberta']], 'as sessões terminadas saem depois de um mês');
+	}
+
+	// ---------- Muita gente ----------
+	{
+		const grande = criarServidor('900000000000000009', 'Grande', g.ownerId);
+		const t0 = performance.now();
+		b.transacao(() => {
+			for (let k = 0; k < 20_000; k++) contas.registrarConta(grande.id, pessoa(k), k % 3 ? 90 : null);
+		});
+		const t1 = performance.now();
+		const p = contas.listarContas(grande.id, { filtro: 'ativa', pagina: 1500 });
+		const c = contas.listarContas(grande.id, { texto: 'pessoa 1999' });
+		contas.contagem(grande.id);
+		const t2 = performance.now();
+		igual([p.total, p.contas.length, c.total], [20_000, 10, 11], 'vinte mil contas: a página 1500 e a busca');
+		ok(t2 - t1 < 1000, `em ${Math.round(t2 - t1)} ms (gravar levou ${Math.round(t1 - t0)} ms)`);
+		igual([...contas.todasAsContas(grande.id)].length, 20_000, 'e a exportação passa por todas');
+		ok(contas.contagem(g.id).ativa < 10, 'sem misturar com as do outro servidor');
+	}
+	console.warn = avisoOriginal;
+}, { errosEsperados: /não consegui abrir o banco/ });

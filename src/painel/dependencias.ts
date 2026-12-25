@@ -25,6 +25,7 @@ const ICONE_DA_FUNCAO: Record<Funcao, NomeIcone> = {
 	presentes: 'presente',
 	olho: 'olho',
 	kiro: 'cerebro',
+	auth: 'verificado',
 	solicitacoes: 'escudo',
 	boas_vindas: 'boas_vindas',
 	automacoes: 'automacao',

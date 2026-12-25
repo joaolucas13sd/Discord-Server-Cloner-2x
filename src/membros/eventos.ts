@@ -1,4 +1,5 @@
 import type { Client, Guild, GuildMember, PartialGuildMember } from 'discord.js';
+import { aoEntrarNoAuth } from '../auth/acoes';
 import { registrarEntradaConvite, registrarSaidaConvite } from '../automacoes/convites';
 import { aoEntrarEnviarDm, aoSairEnviarDm } from '../automacoes/enviar-dm';
 import { aoEntrarMembro } from '../boas-vindas/evento';
@@ -46,13 +47,14 @@ async function fazerTudo(tarefas: Record<string, () => unknown>) {
 	);
 }
 
-/** Alguém entrou: boas-vindas, Cargo de Membro, cargo de cliente, registro de entradas, Invite Tracker e a DM do Enviar DM, tudo junto. */
+/** Alguém entrou: boas-vindas, Cargo de Membro, cargo de cliente, cargos da verificação, registro de entradas, Invite Tracker e a DM do Enviar DM, tudo junto. */
 export async function aoEntrar(member: GuildMember) {
 	await fazerTudo({
 		'a fila do Enviar DM': () => aoEntrarEnviarDm(member),
 		'as boas-vindas': () => aoEntrarMembro(member),
 		'o Cargo de Membro': () => darCargoDeMembro(member),
 		'o cargo de cliente': () => aoEntrarCliente(member),
+		'os cargos da verificação': () => aoEntrarNoAuth(member),
 		'o registro de entradas': () => registrarEntrada(member),
 		'o Invite Tracker': () => registrarEntradaConvite(member),
 	});
@@ -60,7 +62,7 @@ export async function aoEntrar(member: GuildMember) {
 
 export async function aoAtualizar(antigo: GuildMember | PartialGuildMember, novo: GuildMember) {
 	// Quem acabou de aceitar as regras do servidor ganha os cargos agora
-	if (antigo.pending && !novo.pending) await fazerTudo({ 'o Cargo de Membro': () => darCargoDeMembro(novo), 'o cargo de cliente': () => aoEntrarCliente(novo) });
+	if (antigo.pending && !novo.pending) await fazerTudo({ 'o Cargo de Membro': () => darCargoDeMembro(novo), 'o cargo de cliente': () => aoEntrarCliente(novo), 'os cargos da verificação': () => aoEntrarNoAuth(novo) });
 }
 
 export async function aoSair(member: GuildMember | PartialGuildMember) {

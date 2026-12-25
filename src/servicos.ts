@@ -3,6 +3,7 @@ import { iniciarAgendador, pararAgendador } from './agendamentos/agendador';
 import { retomarFilaDaDm } from './automacoes/enviar-dm';
 import { iniciarLock, pararLock } from './automacoes/lock';
 import { conferirSegundoBotDoEnv } from './automacoes/segundo-bot';
+import { iniciarAuth, pararAuth } from './auth/iniciar';
 import { iniciarAvaliacoes, pararAvaliacoes } from './avaliacoes/canal';
 import { iniciarBackups, pararBackups } from './backup/monitor';
 import { pararExclusoes, retomarExclusoes } from './boas-vindas/evento';
@@ -82,6 +83,8 @@ const SERVICOS: readonly Servico[] = [
 	// A IA grátis (Groq): confere os modelos da chave ao ligar e a cada 12 horas
 	{ nome: 'IA (Groq)', modulo: 'ia', iniciar: iniciarGroq, parar: pararGroq },
 	{ nome: 'Kiro', modulo: 'kiro', iniciar: iniciarKiro },
+	// Abre o banco das contas e termina os logins que voltam do Discord
+	{ nome: 'Auth', modulo: 'auth', iniciar: iniciarAuth, parar: pararAuth },
 	// Lê os pedidos aprovados na Ereemby, retoma resgates e atualiza as lojas
 	{ nome: 'Kiro Points', modulo: 'pontos', iniciar: iniciarPontos, parar: pararPontos },
 	{ nome: 'E-mails e códigos', modulo: 'emails', iniciar: (c) => (iniciarEmails(c), retomarCodigosNaTela(c)), parar: () => (pararEmails(), pararCodigosNaTela()) },

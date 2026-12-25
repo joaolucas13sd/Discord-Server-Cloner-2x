@@ -18,6 +18,7 @@ import {
 	type OverwriteData,
 } from 'discord.js';
 import { colocarDadosNoServidor, dadosDoServidor, substituirDadosDoServidor, type DadosDoServidor } from '../armazenamento';
+import { reenviarPaineisDoAuth } from '../auth/paineis';
 import { reenviarMensagensDePedidos } from '../estoque/comando';
 import { quemFez } from '../logs/autor';
 import { acharEvento, definirCanalDoEvento, definirCanalDoGrupo, definirCanalPadrao, situacaoDoEvento } from '../logs/dados';
@@ -509,6 +510,7 @@ class Restauracao {
 		this.relatorio.config = true;
 		this.relatorio.mensagensDePedidos = await reenviarMensagensDePedidos(this.guild).catch(() => 0);
 		this.relatorio.paineisDeTicket = await reenviarPaineisDeTicket(this.guild).catch(() => 0);
+		this.relatorio.paineisDoAuth = await reenviarPaineisDoAuth(this.guild).catch(() => 0);
 		await refazerTicketsRestaurados(this.guild).catch(() => 0);
 		try {
 			const pontos = await levarLojaDePontos(this.guild, this.b.guildId, this.mapa);

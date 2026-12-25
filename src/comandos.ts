@@ -1,6 +1,9 @@
 import { MessageFlags, REST, Routes, type APIApplication, type ChatInputCommandInteraction, type Guild, type Interaction, type User } from 'discord.js';
 import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
+import * as authComando from './auth/comando';
+import * as authPainel from './auth/painel';
+import * as authPublico from './auth/publico';
 import * as avaliacoes from './avaliacoes/painel';
 import * as convites from './automacoes/convites';
 import * as enviarDm from './automacoes/enviar-dm';
@@ -75,7 +78,7 @@ import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, authPublico, authComando, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -128,6 +131,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	olho,
 	kiroPainel,
 	kiroConversa,
+	authPainel,
+	authPublico,
 	clientesPainel,
 	clientesConsulta,
 	clientesCargo,
@@ -192,6 +197,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	prs: ['presentes'],
 	odd: ['olho'],
 	kia: ['kiro'],
+	auth: ['auth'],
 	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',
@@ -233,6 +239,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	etg: 'publico',
 	// A conversa com o Kiro: as respostas, as confirmações e a memória (conferem de quem são)
 	kib: 'publico',
+	// O painel de verificação nos canais e a tela da própria conta (cada um só mexe na sua)
+	verif: 'publico',
 };
 
 const prefixoDe = (customId: string) => customId.split(':')[0];
@@ -294,7 +302,7 @@ function registrarNegado(i: { user: User; guild: Guild; channelId: string | null
 }
 
 function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
-	const dosClientes = [kiroComando, ...pontosCliente.comandosDosPontos].some((c) => c.data.name === i.commandName);
+	const dosClientes = [kiroComando, authPublico, ...pontosCliente.comandosDosPontos].some((c) => c.data.name === i.commandName);
 	void registrarEvento(i.guild, dosClientes ? 'comandos.clientes' : 'comandos.equipe', { pessoa: i.user, linhas: [['Comando', `\`/${i.commandName}\``], ['Canal', i.channelId && `<#${i.channelId}>`]] });
 }
 
@@ -302,9 +310,9 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 const MODULO_DO_PREFIXO: Record<string, string> = {
 	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
-	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', etg: 'entregas', kib: 'kiro', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', etg: 'entregas', kib: 'kiro', verif: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
-const MODULO_DO_COMANDO: Record<string, string> = { kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
+const MODULO_DO_COMANDO: Record<string, string> = { auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
 /** O que a pessoa usou, sem nenhum ID: "/painel" ou "tkt:fechar". */
 function usoDaInteracao(i: Interaction): { chave: string; contexto: Contexto } {

@@ -120,6 +120,13 @@ async function pedir(c: Conexao, rota: string, corpo?: unknown): Promise<Record<
 	return j as Record<string, unknown>;
 }
 
+/** As outras rotas do mesmo Worker (o login do Auth passa por ele). */
+export async function pedirAoSite(rota: string, corpo?: unknown): Promise<Record<string, unknown>> {
+	const c = conexaoDoSite();
+	if (!c) throw new ErroDaFila('o site ainda não está conectado');
+	return pedir(c, rota, corpo);
+}
+
 /** Confere o endereço e o segredo sem marcar nada como lido (null = tudo certo). */
 export async function testarConexaoDoSite(c: Pick<Conexao, 'url' | 'segredo'>): Promise<string | null> {
 	const x: Conexao = { ...c, origem: 'painel' };

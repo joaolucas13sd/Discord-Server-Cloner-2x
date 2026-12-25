@@ -313,6 +313,7 @@ export function relatorioEmTexto(r: RelatorioDaRestauracao): string[] {
 	if (r.mensagensDePedidos) linhas.push(`${icone('estoque')} **${r.mensagensDePedidos}** ${r.mensagensDePedidos === 1 ? 'mensagem' : 'mensagens'} de pedir estoque enviadas de novo`);
 	if (r.lojaDePontos) linhas.push(`${icone('moedas')} A **Loja de Pontos** veio junto, com as recompensas e os resgates`);
 	if (r.paineisDeTicket) linhas.push(`${icone('ticket')} **${r.paineisDeTicket}** ${r.paineisDeTicket === 1 ? 'painel de ticket enviado' : 'painéis de ticket enviados'} de novo`);
+	if (r.paineisDoAuth) linhas.push(`${icone('verificado')} **${r.paineisDoAuth}** ${r.paineisDoAuth === 1 ? 'painel de verificação enviado' : 'painéis de verificação enviados'} de novo`);
 	if (r.adotados) linhas.push(`${icone('info')} **${r.adotados}** ${r.adotados === 1 ? 'já tinha sido criado' : 'já tinham sido criados'} de novo: usei, sem duplicar`);
 	if (r.reposicionados) linhas.push(`${icone('repetir')} **${r.reposicionados}** ${r.reposicionados === 1 ? 'canal voltou' : 'canais voltaram'} para o lugar de antes`);
 	if (r.alterados) linhas.push(`${icone('historico')} **${r.alterados}** ${r.alterados === 1 ? 'coisa voltou' : 'coisas voltaram'} a ser como no backup`);

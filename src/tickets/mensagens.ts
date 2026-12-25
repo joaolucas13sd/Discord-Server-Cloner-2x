@@ -58,7 +58,7 @@ export function duracao(ms: number): string {
 const extensao = (arquivo: string) => arquivo.split('.').pop() ?? 'png';
 
 /** Uma imagem guardada, pronta para a mensagem (null se não tem ou se o arquivo sumiu). */
-function prepararImagem(imagem: ImagemDoPainel, nomeSemExtensao: string): { url: string; arquivo?: AttachmentPayload } | null {
+export function prepararImagem(imagem: ImagemDoPainel, nomeSemExtensao: string): { url: string; arquivo?: AttachmentPayload } | null {
 	if (!imagem) return null;
 	if ('url' in imagem) return { url: imagem.url };
 	if (!imagemExiste(imagem.arquivo)) return null;

@@ -37,7 +37,7 @@ export function integracoes(): Map<string, Integracao> {
 	const conectadas: [string | undefined, Integracao][] = [
 		[conexaoDosClientes()?.url, { nome: 'Site: cadastro dos clientes', modulos: ['clientes'] }],
 		[apiDoSite()?.url, { nome: 'Site: Kiro Points', modulos: ['pontos'] }],
-		[conexaoDoSite()?.url, { nome: 'Site: fila das encomendas', modulos: ['encomendas'] }],
+		[conexaoDoSite()?.url, { nome: 'Site: fila das encomendas e login do Auth', modulos: ['encomendas', 'auth'] }],
 		[conexaoDosPedidos()?.url, { nome: 'Site: pedidos e avisos', modulos: DO_SITE }],
 	];
 	for (const [url, i] of conectadas) {
