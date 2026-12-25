@@ -126,6 +126,66 @@ conferir('o banco do Auth', async () => {
 		ok(b.abrirBanco(), 'voltando o SQLite, abre');
 	}
 
+	// ---------- Um banco de antes da migração (versão 1, a que já está em uso) ----------
+	{
+		const { DatabaseSync } = require('node:sqlite');
+		const ANTIGAS = ['contas', 'eventos', 'sessoes'];
+		const tabelas = (x: any): string[] => x.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((l: any) => l.name);
+		const conteudo = (x: any) => ANTIGAS.map((n) => x.prepare(`SELECT * FROM ${n}`).all().map((l: any) => ({ ...l })));
+		const versaoDe = (x: any) => x.prepare('PRAGMA user_version').get().user_version;
+		const olhar = <T>(f: (x: any) => T, onde = arquivo): T => {
+			const x = new DatabaseSync(onde);
+			try {
+				return f(x);
+			} finally {
+				x.close();
+			}
+		};
+		contas.registrarConta(g.id, pessoa(60), 90);
+		contas.registrarConta(g.id, pessoa(61), null);
+		contas.desvincularConta(g.id, pessoa(61).id, pessoa(61).id);
+		eventos.anotar(g, 'concluida', { pessoa: pessoa(60).id, detalhe: 'antes da atualização' });
+		b.rodar("INSERT INTO sessoes (id, guild, pessoa, situacao, criada, ate) VALUES ('de-antes', ?, 'w', 'aberta', 1, 2)", g.id);
+		b.fecharBanco();
+		const novas = olhar((x) => tabelas(x).filter((n) => !ANTIGAS.includes(n)));
+		igual(novas, ['autorizacoes', 'banidos', 'convites_soltos', 'incidentes', 'migracao_pessoas', 'migracoes'], 'as tabelas que a migração trouxe');
+		const voltarParaAUm = (x: any) => x.exec(`PRAGMA foreign_keys = OFF; ${novas.map((n) => `DROP TABLE ${n};`).join(' ')} PRAGMA user_version = 1`);
+		const antes = olhar((x) => {
+			voltarParaAUm(x);
+			return conteudo(x);
+		});
+		ok(antes.every((l) => l.length > 0), 'com contas, histórico e logins de antes', antes.map((l) => l.length));
+
+		// Uma atualização que para no meio não deixa nada pela metade nem troca o arquivo
+		olhar((x) => x.exec('CREATE TABLE incidentes (x)'));
+		const guardados = estragados().length;
+		ok(!b.abrirBanco() && /incidentes/.test(b.problemaDoBanco()), 'se a atualização falha, o banco não abre e diz por quê', b.problemaDoBanco());
+		igual([olhar(versaoDe), olhar(tabelas), estragados().length], [1, [...ANTIGAS, 'incidentes'].sort(), guardados], 'nada fica pela metade, e o arquivo não é trocado');
+		igual(olhar(conteudo), antes, 'com tudo no lugar');
+		olhar((x) => x.exec('DROP TABLE incidentes'));
+
+		ok(b.abrirBanco() && b.um('PRAGMA user_version').user_version === mod('auth/banco')._VERSAO_ATUAL, 'a atualização acontece ao abrir');
+		b.fecharBanco();
+		igual([olhar(conteudo), olhar((x) => tabelas(x).filter((n) => !ANTIGAS.includes(n)))], [antes, novas], 'nenhuma linha de antes muda, e as tabelas novas aparecem');
+		b.abrirBanco();
+		const mig = mod('auth/migracao/dados');
+		const { aceita, recusada, revogada, semResposta } = mig.contarAutorizacoes(g.id);
+		igual([aceita, recusada, revogada, semResposta === contas.contagem(g.id).ativa], [0, 0, 0, true], 'quem já era verificado aparece sem resposta: ninguém é dado como autorizado');
+
+		// A cópia do dia ainda é da versão antiga quando o arquivo estraga
+		b.fecharBanco();
+		for (const n of nomes()) if (n.startsWith('auth-')) fs.rmSync(path.join(copias, n));
+		fs.copyFileSync(arquivo, path.join(copias, 'auth-2020-02-01.db'));
+		olhar(voltarParaAUm, path.join(copias, 'auth-2020-02-01.db'));
+		fs.writeFileSync(arquivo, 'estragado');
+		ok(b.abrirBanco() && b.bancoRecuperado().de === 'auth-2020-02-01.db' && mig.contarAutorizacoes(g.id).semResposta === semResposta, 'uma cópia da versão antiga também serve, e é atualizada', b.problemaDoBanco());
+		b.fecharBanco();
+		igual(olhar(conteudo), antes, 'com as mesmas linhas');
+		b.abrirBanco();
+		b.rodar("DELETE FROM sessoes WHERE id = 'de-antes'");
+		b.rodar('DELETE FROM contas WHERE pessoa = ?', pessoa(61).id);
+	}
+
 	// ---------- As limpezas ----------
 	{
 		const guardaId = pessoa(50).id, sumirId = pessoa(51).id;

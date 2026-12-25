@@ -9,6 +9,7 @@ import { nomeDeTeste } from './correio';
 import {
 	NAO_CHEGOU,
 	contarAutorizacoes,
+	contarBanidas,
 	contarPessoas,
 	listarAutorizacoes,
 	listarIncidentes,
@@ -17,6 +18,7 @@ import {
 	migracaoAberta,
 	migracaoDe,
 	ultimaMigracao,
+	type ComoFoiBanida,
 	type FiltroDeAutorizacao,
 	type Migracao,
 	type PessoaNaLista,
@@ -32,7 +34,7 @@ const quando = (em: number, como = 'R') => `<t:${segundos(em)}:${como}>`;
 
 // ---------- As pessoas ----------
 
-type Lista = 'autorizou' | 'recusou' | 'revogou' | 'sem_resposta' | 'chegou' | 'convidado' | 'fila' | 'sem_entrega' | 'desistiu';
+type Lista = 'autorizou' | 'recusou' | 'revogou' | 'sem_resposta' | 'banida' | 'chegou' | 'convidado' | 'fila' | 'sem_entrega' | 'saiu';
 type UmaLista = { nome: string; emoji: NomeIcone; vazio: string } & ({ filtro: FiltroDeAutorizacao } | { situacoes: readonly SituacaoDaPessoa[] });
 /** As primeiras são das autorizações; as outras, de uma migração. */
 const LISTAS: Record<Lista, UmaLista> = {
@@ -40,11 +42,18 @@ const LISTAS: Record<Lista, UmaLista> = {
 	recusou: { nome: 'Não autorizaram', emoji: 'proibido', filtro: 'recusada', vazio: 'Ninguém respondeu que não.' },
 	revogou: { nome: 'Revogaram a autorização', emoji: 'sem_link', filtro: 'revogada', vazio: 'Ninguém mudou de ideia.' },
 	sem_resposta: { nome: 'Ainda não responderam', emoji: 'info', filtro: 'semResposta', vazio: 'Todas as contas verificadas já responderam.' },
+	banida: { nome: 'Banidas do principal', emoji: 'martelo', filtro: 'banida', vazio: 'Ninguém que autorizou foi banido do servidor principal.' },
 	chegou: { nome: 'Já migraram', emoji: 'entrada', situacoes: ['entrou', 'ja_estava'], vazio: 'Ninguém entrou no servidor reserva ainda.' },
 	convidado: { nome: 'Com o convite na mão', emoji: 'email', situacoes: ['notificada'], vazio: 'Ninguém está com um convite que ainda não usou.' },
 	fila: { nome: 'Na fila', emoji: 'ampulheta', situacoes: ['pendente', 'enviando'], vazio: 'A fila está vazia.' },
 	sem_entrega: { nome: 'Sem entrega', emoji: 'aviso', situacoes: NAO_CHEGOU, vazio: 'Nenhuma falha de entrega.' },
-	desistiu: { nome: 'Revogaram durante a migração', emoji: 'sem_link', situacoes: ['revogou'], vazio: 'Ninguém revogou durante esta migração.' },
+	saiu: { nome: 'Saíram da migração', emoji: 'sem_link', situacoes: ['revogou', 'banida'], vazio: 'Ninguém revogou nem foi banido durante esta migração.' },
+};
+const COMO_FOI_BANIDA: Record<ComoFoiBanida, string> = {
+	banida: 'fica sem o convite',
+	mantida: 'fica sem o convite: a equipe decidiu',
+	em_massa: 'junto com muita gente: recebe o convite até a equipe decidir',
+	liberada: 'recebe o convite: a equipe liberou',
 };
 export const lerLista = (v: string | undefined): Lista => (v && Object.hasOwn(LISTAS, v) ? (v as Lista) : 'autorizou');
 
@@ -70,7 +79,7 @@ function paginaDa(o: Quem, qual: Lista, pagina: number, m: Migracao | null): Pag
 	const l = LISTAS[qual];
 	if ('filtro' in l) {
 		const r = listarAutorizacoes(o.principal, l.filtro, pagina, POR_PAGINA);
-		return { ...r, linhas: r.itens.map((p) => `${icone(l.emoji)} ${nomeNaLista(p)}${p.em === null ? '' : ` · ${quando(p.em, 'f')}`}`) };
+		return { ...r, linhas: r.itens.map((p) => `${icone(l.emoji)} ${nomeNaLista(p)}${p.em === null ? '' : ` · ${quando(p.em, 'f')}`}${p.como ? `\n-# ${maiuscula(COMO_FOI_BANIDA[p.como])}` : ''}`) };
 	}
 	if (!m) return { linhas: [], total: 0, pagina: 0, paginas: 1 };
 	const r = listarPessoas(m.id, l.situacoes, pagina, POR_PAGINA);
@@ -97,12 +106,12 @@ function paginaDa(o: Quem, qual: Lista, pagina: number, m: Migracao | null): Pag
 }
 
 /** `id`: a migração de onde a pessoa veio ('0' = pelo painel: a de agora, ou a última). */
-export function telaPessoas(o: Quem, qual: Lista, pagina: number, id: string): Painel {
+export function telaPessoas(o: Quem, qual: Lista, pagina: number, id: string, aviso?: string): Painel {
 	const escolhida = migracaoDaqui(o, id);
 	const m = escolhida ?? deAgora(o);
 	const de = escolhida ? String(escolhida.id) : '0';
 	// Numa simulação, as listas de autorização seriam de pessoas de verdade: não misturo
-	const quais = (Object.keys(LISTAS) as Lista[]).filter((x) => ('filtro' in LISTAS[x] ? !escolhida?.cenario : !!m && (x !== 'desistiu' || !!escolhida)));
+	const quais = (Object.keys(LISTAS) as Lista[]).filter((x) => ('filtro' in LISTAS[x] ? !escolhida?.cenario : !!m && (x !== 'saiu' || !!escolhida)));
 	const atual = quais.includes(qual) ? qual : quais[0];
 	const r = paginaDa(o, atual, pagina, m);
 	const a = contarAutorizacoes(o.principal);
@@ -112,9 +121,10 @@ export function telaPessoas(o: Quem, qual: Lista, pagina: number, id: string): P
 		return 'filtro' in l ? a[l.filtro] : l.situacoes.reduce((s, k) => s + (n?.[k] ?? 0), 0);
 	};
 	const l = LISTAS[atual];
+	const banidas = atual === 'banida' ? contarBanidas(o.principal) : { sem: 0, com: 0 };
 	return painel(
 		container([
-			texto([`## ${icone('usuarios')} Pessoas${escolhida ? ` · ${tituloDa(escolhida)}` : ''}`, `-# ${l.nome}: ${r.total.toLocaleString('pt-BR')}${r.paginas > 1 ? ` · página ${r.pagina + 1} de ${r.paginas}` : ''}${'filtro' in l ? ` · ${plural(a.elegiveis, 'conta verificada', 'contas verificadas')} no total` : m && !escolhida ? ` · ${tituloDa(m)}` : ''}`].join('\n')),
+			texto([`## ${icone('usuarios')} Pessoas${escolhida ? ` · ${tituloDa(escolhida)}` : ''}`, `-# ${l.nome}: ${r.total.toLocaleString('pt-BR')}${r.paginas > 1 ? ` · página ${r.pagina + 1} de ${r.paginas}` : ''}${'filtro' in l ? ` · ${plural(a.elegiveis, 'conta verificada', 'contas verificadas')} no total` : m && !escolhida ? ` · ${tituloDa(m)}` : ''}`, ...(aviso ? [aviso] : [])].join('\n')),
 			separador(),
 			texto(r.linhas.length ? caber(r.linhas, 3000).join('\n') : l.vazio),
 			separador(),
@@ -124,12 +134,21 @@ export function telaPessoas(o: Quem, qual: Lista, pagina: number, id: string): P
 				botao(ir(ID_MIG.pessoas, o, atual, r.pagina + 1, de), 'Próxima', { emoji: icone('seta_direita'), desativado: r.pagina >= r.paginas - 1 }),
 				botao(ir(ID_MIG.exportar, o, atual, de), 'Exportar', { emoji: icone('arquivo'), desativado: !r.total }),
 			),
+			...(banidas.sem || banidas.com
+				? [
+						linha(
+							...(banidas.sem ? [botao(ir(ID_MIG.banidas, o, 'liberar'), 'Liberar o convite', { emoji: icone('cadeado_aberto'), desativado: o.nivel < 2 })] : []),
+							...(banidas.com ? [botao(ir(ID_MIG.banidas, o, 'manter'), 'Deixar sem convite', { estilo: ButtonStyle.Danger, emoji: icone('martelo'), desativado: o.nivel < 2 })] : []),
+						),
+						texto('-# Vale para todas desta lista. Para uma pessoa só, tire o banimento dela no servidor principal.'),
+					]
+				: []),
 		]),
 		linha(voltarPara(escolhida ? ir(ID_MIG.relatorio, o, escolhida.id) : ir(ID_MIG.inicio, o))),
 	);
 }
 
-const RESPOSTAS: Record<FiltroDeAutorizacao, string> = { aceita: 'Autorizou', recusada: 'Não autorizou', revogada: 'Revogou', semResposta: 'Ainda não respondeu' };
+const RESPOSTAS: Record<FiltroDeAutorizacao, string> = { aceita: 'Autorizou', recusada: 'Não autorizou', revogada: 'Revogou', semResposta: 'Ainda não respondeu', banida: 'Autorizou, e foi banida do servidor principal' };
 function planilhaDasAutorizacoes(guildId: string, filtro: FiltroDeAutorizacao): Planilha {
 	const { itens } = listarAutorizacoes(guildId, filtro, 0, 100_000);
 	return planilha(

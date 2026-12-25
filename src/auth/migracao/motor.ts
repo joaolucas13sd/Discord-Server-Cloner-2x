@@ -15,6 +15,7 @@ import {
 	criarMigracao,
 	esquecerConvite,
 	estaAutorizada,
+	estaBanida,
 	faltaMandar,
 	faltamChegar,
 	incluirPessoa,
@@ -36,6 +37,7 @@ import {
 	type Cenario,
 	type Migracao,
 	type PessoaDaMigracao,
+	type SituacaoDaPessoa,
 } from './dados';
 
 /**
@@ -57,7 +59,7 @@ const correioDe = (client: Client<true>, m: Migracao): Correio => (m.cenario ? c
 export const numeros = (m: Migracao): string => {
 	const n = contarPessoas(m.id);
 	const total = Object.values(n).reduce((a, b) => a + b, 0);
-	return `${plural(total, 'pessoa', 'pessoas')} · ${n.entrou + n.ja_estava} no servidor reserva · ${n.notificada} com o convite na mão · ${n.pendente + n.enviando} na fila · ${n.dm_fechada + n.sem_servidor + n.falhou} sem entrega · ${n.revogou} revogaram`;
+	return `${plural(total, 'pessoa', 'pessoas')} · ${n.entrou + n.ja_estava} no servidor reserva · ${n.notificada} com o convite na mão · ${n.pendente + n.enviando} na fila · ${n.dm_fechada + n.sem_servidor + n.falhou} sem entrega · ${n.revogou} revogaram${n.banida ? ` · ${plural(n.banida, 'banida', 'banidas')} do principal` : ''}`;
 };
 const nomeDe = (m: Migracao) => (m.cenario ? `simulação ${m.id}` : `migração ${m.id}`);
 function contar(client: Client<true>, m: Migracao, o: string, por: string | null, certo = true, detalhe: string | null = null) {
@@ -126,6 +128,7 @@ export function repetirAsFalhas(client: Client<true>, id: number, por: string): 
 // ---------- Uma pessoa ----------
 
 const NA_FILA = ['pendente', 'enviando'] as const;
+const BANIDA = { situacao: 'banida', motivo: 'foi banida do servidor principal' } as const;
 
 /** Não deu: guarda o motivo e decide se tento de novo, se espero ou se paro tudo. */
 function falhou(client: Client<true>, m: Migracao, p: PessoaDaMigracao, f: Falha): void {
@@ -159,7 +162,7 @@ async function atender(client: Client<true>, m: Migracao, correio: Correio, p: P
 	const retomada = p.situacao === 'enviando';
 	const semAutorizacao = () => {
 		if (correio.autorizada(pessoa)) return false;
-		if (passarPessoa(m.id, pessoa, NA_FILA, { situacao: 'revogou', motivo: 'a autorização não vale mais' })) soltarConvites(m.id, pessoa);
+		if (passarPessoa(m.id, pessoa, NA_FILA, estaBanida(m.guild, pessoa) ? BANIDA : { situacao: 'revogou', motivo: 'a autorização não vale mais' })) soltarConvites(m.id, pessoa);
 		return true;
 	};
 	if (semAutorizacao()) return false;
@@ -312,20 +315,24 @@ export function aoChegar(client: Client<true>, reserva: string, pessoa: string):
 	for (const principal of principaisDe(reserva)) if (estaAutorizada(principal, pessoa)) levarContas(principal, reserva, pessoa);
 }
 
-/** Autorizou no meio de uma migração: entra na fila. */
+/** A autorização dela passou a valer no meio de uma migração: entra na fila. */
 export function aoAutorizar(principal: string, pessoa: string): void {
 	const m = migracaoAberta(principal);
-	if (!m || incluirPessoa(m.id, pessoa)) return;
-	passarPessoa(m.id, pessoa, ['revogou'], { situacao: 'pendente', tentativas: 0, tentar_em: 0, motivo: null });
+	if (!m || !estaAutorizada(principal, pessoa) || incluirPessoa(m.id, pessoa)) return;
+	passarPessoa(m.id, pessoa, SEM_VEZ, { situacao: 'pendente', tentativas: 0, tentar_em: 0, motivo: null });
 }
-/** Revogou: sai da fila, e o convite dela deixa de valer. */
-export function aoRevogar(client: Client<true>, principal: string, pessoa: string): void {
+/** Quem saiu da fila sem ter chegado. */
+const SEM_VEZ: readonly SituacaoDaPessoa[] = ['revogou', 'banida'];
+/** Sai da fila, e o convite dela deixa de valer. */
+function tirarDaFila(client: Client<true>, principal: string, pessoa: string, como: { situacao: SituacaoDaPessoa; motivo: string }): void {
 	const m = migracaoAberta(principal) ?? ultimaMigracao(principal);
-	if (!m || !passarPessoa(m.id, pessoa, A_CAMINHO, { situacao: 'revogou', motivo: 'a pessoa revogou a autorização' })) return;
-	if (soltarConvites(m.id, pessoa)) void apagarConvites(client).catch(() => {});
+	if (m && passarPessoa(m.id, pessoa, A_CAMINHO, como) && soltarConvites(m.id, pessoa)) void apagarConvites(client).catch(() => {});
 }
+export const aoRevogar = (client: Client<true>, principal: string, pessoa: string): void => tirarDaFila(client, principal, pessoa, { situacao: 'revogou', motivo: 'a pessoa revogou a autorização' });
+/** Foi banida do principal. */
+export const aoPerderOConvite = (client: Client<true>, principal: string, pessoa: string): void => tirarDaFila(client, principal, pessoa, BANIDA);
 
-export type Pedido = { convite: Convite; reserva: string } | { recusa: 'sem_migracao' | 'pausada' | 'ja_esta' | 'enviando' | 'espere' | 'falhou' };
+export type Pedido = { convite: Convite; reserva: string } | { recusa: 'sem_migracao' | 'banida' | 'pausada' | 'ja_esta' | 'enviando' | 'espere' | 'falhou' };
 const pediu = new Map<string, number>();
 
 /**
@@ -335,7 +342,8 @@ const pediu = new Map<string, number>();
 export const conviteParaQuemPediu = (client: Client<true>, principal: string, pessoa: string): Promise<Pedido> =>
 	comTrava(`migracao:${principal}:${pessoa}`, async (): Promise<Pedido> => {
 		const m = migracaoAberta(principal) ?? ultimaMigracao(principal);
-		if (!m || m.situacao === 'cancelada' || !estaAutorizada(principal, pessoa)) return { recusa: 'sem_migracao' };
+		if (!m || m.situacao === 'cancelada') return { recusa: 'sem_migracao' };
+		if (!estaAutorizada(principal, pessoa)) return { recusa: estaBanida(principal, pessoa) ? 'banida' : 'sem_migracao' };
 		if (m.situacao === 'pausada') return { recusa: 'pausada' };
 		const correio = correioDe(client, m);
 		const p = pessoaDa(m.id, pessoa);
@@ -362,7 +370,7 @@ export const conviteParaQuemPediu = (client: Client<true>, principal: string, pe
 		incluirPessoa(m.id, pessoa);
 		soltarConvites(m.id, pessoa);
 		// Quem saiu do servidor reserva e pediu para voltar também recebe outro
-		passarPessoa(m.id, pessoa, [...A_CAMINHO, 'entrou', 'ja_estava', 'revogou'], { situacao: 'notificada', convite: r.codigo, convite_ate: r.ate, notificada_em: Date.now(), motivo: null });
+		passarPessoa(m.id, pessoa, [...A_CAMINHO, ...SEM_VEZ, 'entrou', 'ja_estava'], { situacao: 'notificada', convite: r.codigo, convite_ate: r.ate, notificada_em: Date.now(), motivo: null });
 		registrar(client, principal, 'convite', { pessoa, detalhe: 'a própria pessoa pediu o convite do servidor reserva' });
 		return { convite: r, reserva: nomeDoReserva(client, m.reserva) };
 	});

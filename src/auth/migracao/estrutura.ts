@@ -14,6 +14,7 @@ import { explicarErro } from '../../util/validacao';
 import { estaLigado } from '../dados';
 import { paineisNoAr } from '../paineis';
 import { responsaveisDe } from './acesso';
+import { conferirBanidas } from './banidos';
 import { canalDoConvite } from './comum';
 import { criarConvite, falhaDoConvite } from './correio';
 import { lerReserva, mudarReserva, type Migracao } from './dados';
@@ -148,6 +149,10 @@ export async function conferirReserva(client: Client<true>, principal: string, {
 		if (estaLigado(principal)) itens.push(!estaLigado(reserva.id) ? { nivel: 'aviso', titulo: 'Verificação', detalhe: 'está desligada lá: quem chegar não ganha o cargo de verificado' } : paineisNoAr(reserva).length ? { nivel: 'ok', titulo: 'Verificação', detalhe: 'ligada, com painel no canal' } : { nivel: 'aviso', titulo: 'Verificação', detalhe: 'ligada, mas sem painel em nenhum canal' });
 		const falta = (['ManageRoles', 'ManageChannels'] as const).filter((p) => !reserva.members.me?.permissions.has(p));
 		if (falta.length) itens.push({ nivel: 'aviso', titulo: 'As minhas permissões', detalhe: `falta ${falta.map((p) => (p === 'ManageRoles' ? 'Gerenciar cargos' : 'Gerenciar canais')).join(' e ')}: não consigo dar cargos nem completar o servidor` });
+	}
+	if (c.servidorId) {
+		const { certo, detalhe } = await conferirBanidas(client, principal, aFundo);
+		itens.push({ nivel: certo ? 'ok' : 'aviso', titulo: 'Banidos do principal', detalhe });
 	}
 	const r: Conferencia = { itens, graves: itens.filter((x) => x.nivel === 'grave').length, avisos: itens.filter((x) => x.nivel === 'aviso').length, base };
 	if (aFundo) mudarReserva(principal, (x) => (x.conferido = { em: Date.now(), graves: r.graves, avisos: r.avisos, restrito }));

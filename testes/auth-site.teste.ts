@@ -127,8 +127,8 @@ const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(
 
 	// ---------- A página de contingência ----------
 	const pagina = async () => lerPagina((await visita(`${WORKER}/auth/contingencia`)).html);
-	igual((await pagina()).titulo, 'Está tudo funcionando', 'sem emergência, a página só explica');
-	igual([(await visita(`${WORKER}/auth/entrar`)).status, lerPagina((await visita(`${WORKER}/auth/entrar`)).html).titulo], [200, 'Está tudo funcionando'], 'e não começa login nenhum');
+	igual((await pagina()).titulo, 'Nenhuma mudança de servidor agora', 'sem emergência, a página só explica');
+	igual([(await visita(`${WORKER}/auth/entrar`)).status, lerPagina((await visita(`${WORKER}/auth/entrar`)).html).titulo], [200, 'Nenhuma mudança de servidor agora'], 'e não começa login nenhum');
 	igual((await bot('/v1/bot/auth/pagina', { nome: 'Loja', contingencia: { client_id: 'abc', titulo: 'x' } })).status, 400, 'aplicativo torto é recusado');
 	igual((await bot('/v1/bot/auth/pagina', { nome: 'Loja', contingencia: { client_id: portal.clientId } })).status, 400, 'sem título é recusado');
 	igual((await bot('/v1/bot/auth/pagina', { nome: 'Rei <dos> Nitros', retorno: null, contingencia: { client_id: portal.clientId, titulo: 'Servidor fora do ar', texto: 'Entre no reserva.' } })).status, 200, 'o bot liga a página');
@@ -167,7 +167,7 @@ const visita = (url: string) => new Navegador({ id: '1', username: 'x' }).abrir(
 	await bot('/v1/bot/auth/pagina', { nome: 'Loja', retorno: 'https://entrar.loja.example/auth/retorno', contingencia: { client_id: portal.clientId, titulo: 't', texto: 'x' } });
 	igual(new URL((await visita('https://entrar.loja.example/auth/entrar')).headers.get('Location')!).searchParams.get('redirect_uri'), 'https://entrar.loja.example/auth/retorno', 'e nele o Discord devolve para o mesmo lugar');
 	await bot('/v1/bot/auth/pagina', { nome: 'Loja', contingencia: null });
-	igual((await pagina()).titulo, 'Está tudo funcionando', 'o bot desliga a página');
+	igual((await pagina()).titulo, 'Nenhuma mudança de servidor agora', 'o bot desliga a página');
 
 	// ---------- Limites, falhas e limpeza ----------
 	igual((await pedirAoWorker(RETORNO, { method: 'POST' })).status, 405, 'só GET');

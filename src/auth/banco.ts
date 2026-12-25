@@ -107,7 +107,7 @@ const VERSOES: readonly string[] = [
 	CREATE TABLE migracao_pessoas (
 		migracao INTEGER NOT NULL REFERENCES migracoes (id) ON DELETE CASCADE,
 		pessoa TEXT NOT NULL,
-		situacao TEXT NOT NULL CHECK (situacao IN ('pendente', 'enviando', 'notificada', 'dm_fechada', 'sem_servidor', 'falhou', 'entrou', 'ja_estava', 'revogou')),
+		situacao TEXT NOT NULL CHECK (situacao IN ('pendente', 'enviando', 'notificada', 'dm_fechada', 'sem_servidor', 'falhou', 'entrou', 'ja_estava', 'revogou', 'banida')),
 		tentativas INTEGER NOT NULL DEFAULT 0,
 		tentar_em INTEGER NOT NULL DEFAULT 0,
 		convite TEXT,
@@ -126,6 +126,14 @@ const VERSOES: readonly string[] = [
 		codigo TEXT NOT NULL PRIMARY KEY,
 		reserva TEXT NOT NULL,
 		ate INTEGER NOT NULL
+	) STRICT, WITHOUT ROWID;
+
+	CREATE TABLE banidos (
+		guild TEXT NOT NULL,
+		pessoa TEXT NOT NULL,
+		como TEXT NOT NULL CHECK (como IN ('banida', 'mantida', 'em_massa', 'liberada')),
+		em INTEGER,
+		PRIMARY KEY (guild, pessoa)
 	) STRICT, WITHOUT ROWID;
 
 	CREATE TABLE incidentes (

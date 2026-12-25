@@ -1,6 +1,6 @@
 import { semAcentos } from '../util/busca';
 import { rodar, todos, transacao, um, type Valor } from './banco';
-import { apagarDaMigracao } from './migracao/dados';
+import { SEM_CONVITE, apagarDaMigracao } from './migracao/dados';
 
 /** Quem se verificou, em cada servidor: uma linha por pessoa e servidor, garantida pelo banco. */
 
@@ -133,12 +133,12 @@ export const apagarDadosDaPessoa = (guildId: string, pessoa: string): boolean =>
 
 /**
  * Quem já se verificou no servidor principal vale também no reserva (só essa pessoa, ou todas). Uma conta que já existe
- * lá não muda, e a que a pessoa desvinculou não vai.
+ * lá não muda; a que a pessoa desvinculou e a de quem foi banido do principal não vão.
  */
 export const levarContas = (de: string, para: string, pessoa: string | null = null): number =>
 	rodar(
 		`INSERT INTO contas (guild, pessoa, nome, apelido, busca, situacao, primeira, ultima, vale_ate, vezes, pendente)
-		SELECT ?1, pessoa, nome, apelido, busca, situacao, primeira, ultima, vale_ate, vezes, ?2 FROM contas WHERE guild = ?3 AND situacao != 'desvinculada' AND (?4 IS NULL OR pessoa = ?4)
+		SELECT ?1, pessoa, nome, apelido, busca, situacao, primeira, ultima, vale_ate, vezes, ?2 FROM contas c WHERE guild = ?3 AND situacao != 'desvinculada' AND NOT ${SEM_CONVITE} AND (?4 IS NULL OR pessoa = ?4)
 		ON CONFLICT DO NOTHING`,
 		para,
 		CARGOS_A_CAMINHO,

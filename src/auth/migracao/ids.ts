@@ -31,6 +31,8 @@ export const ID_MIG = {
 	/** mig:pessoas:<principal>:<lista>:<página>:<migração>, e o menu que troca de lista: mig:lista:<principal>:<migração> (0 = a de agora) */
 	pessoas: 'mig:pessoas',
 	lista: 'mig:lista',
+	/** Quem autorizou e foi banido do principal: mig:banidas:<principal>:<liberar, liberarsim ou manter> */
+	banidas: 'mig:banidas',
 	/** mig:exportar:<principal>:<lista>:<migração> */
 	exportar: 'mig:exportar',
 	/** mig:relatorio:<principal>:<migração> (nada = a última) */

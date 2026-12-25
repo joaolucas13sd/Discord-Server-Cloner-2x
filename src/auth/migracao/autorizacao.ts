@@ -11,7 +11,7 @@ import { estaLigado } from '../dados';
 import { ID_AUTDM, ID_VERIF } from '../ids';
 import { paginaDeContingencia } from '../site';
 import { nomeDoPrincipal, principalNoAr, registrar } from './comum';
-import { autorizacaoDe, estaAutorizada, guardarResposta, incidenteAberto, lerReserva, migracaoAberta, migracaoDe, type Autorizacao, type Resposta } from './dados';
+import { autorizacaoDe, estaAutorizada, estaBanida, guardarResposta, incidenteAberto, lerReserva, migracaoAberta, migracaoDe, type Autorizacao, type Resposta } from './dados';
 import { comprovante, linkDoConvite, respostaDoConvite } from './mensagens';
 import { aoAutorizar, aoRevogar, conviteParaQuemPediu, type Pedido } from './motor';
 
@@ -72,7 +72,7 @@ export const botaoDaAutorizacao = () => botao(ID_VERIF.reserva, 'Servidor reserv
 /** Para a equipe, na ficha da pessoa. */
 export function autorizacaoParaAEquipe(guildId: string, pessoa: string): string {
 	const a = autorizacaoDe(guildId, pessoa);
-	const como = a?.origem === 'pagina' ? ', na página de contingência' : '';
+	const como = `${a?.origem === 'pagina' ? ', na página de contingência' : ''}${estaBanida(guildId, pessoa) ? ', mas foi banida do servidor e fica sem o convite' : ''}`;
 	return `${icone('escudo')} **Convite do servidor reserva** · ${!a ? 'ainda não respondeu' : a.resposta === 'aceita' ? `autorizou em <t:${segundos(a.aceita_em ?? a.em)}:f>${como}` : a.resposta === 'revogada' ? `revogou em <t:${segundos(a.em)}:f>${a.por ? ` (por <@${a.por}>)` : ''}` : `não autorizou, em <t:${segundos(a.em)}:f>`}`;
 }
 
@@ -155,6 +155,8 @@ export function explicarPedido(client: Client, principal: string, r: Pedido): st
 	switch (r.recusa) {
 		case 'ja_esta':
 			return bom('Você já está no servidor reserva.');
+		case 'banida':
+			return ruim(`esta conta foi banida de **${escrito(nomeDoPrincipal(client, principal), 80)}**, e por isso não recebe o convite do servidor reserva. Se foi engano, fale com a loja pelo site`);
 		case 'enviando':
 			return `${icone('ampulheta')} O seu convite já está a caminho: espere alguns segundos.`;
 		case 'espere':
@@ -187,7 +189,7 @@ export async function tratarDm(i: ButtonInteraction): Promise<void> {
 	switch (acao) {
 		case ID_AUTDM.novo:
 		case ID_AUTDM.preciso: {
-			if (!estaAutorizada(principal, pessoa)) return void (await responder(ruim('você revogou esta autorização, e por isso não mando mais o convite. Se mudou de ideia, autorize de novo em /verificar, no servidor')));
+			if (!estaAutorizada(principal, pessoa) && !estaBanida(principal, pessoa)) return void (await responder(ruim('você revogou esta autorização, e por isso não mando mais o convite. Se mudou de ideia, autorize de novo em /verificar, no servidor')));
 			const r = await conviteParaQuemPediu(client, principal, pessoa);
 			await responder(explicarPedido(client, principal, r), ...('convite' in r ? [linha(botaoLink('Entrar no servidor', linkDoConvite(r.convite.codigo), icone('entrada')))] : []));
 			break;

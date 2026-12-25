@@ -8,7 +8,7 @@ import { conferirIdentidade, explicarLogin, type Desfecho } from '../sessoes';
 import { atualizarPagina, problemaFixoDoWorker, type PaginaDoSite, type Retorno } from '../site';
 import { explicarPedido, responderAutorizacao } from './autorizacao';
 import { nomeDoPrincipal } from './comum';
-import { lerReserva, principais } from './dados';
+import { estaBanida, lerReserva, principais, semReserva } from './dados';
 import { linkDoConvite } from './mensagens';
 import { continuaChegando, conviteParaQuemPediu } from './motor';
 
@@ -50,7 +50,8 @@ export async function publicarPagina(client: Client<true>, nome: string): Promis
 /** Abre e fecha a página conforme a migração. Só fala com o site quando algo muda. */
 export async function sincronizarPagina(client: Client<true>, agora = Date.now()): Promise<void> {
 	const configurados = principais();
-	if (!conexaoDoSite() || problemaFixoDoWorker() || (!configurados.length && mandada === null) || agora < depoisDe) return;
+	// Quem nunca escolheu um servidor reserva nunca abriu a página: não há o que fechar
+	if (!conexaoDoSite() || problemaFixoDoWorker() || (mandada === null && !configurados.length && !semReserva().length) || agora < depoisDe) return;
 	const conteudo = conteudoDaPagina(client);
 	if (JSON.stringify(conteudo) === mandada) return;
 	try {
@@ -68,7 +69,7 @@ export async function entrarPelaPagina(client: Client<true>, r: Retorno): Promis
 	if ('erro' in r.dados) return nao(r.dados.erro === 'negado' ? 'Você cancelou' : 'O Discord não confirmou o login', 'Nada mudou na sua conta, e nenhum convite foi criado.');
 	const cred = credenciais(client.user.id);
 	const abertos = atendidos(client);
-	if (!cred || !abertos.length) return nao('Não há mudança de servidor agora', 'O servidor principal está funcionando, ou a equipe ainda não começou a mudança.');
+	if (!cred || !abertos.length) return nao('Nenhuma mudança de servidor agora', 'O servidor principal está funcionando, ou a equipe ainda não começou a mudança (ou fez uma pausa). Se o servidor sumiu, tente de novo mais tarde.');
 	let quem;
 	try {
 		quem = await conferirIdentidade(cred, r.dados.codigo, r.dados.verificador ?? null);
@@ -77,10 +78,12 @@ export async function entrarPelaPagina(client: Client<true>, r: Retorno): Promis
 		const { titulo, paraAPessoa } = explicarLogin(e);
 		return nao(titulo, `Não consegui confirmar a sua conta: ${paraAPessoa}. Volte à página e tente de novo.`);
 	}
-	const principal = abertos.find((id) => {
+	const dela = abertos.filter((id) => {
 		const conta = contaDe(id, quem.id);
 		return !!conta && conta.situacao !== 'desvinculada';
 	});
+	const principal = dela.find((id) => !estaBanida(id, quem.id));
+	if (!principal && dela.length) return nao('Esta conta não recebe o convite', explicarPedido(client, dela[0], { recusa: 'banida' }));
 	if (!principal) return nao('Esta conta não estava verificada', `A conta ${quem.nome} não tinha a verificação do servidor principal, e por isso não posso criar um convite para ela aqui. Se você usa outra conta, entre com ela. Se não, fale com a loja pelo site.`);
 	responderAutorizacao(client, principal, quem.id, true, { origem: 'pagina' });
 	const pedido = await conviteParaQuemPediu(client, principal, quem.id);

@@ -34,6 +34,7 @@ import { ID_AUTH } from '../ids';
 import { atualizarPaineis } from '../paineis';
 import { paginaDeContingencia, problemaFixoDoWorker } from '../site';
 import { donoDe, nivelDe, responsaveisDe, type Nivel } from './acesso';
+import { decidirBanidas } from './banidos';
 import { avisarResponsaveis, canalDoConvite, ir, mostrar, nomeDoPrincipal, nomeDoReserva, principalNoAr, registrar, type Clique, type Quem } from './comum';
 import {
 	ESPERAS,
@@ -41,6 +42,8 @@ import {
 	RITMOS,
 	avisoPadrao,
 	contarAutorizacoes,
+	contarBanidas,
+	esquecerBanidas,
 	incidenteAberto,
 	lerReserva,
 	migracaoAberta,
@@ -115,7 +118,7 @@ function andamento(m: Migracao, ritmo: number): string {
 	return [
 		`### ${icone('raid')} ${tituloDa(m)} · ${situacaoDa(m)}`,
 		n.taxa === null ? 'Ninguém para contar.' : barra(n.taxa),
-		`${icone('entrada')} **${n.entradas}** no servidor reserva · ${icone('email')} **${n.comConvite}** com o convite na mão · ${icone('ampulheta')} **${n.naFila}** na fila · ${icone('aviso')} **${n.semEntrega}** sem entrega${n.revogadas ? ` · ${icone('sem_link')} **${n.revogadas}** revogaram` : ''}`,
+		`${icone('entrada')} **${n.entradas}** no servidor reserva · ${icone('email')} **${n.comConvite}** com o convite na mão · ${icone('ampulheta')} **${n.naFila}** na fila · ${icone('aviso')} **${n.semEntrega}** sem entrega${n.revogadas ? ` · ${icone('sem_link')} **${n.revogadas}** revogaram` : ''}${n.banidas ? ` · ${icone('martelo')} **${n.banidas}** ${n.banidas === 1 ? 'banida' : 'banidas'} do principal` : ''}`,
 		...(m.espera ? [`${icone(m.situacao === 'pausada' ? 'aviso' : 'ampulheta')} ${m.situacao === 'pausada' ? 'Parei sozinho' : `Esperando até ${quando(m.proxima, 't')}`}: ${escrito(m.espera, 300)}`] : []),
 		...(m.situacao === 'andando' && !m.espera && n.naFila ? [`-# A fila termina em cerca de ${quantoTempo(n.naFila * ritmo * 1000)}. Depois disso, espero as pessoas entrarem até o último convite vencer.`] : []),
 	].join('\n');
@@ -394,8 +397,9 @@ const telaDeixar = (o: Quem): Painel => {
 async function deixar(o: Quem): Promise<string> {
 	if (migracaoAberta(o.principal)) return ruim('há uma migração aberta: encerre ou cancele antes');
 	const nome = nomeDoReserva(o.client, lerReserva(o.principal).servidorId);
-	mudar(o, `deixou de usar o servidor reserva ${nome}`, (c) => ((c.servidorId = null), (c.canalId = null), (c.conferido = null), (c.pedir = false)));
+	mudar(o, `deixou de usar o servidor reserva ${nome}`, (c) => ((c.servidorId = null), (c.canalId = null), (c.conferido = null), (c.banidosEm = null), (c.pedir = false)));
 	pararDeVigiar(o.principal);
+	esquecerBanidas(o.principal);
 	await avisarResponsaveis(o.client, o.principal, 'Sem servidor reserva', [`<@${o.pessoa}> tirou **${escrito(nome, 80)}** da migração de emergência de **${escrito(nomeDoPrincipal(o.client, o.principal), 80)}**.`], COR_ATENCAO);
 	await atualizarNosCanais(o);
 	return bom('Pronto. Este servidor não é mais o reserva.');
@@ -583,6 +587,7 @@ const PRECISA: Record<AcaoDaMigracao, Exclude<Nivel, 0>> = {
 	[ID_MIG.deixarSim]: 3,
 	[ID_MIG.pessoas]: 1,
 	[ID_MIG.lista]: 1,
+	[ID_MIG.banidas]: 2,
 	[ID_MIG.exportar]: 1,
 	[ID_MIG.relatorio]: 1,
 	[ID_MIG.historico]: 1,
@@ -745,6 +750,31 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 			return mostrar(i, telaPessoas(o, lerLista(a), Number(b) || 0, c));
 		case ID_MIG.lista:
 			return mostrar(i, telaPessoas(o, lerLista(escolha ?? undefined), 0, a));
+		case ID_MIG.banidas: {
+			const { sem, com } = contarBanidas(o.principal);
+			const daLista = (aviso?: string) => mostrar(i, telaPessoas(o, 'banida', 0, '', aviso));
+			if (a === 'liberar' && sem)
+				return mostrar(
+					i,
+					painelConfirmar({
+						titulo: 'Liberar o convite de quem foi banido?',
+						linhas: [
+							`${plural(sem, 'pessoa banida do servidor principal passa', 'pessoas banidas do servidor principal passam')} a receber o convite do servidor reserva${migracaoAberta(o.principal) ? ', **e entram agora na fila da migração**' : ', se uma migração começar'}.`,
+							'Use quando foi um invasor que baniu. O banimento continua valendo no servidor principal.',
+						],
+						sim: { id: ir(ID_MIG.banidas, o, 'liberarsim'), rotulo: 'Sim, liberar', emoji: icone('cadeado_aberto'), estilo: ButtonStyle.Success },
+						nao: { id: ir(ID_MIG.pessoas, o, 'banida', 0, 0) },
+						emoji: icone('cadeado_aberto'),
+						emojiVoltar: icone('voltar'),
+						cor: COR_ATENCAO,
+					}),
+				);
+			const liberar = a === 'liberarsim';
+			if (!(liberar ? sem : a === 'manter' && com)) return daLista();
+			decidirBanidas(o.client, o.principal, liberar);
+			registrar(o.client, o.principal, 'admin', { por: o.pessoa, detalhe: liberar ? `liberou o convite de ${plural(sem, 'pessoa banida', 'pessoas banidas')} do servidor principal` : `deixou sem convite ${plural(com, 'pessoa banida', 'pessoas banidas')} do servidor principal` });
+			return daLista(bom(liberar ? `Liberei: ${plural(sem, 'pessoa volta', 'pessoas voltam')} a receber o convite.` : `Pronto: ${plural(com, 'pessoa fica', 'pessoas ficam')} sem o convite, e o que já tinha saído deixa de valer.`));
+		}
 		case ID_MIG.exportar:
 			return exportar(i, o, a, b);
 		case ID_MIG.relatorio:

@@ -21,7 +21,8 @@ export interface Numeros {
 	semEntrega: number;
 	pendencias: number;
 	revogadas: number;
-	/** De quem não revogou, quantos por cento chegaram (null = não sobrou ninguém). */
+	banidas: number;
+	/** De quem ainda podia entrar, quantos por cento chegaram (null = não sobrou ninguém). */
 	taxa: number | null;
 }
 export function numerosDe(m: Pick<Migracao, 'id' | 'elegiveis'>): Numeros {
@@ -29,8 +30,8 @@ export function numerosDe(m: Pick<Migracao, 'id' | 'elegiveis'>): Numeros {
 	const autorizados = Object.values(n).reduce((a, b) => a + b, 0);
 	const entradas = n.entrou + n.ja_estava;
 	const [naFila, comConvite, semEntrega] = [n.pendente + n.enviando, n.notificada, n.dm_fechada + n.sem_servidor + n.falhou];
-	const contam = autorizados - n.revogou;
-	return { elegiveis: Math.max(m.elegiveis, autorizados), autorizados, notificacoes: contarNotificadas(m.id), entradas, jaEstavam: n.ja_estava, naFila, comConvite, semEntrega, pendencias: naFila + comConvite + semEntrega, revogadas: n.revogou, taxa: contam ? Math.floor((entradas / contam) * 100) : null };
+	const contam = autorizados - n.revogou - n.banida;
+	return { elegiveis: Math.max(m.elegiveis, autorizados), autorizados, notificacoes: contarNotificadas(m.id), entradas, jaEstavam: n.ja_estava, naFila, comConvite, semEntrega, pendencias: naFila + comConvite + semEntrega, revogadas: n.revogou, banidas: n.banida, taxa: contam ? Math.floor((entradas / contam) * 100) : null };
 }
 
 const BARRA = 16;
@@ -55,6 +56,7 @@ export function linhasDoRelatorio(m: Migracao, nomes: { principal: string; reser
 		`${icone('entrada')} **Entradas confirmadas** · ${n.entradas}${n.jaEstavam ? ` (${n.jaEstavam} já ${n.jaEstavam === 1 ? 'estava' : 'estavam'} lá)` : ''}`,
 		`${icone('ampulheta')} **Pendências** · ${n.pendencias}${n.pendencias ? ` (${[n.naFila && `${n.naFila} na fila`, n.comConvite && `${n.comConvite} com o convite na mão`, n.semEntrega && `${n.semEntrega} sem entrega`].filter(Boolean).join(' · ')})` : ''}`,
 		`${icone('sem_link')} **Autorizações revogadas** · ${n.revogadas}`,
+		...(n.banidas ? [`${icone('martelo')} **Banidas do servidor principal** · ${n.banidas}: não recebem o convite`] : []),
 		`${icone('grafico')} **Conclusão** · ${n.taxa === null ? 'ninguém para contar' : barra(n.taxa)}`,
 		...(motivos.length ? ['', '### Por que não chegou', ...motivos.map((x) => `• ${escrito(x.motivo, 160)}: ${x.n}`)] : []),
 	];
@@ -70,6 +72,7 @@ export const NOMES_DA_SITUACAO: Record<SituacaoDaPessoa, string> = {
 	entrou: 'Entrou',
 	ja_estava: 'Já estava lá',
 	revogou: 'Revogou a autorização',
+	banida: 'Banida do servidor principal',
 };
 export const TODAS = Object.keys(NOMES_DA_SITUACAO) as SituacaoDaPessoa[];
 

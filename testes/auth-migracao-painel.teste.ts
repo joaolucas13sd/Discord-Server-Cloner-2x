@@ -19,7 +19,7 @@ const limpar = () => {
 /** De quem cada ação precisa: 1 acompanha, 2 comanda, 3 o dono. Escrito à mão, para uma mudança no código aparecer aqui. */
 const NIVEL: Record<string, number> = {
 	inicio: 1, abrir: 1, simular: 1, simularSim: 1, reserva: 1, conferir: 1, pessoas: 1, lista: 1, exportar: 1, relatorio: 1, historico: 1, ver: 1, mensagem: 1, ajustes: 1,
-	comecar: 2, confirmar: 2, confirmarSalvar: 2, pausar: 2, retomar: 2, cancelar: 2, cancelarSim: 2, encerrar: 2, encerrarSim: 2, repetir: 2, canal: 2, preparar: 2, prepararSim: 2, mensagemEditar: 2, mensagemSalvar: 2, mensagemPadrao: 2, pedir: 2, pagina: 2, ritmo: 2, nota: 2, notaSalvar: 2,
+	comecar: 2, confirmar: 2, confirmarSalvar: 2, pausar: 2, retomar: 2, cancelar: 2, cancelarSim: 2, encerrar: 2, encerrarSim: 2, repetir: 2, banidas: 2, canal: 2, preparar: 2, prepararSim: 2, mensagemEditar: 2, mensagemSalvar: 2, mensagemPadrao: 2, pedir: 2, pagina: 2, ritmo: 2, nota: 2, notaSalvar: 2,
 	escolher: 3, escolherSim: 3, deixar: 3, deixarSim: 3, sozinho: 3, responsaveis: 3,
 };
 

@@ -8,6 +8,7 @@ export const m = {
 	motor: mod('auth/migracao/motor'),
 	estrutura: mod('auth/migracao/estrutura'),
 	vigia: mod('auth/migracao/vigia'),
+	banidos: mod('auth/migracao/banidos'),
 	pagina: mod('auth/migracao/pagina'),
 	acesso: mod('auth/migracao/acesso'),
 	relatorio: mod('auth/migracao/relatorio'),
@@ -38,6 +39,10 @@ export const discord = {
 	dmFechada: new Set<string>(),
 	/** O Discord inteiro com problema: nenhuma pergunta sobre um servidor é respondida. */
 	mudo: false,
+	/** Antes de o Discord devolver uma página da lista de banidos (`depois`: a partir de qual ID). */
+	falharBanidos: undefined as ((depois: string) => Error | undefined | void) | undefined,
+	/** Quantas páginas da lista de banidos o bot pediu. */
+	paginasDeBanidos: 0,
 };
 export interface ConviteFalso {
 	codigo: string;
@@ -123,6 +128,39 @@ export const convitesDe = (pessoa: any): string[] =>
 	);
 export const ultimaDm = (pessoa: any): string => textos(caixa(pessoa).at(-1)?.p);
 
+// ---------- Os banimentos ----------
+const banidos = new Map<string, Set<string>>();
+/** Quem está banido do servidor. */
+export const banidosDe = (s: any): Set<string> => {
+	if (!banidos.has(s.id)) banidos.set(s.id, new Set());
+	return banidos.get(s.id)!;
+};
+/** Bane, como o Discord: a pessoa sai do servidor. `aviso`: o bot estava ligado para ver. */
+export async function banir(s: any, pessoa: any, { aviso = true } = {}) {
+	const id = pessoa.id ?? pessoa;
+	banidosDe(s).add(id);
+	s.members.cache.delete(id);
+	if (aviso) await m.banidos.aoBanir(client, s.id, id);
+}
+export async function desbanir(s: any, pessoa: any, { aviso = true } = {}) {
+	const id = pessoa.id ?? pessoa;
+	banidosDe(s).delete(id);
+	if (aviso) await m.banidos.aoDesbanir(s.id, id);
+}
+/** A resposta do Discord: em ordem de ID, até `limit` por página, depois de `after`. */
+function paginaDeBanidos(s: any, query: URLSearchParams) {
+	const [limite, depois] = [Number(query.get('limit') ?? 1000), BigInt(query.get('after') ?? 0)];
+	discord.paginasDeBanidos++;
+	const erro = discord.falharBanidos?.(String(depois));
+	if (erro) throw erro;
+	if (limite < 1 || limite > 1000) throw erroDoDiscord(50035, 400);
+	const ids = [...banidosDe(s)].map(BigInt).filter((id) => id > depois);
+	return ids
+		.sort((a, b) => (a < b ? -1 : 1))
+		.slice(0, limite)
+		.map((id) => ({ reason: 'motivo que o bot não guarda', user: { id: String(id), username: 'nome que o bot não guarda' } }));
+}
+
 // ---------- As quedas ----------
 /** 'fora' = o Discord marca o servidor como indisponível; 'removido' = ele não existe mais para o bot. */
 export function derrubar(s: any, como: 'fora' | 'removido') {
@@ -139,14 +177,14 @@ export function levantar(s: any) {
 export async function montarMigracao({ reserva = true } = {}) {
 	await montar();
 	const doPortal = client.rest.get;
-	client.rest.get = async (rota: string) => {
-		const id = /^\/guilds\/(\d+)$/.exec(rota)?.[1];
+	client.rest.get = async (rota: string, { query } = {} as any) => {
+		const [, id, banimentos] = /^\/guilds\/(\d+)(\/bans)?$/.exec(rota) ?? [];
 		if (!id) return doPortal(rota);
 		if (discord.mudo) throw erroDoDiscord(0, 503);
 		const s = client.guilds.cache.get(id);
 		if (!s) throw erroDoDiscord(10004, 404);
 		if (!s.available) throw erroDoDiscord(0, 503);
-		return { id };
+		return banimentos ? paginaDeBanidos(s, query) : { id };
 	};
 	client.isReady = () => true;
 	client.ws = { ping: 42, shards: new Collection([[0, { status: Status.Ready }]]) };

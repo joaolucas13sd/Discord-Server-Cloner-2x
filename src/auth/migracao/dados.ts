@@ -41,6 +41,8 @@ export interface ConfigDaReserva {
 	visto: { nome: string; donoId: string; desde: number; antes: string | null } | null;
 	/** A última conferência da estrutura do reserva. `restrito`: o Discord aceitou um convite que só uma pessoa usa. */
 	conferido: { em: number; graves: number; avisos: number; restrito: boolean } | null;
+	/** Quando li a lista de banidos do principal inteira pela última vez. */
+	banidosEm: number | null;
 }
 export const avisoPadrao = (): TextoDoAviso => ({
 	titulo: '{servidor}: estamos em outro endereço',
@@ -59,6 +61,7 @@ const padrao = (): ConfigDaReserva => ({
 	pagina: true,
 	visto: null,
 	conferido: null,
+	banidosEm: null,
 });
 export const lerReserva = (guildId: string): ConfigDaReserva => lerModulo(guildId, MODULO_RESERVA, padrao);
 export const mudarReserva = (guildId: string, f: (c: ConfigDaReserva) => void): ConfigDaReserva => mudarModulo(guildId, MODULO_RESERVA, padrao, f);
@@ -73,7 +76,11 @@ export const principaisDe = (reservaId: string): string[] => principais().filter
 export const estaPedindo = (guildId: string): boolean => ver(guildId)?.pedir === true;
 
 const DIA = 24 * 60 * 60_000;
-export const LIGADA = "situacao != 'desvinculada'";
+/** A conta `c` foi banida do servidor principal, e isso vale: sem convite, nem pela fila, nem pedindo. */
+export const SEM_CONVITE = "EXISTS (SELECT 1 FROM banidos b WHERE b.guild = c.guild AND b.pessoa = c.pessoa AND b.como IN ('banida', 'mantida'))";
+const LIGADA = "c.situacao != 'desvinculada'";
+/** Quem pode receber o convite, se autorizar. */
+const PODE = `${LIGADA} AND NOT ${SEM_CONVITE}`;
 
 // ---------- As autorizações ----------
 
@@ -115,35 +122,42 @@ export function guardarResposta(guildId: string, pessoa: string, sim: boolean, {
 	});
 }
 
-/** Uma autorização só vale com as duas coisas: a pessoa aceitou, e a conta dela continua vinculada. */
+/** Uma autorização só vale com as três coisas: a pessoa aceitou, a conta dela continua vinculada, e ela não foi banida do principal. */
 export const estaAutorizada = (guildId: string, pessoa: string): boolean =>
-	!!um(`SELECT 1 AS sim FROM autorizacoes a JOIN contas c USING (guild, pessoa) WHERE a.guild = ? AND a.pessoa = ? AND a.resposta = 'aceita' AND c.${LIGADA}`, guildId, pessoa);
+	!!um(`SELECT 1 AS sim FROM autorizacoes a JOIN contas c USING (guild, pessoa) WHERE a.guild = ? AND a.pessoa = ? AND a.resposta = 'aceita' AND ${PODE}`, guildId, pessoa);
 export const autorizadas = (guildId: string): string[] =>
-	todos<{ pessoa: string }>(`SELECT a.pessoa FROM autorizacoes a JOIN contas c USING (guild, pessoa) WHERE a.guild = ? AND a.resposta = 'aceita' AND c.${LIGADA} ORDER BY a.aceita_em, a.pessoa`, guildId).map((x) => x.pessoa);
+	todos<{ pessoa: string }>(`SELECT a.pessoa FROM autorizacoes a JOIN contas c USING (guild, pessoa) WHERE a.guild = ? AND a.resposta = 'aceita' AND ${PODE} ORDER BY a.aceita_em, a.pessoa`, guildId).map((x) => x.pessoa);
 
 export interface Autorizacoes {
-	/** Contas vinculadas ao servidor: só elas podem autorizar. */
+	/** Contas vinculadas ao servidor: só elas podem autorizar. Sem quem foi banido. */
 	elegiveis: number;
 	aceita: number;
 	recusada: number;
 	revogada: number;
 	semResposta: number;
+	/** Quem autorizou e foi banido do principal, recebendo o convite ou não. */
+	banida: number;
 }
 export function contarAutorizacoes(guildId: string): Autorizacoes {
-	const r = { elegiveis: 0, aceita: 0, recusada: 0, revogada: 0, semResposta: 0 };
-	for (const x of todos<{ resposta: Resposta | null; n: number }>(`SELECT a.resposta, COUNT(*) AS n FROM contas c LEFT JOIN autorizacoes a USING (guild, pessoa) WHERE c.guild = ? AND c.${LIGADA} GROUP BY a.resposta`, guildId)) {
+	const r = { elegiveis: 0, aceita: 0, recusada: 0, revogada: 0, semResposta: 0, banida: 0 };
+	for (const x of todos<{ resposta: Resposta | null; n: number }>(`SELECT a.resposta, COUNT(*) AS n FROM contas c LEFT JOIN autorizacoes a USING (guild, pessoa) WHERE c.guild = ? AND ${PODE} GROUP BY a.resposta`, guildId)) {
 		r.elegiveis += x.n;
 		r[x.resposta ?? 'semResposta'] = x.n;
 	}
+	r.banida = um<{ n: number }>(`SELECT COUNT(*) AS n ${BANIDAS}`, guildId)!.n;
 	return r;
 }
 
-export type FiltroDeAutorizacao = Resposta | 'semResposta';
+/** Quem autorizou e foi banido do servidor principal. */
+const BANIDAS = `FROM banidos b JOIN autorizacoes a USING (guild, pessoa) JOIN contas c USING (guild, pessoa) WHERE b.guild = ? AND a.resposta = 'aceita' AND ${LIGADA}`;
+export type FiltroDeAutorizacao = Resposta | 'semResposta' | 'banida';
 export interface PessoaNaLista {
 	pessoa: string;
 	nome: string | null;
 	apelido: string | null;
 	em: number | null;
+	/** Só na lista das banidas. */
+	como?: ComoFoiBanida;
 }
 interface Pagina<T> {
 	itens: T[];
@@ -159,8 +173,45 @@ function emPaginas<T>(colunas: string, resto: string, v: Valor[], ordem: string,
 }
 export const listarAutorizacoes = (guildId: string, filtro: FiltroDeAutorizacao, pagina = 0, porPagina = 10): Pagina<PessoaNaLista> =>
 	filtro === 'semResposta'
-		? emPaginas('c.pessoa, c.nome, c.apelido, NULL AS em', `FROM contas c LEFT JOIN autorizacoes a USING (guild, pessoa) WHERE c.guild = ? AND c.${LIGADA} AND a.pessoa IS NULL`, [guildId], 'c.ultima DESC, c.pessoa', pagina, porPagina)
-		: emPaginas('c.pessoa, c.nome, c.apelido, a.em', `FROM autorizacoes a JOIN contas c USING (guild, pessoa) WHERE a.guild = ? AND a.resposta = ? AND c.${LIGADA}`, [guildId, filtro], 'a.em DESC, a.pessoa', pagina, porPagina);
+		? emPaginas('c.pessoa, c.nome, c.apelido, NULL AS em', `FROM contas c LEFT JOIN autorizacoes a USING (guild, pessoa) WHERE c.guild = ? AND ${PODE} AND a.pessoa IS NULL`, [guildId], 'c.ultima DESC, c.pessoa', pagina, porPagina)
+		: filtro === 'banida'
+			? emPaginas('c.pessoa, c.nome, c.apelido, b.em, b.como', BANIDAS, [guildId], 'b.em DESC, b.pessoa', pagina, porPagina)
+			: emPaginas('c.pessoa, c.nome, c.apelido, a.em', `FROM autorizacoes a JOIN contas c USING (guild, pessoa) WHERE a.guild = ? AND a.resposta = ? AND ${PODE}`, [guildId, filtro], 'a.em DESC, a.pessoa', pagina, porPagina);
+
+// ---------- Quem foi banido do servidor principal ----------
+
+/**
+ * Sem convite: 'banida' e 'mantida' (a equipe decidiu). Com convite: 'em_massa' (muita gente banida de uma vez) e
+ * 'liberada' (a equipe decidiu). Guardo só o ID, e só de quem tem conta. `em`: quando vi (null = já estava banida quando
+ * comecei a acompanhar).
+ */
+export type ComoFoiBanida = 'banida' | 'mantida' | 'em_massa' | 'liberada';
+export const estaBanida = (guildId: string, pessoa: string): boolean => !!um("SELECT 1 AS sim FROM banidos WHERE guild = ? AND pessoa = ? AND como IN ('banida', 'mantida')", guildId, pessoa);
+export const anotarBanida = (guildId: string, pessoa: string, como: ComoFoiBanida, em: number | null): boolean =>
+	rodar('INSERT INTO banidos (guild, pessoa, como, em) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM contas WHERE guild = ?1 AND pessoa = ?2) ON CONFLICT DO NOTHING', guildId, pessoa, como, em) > 0;
+export const esquecerBanida = (guildId: string, pessoa: string): boolean => rodar('DELETE FROM banidos WHERE guild = ? AND pessoa = ?', guildId, pessoa) > 0;
+export const esquecerBanidas = (guildId: string) => rodar('DELETE FROM banidos WHERE guild = ?', guildId);
+/** Deixa como na lista do Discord. Quem foi banido depois de `inicio`, enquanto eu lia, fica. */
+export const acertarBanidas = (guildId: string, banidos: ReadonlySet<string>, em: number | null, inicio: number): { novas: string[]; livres: string[] } =>
+	transacao(() => {
+		const antes = new Map(todos<{ pessoa: string; em: number | null }>('SELECT pessoa, em FROM banidos WHERE guild = ?', guildId).map((x) => [x.pessoa, x.em ?? 0]));
+		return {
+			novas: [...banidos].filter((id) => !antes.has(id) && anotarBanida(guildId, id, 'banida', em)),
+			livres: [...antes].filter(([id, desde]) => !banidos.has(id) && desde < inicio && esquecerBanida(guildId, id)).map(([id]) => id),
+		};
+	});
+/** Das que autorizaram, quantas foram banidas desde então sem a equipe ter decidido, e quantas dessas já vi como em massa. */
+export const banidasDesde = (guildId: string, desde: number): { n: number; avisadas: number } =>
+	um<{ n: number; avisadas: number }>(`SELECT COUNT(*) AS n, COALESCE(SUM(b.como = 'em_massa'), 0) AS avisadas ${BANIDAS} AND b.em >= ? AND b.como IN ('banida', 'em_massa')`, guildId, desde)!;
+/** Troca de situação e devolve quem trocou. */
+export const passarBanidas = (guildId: string, de: readonly ComoFoiBanida[], para: ComoFoiBanida, desde = 0): string[] =>
+	todos<{ pessoa: string }>(`UPDATE banidos SET como = ? WHERE guild = ? AND como IN (${de.map(() => '?').join(', ')}) AND COALESCE(em, 0) >= ? RETURNING pessoa`, para, guildId, ...de, desde).map((x) => x.pessoa);
+/** Das que autorizaram: quantas não recebem, quantas recebem mesmo assim e, destas, quantas a equipe ainda não decidiu. */
+export const contarBanidas = (guildId: string): { sem: number; com: number; emMassa: number } =>
+	um<{ sem: number; com: number; emMassa: number }>(
+		`SELECT COALESCE(SUM(b.como IN ('banida', 'mantida')), 0) AS sem, COALESCE(SUM(b.como IN ('em_massa', 'liberada')), 0) AS com, COALESCE(SUM(b.como = 'em_massa'), 0) AS emMassa ${BANIDAS}`,
+		guildId,
+	)!;
 
 // ---------- As migrações ----------
 
@@ -188,7 +239,7 @@ export interface Migracao {
 	/** Falhas do Discord seguidas. */
 	seguidas: number;
 }
-export type SituacaoDaPessoa = 'pendente' | 'enviando' | 'notificada' | 'dm_fechada' | 'sem_servidor' | 'falhou' | 'entrou' | 'ja_estava' | 'revogou';
+export type SituacaoDaPessoa = 'pendente' | 'enviando' | 'notificada' | 'dm_fechada' | 'sem_servidor' | 'falhou' | 'entrou' | 'ja_estava' | 'revogou' | 'banida';
 export interface PessoaDaMigracao {
 	migracao: number;
 	pessoa: string;
@@ -279,7 +330,7 @@ export const paraConferir = (migracao: number, antesDe: number, limite: number):
 export const repetirFalhas = (migracao: number, agora = Date.now()): number => rodar(`UPDATE migracao_pessoas SET situacao = 'pendente', tentativas = 0, tentar_em = 0, motivo = NULL, em = ? WHERE migracao = ? AND situacao IN (${lista(NAO_CHEGOU)})`, agora, migracao);
 
 export const contarPessoas = (migracao: number): Record<SituacaoDaPessoa, number> => {
-	const r: Record<SituacaoDaPessoa, number> = { pendente: 0, enviando: 0, notificada: 0, dm_fechada: 0, sem_servidor: 0, falhou: 0, entrou: 0, ja_estava: 0, revogou: 0 };
+	const r: Record<SituacaoDaPessoa, number> = { pendente: 0, enviando: 0, notificada: 0, dm_fechada: 0, sem_servidor: 0, falhou: 0, entrou: 0, ja_estava: 0, revogou: 0, banida: 0 };
 	for (const x of todos<{ situacao: SituacaoDaPessoa; n: number }>('SELECT situacao, COUNT(*) AS n FROM migracao_pessoas WHERE migracao = ? GROUP BY situacao', migracao)) r[x.situacao] = x.n;
 	return r;
 };
@@ -331,10 +382,12 @@ export const listarIncidentes = (guildId: string, limite = 5): Incidente[] => to
 export const limparMigracoes = (agora = Date.now()): number =>
 	rodar(`DELETE FROM migracoes WHERE NOT (${ABERTA}) AND fim < CASE WHEN cenario IS NULL THEN ? ELSE ? END`, agora - 365 * DIA, agora - 30 * DIA) +
 	rodar('DELETE FROM incidentes WHERE fim < ?', agora - 365 * DIA) +
-	rodar('DELETE FROM autorizacoes WHERE NOT EXISTS (SELECT 1 FROM contas c WHERE c.guild = autorizacoes.guild AND c.pessoa = autorizacoes.pessoa)');
+	rodar('DELETE FROM autorizacoes WHERE NOT EXISTS (SELECT 1 FROM contas c WHERE c.guild = autorizacoes.guild AND c.pessoa = autorizacoes.pessoa)') +
+	rodar('DELETE FROM banidos WHERE NOT EXISTS (SELECT 1 FROM contas c WHERE c.guild = banidos.guild AND c.pessoa = banidos.pessoa)');
 
 /** Apaga o que a migração sabe da pessoa neste servidor (o convite que ainda vale fica só como um código para eu apagar no Discord). */
 export function apagarDaMigracao(guildId: string, pessoa: string): number {
 	for (const { migracao } of todos<{ migracao: number }>('SELECT migracao FROM migracao_pessoas WHERE pessoa = ? AND migracao IN (SELECT id FROM migracoes WHERE guild = ?)', pessoa, guildId)) soltarConvites(migracao, pessoa);
+	esquecerBanida(guildId, pessoa);
 	return rodar('DELETE FROM autorizacoes WHERE guild = ? AND pessoa = ?', guildId, pessoa) + rodar('DELETE FROM migracao_pessoas WHERE pessoa = ? AND migracao IN (SELECT id FROM migracoes WHERE guild = ?)', pessoa, guildId);
 }

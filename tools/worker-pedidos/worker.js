@@ -430,7 +430,11 @@ const RECADOS = {
 	desligado: { tipo: 'aviso', titulo: 'O login ainda não está ligado', texto: 'A loja ainda está preparando esta página.' },
 	falhou: { tipo: 'erro', titulo: 'Algo deu errado aqui', texto: `Espere um minuto. ${VOLTE}` },
 	esperando: { tipo: 'esperando', titulo: 'Conferindo com o Discord…', texto: 'Leva só alguns segundos. Não feche esta página.' },
-	normal: { tipo: 'certo', titulo: 'Está tudo funcionando', texto: 'Esta página só é usada quando o nosso servidor do Discord sai do ar. Se isso acontecer, é por aqui que você entra no servidor reserva.' },
+	normal: {
+		tipo: 'aviso',
+		titulo: 'Nenhuma mudança de servidor agora',
+		texto: 'Esta página abre quando a loja precisa levar os clientes para o servidor reserva do Discord.\n\nO servidor sumiu ou saiu do ar? Volte aqui daqui a pouco: o botão para receber o seu convite aparece quando a equipe começar a mudança.',
+	},
 };
 
 async function rotaDoAuth(request, env, url, rota) {

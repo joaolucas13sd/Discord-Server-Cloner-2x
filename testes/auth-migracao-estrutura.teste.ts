@@ -14,7 +14,7 @@ const cargoDe = (nome: string, s: any = r): any => [...s.roles.cache.values()].f
 /** Tudo o que um servidor tem, para saber se algo mudou (menos os registros, e quando foi a última conferência). */
 const foto = (s: any) => {
 	const d = armazenamento().dadosDoServidor(s.id);
-	if (d.modulos.auth_reserva) d.modulos.auth_reserva.conferido = null;
+	if (d.modulos.auth_reserva) Object.assign(d.modulos.auth_reserva, { conferido: null, banidosEm: null });
 	return JSON.stringify([[...s.roles.cache.values()].map((x: any) => [x.id, x.name, x.position, String(x.permissions.bitfield), x.color]), [...s.channels.cache.values()].map((c: any) => [c.id, c.name, c.topic, c.parentId, c.rawPosition, permissoesDe(c), c.name === 'logs-bot' ? 0 : c.mensagens.length]), d]);
 };
 const conferirAgora = (op?: any) => m.estrutura.conferirReserva(client, g.id, op);
@@ -64,7 +64,7 @@ conferir('a estrutura do servidor reserva', async () => {
 	{
 		const antes = foto(r);
 		const x = await conferirAgora();
-		igual(Object.fromEntries(x.itens.map((k: any) => [k.titulo, k.nivel])), { Convites: 'ok', Categorias: 'grave', Canais: 'grave', Cargos: 'grave', Permissões: 'aviso', 'Mensagens da loja': 'aviso', Atendimento: 'grave', 'Quem comanda': 'ok', Registros: 'aviso', Verificação: 'aviso' }, 'cada parte da estrutura tem a sua situação');
+		igual(Object.fromEntries(x.itens.map((k: any) => [k.titulo, k.nivel])), { Convites: 'ok', Categorias: 'grave', Canais: 'grave', Cargos: 'grave', Permissões: 'aviso', 'Mensagens da loja': 'aviso', Atendimento: 'grave', 'Quem comanda': 'ok', Registros: 'aviso', Verificação: 'aviso', 'Banidos do principal': 'ok' }, 'cada parte da estrutura tem a sua situação');
 		igual([x.graves, x.avisos, x.base], [4, 4, 'agora'], 'com a conta do que impede e do que só avisa');
 		const canaisDoItem = x.itens.find((k: any) => k.titulo === 'Canais').detalhe;
 		ok(/faltam 6 de 8/.test(canaisDoItem) && !/ticket-0001/.test(canaisDoItem), 'o canal de um ticket aberto não conta como estrutura', canaisDoItem);

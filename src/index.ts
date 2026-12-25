@@ -18,6 +18,7 @@ import {
 import { salvarPendencias } from './armazenamento';
 import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
 import { aoMensagemFeedback } from './automacoes/feedbacks';
+import { aoBanir, aoDesbanir } from './auth/migracao/banidos';
 import { rodadaDaVigia } from './auth/migracao/vigia';
 import { aoMudarServidor } from './backup/monitor';
 import { aoEntrarNoServidor } from './backup/painel';
@@ -248,6 +249,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	// Servidor novo: se for o de um servidor que caiu (com backup), eu restauro tudo sozinho
 	ouvir(client, Events.GuildCreate, 'ao restaurar o backup', aoEntrarNoServidor);
 	// Um servidor caiu, voltou ou me tiraram dele: se é um que tem reserva, a migração de emergência confere na hora
+	ouvir(client, Events.GuildBanAdd, 'ao anotar um banimento', (b) => aoBanir(b.client, b.guild.id, b.user.id));
+	ouvir(client, Events.GuildBanRemove, 'ao anotar um desbanimento', (b) => aoDesbanir(b.guild.id, b.user.id));
 	for (const e of [Events.GuildUnavailable, Events.GuildAvailable, Events.GuildDelete] as const) ouvir(client, e, 'ao conferir o servidor principal', (g) => rodadaDaVigia(g.client));
 	ouvir(client, Events.GuildMemberAdd, 'com quem entrou', aoEntrar);
 	ouvir(client, Events.GuildMemberUpdate, 'ao atualizar o membro', aoAtualizar);
