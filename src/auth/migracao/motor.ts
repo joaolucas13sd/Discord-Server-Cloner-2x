@@ -214,8 +214,16 @@ async function andar(client: Client<true>, id: number): Promise<void> {
 	if (!p) return acabou(client, m, correio);
 	const falta = correio.problema();
 	if (falta) return falta.tipo === 'parar' ? pausarSozinho(client, m, falta.motivo) : esperar(client, m, esperaDaTentativa(m.seguidas + 1), falta.motivo);
+	let abriConversa = false;
+	try {
+		abriConversa = await atender(client, m, correio, p);
+	} catch (e) {
+		// Um erro meu com uma pessoa não pode prender a fila inteira nela
+		console.error(`Auth: erro com uma pessoa da migração ${id}:`, explicarErro(e));
+		falhou(client, m, p, { tipo: 'recusada', motivo: 'tive um erro interno ao preparar este convite' });
+	}
 	// O Discord bloqueia quem abre muitas conversas de uma vez. Sem conversa nenhuma, a próxima pessoa vem logo
-	if ((await atender(client, m, correio, p)) && !m.cenario) passarMigracao(id, ['andando'], { proxima: Math.max(migracaoDe(id)!.proxima, Date.now() + lerReserva(m.guild).ritmo * 1000) });
+	if (abriConversa && !m.cenario) passarMigracao(id, ['andando'], { proxima: Math.max(migracaoDe(id)!.proxima, Date.now() + lerReserva(m.guild).ritmo * 1000) });
 }
 
 /** Ninguém mais para avisar: espero as pessoas entrarem, até o último convite vencer. */
