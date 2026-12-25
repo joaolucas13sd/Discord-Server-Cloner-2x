@@ -24,14 +24,21 @@ export const servidoresComPresentes = () => servidoresComModulo(MODULO_PRESENTES
 export interface Presente {
 	tipo: 'criado' | 'resgatado';
 	id: string;
+	/** O curto, para a equipe ler: "RDN-Z85J4DUL". */
+	codigo: string | null;
 	produto: string;
+	/** null só em presente antigo. */
 	link: string | null;
 	/** Quando foi criado ou resgatado. */
 	em: number;
-	/** Em centavos. */
-	valor: number | null;
-	criadoPor: string | null;
-	cliente: { nome: string | null; email: string | null; discord: string | null };
+	valor: { centavos: number; moeda: string } | null;
+	/** Os nomes escritos no cartão. */
+	de: string | null;
+	para: string | null;
+	criador: { nome: string | null; discord: string | null };
+	pedido: string | null;
+	/** Quem abriu. Sem `identificado`, o nome é só o do cartão. */
+	cliente: { identificado: boolean; nome: string | null; email: string | null; discord: string | null } | null;
 }
 
 interface NaFila {

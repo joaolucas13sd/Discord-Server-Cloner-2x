@@ -1,116 +1,81 @@
 # Logs de presentes: o que o site manda para o bot
 
-O bot já segue este documento (`src/presentes/`). Funciona igual à [administração de streamings](streamings-site.md): a mesma conexão, a mesma assinatura e o mesmo `BOT_SEGREDO`. Não há segredo, bot nem servidor novo. Enquanto o site não tiver as rotas, elas respondem `404`: o bot mostra isso no painel e tenta de novo a cada 10 minutos.
+O formato é o que o site definiu, e o bot segue (`src/presentes/`). É a mesma conexão da [administração de streamings](streamings-site.md): mesmo endereço, mesma assinatura das rotas `/v1/bot/...` e mesmo `BOT_SEGREDO`, com uma busca por minuto.
 
 ## Rotas
 
-O bot busca a cada minuto. Todas com a assinatura de `/v1/bot/...`. Erros como nas outras rotas: `{ "erro": "...", "mensagem": "..." }`.
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `POST /v1/bot/presentes/eventos/pegar` | `{ "limite": 10 }` | `{ "eventos": [ ... ] }`, até 10, do mais antigo ao mais novo |
+| `POST /v1/bot/presentes/eventos/confirmar` | `{ "ids": ["gft_..."], "recusados": [{ "id": "gft_...", "motivo": "formato" }] }` | `{ "confirmados": 1, "recusados": 1 }` |
+| `GET /v1/bot/presentes/saude` | | `{ "pendentes": 0, "recusados": 0 }` |
 
-### `POST /v1/bot/presentes/eventos/pegar`
+- Buscar não tira da fila: o aviso volta até ser confirmado ou recusado.
+- O bot confirma depois de gravar no disco. Se o canal falhar, a mensagem espera no bot, cifrada.
+- `ids` e `recusados` vêm sempre, e um pode estar vazio.
+- Sem a rota, o site responde `404`: o bot mostra no painel e tenta de novo a cada 10 minutos.
 
-Pedido: `{ "limite": 10 }`. Resposta: até 10 avisos não confirmados, **do mais antigo para o mais novo**: `{ "eventos": [ ] }`. Pegar não tira da fila: o aviso volta até ser confirmado ou recusado.
-
-### `POST /v1/bot/presentes/eventos/confirmar`
-
-```json
-{
-  "ids": ["gft_a1b2"],
-  "recusados": [{ "id": "gft_c3d4", "motivo": "link_invalido" }]
-}
-```
-
-Resposta: `{ "confirmados": 1, "recusados": 1 }`. As duas listas vêm sempre, e uma pode estar vazia. Um `id` desconhecido ou já confirmado não é erro.
-
-- **`ids`**: o bot gravou no disco. O aviso sai da fila.
-- **`recusados`**: o bot não consegue usar o aviso como ele está. Tire da fila, guarde com o motivo e deixe à vista no site. Depois de corrigir, mande de novo com **outro `id`**.
-- **Nenhuma das duas**: o aviso continua na fila.
-
-| Motivo | O que está errado |
-|---|---|
-| `formato` | falta `presente`, ou `presente` ou `cliente` não é um objeto |
-| `tipo_invalido` | `tipo` não é `GIFT_CREATED` nem `GIFT_REDEEMED` |
-| `presente_invalido` | `presente.id` ou `presente.produto` vazio ou fora do formato |
-| `link_invalido` | o link não começa com `https://`, tem espaço, parênteses ou mais de 512 caracteres; ou falta na criação |
-| `data_invalida` | falta a data do evento, não é uma data ou está no futuro |
-| `valor_invalido` | `valor_centavos` não é um inteiro de 0 a 100000000 |
-| `discord_invalido` | `cliente.discord_id` não é `null` nem um ID de 17 a 20 números |
-
-### `GET /v1/bot/presentes/saude`
-
-Para o painel do bot: `{ "pendentes": 0, "recusados": 0 }`.
-
-## Os avisos
-
-### `GIFT_CREATED`
+## O aviso
 
 ```json
 {
-  "id": "gft_a1b2",
-  "versao": 1,
-  "tipo": "GIFT_CREATED",
-  "criado_em": "2026-12-25T13:00:00.000Z",
-  "presente": {
-    "id": "gift_K3x9",
-    "produto": "Nitro Gaming 1 mês",
-    "link": "https://…",
-    "valor_centavos": 1990,
-    "criado_por": "João",
-    "criado_em": "2026-12-25T13:00:00.000Z",
-    "resgatado_em": null
-  },
-  "cliente": null
-}
-```
-
-### `GIFT_REDEEMED`
-
-O mesmo formato, com `resgatado_em` e o cliente que resgatou:
-
-```json
-{
-  "id": "gft_c3d4",
+  "id": "gft_42dae0f28bd3406b87675cce40c750c6",
   "versao": 1,
   "tipo": "GIFT_REDEEMED",
-  "criado_em": "2026-12-25T14:10:00.000Z",
+  "criado_em": "2026-12-25T02:10:05.000Z",
   "presente": {
-    "id": "gift_K3x9",
-    "produto": "Nitro Gaming 1 mês",
+    "id": "prs_e0b640cb6c984b49b4dcf68ec4de02f8",
+    "codigo": "RDN-Z85J4DUL",
+    "produto": "Hades",
+    "produto_id": "prod_1794481478469657583542909282683",
+    "opcao_id": "var_abc123",
+    "valor_centavos": 2099,
+    "moeda": "BRL",
     "link": "https://…",
-    "valor_centavos": 1990,
-    "criado_por": "João",
-    "criado_em": "2026-12-25T13:00:00.000Z",
-    "resgatado_em": "2026-12-25T14:10:00.000Z"
+    "criado_em": "2026-12-25T01:16:38.000Z",
+    "de": "João",
+    "para": "Pedro"
   },
-  "cliente": {
-    "nome": "Maria",
-    "email": "cliente@exemplo.com",
-    "discord_id": "123456789012345678"
+  "criador": { "nome": "João da Silva", "discord_id": "123456789012345678" },
+  "pedido": { "id": "ord_K3x9" },
+  "resgate": {
+    "em": "2026-12-25T02:10:05.000Z",
+    "identificado": true,
+    "nome": "Pedro",
+    "email": "pedro@exemplo.com",
+    "discord_id": "223456789012345678"
   }
 }
 ```
 
-| Campo | Tipo | Pode ser `null`? | Observação |
-|---|---|---|---|
-| `id` | texto, até 60: letras, números, `_` e `-` | não | do aviso; o mesmo aviso repetido tem o mesmo `id` |
-| `tipo` | texto | não | `GIFT_CREATED` ou `GIFT_REDEEMED` |
-| `presente.id` | texto, até 60: letras, números, `_` e `-` | não | o mesmo na criação e no resgate. **Nunca** o código que resgata |
-| `presente.produto` | texto, até 200 | não | mais de um: escreva todos no mesmo texto |
-| `presente.link` | texto `https://…` | só no resgate | o link original, que o botão **ABRIR PRESENTE** abre |
-| `presente.valor_centavos` | inteiro | sim | R$ 19,90 = `1990` |
-| `presente.criado_por` | texto | sim | nome de quem criou |
-| `presente.criado_em` | data ISO em UTC | só no resgate | |
-| `presente.resgatado_em` | data ISO em UTC | só na criação | |
-| `cliente.nome`, `cliente.email` | texto | sim | |
-| `cliente.discord_id` | texto | sim | só o do vínculo por OAuth2, nunca um digitado |
+`GIFT_CREATED` tem o mesmo formato, com `resgate` em `null`.
 
-Nunca mande senha, CPF, telefone nem o produto entregue.
+| Campo | Como o bot usa |
+|---|---|
+| `tipo` | `GIFT_CREATED` ou `GIFT_REDEEMED`: uma mensagem para cada |
+| `presente.id` | obrigatório. No máximo uma mensagem de cada tipo por presente |
+| `presente.produto` | obrigatório |
+| `presente.link` | até 2.300 caracteres, mostrado inteiro. `null` = "o site não informou", sem botão |
+| `presente.valor_centavos`, `moeda` | sem valor, a linha não aparece; sem moeda, é real |
+| `presente.criado_em`, `resgate.em` | a data de cada mensagem, em Brasília. Obrigatória no tipo dela |
+| `presente.codigo`, `de`, `para`, `criador`, `pedido` | podem faltar: a linha não aparece |
+| `resgate.identificado` | `false`: o nome sai como "nome do cartão, não confirmado", e o bot ignora e-mail e Discord |
+| `versao`, `criado_em`, `produto_id`, `opcao_id` | não são usados |
 
-## Regras
+O botão **ABRIR PRESENTE** leva `&equipe=1`, para a equipe olhar sem marcar o presente como aberto. Se o link passar dos 512 caracteres que o Discord aceita num botão, ele responde com o link, só para quem clicou.
 
-- Crie o `GIFT_CREATED` só depois que o presente foi gravado, e o `GIFT_REDEEMED` só depois que o resgate deu certo. Uma tentativa com erro não gera aviso.
-- Crie o aviso junto com a mudança do presente (na mesma transação), para um não existir sem o outro.
-- Mande só o que o site sabe. O que faltar vai como `null`: o bot não inventa.
-- Cada presente é resgatado **uma vez**. O bot posta no máximo uma mensagem de criação e uma de resgate por `presente.id`, mesmo que chegue outro aviso.
-- Não mande os presentes antigos: só os criados e resgatados a partir de agora.
+## Motivos de recusa
 
-Os logs vêm desligados. Quem cuida do bot liga em **/painel → Configurações → Presentes**. Desligados, o bot não busca, e os avisos esperam na fila do site.
+| Motivo | O que está errado |
+|---|---|
+| `formato` | falta `presente` (ou `resgate`, no `GIFT_REDEEMED`), ou um dos blocos não é um objeto |
+| `tipo_invalido` | outro `tipo` |
+| `presente_invalido` | `presente.id` ou `presente.produto` vazio, ou `id` com mais de 60 caracteres ou fora de letras, números, `_` e `-` |
+| `link_invalido` | não começa com `https://`, tem espaço, parênteses, `<` ou `>`, ou passa de 2.300 caracteres |
+| `data_invalida` | falta a data do evento, não é uma data ou está mais de um dia no futuro |
+| `valor_invalido` | `valor_centavos` não é um inteiro de 0 a 100000000, ou `moeda` não tem 3 letras maiúsculas |
+| `discord_invalido` | um `discord_id` que não é `null` nem tem de 17 a 20 números |
+
+Depois de corrigir, o site manda de novo com outro `id` e o mesmo `presente.id`. Reenviar um presente que já foi para o canal não gera outra mensagem.
+
+Os logs vêm desligados: ligue em **/painel → Configurações → Presentes**. Desligados, o bot não busca, e os avisos esperam no site.

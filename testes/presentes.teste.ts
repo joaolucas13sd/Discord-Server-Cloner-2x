@@ -9,9 +9,11 @@ const { _filasVazias } = require(`${SRC}/logs/registrar`);
 const { PermissionsBitField, PermissionFlagsBits: P } = require('discord.js');
 
 let n = 0;
-const LINK = 'https://loja.exemplo/presente/abc_DEF-123?t=s3gr3d0';
-const criado = (presente: any = {}, mais: any = {}) => ({ id: `gft_${++n}`, versao: 1, tipo: 'GIFT_CREATED', criado_em: iso(), presente: { id: `gift_${n}`, produto: 'Nitro Gaming 1 mês', link: LINK, valor_centavos: 1990, criado_por: 'João *Adm*', criado_em: '2026-12-25T02:30:00.000Z', resgatado_em: null, ...presente }, cliente: null, ...mais });
-const resgatado = (id: string, cliente: any = {}, presente: any = {}) => ({ id: `gft_${++n}`, versao: 1, tipo: 'GIFT_REDEEMED', criado_em: iso(), presente: { id, produto: 'Nitro Gaming 1 mês', link: LINK, valor_centavos: 1990, criado_por: null, criado_em: iso(), resgatado_em: '2026-12-26T01:05:00.000Z', ...presente }, cliente: { nome: 'Maria Souza', email: 'maria@exemplo.com', discord_id: '712345678901234567', ...cliente } });
+const LINK = 'https://loja.exemplo/presente?g=abc_DEF-123&s=s3gr3d0';
+const LONGO = `https://loja.exemplo/presente?g=${'aZ_9-'.repeat(430)}&s=s3gr3d0`;
+const doPresente = (mais: any = {}) => ({ id: `prs_${n}`, codigo: 'RDN-Z85J4DUL', produto: 'Hades', produto_id: 'prod_1', opcao_id: null, valor_centavos: 2099, moeda: 'BRL', link: LINK, criado_em: '2026-12-25T02:30:00.000Z', de: 'João', para: 'Pedro', ...mais });
+const criado = (presente: any = {}, mais: any = {}) => ({ id: `gft_${++n}`, versao: 1, tipo: 'GIFT_CREATED', criado_em: iso(), presente: doPresente(presente), criador: { nome: 'João *da* Silva', discord_id: '123456789012345678' }, pedido: { id: 'ord_K3x9' }, resgate: null, ...mais });
+const resgatado = (id: string, resgate: any = {}, presente: any = {}) => ({ ...criado({ id, ...presente }), tipo: 'GIFT_REDEEMED', resgate: { em: '2026-12-26T01:05:00.000Z', identificado: true, nome: 'Pedro Souza', email: 'pedro@exemplo.com', discord_id: '223456789012345678', ...resgate } });
 
 conferir('logs de presentes', async () => {
 	const G = criarServidor('770000000000000042', 'Rei dos Nitros', DONO);
@@ -52,16 +54,16 @@ conferir('logs de presentes', async () => {
 	igual([textos().length, fila().length], [1, 0], 'a criação gera uma mensagem só, e o aviso é confirmado');
 	const m = adm.mensagens[0].p ?? adm.mensagens[0];
 	const temTudo = (t: string, partes: string[]) => partes.filter((p) => !t.includes(p));
-	igual(temTudo(textos()[0], ['🎁 NOVO PRESENTE CRIADO', '📦 **Produto:** Nitro Gaming 1 mês', '🆔 **ID do presente:**', c1.presente.id, '🔗 **Link para resgate:**', LINK, '💰 **Valor:** R$ 19,90', '📅 **Data de criação:** 24/12/2026, 23:30', 'horário de Brasília', '👤 **Criado por:**', 'Presente criado com sucesso!']), [], 'a criação tem tudo o que o documento pede, em Brasília');
-	ok(!/RESGATADO/.test(textos()[0]) && !textos()[0].includes('João *Adm*'), 'só a primeira log, e o nome não vira formatação');
-	igual(botoesDe(m).map((b: any) => [b.label, b.url, b.style]), [['ABRIR PRESENTE', LINK, 5]], 'o botão abre o link original');
+	igual(temTudo(textos()[0], ['🎁 NOVO PRESENTE CRIADO', '📦 **Produto:** Hades', '🆔 **ID do presente:**', c1.presente.id, 'RDN-Z85J4DUL', 'de João para Pedro', 'ord_K3x9', '<@123456789012345678>', '🔗 **Link para resgate:**', LINK, '💰 **Valor:** R$ 20,99', '📅 **Data de criação:** 24/12/2026, 23:30', 'horário de Brasília', '👤 **Criado por:**', 'Presente criado com sucesso!']), [], 'a criação tem tudo o que o documento pede, em Brasília');
+	ok(!/RESGATADO/.test(textos()[0]) && !textos()[0].includes('João *da* Silva'), 'só a primeira log, e o nome não vira formatação');
+	igual(botoesDe(m).map((b: any) => [b.label, b.url, b.style]), [['ABRIR PRESENTE', `${LINK}&equipe=1`, 5]], 'o botão abre o presente sem marcar como aberto');
 	checarPainel('Criado', m, { emojiDoUsuario: true });
 
 	// ---------- Resgate ----------
 	fila().push(resgatado(c1.presente.id));
 	await rodar();
 	igual(textos().length, 2, 'o resgate gera uma mensagem só');
-	igual(temTudo(textos()[1], ['PRESENTE RESGATADO', 'Nitro Gaming 1 mês', c1.presente.id, '👤 **Cliente:** Maria Souza', '📧 **E-mail:**', 'maria@exemplo.com', '🪪 **Discord:** <@712345678901234567>', '📅 **Data do resgate:** 25/12/2026, 22:05', '🔗 **Link do presente:**', LINK, '🟢 **Presente resgatado com sucesso!**']), [], 'o resgate tem tudo o que o documento pede');
+	igual(temTudo(textos()[1], ['PRESENTE RESGATADO', 'Hades', c1.presente.id, '👤 **Cliente:** Pedro Souza', '📧 **E-mail:**', 'pedro@exemplo.com', '🪪 **Discord:** <@223456789012345678>', '📅 **Data do resgate:** 25/12/2026, 22:05', '🔗 **Link do presente:**', LINK, '🟢 **Presente resgatado com sucesso!**']), [], 'o resgate tem tudo o que o documento pede');
 	ok(!/NOVO PRESENTE/.test(textos()[1]) && botoesDe(adm.mensagens[1].p ?? adm.mensagens[1]).length === 0, 'só a segunda log');
 	igual((adm.mensagens[1].p ?? adm.mensagens[1]).allowedMentions, { parse: [] }, 'não chama o cliente para o canal');
 
@@ -74,12 +76,36 @@ conferir('logs de presentes', async () => {
 	ok(textos().length === 3 && /so_resgate/.test(textos()[2]), 'resgate de um presente que não vi nascer: sai só ele');
 
 	// ---------- Sem inventar ----------
-	fila().push(criado({ valor_centavos: null, criado_por: null }), resgatado('sem_dados', { nome: null, email: null, discord_id: null }, { link: null }), resgatado('sem_cliente', {}, {}));
-	fila().at(-1)!.cliente = null;
+	const nada = { nome: null, email: null, discord_id: null };
+	fila().push(
+		criado({ valor_centavos: null, codigo: null, de: null, para: null, link: null }, { criador: { nome: null, discord_id: null }, pedido: null }),
+		resgatado('so_cartao', { identificado: false, nome: 'Pedro', email: 'nao@confirmado.com', discord_id: '333456789012345678' }),
+		resgatado('sem_dados', nada, { link: null }),
+		{ ...resgatado('sem_nome', { ...nada, identificado: false }), criador: null },
+	);
 	await rodar();
-	const [semOpcionais, semDados, semCliente] = textos().slice(3);
-	ok(!/Valor|Criado por/.test(semOpcionais) && !/undefined|null/.test(semOpcionais), 'sem valor nem criador: as linhas não aparecem');
-	ok([semDados, semCliente].every((t) => /Cliente:\*\* o site não informou/.test(t) && /E-mail:\*\* o site não informou/.test(t) && !/Discord:/.test(t)) && /Link do presente:\*\* o site não informou/.test(semDados), 'sem os dados do cliente: diz que o site não informou');
+	const [semOpcionais, soCartao, semDados, semNome] = textos().slice(3);
+	ok(!/Valor|Criado por|Cartão|Pedido|Código|ABRIR/.test(semOpcionais) && /Link para resgate:\*\*\\?n?\s*o site não informou/.test(semOpcionais) && !/undefined|null/.test(semOpcionais), 'sem os opcionais: as linhas e o botão não aparecem', semOpcionais);
+	ok(/Pedro \(nome do cartão, não confirmado\)/.test(soCartao) && /abriu sem entrar na conta do site/.test(soCartao) && !/nao@confirmado|333456789012345678/.test(soCartao), 'sem conta conectada: o nome é só o do cartão, e nada mais');
+	igual(S.lerAviso(resgatado('x', { identificado: false, nome: 'Pedro' })).cliente, { identificado: false, nome: 'Pedro', email: null, discord: null }, 'e o que não é confirmado nem é guardado');
+	ok(/Cliente:\*\* o site não informou/.test(semDados) && /E-mail:\*\* o site não informou/.test(semDados) && !/Discord:/.test(semDados), 'conectada, mas sem dados: diz que o site não informou');
+	ok(/Cliente:\*\* o site não informou/.test(semNome), 'sem nem o nome do cartão');
+
+	// ---------- Link comprido ----------
+	const longo = criado({ link: LONGO, produto: 'Jogo https://outro.exemplo/x' });
+	fila().push(longo);
+	await rodar();
+	const msgLonga = adm.mensagens.at(-1);
+	ok(textos().at(-1)!.includes(LONGO), 'o link comprido sai inteiro');
+	checarPainel('Link comprido', msgLonga.p ?? msgLonga, { emojiDoUsuario: true });
+	const bLongo = botoesDe(msgLonga.p ?? msgLonga)[0];
+	igual([bLongo.label, bLongo.url, bLongo.custom_id], ['ABRIR PRESENTE', undefined, 'prs:abrir'], 'comprido demais para um botão de link');
+	x = await cl(G, 'botao', 'prs:abrir', chefe, { mensagem: msgLonga });
+	ok(x.texto.includes(`${LONGO}&equipe=1`) && !x.texto.includes('outro.exemplo') && (Number(x.respostas[0].flags) & 64) !== 0, 'o botão mostra o link da equipe só para quem clicou');
+	ok(!(await cl(G, 'botao', 'prs:abrir', sup, { mensagem: msgLonga })).texto.includes('s3gr3d0'), 'quem não cuida dos presentes não recebe o link');
+	igual([C.linkDaEquipe('https://a.b/x'), C.linkDaEquipe('https://a.b/x?g=1#z')], ['https://a.b/x?equipe=1', 'https://a.b/x?g=1&equipe=1#z'], 'o resto do link não muda');
+	const cheio = 'W*'.repeat(100);
+	checarPainel('Tudo no limite', C.mensagemDoPresente({ ...S.lerAviso(resgatado('p'.repeat(60), { nome: cheio.slice(0, 100), email: `${'e'.repeat(110)}@x.com` }, { link: `https://a.b/?g=${'a'.repeat(2280)}`, produto: cheio, codigo: 'c'.repeat(40), de: cheio, para: cheio })), pedido: 'o'.repeat(60) }).completa, { emojiDoUsuario: true });
 	fila().push(criado({ valor_centavos: 0 }));
 	await rodar();
 	ok(/R\$ 0,00/.test(textos().at(-1)!), 'valor zero é um valor');
@@ -87,13 +113,13 @@ conferir('logs de presentes', async () => {
 	// ---------- Recusas ----------
 	const antes = textos().length;
 	const ruins: [string, any][] = [
-		['formato', { id: 'r1', tipo: 'GIFT_CREATED' }], ['formato', criado({}, { cliente: 'Maria' })],
+		['formato', { id: 'r1', tipo: 'GIFT_CREATED' }], ['formato', criado({}, { criador: 'João' })], ['formato', { ...resgatado('r'), resgate: null }],
 		['tipo_invalido', criado({}, { tipo: 'GIFT_EXPIRED' })], ['tipo_invalido', criado({}, { tipo: 'toString' })],
 		['presente_invalido', criado({ id: 'a b' })], ['presente_invalido', criado({ produto: ' ' })],
-		['link_invalido', criado({ link: null })], ['link_invalido', criado({ link: 'javascript:alert(1)' })], ['link_invalido', criado({ link: 'http://loja.exemplo/x' })], ['link_invalido', resgatado('r', {}, { link: 'x' })],
-		['data_invalida', criado({ criado_em: null })], ['data_invalida', resgatado('r', {}, { resgatado_em: 'ontem' })], ['data_invalida', criado({ criado_em: new Date(Date.now() + 3 * DIA).toISOString() })],
-		['valor_invalido', criado({ valor_centavos: '19,90' })], ['valor_invalido', criado({ valor_centavos: -1 })],
-		['discord_invalido', resgatado('r', { discord_id: '@maria' })],
+		['link_invalido', criado({ link: 'javascript:alert(1)' })], ['link_invalido', criado({ link: 'http://loja.exemplo/x' })], ['link_invalido', criado({ link: `https://a.b/${'x'.repeat(2300)}` })], ['link_invalido', resgatado('r', {}, { link: 'x' })],
+		['data_invalida', criado({ criado_em: null })], ['data_invalida', resgatado('r', { em: 'ontem' })], ['data_invalida', criado({ criado_em: new Date(Date.now() + 3 * DIA).toISOString() })],
+		['valor_invalido', criado({ valor_centavos: '19,90' })], ['valor_invalido', criado({ valor_centavos: -1 })], ['valor_invalido', criado({ moeda: 'reais' })],
+		['discord_invalido', resgatado('r', { discord_id: '@pedro' })], ['discord_invalido', criado({}, { criador: { nome: 'x', discord_id: '12' } })],
 	];
 	fila().push(...ruins.map((r) => r[1]), criado());
 	await rodar();
@@ -102,7 +128,7 @@ conferir('logs de presentes', async () => {
 
 	// ---------- Segredos ----------
 	const geral = await registrado();
-	ok(/Avisos do site recusados/.test(geral) && !/s3gr3d0|maria@|Maria/.test(geral), 'o registro geral sabe das recusas, sem link nem cliente');
+	ok(/Avisos do site recusados/.test(geral) && !/s3gr3d0|pedro@|Pedro/.test(geral), 'o registro geral sabe das recusas, sem link nem cliente');
 
 	// ---------- Canal com problema ----------
 	const total = textos().length;
@@ -112,7 +138,7 @@ conferir('logs de presentes', async () => {
 	fila().push(espera);
 	await rodar();
 	igual([textos().length, D.filaDe(G.id).length, fila().length], [total, 1, 0], 'canal aberto a todos: não posta, e guarda');
-	ok(!/s3gr3d0|maria@exemplo/.test(JSON.stringify(banco.lerModulo(G.id, 'presentes_dados', () => ({})))), 'o que espera fica cifrado no disco');
+	ok(!/s3gr3d0|pedro@exemplo/.test(JSON.stringify(banco.lerModulo(G.id, 'presentes_dados', () => ({})))), 'o que espera fica cifrado no disco');
 	ok(/todo mundo do servidor vê esse canal/.test((await cl(G, 'botao', 'prs:inicio', chefe)).texto), 'o painel explica');
 	ok(/Canal dos presentes/.test(JSON.stringify(registro.moduloDeclarado('presentes').problemas(G))) && /todo mundo do servidor/.test(await registrado()), 'e o Diagnóstico e o registro também');
 	adm.permissionsFor = daVista;

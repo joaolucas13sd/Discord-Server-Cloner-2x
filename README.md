@@ -213,8 +213,8 @@ O nome e o e-mail ficam cifrados no disco e fora do backup do servidor.
 ### Logs de presentes
 **Configurações → Presentes** avisa num canal privado quando um presente é criado no site e quando ele é resgatado. Vem desligado; ao ligar, o bot cria o canal `🎁・logs-presentes` se você não escolheu outro.
 
-- **Criação:** produto, ID, link, valor, data e quem criou, com o botão **ABRIR PRESENTE**.
-- **Resgate:** produto, ID, cliente, e-mail, Discord, data e link. O que o site não informa não é inventado.
+- **Criação:** produto, ID, link, valor, data, quem criou, os nomes do cartão e o pedido. O botão **ABRIR PRESENTE** deixa a equipe olhar sem marcar o presente como aberto.
+- **Resgate:** produto, ID, cliente, e-mail, Discord, data e link. Se a pessoa abriu sem entrar na conta, o nome sai como não confirmado. O que o site não informa não é inventado.
 - **Sem repetir:** no máximo uma mensagem de cada tipo por presente, mesmo depois de um reinício.
 - **Quem vê:** os cargos de administrador do bot e, só para ler, os cargos com a função **logs de presentes** na hora em que o canal é criado. Quem vê o link pode resgatar o presente, então o bot não escreve em canal aberto a todos.
 

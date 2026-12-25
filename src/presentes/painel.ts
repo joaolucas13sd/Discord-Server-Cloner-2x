@@ -6,10 +6,10 @@ import { canalQueServe, criarCanal, visivelParaTodos } from '../painel/canais-au
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { podeUsar } from '../permissoes';
 import { bom, plural, ruim, segundos, voltarPara } from '../util/texto';
-import { botao, canalDeTexto, container, linha, mostrar, painel, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
+import { FLAGS_PAINEL_NOVO, botao, canalDeTexto, container, linha, mostrar, painel, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { dadosDaLoja } from '../vendas/catalogo';
-import { CANAL, mandarExemplos, postarJa, problemaDoCanalDosPresentes, rodadaDosPresentes } from './canal';
+import { CANAL, linkDaMensagem, mandarExemplos, postarJa, problemaDoCanalDosPresentes, rodadaDosPresentes } from './canal';
 import { filaDe, lerConfig, mudarConfig, quantosRegistrados } from './dados';
 import { ID_PRS } from './ids';
 import { buscarJa, situacaoDoSite } from './site';
@@ -134,6 +134,11 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 			await i.deferUpdate();
 			await inicio(await testar(i.guild));
 			break;
+		case ID_PRS.abrir: {
+			const link = linkDaMensagem(i);
+			await i.reply({ ...painel(container([texto(link ? `## 🎁 Abrir o presente\nEste link é só para olhar: não marca o presente como aberto.\n\n${link}` : ruim('não achei o link nesta mensagem'))])), flags: FLAGS_PAINEL_NOVO });
+			break;
+		}
 		case ID_PRS.atualizar:
 			await i.deferUpdate();
 			buscarJa();

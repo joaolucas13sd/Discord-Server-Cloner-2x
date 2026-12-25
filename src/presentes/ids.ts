@@ -6,4 +6,6 @@ export const ID_PRS = {
 	canal: 'prs:canal',
 	testar: 'prs:testar',
 	atualizar: 'prs:atualizar',
+	/** No canal: mostra, só para quem clicou, um link comprido demais para um botão. */
+	abrir: 'prs:abrir',
 } as const;
