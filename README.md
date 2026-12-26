@@ -13,6 +13,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência 
 | `/entregar` | Entrega um produto da loja na DM de alguém, tirando do estoque |
 | `/cliente` | Mostra à equipe o cadastro e as compras de um cliente no site, pela pessoa ou pelo Discord ID |
 | `/cargo_cliente` | Mostra se um cliente tem direito ao cargo de cliente, sincroniza e mostra o histórico. Só administradores |
+| `/nitro` | A fila de entregas do Discord Nitro, ou um pedido dela: `/nitro pedido:ID`. Só os entregadores e quem cuida da fila |
 | `/close_all_tickets` | Fecha todos os tickets abertos, depois de confirmar. Só administradores |
 | `/backup` | Backup do servidor: `criar`, `restaurar`, `historico`, `verificar`, `status`, `comparar` e `configurar`. Só o dono do servidor e administradores |
 | `/verificar` | Verifica a sua conta do Discord no servidor, ou mostra como ela está |

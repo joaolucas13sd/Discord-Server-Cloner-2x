@@ -30,6 +30,10 @@ interface Fila<T> {
 	ler(aviso: Objeto): T | string;
 	/** Guarda os aceitos. Repetir um aviso não pode mudar nada. */
 	guardar(guild: Guild, aceitos: T[]): void;
+	/** De quanto em quanto tempo busco (sem isto, uma vez por minuto). */
+	ritmo?: { avisos: number };
+	/** O site também assina as respostas destas rotas: sem a assinatura certa, não leio nada. */
+	respostaAssinada?: boolean;
 }
 
 export function criarLeitorDeAvisos<T extends object>(fila: Fila<T>) {
@@ -44,11 +48,12 @@ export function criarLeitorDeAvisos<T extends object>(fila: Fila<T>) {
 		proxima: 0,
 		proximaSaude: 0,
 	};
+	const chamar = (metodo: 'GET' | 'POST', rota: string, dados: Record<string, unknown>) => chamarRota(metodo, `${fila.rota}/${rota}`, dados, { respostaAssinada: fila.respostaAssinada });
 	const registrar = (guild: Guild, r: Parameters<typeof registrarEvento>[2]) => void registrarEvento(guild, fila.evento, r);
 
 	async function lerTudo(guild: Guild) {
 		for (let n = 0; n < MAX_VEZES; n++) {
-			const eventos = objetos(objeto(await chamarRota('POST', `${fila.rota}/eventos/pegar`, { limite: POR_VEZ })).eventos);
+			const eventos = objetos(objeto(await chamar('POST', 'eventos/pegar', { limite: POR_VEZ })).eventos);
 			if (!eventos.length) return;
 			const ids: string[] = [];
 			const recusados: { id: string; motivo: string }[] = [];
@@ -68,7 +73,7 @@ export function criarLeitorDeAvisos<T extends object>(fila: Fila<T>) {
 			salvarPendencias();
 			if (problemaAoSalvar()) throw new Error('não consigo gravar no disco: não confirmo os avisos');
 			if (!ids.length && !recusados.length) throw new Error('o site mandou avisos sem ID');
-			await chamarRota('POST', `${fila.rota}/eventos/confirmar`, { ids, recusados });
+			await chamar('POST', 'eventos/confirmar', { ids, recusados });
 			if (recusados.length) {
 				estado.recusados += recusados.length;
 				registrar(guild, { titulo: 'Avisos do site recusados', cor: COR_DO_LOG.atencao, linhas: [['Quantos', recusados.length], ['Motivo', [...new Set(recusados.map((r) => r.motivo))].join(', ')], ['Avisos', recusados.map((r) => `\`${r.id}\``).join(', ')]] });
@@ -85,13 +90,13 @@ export function criarLeitorDeAvisos<T extends object>(fila: Fila<T>) {
 			await lerTudo(guild);
 			if (agora >= estado.proximaSaude) {
 				estado.proximaSaude = agora + ritmo.saude;
-				const resposta = objeto(await chamarRota('GET', `${fila.rota}/saude`, {}).catch(() => ({})));
+				const resposta = objeto(await chamar('GET', 'saude', {}).catch(() => ({})));
 				const t = lerTotais(resposta);
 				estado.saude = { pendentes: total(t, 'pendentes'), recusados: total(t, 'recusados'), resposta };
 			}
 			if (estado.falha) registrar(guild, { titulo: 'O site voltou a responder', cor: COR_DO_LOG.bom });
 			if (estado.semRota || !estado.lidoEm) console.log(`${fila.nome}: lendo os avisos do site.`);
-			Object.assign(estado, { semRota: false, falha: null, vezes: 0, lidoEm: Date.now(), proxima: Date.now() + ritmo.avisos });
+			Object.assign(estado, { semRota: false, falha: null, vezes: 0, lidoEm: Date.now(), proxima: Date.now() + (fila.ritmo ?? ritmo).avisos });
 		} catch (e) {
 			if (e instanceof ErroDosPedidos && e.status === 404) {
 				if (!estado.semRota) console.log(`${fila.nome}: o site ainda não tem estas rotas. Confiro de novo a cada 10 minutos.`);

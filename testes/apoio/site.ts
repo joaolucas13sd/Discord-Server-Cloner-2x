@@ -58,10 +58,16 @@ export const site = {
 	quebraNaPagina: 0,
 	/** O serviço de antes destas filas: 404 em <fila>/... */
 	semFila: '',
-	avisosDe: { streamings: [], presentes: [], olho: [] } as Record<string, Reg[]>,
+	avisosDe: { streamings: [], presentes: [], olho: [], nitro: [] } as Record<string, Reg[]>,
 	/** olho/saude: a última auditoria que o site fez */
 	auditadoEm: null as string | null,
-	recusadosDe: { streamings: [], presentes: [], olho: [] } as Record<string, Reg[]>,
+	recusadosDe: { streamings: [], presentes: [], olho: [], nitro: [] } as Record<string, Reg[]>,
+	/** As respostas da fila de Nitro saem assinadas. 'sem', 'errada', 'velha' e 'outra' (a de outro pedido) imitam quem finge ser o site */
+	assinarResposta: 'certa' as 'certa' | 'sem' | 'errada' | 'velha' | 'outra',
+	/** O que o bot contou de cada pedido de Nitro, na ordem em que chegou */
+	mudancasDeNitro: [] as Reg[],
+	/** Recusa a mudança com este erro: { status, erro } */
+	recusarMudanca: null as null | { status: number; erro: string },
 };
 export const quantas = (rota: string) => site.pedidas.filter((p) => p.rota === rota).length;
 const hex = () => crypto.randomBytes(16).toString('hex');
@@ -142,7 +148,7 @@ export function voltouNoWhatsapp(id: string, mais: Reg = {}) {
 
 const falha = (status: number, erro: string, mensagem: string) => Object.assign(new Error(mensagem), { status, erro });
 const vistos = new Map<string, any>();
-/** As três rotas de uma fila de avisos (docs/streamings-site.md, docs/presentes-site.md e docs/olho-de-deus-site.md). */
+/** As três rotas de uma fila de avisos (docs/streamings-site.md, docs/presentes-site.md, docs/olho-de-deus-site.md e docs/fila-de-nitro-site.md). */
 const filaDeAvisos = (fila: string): Record<string, (d: any) => any> => ({
 	[`${fila}/eventos/pegar`]: ({ limite }) => ({ eventos: site.avisosDe[fila].slice(0, Math.min(10, limite)) }),
 	[`${fila}/eventos/confirmar`]({ ids, recusados }) {
@@ -296,6 +302,13 @@ export const rotas: Record<string, (d: any) => any> = {
 	...filaDeAvisos('streamings'),
 	...filaDeAvisos('presentes'),
 	...filaDeAvisos('olho'),
+	...filaDeAvisos('nitro'),
+	'nitro/status'(d) {
+		if (site.recusarMudanca) throw falha(site.recusarMudanca.status, site.recusarMudanca.erro, 'Recusei esta mudança.');
+		if (!/^ntb_[\w-]{10,60}$/.test(d.id) || !d.pedido_id || !d.situacao || Number.isNaN(Date.parse(d.em))) throw falha(400, 'dados', 'Dados inválidos.');
+		if (!site.mudancasDeNitro.some((x) => x.id === d.id)) site.mudancasDeNitro.push(d);
+		return { ok: true };
+	},
 	'olho/saude': () => ({ pendentes: site.avisosDe.olho.length, recusados: site.recusadosDe.olho.length, ultima_auditoria_em: site.auditadoEm, vivo_em: iso() }),
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
@@ -314,6 +327,14 @@ function clienteDoSite(id: string) {
 	return { id_site: v ? 'cus_1' : null, discord_id: id, email: v ? 'cliente.do.site@exemplo.com' : null, vinculado: v };
 }
 
+/** A resposta com a assinatura do site: HMAC do ID do pedido, do momento e do corpo. */
+function assinada(corpo: string, id: string) {
+	const como = site.assinarResposta;
+	const momento = String(Math.floor(Date.now() / 1000) - (como === 'velha' ? 600 : 0));
+	const doId = como === 'outra' ? 'bot_outro' : id;
+	const assinatura = `v1,${crypto.createHmac('sha256', como === 'errada' ? 'x'.repeat(40) : SEGREDO).update(`${doId}.${momento}.${corpo}`).digest('base64')}`;
+	return new Response(corpo, { status: 200, headers: { 'content-type': 'application/json', ...(como === 'sem' ? {} : { 'webhook-id': doId, 'webhook-timestamp': momento, 'webhook-signature': assinatura }) } });
+}
 const json = (o: any, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 async function noSite(url: URL, init: any) {
 	if (site.fora) throw foraDoAr();
@@ -330,14 +351,15 @@ async function noSite(url: URL, init: any) {
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta
-	if (vistos.has(h['webhook-id'])) return json(vistos.get(h['webhook-id']));
+	const responder = (r: any) => (rota.startsWith('nitro/') ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
+	if (vistos.has(h['webhook-id'])) return responder(vistos.get(h['webhook-id']));
 	const dados = metodo === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(init.body);
 	site.pedidas.push({ rota, dados });
 	try {
 		const r = structuredClone(f(dados));
 		vistos.set(h['webhook-id'], r);
 		if (site.perde.has(rota)) throw foraDoAr();
-		return json(r);
+		return responder(r);
 	} catch (e: any) {
 		if (e.status) return json({ erro: e.erro, mensagem: e.message }, e.status);
 		throw e;

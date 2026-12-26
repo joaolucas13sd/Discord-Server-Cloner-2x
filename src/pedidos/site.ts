@@ -13,7 +13,7 @@ function conexao() {
 }
 export const chamarSite = async <T>(pedir: (loja: Loja) => Promise<T>): Promise<T> => chamar(conexao(), pedir);
 /** As rotas que o rdn-loja.mjs ainda não tem. */
-export const chamarRota = async (metodo: 'GET' | 'POST', rota: string, dados: Record<string, unknown>) => chamarAssinado(conexao(), metodo, rota, dados);
+export const chamarRota = async (metodo: 'GET' | 'POST', rota: string, dados: Record<string, unknown>, opcoes?: { respostaAssinada?: boolean }) => chamarAssinado(conexao(), metodo, rota, dados, opcoes);
 
 /** O que falta na conexão para as filas funcionarem neste servidor (vazio = pronto). */
 export function faltaDoSite(guildId: string): string[] {

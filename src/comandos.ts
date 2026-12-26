@@ -1,4 +1,4 @@
-import { MessageFlags, REST, Routes, type APIApplication, type ChatInputCommandInteraction, type Guild, type Interaction, type User } from 'discord.js';
+import { MessageFlags, REST, Routes, type APIApplication, type ChatInputCommandInteraction, type Interaction } from 'discord.js';
 import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
 import * as authComando from './auth/comando';
@@ -50,8 +50,11 @@ import * as atualizacoes from './loja/atualizacoes-painel';
 import * as divulgacao from './loja/divulgacao-painel';
 import * as produtos from './loja/painel';
 import { comoAutor } from './logs/autor';
+import { registrarNegado } from './logs/negado';
 import * as logs from './logs/painel';
 import { COR_DO_LOG, registrarEvento } from './logs/registrar';
+import * as nitroComando from './nitro/comando';
+import * as nitro from './nitro/painel';
 import { declararInventario } from './olho/inventario';
 import * as olho from './olho/painel';
 import { anotarUso } from './olho/sinais';
@@ -80,7 +83,7 @@ import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, authPublico, authComando, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, authPublico, authComando, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, nitroComando, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -130,6 +133,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	posVendaPainel,
 	streamingsPainel,
 	presentes,
+	nitro,
 	olho,
 	kiroPainel,
 	kiroConversa,
@@ -198,6 +202,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	pvf: ['posvenda'],
 	stm: ['streamings'],
 	prs: ['presentes'],
+	nitro: ['nitro'],
 	odd: ['olho'],
 	kia: ['kiro'],
 	auth: ['auth'],
@@ -246,6 +251,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	verif: 'publico',
 	// O convite do servidor reserva e a autorização, na DM (conferem de quem são)
 	autdm: 'publico',
+	// Fila de Nitro: os botões do canal do pedido e a fila (conferem se é entregador)
+	ntr: 'publico',
 	// A migração de emergência, no servidor principal, no reserva ou na DM (confere a cada clique quem é a pessoa)
 	mig: 'publico',
 };
@@ -297,17 +304,6 @@ export async function registrarComandos(token: string, guildId = process.env.GUI
 	return { app, onde: guildId ? `no servidor ${guildId}` : 'em todos os servidores' };
 }
 
-/** Quem tenta de novo o que não pode usar aparece uma vez por minuto nos registros. */
-const negados = new Map<string, number>();
-
-function registrarNegado(i: { user: User; guild: Guild; channelId: string | null }, oQue: string) {
-	const chave = `${i.guild.id}:${i.user.id}`;
-	if (Date.now() - (negados.get(chave) ?? 0) < 60_000) return;
-	if (negados.size > 500) negados.clear();
-	negados.set(chave, Date.now());
-	void registrarEvento(i.guild, 'comandos.negado', { cor: COR_DO_LOG.atencao, pessoa: i.user, linhas: [['Tentou usar', oQue], ['Canal', i.channelId ? `<#${i.channelId}>` : null]] });
-}
-
 function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 	const dosClientes = [kiroComando, authPublico, ...pontosCliente.comandosDosPontos].some((c) => c.data.name === i.commandName);
 	void registrarEvento(i.guild, dosClientes ? 'comandos.clientes' : 'comandos.equipe', { pessoa: i.user, linhas: [['Comando', `\`/${i.commandName}\``], ['Canal', i.channelId && `<#${i.channelId}>`]] });
@@ -317,9 +313,9 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 const MODULO_DO_PREFIXO: Record<string, string> = {
 	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
-	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', etg: 'entregas', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', ntr: 'nitro', etg: 'entregas', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
-const MODULO_DO_COMANDO: Record<string, string> = { auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
+const MODULO_DO_COMANDO: Record<string, string> = { auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
 /** O que a pessoa usou, sem nenhum ID: "/painel" ou "tkt:fechar". */
 function usoDaInteracao(i: Interaction): { chave: string; contexto: Contexto } {
@@ -379,7 +375,7 @@ async function tratar(i: Interaction): Promise<{ erro?: unknown; demorou?: strin
 
 		// A lista que aparece enquanto a pessoa escreve
 		if (i.isAutocomplete()) {
-			for (const c of [entregas, streaming]) if (i.commandName === c.data.name) await c.autocompletar(i);
+			for (const c of [entregas, streaming, nitroComando]) if (i.commandName === c.data.name) await c.autocompletar(i);
 			return;
 		}
 		if (i.isChatInputCommand()) {

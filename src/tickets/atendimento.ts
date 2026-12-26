@@ -9,7 +9,6 @@ import {
 	type Guild,
 	type GuildMember,
 	type Message,
-	type OverwriteResolvable,
 	type GuildTextBasedChannel,
 	type TextChannel,
 	type VoiceChannel,
@@ -23,6 +22,7 @@ import { iaConfigurada } from '../ia/provedor';
 import { mandarAoLog, registraEvento } from '../logs/registrar';
 import { dentroDoLimiteDiario, verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
+import { DA_EQUIPE, DO_CLIENTE, darAcesso, permissoesPrivadas } from '../util/canal-privado';
 import { buscarCanal, insistir, mensagemExiste, falhaPassageira, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
 import { escreverData } from '../util/tempo';
@@ -73,9 +73,6 @@ import { repetir } from '../util/acompanhar';
  */
 
 const P = PermissionFlagsBits;
-const DO_CLIENTE = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks, P.AddReactions, P.UseExternalEmojis];
-const DA_EQUIPE = [...DO_CLIENTE, P.ManageMessages];
-const DO_BOT = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks, P.ManageChannels, P.ManageMessages];
 const NA_CALL = [P.ViewChannel, P.Connect, P.Speak, P.Stream, P.UseVAD];
 
 /** Segundos entre o aviso de fechado e o canal sumir. */
@@ -168,18 +165,6 @@ function categoriaDoTicket(guild: Guild, o: OpcaoDeTicket, painelCanalId: string
 	return cabe(o.categoriaId) ?? (o.categoriaId ? cabe(canalDeTexto(guild, painelCanalId)?.parentId) : null);
 }
 
-function permissoesDoTicket(guild: Guild, donoId: string, cargos: string[], adicionados: string[]): OverwriteResolvable[] {
-	const me = guild.members.me!;
-	const podeDar = (lista: bigint[]) => lista.filter((x) => me.permissions.has(x));
-	return [
-		{ id: guild.roles.everyone.id, deny: [P.ViewChannel], type: OverwriteType.Role },
-		{ id: me.id, allow: podeDar(DO_BOT), type: OverwriteType.Member },
-		{ id: donoId, allow: podeDar(DO_CLIENTE), type: OverwriteType.Member },
-		...adicionados.map((id) => ({ id, allow: podeDar(DO_CLIENTE), type: OverwriteType.Member })),
-		...cargos.map((id) => ({ id, allow: podeDar(DA_EQUIPE), type: OverwriteType.Role })),
-	];
-}
-
 export type ResultadoDaAbertura = { canal: TextChannel; ticket: Ticket } | { erro: string };
 
 /** Abre o ticket: cria o canal privado, manda as boas-vindas e registra. */
@@ -206,7 +191,7 @@ export async function abrirTicket(member: GuildMember, painelId: string, opcaoId
 				type: ChannelType.GuildText,
 				parent: categoriaDoTicket(guild, o, painel.canalId)?.id ?? null,
 				topic: `Ticket #${numeroDoTicket(numero)} · ${o.nome} · de ${member.user.username} (${member.id})`.slice(0, 1024),
-				permissionOverwrites: permissoesDoTicket(guild, member.id, cargos, []),
+				permissionOverwrites: permissoesPrivadas(guild, { pessoas: [member.id], cargos }),
 				reason: `Ticket #${numeroDoTicket(numero)} aberto por ${member.user.username}`,
 			});
 		} catch (e) {
@@ -349,20 +334,6 @@ export async function atualizarAbertura(guild: Guild, canalId: string, { assunto
 	await canal.messages.edit(t.mensagemId, { ...muda, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
-/**
- * Troca o nome do canal. O Discord só deixa 2 vezes a cada 10 minutos: não espero a vez ('demorou' = muda
- * assim que liberar). Qualquer outro texto é o motivo de não ter dado.
- */
-export function renomearCanal(canal: { setName(nome: string, motivo?: string): Promise<unknown> }, nome: string, motivo: string, espera = 6000): Promise<'ok' | 'demorou' | string> {
-	return Promise.race([
-		canal.setName(nome, motivo).then(
-			() => 'ok' as const,
-			(e) => explicarErro(e),
-		),
-		new Promise<'demorou'>((r) => setTimeout(() => r('demorou'), espera).unref()),
-	]);
-}
-
 /** Alguém da equipe assume o ticket (a IA para). false se ele já é de outra pessoa ou não existe mais. */
 export async function assumirTicket(guild: Guild, canalId: string, quem: string): Promise<boolean> {
 	const antes = verTickets(guild.id)?.abertos[canalId]?.assumidoPor;
@@ -390,15 +361,10 @@ export async function largarTicket(guild: Guild, canalId: string): Promise<boole
 
 /** Dá ou tira o acesso de uma pessoa ao canal do ticket (e à call, se tiver). */
 async function acessoDe(guild: Guild, t: Ticket, userId: string, dar: boolean) {
-	const me = guild.members.me!;
 	const canais = [guild.channels.cache.get(t.canalId), t.callId ? guild.channels.cache.get(t.callId) : undefined].filter((c): c is TextChannel | VoiceChannel => !!c && 'permissionOverwrites' in c);
 	for (const c of canais) {
 		if (!dar) await c.permissionOverwrites.delete(userId, 'Tirado do ticket');
-		else {
-			const lista = c.type === ChannelType.GuildVoice ? NA_CALL : DO_CLIENTE;
-			const allow = Object.fromEntries(lista.filter((x) => me.permissions.has(x)).map((x) => [nomeDaPermissao(x), true]));
-			await c.permissionOverwrites.edit(userId, allow, { reason: 'Adicionado ao ticket', type: OverwriteType.Member });
-		}
+		else await darAcesso(c, userId, OverwriteType.Member, c.type === ChannelType.GuildVoice ? NA_CALL : DO_CLIENTE, 'Adicionado ao ticket');
 	}
 }
 
@@ -407,15 +373,8 @@ async function darAcessoAosCargos(guild: Guild, t: Ticket, o: OpcaoDeTicket | un
 	const canal = guild.channels.cache.get(t.canalId);
 	const jaVeem = cargosQueVeem(guild, o);
 	if (!canal || !('permissionOverwrites' in canal)) return;
-	const me = guild.members.me!;
-	const allow = Object.fromEntries(DO_CLIENTE.filter((x) => me.permissions.has(x)).map((x) => [nomeDaPermissao(x), true]));
 	for (const id of cargos.filter((x) => !jaVeem.includes(x)))
-		await canal.permissionOverwrites.edit(id, allow, { reason: 'Responsável pela solicitação', type: OverwriteType.Role }).catch((e) => console.warn(`Não consegui dar acesso ao ticket #${t.numero} para um cargo:`, explicarErro(e)));
-}
-
-/** "ViewChannel" a partir do bit (para permissionOverwrites.edit). */
-function nomeDaPermissao(bit: bigint): keyof typeof PermissionFlagsBits {
-	return (Object.keys(P) as (keyof typeof P)[]).find((k) => P[k] === bit)!;
+		await darAcesso(canal, id, OverwriteType.Role, DO_CLIENTE, 'Responsável pela solicitação').catch((e) => console.warn(`Não consegui dar acesso ao ticket #${t.numero} para um cargo:`, explicarErro(e)));
 }
 
 /** Adiciona pessoas ao ticket. Devolve quem entrou. */
@@ -461,9 +420,7 @@ export async function mudarAssunto(guild: Guild, canalId: string, painelId: stri
 	if (!t || !painel || !nova || !canal) return null;
 	const antiga = acharOpcao(acharPainel(d, t.painelId), t.opcaoId);
 	const sair = cargosQueVeem(guild, antiga).filter((id) => !cargosQueVeem(guild, nova).includes(id));
-	const me = guild.members.me!;
-	const allow = Object.fromEntries(DA_EQUIPE.filter((x) => me.permissions.has(x)).map((x) => [nomeDaPermissao(x), true]));
-	for (const id of cargosQueVeem(guild, nova)) await canal.permissionOverwrites.edit(id, allow, { reason: 'Assunto do ticket mudou', type: OverwriteType.Role });
+	for (const id of cargosQueVeem(guild, nova)) await darAcesso(canal, id, OverwriteType.Role, DA_EQUIPE, 'Assunto do ticket mudou');
 	for (const id of sair) await canal.permissionOverwrites.delete(id, 'Assunto do ticket mudou').catch(() => {});
 	const categoria = categoriaDoTicket(guild, nova, painel.canalId);
 	if (categoria && categoria.id !== canal.parentId) await canal.setParent(categoria.id, { lockPermissions: false, reason: 'Assunto do ticket mudou' }).catch(() => {});

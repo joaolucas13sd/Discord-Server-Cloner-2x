@@ -12,7 +12,7 @@ export interface Integracao {
 	essencial?: true;
 }
 
-const DO_SITE = ['pedidos', 'restock', 'entregas_dm', 'feedback_dm', 'streamings', 'presentes', 'vendas'] as const;
+const DO_SITE = ['pedidos', 'restock', 'entregas_dm', 'feedback_dm', 'streamings', 'presentes', 'nitro', 'vendas'] as const;
 const CONHECIDAS: Record<string, Integracao> = {
 	'discord.com': { nome: 'API do Discord', modulos: [], essencial: true },
 	'api.ereemby.app': { nome: 'Ereemby (loja)', modulos: ['posts', 'divulgacao', 'compras', 'avaliacoes', 'vendas', 'premios', 'pontos', 'entregas', 'identificacao'] },

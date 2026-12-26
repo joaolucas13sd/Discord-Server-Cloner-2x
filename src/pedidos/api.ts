@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lerPedido, type Pedido } from './evento';
@@ -68,13 +68,35 @@ interface ModuloDaLoja {
 // O tsc troca import() por require() neste projeto, e o módulo da loja é ESM: assim o import() chega inteiro ao Node
 const importar = new Function('url', 'return import(url)') as (url: string) => Promise<ModuloDaLoja>;
 let modulo: Promise<ModuloDaLoja> | null = null;
+const SEM_ASSINATURA = 'resposta_sem_assinatura';
 const carregar = () => (modulo ??= importar(pathToFileURL(path.join(__dirname, 'rdn-loja.mjs')).href));
 
 /** Uma chamada pelo módulo da loja, com o erro num texto que a pessoa entende. */
 export const chamar = <T>(c: ConexaoDaLoja, pedir: (loja: Loja) => Promise<T>): Promise<T> => traduzindo(async (m) => pedir(new m.LojaRoblox(c)));
 
-/** Uma rota de /v1/bot/ que o módulo da loja não tem, com a mesma assinatura. Uma tentativa só. */
-export const chamarAssinado = (c: ConexaoDaLoja, metodo: 'GET' | 'POST', rota: string, dados: Record<string, unknown>): Promise<unknown> =>
+/** A resposta foi assinada pelo site, com o mesmo segredo, para este pedido (o mesmo `webhook-id`) e agora? */
+function respostaConfere(r: Response, corpo: string, id: string, segredo: string, assinar: ModuloDaLoja['assinar']): boolean {
+	const momento = r.headers.get('webhook-timestamp') ?? '';
+	if (r.headers.get('webhook-id') !== id || !/^\d{1,12}$/.test(momento) || Math.abs(Date.now() / 1000 - Number(momento)) > 300) return false;
+	const certa = Buffer.from(assinar(segredo, id, momento, corpo));
+	return (r.headers.get('webhook-signature') ?? '').split(' ').some((a) => {
+		const veio = Buffer.from(a);
+		return veio.length === certa.length && timingSafeEqual(veio, certa);
+	});
+}
+const lerJson = (t: string): unknown => {
+	try {
+		return JSON.parse(t);
+	} catch {
+		return null;
+	}
+};
+
+/**
+ * Uma rota de /v1/bot/ que o módulo da loja não tem, com a mesma assinatura. Uma tentativa só. Com `respostaAssinada`, o
+ * site também assina a resposta, e sem a assinatura certa não uso nada dela.
+ */
+export const chamarAssinado = (c: ConexaoDaLoja, metodo: 'GET' | 'POST', rota: string, dados: Record<string, unknown>, { respostaAssinada = false } = {}): Promise<unknown> =>
 	traduzindo(async ({ assinar }) => {
 		const busca = metodo === 'GET' ? new URLSearchParams(Object.entries(dados).flatMap(([k, v]) => (v === null || v === undefined ? [] : [[k, String(v)]]))).toString() : '';
 		const caminho = `/v1/bot/${rota}${busca && `?${busca}`}`;
@@ -91,7 +113,9 @@ export const chamarAssinado = (c: ConexaoDaLoja, metodo: 'GET' | 'POST', rota: s
 		}).catch(() => {
 			throw Object.assign(new Error(), { codigo: 'rede' });
 		});
-		const resposta = (await r.json().catch(() => null)) as { mensagem?: unknown; erro?: unknown } | null;
+		const cru = await r.text().catch(() => '');
+		if (respostaAssinada && r.ok && !respostaConfere(r, cru, id, c.segredo, assinar)) throw Object.assign(new Error(), { codigo: SEM_ASSINATURA });
+		const resposta = lerJson(cru) as { mensagem?: unknown; erro?: unknown } | null;
 		if (r.ok && resposta) return resposta;
 		throw Object.assign(new Error(typeof resposta?.mensagem === 'string' ? resposta.mensagem : ''), { codigo: resposta?.erro, status: r.ok ? undefined : r.status });
 	});
@@ -103,6 +127,7 @@ async function traduzindo<T>(pedir: (m: ModuloDaLoja) => Promise<T>): Promise<T>
 	} catch (e) {
 		const { codigo, status, message } = e as { codigo?: unknown; status?: unknown; message?: unknown };
 		if (codigo === 'rede') throw new ErroDosPedidos('a loja não respondeu', 'rede');
+		if (codigo === SEM_ASSINATURA) throw new ErroDosPedidos('a resposta do site veio sem a assinatura certa, e não usei nada dela', SEM_ASSINATURA);
 		if (typeof status !== 'number') throw new ErroDosPedidos('a loja mandou uma resposta que não entendi', 'resposta');
 		if (status >= 500) throw new ErroDosPedidos(`a loja está com problema (erro ${status})`, 'rede');
 		if (status === 401) throw new ErroDosPedidos('a loja recusou o segredo: confira se é o mesmo BOT_SEGREDO do serviço de pedidos', 'assinatura');

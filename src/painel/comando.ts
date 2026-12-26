@@ -21,6 +21,7 @@ import { painelProdutos } from '../loja/painel';
 import { funcoesLiberadas, painelSemPermissao, podeUsar } from '../permissoes';
 import { painelKiro } from '../kiro/painel';
 import { painelAuth } from '../auth/painel';
+import { painelNitro } from '../nitro/painel';
 import { painelOlho } from '../olho/painel';
 import { painelPresentes } from '../presentes/painel';
 import { painelProtecao } from '../protecao/hub';
@@ -105,6 +106,8 @@ async function tratarPainel(i: Componente) {
 			return trocar(painelKiro(i.member));
 		case 'auth':
 			return trocar(painelAuth(i.member));
+		case 'nitro':
+			return trocar(painelNitro(i.member));
 		case 'icones':
 			return trocar(painelIcones({ voltar: true }));
 		case 'configuracoes':

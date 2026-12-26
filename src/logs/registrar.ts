@@ -1,4 +1,4 @@
-import { MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type ButtonBuilder, type Guild, type MessageCreateOptions, type User } from 'discord.js';
+import { FileBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, escapeMarkdown, type ButtonBuilder, type Guild, type MessageCreateOptions, type User } from 'discord.js';
 import { icone } from '../emojis';
 import { guardarArquivo, guardarNoHistorico, textoDaMensagem } from '../historico/arquivo';
 import { mandar } from '../util/discord';
@@ -25,6 +25,8 @@ export interface Registro {
 	cor?: number;
 	/** Botões embaixo (até 5). Quem toca neles passa pelas permissões do módulo. */
 	botoes?: ButtonBuilder[];
+	/** Um arquivo junto. Se ele não passar (grande demais), o registro vai sem ele. */
+	arquivo?: { nome: string; conteudo: Buffer };
 }
 
 /** Registros esperando num canal: passando disso, os novos são descartados (e contados). */
@@ -60,9 +62,10 @@ function montar(guild: Guild, nomeDoModulo: string, titulo: string, r: Registro)
 	const topo = r.pessoa ? new SectionBuilder().addTextDisplayComponents(corpo).setThumbnailAccessory(new ThumbnailBuilder().setURL(r.pessoa.displayAvatarURL({ size: 256 }))) : corpo;
 	const nomeDoBot = escapeMarkdown(guild.members.me?.displayName ?? guild.client.user.username);
 	return {
-		components: [container([topo, separador(), texto(`-# ${nomeDoBot} • <t:${Math.floor(Date.now() / 1000)}:f>`), ...(r.botoes?.length ? [linha(...r.botoes)] : [])], r.cor ?? COR_DO_LOG.neutro)],
+		components: [container([topo, ...(r.arquivo ? [new FileBuilder().setURL(`attachment://${r.arquivo.nome}`)] : []), separador(), texto(`-# ${nomeDoBot} • <t:${Math.floor(Date.now() / 1000)}:f>`), ...(r.botoes?.length ? [linha(...r.botoes)] : [])], r.cor ?? COR_DO_LOG.neutro)],
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { parse: [] as never[] },
+		...(r.arquivo ? { files: [{ attachment: r.arquivo.conteudo, name: r.arquivo.nome }] } : {}),
 	};
 }
 
@@ -147,7 +150,8 @@ export async function registrarEvento(guild: Guild, eventoId: string, r: Registr
 		// Desligado, só vai adiante o que precisa ficar no histórico de qualquer jeito
 		if (achado && !opcoes.teste && !achado.evento.sempreGuarda && !registraEvento(guild, eventoId)) return false;
 		const titulo = achado ? `${icone(achado.evento.emoji)} ${r.titulo ?? achado.evento.nome}` : '';
-		return await mandarAoLog(guild, eventoId, montar(guild, achado?.modulo.nome ?? '', titulo, r), opcoes);
+		const mandar = (x: Registro, guardado = false) => mandarAoLog(guild, eventoId, montar(guild, achado?.modulo.nome ?? '', titulo, x), { ...opcoes, guardado });
+		return (await mandar(r)) || (!!r.arquivo && (await mandar({ ...r, arquivo: undefined }, true)));
 	} catch (e) {
 		console.error(`Registros: não consegui registrar "${eventoId}":`, e);
 		return false;

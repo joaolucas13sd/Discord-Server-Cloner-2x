@@ -28,6 +28,8 @@ import { aoMudarVoz, entrarNasCalls } from './customizar/call';
 import { desligarDireito } from './desligar';
 import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
+import { aoApagarCanal, aoApagarMensagens } from './nitro/canais';
+import { aoEscreverNaFila } from './nitro/cliques';
 import { declararInventario, inventario } from './olho/inventario';
 import { capturarConsole, observarRede } from './olho/sinais';
 import { estado } from './estado';
@@ -268,10 +270,15 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 			console.error('Erro ao conferir mensagem:', e);
 		}
 		await aoMensagemTickets(m);
+		aoEscreverNaFila(m);
 		await aoMensagemKiro(m);
 	});
 	// Ticket apagado na mão: sai da lista
 	ouvir(client, Events.ChannelDelete, 'ao tirar o ticket apagado', aoApagarCanalDosTickets);
+	// O canal ou a mensagem de um pedido de Nitro foi apagado: volta, com os mesmos dados
+	ouvir(client, Events.ChannelDelete, 'ao recriar o canal de um pedido', (c) => (c.isDMBased() ? undefined : aoApagarCanal(c.guild, c.id)));
+	ouvir(client, Events.MessageDelete, 'ao refazer a mensagem de um pedido', (m) => (m.guild ? aoApagarMensagens(m.guild, m.channelId, [m.id]) : undefined));
+	ouvir(client, Events.MessageBulkDelete, 'ao refazer a mensagem de um pedido', (ms, c) => aoApagarMensagens(c.guild, c.id, [...ms.keys()]));
 	// O servidor mudou: o backup confere o que foi, e recria o que sumiu
 	ouvir(client, Events.ChannelDelete, 'ao acompanhar o canal apagado', (c) => (c.isDMBased() ? undefined : aoMudarServidor(c.guild)));
 	ouvir(client, Events.ChannelCreate, 'ao acompanhar o canal novo', (c) => aoMudarServidor(c.guild));

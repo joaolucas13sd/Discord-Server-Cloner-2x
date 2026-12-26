@@ -14,6 +14,8 @@ import {
 import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { estado } from '../estado';
+import { ehCanalDaFila } from '../nitro/dados';
+import { podeEntregar } from '../nitro/equipe';
 import { ehAdminDoBot } from '../permissoes';
 import type { ConfigModeracao, Punicao, TipoPunicao } from '../tipos';
 import { apagarMensagem, insistir } from '../util/discord';
@@ -92,7 +94,11 @@ interface Registro {
 const janelas = new Map<string, Registro[]>();
 const IMAGEM = /\.(png|jpe?g|gif|webp|bmp|heic|avif)$/i;
 const LINK = /https?:\/\/\S+/i;
-const CONVITE = /(?:https?:\/\/)?(?:www\.)?(?:discord(?:app)?\.com\/invite|discord\.gg|dsc\.gg)\/([\w-]{2,32})/gi;
+/** promos.discord.gg é um presente de Nitro, e não um convite. */
+const CONVITE = /(?:https?:\/\/)?(?:www\.)?(?:discord(?:app)?\.com\/invite|(?<!promos\.)discord\.gg|dsc\.gg)\/([\w-]{2,32})/gi;
+
+/** A equipe, e quem entrega os pedidos de Nitro nos canais deles: mandar vários links seguidos ali é o trabalho. */
+const liberado = (m: Message<true>, membro: GuildMember) => ehStaff(membro) || (ehCanalDaFila(m.guildId, m.channelId) && podeEntregar(membro));
 
 /** Confere uma mensagem nova. Devolve true se ela foi apagada (aí as outras funções a ignoram). */
 export async function aoMensagemModeracao(m: Message): Promise<boolean> {
@@ -109,7 +115,7 @@ export async function aoMensagemModeracao(m: Message): Promise<boolean> {
 		await armadilha(m, membro, c);
 		return true;
 	}
-	if (ehStaff(membro)) return false;
+	if (liberado(m, membro)) return false;
 	if (await tinhaConvite(m, membro, c)) return true;
 	return c.selfbot.ativo ? selfbot(m, membro, c) : false;
 }
@@ -121,7 +127,7 @@ export async function aoEditarMensagem(m: Message): Promise<void> {
 	// Só a mensagem que tem um convite interessa: as outras nem perguntam quem é a pessoa
 	if (!c?.convites.ativo || !codigosDosConvites(m.content).size) return;
 	const membro = m.member ?? (await m.guild.members.fetch(m.author.id).catch(() => null));
-	if (membro && !ehStaff(membro)) await tinhaConvite(m, membro, c);
+	if (membro && !liberado(m, membro)) await tinhaConvite(m, membro, c);
 }
 
 /** Tinha um convite de outro servidor? Então a mensagem foi apagada e a pessoa, punida. */

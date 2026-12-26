@@ -100,6 +100,8 @@ export interface InfoDoTranscript {
 	icone: string | null;
 	titulo: string;
 	linhas: [string, string][];
+	/** Esconde o que não pode ficar guardado em cada texto (um código, um link de presente). */
+	esconder?: (texto: string) => string;
 }
 
 const CSS = `
@@ -124,7 +126,7 @@ footer{color:#949ba4;font-size:12px;padding:16px 24px;border-top:1px solid #1f20
 
 /** Monta a página. Se passar do limite, as mensagens mais antigas saem (com um aviso no topo). */
 export function montarTranscript(mensagens: Message[], info: InfoDoTranscript, nomes: Nomes): Buffer {
-	const partes = mensagens.map((m) => mensagemEmHtml(m, nomes));
+	const partes = mensagens.map((m) => mensagemEmHtml(m, nomes, info.esconder));
 	const cabecalho = (cortadas: number) =>
 		`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
 		`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'">` +
@@ -140,15 +142,15 @@ export function montarTranscript(mensagens: Message[], info: InfoDoTranscript, n
 	return Buffer.from(cabecalho(inicio) + partes.slice(inicio).join('') + rodape, 'utf8');
 }
 
-function mensagemEmHtml(m: Message, nomes: Nomes): string {
+function mensagemEmHtml(m: Message, nomes: Nomes, esconder = (t: string) => t): string {
 	const nome = m.member?.displayName ?? m.author.displayName ?? m.author.username;
 	const avatar = m.author.displayAvatarURL({ size: 64, extension: 'png' });
 	const pedacos: string[] = [];
-	if (m.content) pedacos.push(`<div class="texto">${formatarTexto(m.content, nomes)}</div>`);
+	if (m.content) pedacos.push(`<div class="texto">${formatarTexto(esconder(m.content), nomes)}</div>`);
 	const comp = textoDosComponentes(m.components ?? []);
 	if (comp.textos.length || comp.imagens.length) {
 		pedacos.push(
-			`<div class="caixa">${comp.textos.map((t) => `<div class="texto">${formatarTexto(m.author.bot ? semCodigo(t) : t, nomes)}</div>`).join('')}${comp.imagens
+			`<div class="caixa">${comp.textos.map((t) => `<div class="texto">${formatarTexto(esconder(m.author.bot ? semCodigo(t) : t), nomes)}</div>`).join('')}${comp.imagens
 				.filter((u) => /^https:\/\//.test(u))
 				.map((u) => `<div class="anexo"><img src="${escapar(u)}" alt=""></div>`)
 				.join('')}</div>`,

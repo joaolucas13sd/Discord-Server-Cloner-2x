@@ -29,6 +29,7 @@ import { lerEmail } from '../identificacao/verificacao';
 import { recebeAqui } from '../pedidos/dados';
 import { telaDosPedidos } from '../pedidos/ticket';
 import { ehDonoDoBot } from '../permissoes';
+import { renomearCanal } from '../util/canal-privado';
 import { insistir, mandar, sumiu } from '../util/discord';
 import { imagemDoFormulario, type ImagemEnviada } from '../util/links';
 import { escreverData, lerHorario } from '../util/tempo';
@@ -81,7 +82,6 @@ import {
 	nomesPara,
 	pararIa,
 	problemaParaAbrir,
-	renomearCanal,
 	registrarComentario,
 	registrarNota,
 	tirarPessoa,

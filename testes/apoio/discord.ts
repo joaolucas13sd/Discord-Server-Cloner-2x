@@ -489,6 +489,7 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		toString: () => `<#${id}>`,
 		permissionsFor: (quem: any) => (g.permissoesReais ? permissoesNoCanal(c, quem) : new PermissionsBitField(PermissionsBitField.All)),
 		delete: async () => {
+			talvezFalhar(c.falharApagar);
 			g.channels.cache.delete(id);
 			// Como no Discord: os canais de uma categoria apagada ficam soltos
 			for (const x of g.channels.cache.values()) if (x.parentId === id) x.parentId = null;

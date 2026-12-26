@@ -24,6 +24,7 @@ import { iniciarAlteracoes, pararAlteracoes } from './logs/alteracoes';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
+import { iniciarFilaDeNitro, pararFilaDeNitro } from './nitro/rodada';
 import { iniciarOlho, pararOlho } from './olho/canal';
 import { declararInventario } from './olho/inventario';
 import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
@@ -97,6 +98,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Entregas por DM e pedidos de avaliação', modulo: 'entregas_dm', iniciar: iniciarPosVenda, parar: pararPosVenda },
 	{ nome: 'Administração de streamings', modulo: 'streamings', iniciar: iniciarStreamings, parar: pararStreamings },
 	{ nome: 'Logs de presentes', modulo: 'presentes', iniciar: iniciarPresentes, parar: pararPresentes },
+	{ nome: 'Fila de Nitro', modulo: 'nitro', iniciar: iniciarFilaDeNitro, parar: pararFilaDeNitro },
 	// Depois de quem recebe: busca no Worker o que o site mandou
 	{ nome: 'Fila do site', modulo: 'encomendas', iniciar: iniciarFila, parar: pararFila },
 	// Com o token do segundo bot no .env, confiro ele em segundo plano; e retomo as DMs que faltaram
