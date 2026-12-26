@@ -419,6 +419,12 @@ const esperarIa = (ms = ESPERA_IA * 4) => esperar(ms);
 	ok(menusDe(r.ultimo).some((m: any) => m.custom_id === 'tkt:g:remquem' && m.options[0].value === amigo.id), 'tirar: lista os adicionados');
 	await clicar(g, 'lista', 'tkt:g:remquem', suporte2, { ...efem, values: [amigo.id] });
 	ok(!d().abertos[c1.id].adicionados.length && !c1.permissionOverwrites.cache.has(amigo.id), 'tirar: sai do canal');
+	{
+		const { adicionarPessoas, tirarPessoa } = require(`${SRC}/tickets/atendimento`);
+		await adicionarPessoas(g, c1.id, [amigo.id]);
+		c1.permissionOverwrites.cache.delete(amigo.id);
+		igual([await tirarPessoa(g, c1.id, amigo.id), d().abertos[c1.id].adicionados], [true, []], 'tirar: também quando alguém já tinha tirado a permissão à mão');
+	}
 	// Renomear (e o limite do Discord)
 	r = await clicar(g, 'botao', 'tkt:g:renomear', suporte2, efem);
 	checarModal('formulário de renomear', r.modal);
@@ -427,8 +433,13 @@ const esperarIa = (ms = ESPERA_IA * 4) => esperar(ms);
 	// Mudar assunto
 	r = await clicar(g, 'botao', 'tkt:g:mover', suporte2, efem);
 	ok(menusDe(r.ultimo).some((m: any) => m.custom_id === 'tkt:g:moverpara' && m.options.length === 1), 'mudar assunto: lista as outras opções');
+	// O Discord está segurando uma troca de nome deste canal: ela espera sozinha
+	c1.travarNome = true;
+	const presa = c1.setName('nome preso');
 	await clicar(g, 'lista', 'tkt:g:moverpara', suporte2, { ...efem, values: [`${p1.id}:${o2.id}`] });
-	igual(d().abertos[c1.id].opcaoId, o2.id, 'mudar assunto: salvo');
+	igual([d().abertos[c1.id].opcaoId, c1.parentId, c1.name], [o2.id, categoria2.id, '🎫・pedido-1234'], 'mudar assunto: salvo, e na categoria certa, sem esperar pela troca do nome');
+	c1.travarNome = false;
+	await presa;
 	igual((abertura.p.embeds[0].toJSON() as any).title, 'Reembolso', 'mudar assunto: o embed muda');
 	{
 		// A imagem do começo do ticket

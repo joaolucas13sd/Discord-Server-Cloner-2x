@@ -41,8 +41,8 @@ declararModulo({
 	canais: (guild) => {
 		const c = lerConfig(guild.id);
 		return [
-			categoria('pendentes', 'Categoria dos pedidos de Nitro pendentes', 'Onde o canal de cada pedido é criado.', '📂 FILA DE ESPERA', 'categoriaId', c.categoriaId)(guild),
-			categoria('finalizados', 'Categoria dos pedidos de Nitro finalizados', 'Para onde os canais vão depois da entrega.', '📁 PEDIDOS FINALIZADOS', 'arquivoId', c.arquivoId)(guild),
+			categoria('pendentes', 'Categoria dos pedidos de Nitro pendentes', 'Onde o canal de cada pedido é criado.', 'FILA DE ESPERA', 'categoriaId', c.categoriaId)(guild),
+			categoria('finalizados', 'Categoria dos pedidos de Nitro finalizados', 'Para onde os canais vão depois da entrega.', 'PEDIDOS FINALIZADOS', 'arquivoId', c.arquivoId)(guild),
 		];
 	},
 	logs: [

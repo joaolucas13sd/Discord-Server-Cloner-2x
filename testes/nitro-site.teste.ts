@@ -1,9 +1,10 @@
 /* O que o site e o bot dizem um ao outro na fila de Nitro: o que é recusado, as assinaturas, os repetidos, os cancelamentos e as quedas de cada lado. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { comoJson, conferir, igual, ok, textos } from './apoio/discord';
+import { pathToFileURL } from 'node:url';
+import { SRC, comoJson, conferir, igual, ok, textos } from './apoio/discord';
 import { apagar, aviso, calma, canaisDosPedidos, canalDe, cartoes, comprar, loja, mod, mudarNoSite, pode, relogio, ver, volta } from './apoio/nitro';
-import { DIA, HORA, MINUTO, andar, iso, quantas, site } from './apoio/site';
+import { DIA, HORA, MINUTO, andar, cl, iso, quantas, site } from './apoio/site';
 
 const { historicoDe, contar, quantosNaSaida, listar } = mod('nitro/pedidos');
 const { lerAviso, situacaoDoSite, estadoDoSite, falhaDosAvisos } = mod('nitro/site');
@@ -17,6 +18,7 @@ conferir('fila de Nitro: site', async () => {
 	const total = () => canaisDosPedidos(g).length;
 
 	// ---------- O que não abre canal ----------
+	const motivos = new Set<string>();
 	{
 		const nitro = aviso(cliente.id).itens[0];
 		const ruins: [string, string, any][] = [
@@ -61,6 +63,7 @@ conferir('fila de Nitro: site', async () => {
 			['valor_invalido', 'moeda que não existe', { pedido: { moeda: 'reais' } }],
 		];
 		for (const [motivo, nome, mais] of ruins) igual(lerAviso(aviso(cliente.id, mais)), motivo, `recusado: ${nome}`);
+		for (const [motivo] of ruins) motivos.add(motivo);
 		igual([lerAviso({ ...aviso(cliente.id), pedido: null }), lerAviso({ ...aviso(cliente.id), cliente: [] }), lerAviso({})], ['formato', 'formato', 'tipo_invalido'], 'sem o pedido, sem o cliente ou vazio');
 		for (const [, , mais] of ruins.slice(0, 12)) comprar(cliente.id, mais);
 		const bom = comprar(cliente.id, { cliente: { nome: '  @everyone **Lô**  ' } });
@@ -157,6 +160,9 @@ conferir('fila de Nitro: site', async () => {
 		await volta();
 		igual([ver(g, entregue).situacao, ver(g, entregue).pago], ['entregue', false], 'devolvido depois da entrega: continua entregue');
 		ok(/Depois da entrega, o site avisou/.test(historico(entregue)) && (await registros()).some((x) => x.includes('Devolvido depois da entrega') && x.includes(entregue)), 'mas a equipe fica sabendo');
+		const devolvido = /O site avisou que esse pagamento foi devolvido ou cancelado/;
+		const naTela = async (x: string) => devolvido.test((await cl(g, 'botao', `ntr:ver:${x}`, entregador, { efemera: true })).texto);
+		igual([await naTela(entregue), await naTela(id)], [true, false], 'e a tela do pedido diz');
 	}
 
 	// ---------- O site fora do ar ----------
@@ -188,6 +194,22 @@ conferir('fila de Nitro: site', async () => {
 		await calma();
 		igual(quantosNaSaida(g.id), 0, 'uma mudança recusada sai da fila');
 		ok(/O site recusou o aviso “Em atendimento”/.test(historico(nova)) && (await registros()).some((x) => x.includes('O site recusou uma mudança') && x.includes(nova)), 'e fica registrada', historico(nova));
+		for (const status of [400, 409, 410, 422]) {
+			site.recusarMudanca = { status, erro: 'nao_deu' };
+			mudar(g, nova, status % 2 ? 'aguardando' : 'em_atendimento', entregador);
+			mudar(g, nova, 'problema', entregador, 'teste');
+			await calma();
+			igual([quantosNaSaida(g.id), falhaDosAvisos()], [0, null], `o erro ${status} também é uma recusa: nada fica preso`);
+		}
+		// Uma resposta sem a assinatura certa não prova que o site recebeu
+		site.recusarMudanca = null;
+		site.assinarResposta = 'errada';
+		mudar(g, nova, 'em_atendimento', entregador);
+		await calma();
+		igual([quantosNaSaida(g.id), /sem a assinatura certa/.test(falhaDosAvisos()?.motivo ?? '')], [1, true], 'sem a assinatura certa na resposta, a mudança continua na fila');
+		site.assinarResposta = 'certa';
+		await volta();
+		igual([quantosNaSaida(g.id), site.mudancasDeNitro.filter((x) => x.pedido_id === nova && x.situacao === 'em_atendimento').length], [0, 1], 'com ela, sai, e o site recebeu uma vez só');
 		site.recusarMudanca = { status: 429, erro: 'calma' };
 		mudar(g, nova, 'em_entrega', entregador);
 		await calma();
@@ -267,6 +289,32 @@ conferir('fila de Nitro: site', async () => {
 		ok(arquivos.some((f) => f.endsWith('nitro.db')) && !arquivos.some((f) => segredos.test(fs.readFileSync(f, 'latin1'))), 'e-mail, documento, telefone e o que foi comprado não ficam em nenhum arquivo, nem se o site mandar');
 		mod('nitro/banco').abrirBanco();
 		ok(!(await registros()).some((x) => segredos.test(x)) && !segredos.test(canalDe(g, id).mensagens.map((m: any) => comoJson(m.p ?? m)).join()), 'nem nos registros ou no canal');
+	}
+
+	// ---------- O documento do site (docs/fila-de-nitro-site.md) ----------
+	{
+		const doc = fs.readFileSync(path.join(SRC, '..', 'docs', 'fila-de-nitro-site.md'), 'utf8');
+		const [aviso1, mudanca] = [...doc.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]));
+		const lido = lerAviso({ ...aviso1, pedido: { ...aviso1.pedido, aprovado_em: iso() } });
+		igual([lido.id, lido.pessoa, lido.total, lido.pago, lido.itens], [aviso1.pedido.id, aviso1.cliente.discord_id, 899, true, [{ produto: 'DISCORD NITRO', opcao: '1 MÊS', quantidade: 1 }]], 'o aviso de exemplo do documento é aceito');
+		// Sem a primeira linha de cada tabela, que é o nome das colunas
+		const secao = (titulo: string) => doc.replace(/^\|.*\n(?=\|---)/gm, '').split(/^#{2,3} /m).find((x) => x.startsWith(titulo))!;
+		const primeiraColuna = (titulo: string) => [...secao(titulo).matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]).sort();
+		igual(primeiraColuna('Motivos de recusa'), [...motivos].sort(), 'os motivos de recusa do documento são os do bot');
+		igual(primeiraColuna('As mudanças que o bot conta'), Object.keys(mod('nitro/pedidos').SITUACOES).sort(), 'as situações também');
+		igual(Object.keys(mudanca), Object.keys(site.mudancasDeNitro.find((x) => x.atendente && x.canal)!), 'e a mudança de exemplo tem os mesmos campos da que o bot manda');
+		const doDocumento = Object.fromEntries([...secao('Quando mandar').matchAll(/^\| `(\w+)` \| [^|]+ \| ([^|]+) \|$/gm)].map(([, tipo, lista]) => [tipo, [...lista.matchAll(/`(\w+)`/g)].map((m) => m[1])]));
+		igual(Object.keys(doDocumento).sort(), ['NITRO_ORDER_CANCELLED', 'NITRO_ORDER_PAID', 'NITRO_ORDER_UPDATED'], 'os três eventos estão no documento');
+		for (const [tipo, aceitos] of Object.entries(doDocumento))
+			for (const pagamento of ['pago', 'reembolso_parcial', 'reembolsado', 'cancelado', 'pago_apos_cancelar', 'pendente', 'constructor'])
+				igual(typeof lerAviso(aviso(cliente.id, { tipo, pedido: { pagamento } })) === 'object', aceitos.includes(pagamento), `${tipo} com o pagamento "${pagamento}" é ${aceitos.includes(pagamento) ? 'aceito' : 'recusado'}, como no documento`);
+		// O código de exemplo assina como o módulo da loja, e a conta do documento fecha
+		const { assinar, responderAssinado } = new Function(`${/```js\n([\s\S]*?)```/.exec(doc)![1]}; return { assinar, responderAssinado };`)();
+		const conta = Object.fromEntries([...secao('As respostas também são assinadas').matchAll(/^\| (.+?) \| `(.+?)` \|$/gm)].map((m) => [m[1].replace(/`/g, ''), m[2]]));
+		igual(await assinar(conta.segredo, conta['webhook-id'], conta['webhook-timestamp'], conta['corpo da resposta']), conta['webhook-signature'], 'a conta de exemplo da assinatura');
+		const { verificar } = await new Function('u', 'return import(u)')(pathToFileURL(path.join(SRC, 'pedidos', 'rdn-loja.mjs')).href);
+		const resposta: Response = await responderAssinado(new Request('https://exemplo.dev', { headers: { 'webhook-id': 'x1' } }), conta.segredo, { id: 'x1', eventos: [] });
+		igual(verificar(await resposta.text(), resposta.headers, conta.segredo).id, 'x1', 'a resposta feita com o código do documento passa na conferência');
 	}
 
 	// ---------- Só o servidor que recebe os pedidos ----------

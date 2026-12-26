@@ -67,6 +67,15 @@ conferir('fila de Nitro: painel', async () => {
 	await relogio();
 	igual([pode(canalDe(g, p0), novato, 'ViewChannel'), canalDe(g, p0).permissionOverwrites.cache.has(segundo.id)], [[false], false], 'quem sai da lista para de ver');
 	ok(/[Ss]ó os entregadores/.test((await cl(g, 'botao', `ntr:status:${p0}`, novato, { channelId: canalDe(g, p0).id })).texto), 'e de usar os botões');
+	// @everyone nunca vale, nem gravado por outro caminho (um backup, por exemplo)
+	{
+		const { cargosDosEntregadores, cargosQueVeem } = mod('nitro/equipe');
+		mudarConfig(g.id, (c: any) => void c.entregadores.push(g.id));
+		mod('permissoes').salvarCargosDaFuncao(g.id, 'nitro', [cargos.gerente.id, g.id]);
+		igual([cargosDosEntregadores(g), cargosQueVeem(g).includes(g.id)], [[cargos.entregador.id], false], '@everyone não vira entregador nem vê os canais');
+		mod('permissoes').salvarCargosDaFuncao(g.id, 'nitro', [cargos.gerente.id]);
+		mudarConfig(g.id, (c: any) => void (c.entregadores = [cargos.entregador.id]));
+	}
 	// O cargo apagado do servidor não conta
 	const temporario = cargo(g, novoId(), 'Temporário', 17, 0n);
 	mudarConfig(g.id, (c: any) => void c.entregadores.push(temporario.id));
@@ -192,6 +201,8 @@ conferir('fila de Nitro: painel', async () => {
 	const comando = (quem: any, pedido?: string, channelId?: string) => cl(g, 'comando', '', quem, { commandName: 'nitro', opcoes: { pedido }, channelId });
 	x = await comando(cliente);
 	ok(efemera(x.respostas[0]) && /só os entregadores do Nitro/i.test(x.texto) && !/FILA/.test(x.texto), 'o cliente não usa o /nitro', x.texto);
+	await comando(membro(g, novoId(), [cargos.membro]));
+	ok((await registros()).some((r) => r.includes('Tentou usar') && r.includes('`/nitro`')), 'e a tentativa fica nos registros');
 	x = await comando(entregador);
 	ok(efemera(x.respostas[0]) && /FILA DE ENTREGAS DO NITRO/.test(x.texto), 'o entregador abre a fila, só para ele');
 	x = await comando(entregador, undefined, canalDe(g, ids[4]).id);
@@ -200,7 +211,7 @@ conferir('fila de Nitro: painel', async () => {
 		x = await comando(entregador, termo);
 		ok(x.texto.includes(`Pedido ${curto(ids[5])}`), `acha pelo ID: ${termo}`, x.texto.slice(0, 200));
 	}
-	x = await comando(entregador, '2dc4');
+	x = await comando(entregador, '-4000-');
 	checarPainel('Busca com muitos resultados', x.ultimo, EMOJI);
 	ok(/achei \d+ pedidos, e mostro 8/i.test(x.texto) && /Resultado da busca/.test(x.texto) && botoesDe(x.ultimo)[1].disabled, 'muitos resultados: mostra os primeiros e avisa', x.texto.slice(0, 500));
 	for (const termo of ['nada-disso', '%%%', "x' OR 1=1", 'ab', '___']) {
@@ -214,7 +225,7 @@ conferir('fila de Nitro: painel', async () => {
 	};
 	igual((await auto(entregador, '')).map((r: any) => r.value), ids, 'sem escrever nada, sugere a fila na ordem');
 	igual((await auto(entregador, curto(ids[7]))).map((r: any) => r.value), [ids[7]], 'escrevendo, acha');
-	ok((await auto(entregador, '2dc4')).every((r: any) => r.name.length <= 100 && r.value.length <= 100) && respostas.at(-1).length <= 25, 'dentro dos limites do Discord');
+	ok((await auto(entregador, '-4000-')).every((r: any) => r.name.length <= 100 && r.value.length <= 100) && respostas.at(-1).length <= 25, 'dentro dos limites do Discord');
 	igual(await auto(cliente, ''), [], 'o cliente não descobre os pedidos dos outros pelas sugestões');
 	igual(procurar(g.id, `${'a'.repeat(61)}`), [], 'um texto longo demais não procura nada');
 

@@ -22,7 +22,7 @@ import { iaConfigurada } from '../ia/provedor';
 import { mandarAoLog, registraEvento } from '../logs/registrar';
 import { dentroDoLimiteDiario, verIa } from '../ia/dados';
 import { cargosDeAdmin, cargosDeSuporte, ehSuporte, podeUsar } from '../permissoes';
-import { DA_EQUIPE, DO_CLIENTE, darAcesso, permissoesPrivadas } from '../util/canal-privado';
+import { DA_EQUIPE, DO_CLIENTE, darAcesso, moverCanal, permissoesPrivadas, tirarAcesso } from '../util/canal-privado';
 import { buscarCanal, insistir, mensagemExiste, falhaPassageira, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario } from '../util/membros';
 import { escreverData } from '../util/tempo';
@@ -363,7 +363,7 @@ export async function largarTicket(guild: Guild, canalId: string): Promise<boole
 async function acessoDe(guild: Guild, t: Ticket, userId: string, dar: boolean) {
 	const canais = [guild.channels.cache.get(t.canalId), t.callId ? guild.channels.cache.get(t.callId) : undefined].filter((c): c is TextChannel | VoiceChannel => !!c && 'permissionOverwrites' in c);
 	for (const c of canais) {
-		if (!dar) await c.permissionOverwrites.delete(userId, 'Tirado do ticket');
+		if (!dar) await tirarAcesso(c, userId, 'Tirado do ticket');
 		else await darAcesso(c, userId, OverwriteType.Member, c.type === ChannelType.GuildVoice ? NA_CALL : DO_CLIENTE, 'Adicionado ao ticket');
 	}
 }
@@ -423,7 +423,7 @@ export async function mudarAssunto(guild: Guild, canalId: string, painelId: stri
 	for (const id of cargosQueVeem(guild, nova)) await darAcesso(canal, id, OverwriteType.Role, DA_EQUIPE, 'Assunto do ticket mudou');
 	for (const id of sair) await canal.permissionOverwrites.delete(id, 'Assunto do ticket mudou').catch(() => {});
 	const categoria = categoriaDoTicket(guild, nova, painel.canalId);
-	if (categoria && categoria.id !== canal.parentId) await canal.setParent(categoria.id, { lockPermissions: false, reason: 'Assunto do ticket mudou' }).catch(() => {});
+	if (categoria && categoria.id !== canal.parentId) await moverCanal(canal, categoria.id, 'Assunto do ticket mudou').catch(() => {});
 	// Só agora mexo no ticket, em cima do que está salvo (as permissões levaram um tempo)
 	const mudou = mudarTicket(guild.id, canalId, (x) => {
 		x.painelId = painel.id;

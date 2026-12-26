@@ -58,7 +58,7 @@ export function aviso(pessoa: string | null, mais: Reg = {}): Reg {
 		tipo: 'NITRO_ORDER_PAID',
 		criado_em: iso(),
 		sequencia: 1,
-		pedido: { id: `AM_${n.toString(16).padStart(8, '0')}-2dc4-4064-80cd-f1ee03a5f3b3`, pagamento: 'pago', aprovado_em: iso(), total_centavos: 899, moeda: 'BRL', ...pedido },
+		pedido: { id: `AM_${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000001`, pagamento: 'pago', aprovado_em: iso(), total_centavos: 899, moeda: 'BRL', ...pedido },
 		cliente: { nome: 'Lorena', discord_id: pessoa, vinculado: pessoa !== null, ...quem },
 		itens: itens ?? [{ id: `item_${n}`, produto_id: 'prod_nitro', produto: 'DISCORD NITRO', opcao: '1 MÊS', quantidade: 1, tipo: 'discord_nitro' }],
 		...resto,

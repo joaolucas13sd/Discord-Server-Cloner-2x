@@ -137,4 +137,9 @@ Um módulo novo entra no monitoramento sem fazer nada: a configuração vem do q
 
 ## Avisos do site
 
-Uma fila de avisos do site (compras de streaming, presentes) usa `criarLeitorDeAvisos`, de `src/pedidos/avisos-do-site.ts`. Ele assina, busca, confirma, recusa com motivo, espera quando dá erro e registra as falhas. O módulo diz só a rota, como ler um aviso e o que guardar, e declara o evento `integracao` nos registros.
+Uma fila de avisos do site (compras de streaming, presentes, pedidos de Nitro) usa `criarLeitorDeAvisos`, de `src/pedidos/avisos-do-site.ts`. Ele assina, busca, confirma, recusa com motivo, espera quando dá erro e registra as falhas. O módulo diz só a rota, como ler um aviso e o que guardar, e declara o evento `integracao` nos registros. Com `respostaAssinada`, o bot também confere a assinatura da resposta: use quando um aviso falso causaria estrago.
+
+## Banco próprio e canais privados
+
+- Muitos registros que mudam o tempo todo (as contas do Auth, os pedidos da fila de Nitro) ficam num banco SQLite só do módulo: `criarBanco`, de `src/util/banco.ts`, com as versões do esquema, a cópia diária e a volta sozinha para a última cópia boa.
+- Um canal privado para uma pessoa e a equipe (tickets, fila de Nitro) usa `src/util/canal-privado.ts`: as mesmas permissões em todo o bot. Para mudar o canal de categoria, use `moverCanal`, e não o `setParent` do discord.js: ele fica preso, até 10 minutos, quando o Discord está segurando uma troca de nome do mesmo canal.

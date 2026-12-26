@@ -62,8 +62,8 @@ export const servidoresComNitro = () => servidoresComModulo(MODULO_NITRO).filter
 
 /** Antes de apagar o canal, o cliente tem este tempo para ver que o pedido foi entregue. */
 const MINIMO_PARA_APAGAR = 10;
-/** Quantos minutos depois do fim o canal é arquivado ou apagado (null = fica como está). */
-export const esperaAntesDeGuardar = (c: Pick<ConfigNitro, 'depois' | 'espera'>) => (c.depois === 'manter' ? null : c.depois === 'apagar' ? Math.max(c.espera, MINIMO_PARA_APAGAR) : c.espera);
+/** Quantos minutos depois do fim eu cuido do canal, conforme o que estiver escolhido nessa hora. */
+export const esperaAntesDeGuardar = (c: Pick<ConfigNitro, 'depois' | 'espera'>) => (c.depois === 'apagar' ? Math.max(c.espera, MINIMO_PARA_APAGAR) : c.espera);
 
 interface Canais {
 	canais: string[];

@@ -4,7 +4,7 @@ import { nomeSimples, visivelParaTodos } from '../painel/canais-automaticos';
 import { LIMITE_DA_CATEGORIA, slug } from '../tickets/dados';
 import { nomesPara } from '../tickets/atendimento';
 import { lerConversa, montarTranscript } from '../tickets/transcript';
-import { DA_EQUIPE, DO_CLIENTE, darAcesso, permissoesPrivadas, renomearCanal, soLer, tirarAcesso } from '../util/canal-privado';
+import { DA_EQUIPE, DO_CLIENTE, darAcesso, moverCanal, permissoesPrivadas, renomearCanal, soLer, tirarAcesso } from '../util/canal-privado';
 import { acharNoCanal, buscarCanal, codigoDe, esperaDaTentativa, falhaPassageira, mandar } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { escreverData } from '../util/tempo';
@@ -158,7 +158,7 @@ async function acertarCargos(guild: Guild, canal: TextChannel, p: PedidoNitro): 
 const mudarDeCategoria = (guild: Guild, canal: TextChannel, qual: keyof typeof CATEGORIAS) =>
 	nasCategorias(guild, async () => {
 		const pai = await categoria(guild, qual);
-		if (canal.parentId !== pai.id) await canal.setParent(pai.id, { lockPermissions: false, reason: MOTIVO });
+		if (canal.parentId !== pai.id) await moverCanal(canal, pai.id, MOTIVO);
 		return pai;
 	});
 

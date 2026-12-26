@@ -186,13 +186,12 @@ export const destinosDe = (p: PedidoNitro): readonly Situacao[] => (p.pago ? DES
 function situar(p: PedidoNitro, para: Situacao, motivo: string | null, texto: string, por: string | null = null) {
 	const agora = Date.now();
 	const fim = !naFila(para);
-	const espera = esperaAntesDeGuardar(lerConfig(p.guild));
 	const dados: Record<string, Valor> = {
 		situacao: para,
 		motivo,
 		mudou: agora,
 		encerrado: fim ? agora : null,
-		guardar: fim && espera !== null ? agora + espera * MINUTO : null,
+		guardar: fim ? agora + esperaAntesDeGuardar(lerConfig(p.guild)) * MINUTO : null,
 		apagar: null,
 		dizer: para === 'entregue' ? 'entregue' : null,
 		// Quem mexeu por último cuida; devolver para a fila deixa sem ninguém. O site não cuida de nada
@@ -276,7 +275,7 @@ export function avisarSite(p: PedidoNitro, anterior: Situacao, quem: { id: strin
 		pedido_id: p.id,
 		situacao: p.situacao,
 		anterior,
-		em: new Date(anterior === p.situacao ? Date.now() : p.mudou).toISOString(),
+		em: new Date(Date.now()).toISOString(),
 		atendente: quem && { id: quem.id, nome: quem.nome.slice(0, 80) },
 		motivo: p.motivo,
 		canal: p.canal && { id: p.canal, url: `https://discord.com/channels/${p.guild}/${p.canal}` },
@@ -341,7 +340,7 @@ export function contar(guildId: string): Contas {
 
 // ---------- Em texto ----------
 
-/** "AM_b25b4a1b-2dc4-…" → "AM-b25b4a1b": o começo do ID, para o nome do canal e as listas. */
+/** "AM_b25b4a1b-0000-…" → "AM-b25b4a1b": o começo do ID, para o nome do canal e as listas. */
 export function idCurto(id: string): string {
 	const [, letras, resto] = /^([a-z]{1,8})[_-]+(.+)$/i.exec(id) ?? [];
 	const primeiro = (resto ?? id).split(/[_-]/)[0].slice(0, 20);

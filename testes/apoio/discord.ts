@@ -148,7 +148,14 @@ export const client: any = {
 			return u;
 		},
 	},
-	rest: { delete: async () => {}, post: async () => ({}), patch: async () => {} },
+	rest: {
+		delete: async () => {},
+		post: async () => ({}),
+		patch: async (rota: string, { body }: any = {}) => {
+			const id = /^\/channels\/(\d+)$/.exec(rota)?.[1];
+			if (id) await [...client.guilds.cache.values()].map((g) => g.channels.cache.get(id)).find(Boolean).pelaApi(body);
+		},
+	},
 	emojis: { cache: new Collection() },
 	options: {},
 	ws: { ping: 42 },
@@ -184,6 +191,20 @@ export function permissoesNoCanal(c: any, quem: any): PermissionsBitField {
 	aplicar(cargos.filter((r) => r.id !== g.id).map((r) => do_(r.id)).filter(Boolean));
 	if (alvo.roles) aplicar([do_(alvo.id)].filter(Boolean));
 	return new PermissionsBitField(bits & PermissionFlagsBits.ViewChannel ? bits : 0n);
+}
+
+/** Com `permissoesReais`, o Discord recusa (50013) o que o bot não pode fazer, e também dar ou tirar num canal uma permissão que ele mesmo não tem. */
+function exigirDoBot(g: any, precisa: bigint, mudancas: any[] = []) {
+	if (!g.permissoesReais) return;
+	const tenho: PermissionsBitField = g.members.me.permissions;
+	const dosCanais = mudancas.map((ow) => new PermissionsBitField(ow.allow ?? 0n).bitfield | new PermissionsBitField(ow.deny ?? 0n).bitfield);
+	if (![precisa, ...dosCanais].every((bits) => tenho.has(bits))) throw new DiscordAPIError({ code: 50013, message: 'Missing Permissions' }, 50013, 403, 'POST', '/x', {});
+}
+
+/** O Discord não deixa uma categoria passar de 50 canais. */
+function exigirVaga(g: any, pai: string | null | undefined) {
+	const nela = g.channels.cache.filter((x: any) => (x.mudando !== undefined ? x.mudando : x.parentId) === pai).size;
+	if (pai && nela >= 50) throw new DiscordAPIError({ code: 50035, message: 'Maximum number of channels in category reached (50)' }, 50035, 400, 'PATCH', '/channels', {});
 }
 
 /** `permissoesReais`: os canais calculam o que cada pessoa e cargo pode (sem isto, todos podem tudo), e o dono pode tudo no servidor. */
@@ -262,6 +283,8 @@ export function criarServidor(id: string, nome: string, donoId: string, op: { fe
 			create: async (o: any) => {
 				if (g.demorarCriacao) await esperar(g.demorarCriacao);
 				talvezFalhar(g.falharCriacao, o);
+				exigirDoBot(g, PermissionFlagsBits.ManageChannels, o.permissionOverwrites);
+				exigirVaga(g, o.parent);
 				const comunidade = g.features.includes('COMMUNITY');
 				if (!comunidade && [ChannelType.GuildAnnouncement, ChannelType.GuildStageVoice].includes(o.type)) {
 					throw new DiscordAPIError({ code: 50035, message: 'Invalid Form Body' }, 50035, 400, 'POST', '/channels', {});
@@ -415,7 +438,41 @@ export function mensagem(c: any, autor: any, texto: string, op: { imagens?: { no
 export function canal(g: any, id: string, nome: string, tipo: number, op: { parentId?: string | null; opcoes?: any; posicao?: number } = {}) {
 	const o = op.opcoes ?? {};
 	const mensagens: any[] = [];
+	/** Como no discord.js: enquanto o Discord segura uma troca de nome (`travarNome`), as outras edições do canal feitas por ele esperam junto. */
+	const presas: (() => void)[] = [];
+	let travado = false;
+	const vez = async (nome = false) => {
+		if (presas.length || (nome && travado)) await new Promise<void>((r) => presas.push(r));
+	};
+	const podeMover = (pai: string | null) => {
+		exigirDoBot(g, PermissionFlagsBits.ManageChannels);
+		exigirVaga(g, pai);
+	};
+	const mover = (pai: string | null, travar: boolean) => {
+		c.parentId = pai;
+		if (!travar || !c.parent) return;
+		c.permissionOverwrites.cache.clear();
+		for (const [quem, ow] of c.parent.permissionOverwrites.cache) c.permissionOverwrites.cache.set(quem, { ...ow });
+	};
 	const c: any = {
+		get travarNome() {
+			return travado;
+		},
+		set travarNome(v: boolean) {
+			travado = v;
+			if (!v) for (const seguir of presas.splice(0)) seguir();
+		},
+		/** Uma edição mandada direto para a API do Discord: o aviso que muda o canal no discord.js chega um instante depois da resposta. */
+		pelaApi: async ({ name, parent_id: pai, lock_permissions }: any) => {
+			if (name !== undefined || pai === undefined) throw new Error('por aqui, o Discord de mentira só muda a categoria');
+			await esperar(2);
+			podeMover(pai);
+			c.mudando = pai;
+			setTimeout(() => {
+				if (c.mudando === pai) delete c.mudando;
+				mover(pai, lock_permissions !== false);
+			}, 5).unref();
+		},
 		id,
 		name: nome,
 		type: tipo,
@@ -453,23 +510,30 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 					deny.remove(nome);
 					if (valor !== null) (valor ? allow : deny).add(nome);
 				}
+				exigirDoBot(g, PermissionFlagsBits.ManageRoles, [{ allow: Object.keys(mudar) as any }]);
 				c.permissionOverwrites.cache.set(quem, { id: quem, type: o.type ?? antes?.type, allow, deny });
 			},
 			delete: async (alvo: string) => {
-				c.permissionOverwrites.cache.delete(alvo);
+				exigirDoBot(g, PermissionFlagsBits.ManageRoles);
+				if (!c.permissionOverwrites.cache.delete(alvo)) throw new DiscordAPIError({ code: 10009, message: 'Unknown Overwrite' }, 10009, 404, 'DELETE', '/x', {});
 			},
 		},
 		setName: async (n: string) => {
-			if (c.travarNome) return new Promise(() => {});
+			await vez(true);
+			exigirDoBot(g, PermissionFlagsBits.ManageChannels);
 			c.name = n;
 			return c;
 		},
-		setParent: async (pid: string | null) => {
-			c.parentId = pid;
+		/** Como no Discord: sem `lockPermissions: false`, o canal fica com as permissões da categoria. */
+		setParent: async (pid: string | null, { lockPermissions = true }: { lockPermissions?: boolean } = {}) => {
+			await vez();
+			podeMover(pid);
+			mover(pid, lockPermissions);
 			return c;
 		},
 		createdTimestamp: Date.now(),
 		edit: async (o: any) => {
+			await vez(o.name !== undefined);
 			for (const k of ['name', 'topic', 'nsfw', 'rateLimitPerUser', 'bitrate', 'userLimit', 'rtcRegion', 'availableTags', 'defaultReactionEmoji', 'defaultSortOrder', 'defaultForumLayout']) if (o[k] !== undefined) c[k] = o[k];
 			if (o.permissionOverwrites) {
 				c.permissionOverwrites.cache.clear();
@@ -490,6 +554,7 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		permissionsFor: (quem: any) => (g.permissoesReais ? permissoesNoCanal(c, quem) : new PermissionsBitField(PermissionsBitField.All)),
 		delete: async () => {
 			talvezFalhar(c.falharApagar);
+			exigirDoBot(g, PermissionFlagsBits.ManageChannels);
 			g.channels.cache.delete(id);
 			// Como no Discord: os canais de uma categoria apagada ficam soltos
 			for (const x of g.channels.cache.values()) if (x.parentId === id) x.parentId = null;

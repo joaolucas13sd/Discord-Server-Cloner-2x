@@ -69,7 +69,7 @@ conferir('fila de Nitro', async () => {
 	igual([canaisDosPedidos(g).length, c1.mensagens.length, contar(g.id).aguardando, site.mudancasDeNitro.length], [1, 1, 1, 1], 'o mesmo pedido de novo não abre outro canal, nem manda outra mensagem');
 	// O site não ouviu a confirmação: ele manda o mesmo aviso outra vez
 	site.perde.add('nitro/eventos/confirmar');
-	const p2 = comprar(outroCliente.id, { cliente: { nome: 'Caio' }, pedido: { total_centavos: 123456 }, itens: [{ id: 'a', produto_id: 'p', produto: 'DISCORD NITRO', opcao: '1 ANO', quantidade: 2, tipo: 'discord_nitro' }, { id: 'b', produto_id: 'p', produto: 'NITRO BASIC', opcao: null, quantidade: 1, tipo: 'discord_nitro' }, { id: 'c', produto_id: 'q', produto: 'Robux', opcao: '1000', quantidade: 1, tipo: 'robux' }] });
+	const p2 = comprar(outroCliente.id, { cliente: { nome: 'Carlos Alberto' }, pedido: { total_centavos: 123456 }, itens: [{ id: 'a', produto_id: 'p', produto: 'DISCORD NITRO', opcao: '1 ANO', quantidade: 2, tipo: 'discord_nitro' }, { id: 'b', produto_id: 'p', produto: 'NITRO BASIC', opcao: null, quantidade: 1, tipo: 'discord_nitro' }, { id: 'c', produto_id: 'q', produto: 'Robux', opcao: '1000', quantidade: 1, tipo: 'robux' }] });
 	const guardado = structuredClone(site.avisosDe.nitro);
 	await volta();
 	site.perde.clear();
@@ -80,7 +80,7 @@ conferir('fila de Nitro', async () => {
 
 	// ---------- Cada cliente só vê o seu ----------
 	const c2 = canalDe(g, p2);
-	ok(c1.id !== c2.id && c2.name.startsWith('🕕・caio・'), 'cada compra tem o seu canal', c2.name);
+	ok(c1.id !== c2.id && c2.name.startsWith('🕕・caio・'), 'cada compra tem o seu canal, com o nome de usuário do Discord, e não o do site', c2.name);
 	igual([pode(c1, outroCliente, 'ViewChannel'), pode(c2, cliente, 'ViewChannel'), pode(c2, outroCliente, 'ViewChannel')], [[false], [false], [true]], 'um cliente não vê o canal do outro');
 	const t2 = textos(cartoes(c2)[0].p);
 	ok(t2.includes('`2x DISCORD NITRO - 1 ANO`\n`1x NITRO BASIC`\n') && t2.includes('`R$ 1.234,56`') && !t2.includes('Robux'), 'todos os itens de Nitro, e só eles', t2);
@@ -111,6 +111,14 @@ conferir('fila de Nitro', async () => {
 	const quantasMudancas = site.mudancasDeNitro.length;
 	await escreve(c1, outroEntregador, 'posso ajudar?');
 	igual([ver(g, p1).entregador, site.mudancasDeNitro.length], [entregador.id, quantasMudancas], 'outro entregador escrever não tira o pedido de quem começou');
+	await escreve(c2, estranho, 'posso ajudar?');
+	igual(ver(g, p2).situacao, 'aguardando', 'alguém que não entrega escrever também não muda nada');
+	const dele = comprar(outroEntregador.id);
+	await volta();
+	await escreve(canalDe(g, dele), outroEntregador, 'comprei um para mim');
+	igual(ver(g, dele).situacao, 'aguardando', 'um entregador que comprou escreve como cliente: não assume o próprio pedido');
+	await escreve(canalDe(g, dele), entregador, 'já te entrego');
+	igual(ver(g, dele).entregador, entregador.id, 'quem assume é outro');
 	mod('nitro/dados').mudarConfig(g.id, (c: any) => void (c.assumirAoEscrever = false));
 	await escreve(c2, entregador, 'oi');
 	igual(ver(g, p2).situacao, 'aguardando', 'com o ajuste desligado, escrever não muda nada');
@@ -126,6 +134,8 @@ conferir('fila de Nitro', async () => {
 	ok(x.atualizacoes.length === 1 && /Agora está como \*\*Em processo de entrega/.test(x.texto), 'a mesma tela mostra a mudança', x.texto);
 	await calma();
 	ok(textos(m1.p).includes('🟣 `Entrega em andamento`'), 'o cliente vê que a entrega começou');
+	x = await mudar(p1, 'entregue');
+	ok(/Confirmar a entrega/.test(x.texto) && ver(g, p1).situacao === 'em_entrega', '"Entregue" pelo menu também pede a confirmação', x.texto);
 
 	// ---------- Problema: pede o motivo ----------
 	x = await mudar(p1, 'problema');
@@ -191,7 +201,9 @@ conferir('fila de Nitro', async () => {
 	igual([pode(c1, cliente, 'ViewChannel', 'ReadMessageHistory', 'SendMessages', 'AddReactions'), pode(c1, outroCliente, 'ViewChannel'), pode(c1, entregador, 'SendMessages')], [[true, true, false, false], [false], [true]], 'o cliente ainda lê, mas não escreve; a equipe continua');
 	igual([contar(g.id).entregue, contar(g.id).aguardando, contar(g.id).problema], [1, 2, 0], 'os números mudam');
 	x = await clicar(`ntr:entregue-sim:${p1}`, entregador, c1, { efemera: true });
-	igual([ver(g, p1).entregador, /já estava como|já está como/.test(x.texto) || /reabre/.test(x.texto)], [outroEntregador.id, true], 'confirmar de novo não muda quem entregou');
+	ok(ver(g, p1).entregador === outroEntregador.id && x.texto.includes(`já está como **Entregue**, com <@${outroEntregador.id}>`), 'confirmar de novo não muda quem entregou, e diz quem foi', x.texto);
+	x = await mudar(p1, 'em_entrega', gerente);
+	ok(/m pedido \*\*Entregue\*\* não muda para \*\*Em processo de entrega\*\*/.test(x.texto) && ver(g, p1).situacao === 'entregue', 'uma mudança que a tela não oferece é recusada até para quem cuida da fila', x.texto);
 	const contadas = site.mudancasDeNitro.length;
 	await volta();
 	await volta();

@@ -1,7 +1,7 @@
-import { DiscordAPIError, OverwriteType, PermissionFlagsBits, RESTJSONErrorCodes, type Guild, type GuildChannel, type OverwriteResolvable } from 'discord.js';
+import { DiscordAPIError, OverwriteType, PermissionFlagsBits, RESTJSONErrorCodes, Routes, type Guild, type GuildChannel, type OverwriteResolvable } from 'discord.js';
 import { explicarErro } from './validacao';
 
-/** Um canal privado para um atendimento (um ticket, a entrega de um pedido): quem vê, quem escreve e como trocar o nome. */
+/** Um canal privado para um atendimento (um ticket, a entrega de um pedido): quem vê, quem escreve, em que categoria fica e como trocar o nome. */
 
 const P = PermissionFlagsBits;
 export const DO_CLIENTE = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks, P.AddReactions, P.UseExternalEmojis];
@@ -40,6 +40,16 @@ export async function tirarAcesso(canal: ComPermissoes, id: string, motivo: stri
 	} catch (e) {
 		if (!(e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownPermissionOverwrite)) throw e;
 	}
+}
+
+/**
+ * Leva o canal para outra categoria, sem mexer em quem o vê. O `setParent` do discord.js manda também o nome (vazio), e por
+ * isso fica preso junto, até 10 minutos, quando o Discord está segurando uma troca de nome deste canal.
+ */
+export async function moverCanal(canal: Pick<GuildChannel, 'id' | 'client' | 'parentId'>, categoriaId: string, motivo: string): Promise<void> {
+	await canal.client.rest.patch(Routes.channel(canal.id), { body: { parent_id: categoriaId, lock_permissions: false }, reason: motivo });
+	// O aviso do Discord chega um instante depois, e quem conta as vagas da categoria precisa saber já
+	canal.parentId = categoriaId;
 }
 
 /**

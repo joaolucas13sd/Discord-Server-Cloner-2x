@@ -74,10 +74,10 @@ const carregar = () => (modulo ??= importar(pathToFileURL(path.join(__dirname, '
 /** Uma chamada pelo módulo da loja, com o erro num texto que a pessoa entende. */
 export const chamar = <T>(c: ConexaoDaLoja, pedir: (loja: Loja) => Promise<T>): Promise<T> => traduzindo(async (m) => pedir(new m.LojaRoblox(c)));
 
-/** A resposta foi assinada pelo site, com o mesmo segredo, para este pedido (o mesmo `webhook-id`) e agora? */
+/** A resposta foi assinada pelo site, com o mesmo segredo, para este pedido (o `webhook-id` que mandei entra na conta) e agora? */
 function respostaConfere(r: Response, corpo: string, id: string, segredo: string, assinar: ModuloDaLoja['assinar']): boolean {
 	const momento = r.headers.get('webhook-timestamp') ?? '';
-	if (r.headers.get('webhook-id') !== id || !/^\d{1,12}$/.test(momento) || Math.abs(Date.now() / 1000 - Number(momento)) > 300) return false;
+	if (!/^\d{1,12}$/.test(momento) || Math.abs(Date.now() / 1000 - Number(momento)) > 300) return false;
 	const certa = Buffer.from(assinar(segredo, id, momento, corpo));
 	return (r.headers.get('webhook-signature') ?? '').split(' ').some((a) => {
 		const veio = Buffer.from(a);

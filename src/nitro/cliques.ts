@@ -61,7 +61,8 @@ async function tratar(i: Interacao): Promise<unknown> {
 		return responder(i, agora ? painelPedido(member, agora, aviso) : painelFila(member, 'fila', 0, aviso));
 	};
 	const fazer = (para: Situacao, certo: string, motivo?: string) => {
-		const erro = !naFila(p.situacao) && !podeCuidar(member, i.memberPermissions) ? 'só quem cuida da fila reabre um pedido que já terminou' : mudar(guild, id, para, member, motivo);
+		const reabre = !naFila(p.situacao) && p.situacao !== para;
+		const erro = reabre && !podeCuidar(member, i.memberPermissions) ? 'só quem cuida da fila reabre um pedido que já terminou' : mudar(guild, id, para, member, motivo);
 		return ver(erro ? ruim(erro) : bom(certo));
 	};
 

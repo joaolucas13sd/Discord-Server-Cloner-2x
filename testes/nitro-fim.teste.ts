@@ -1,7 +1,7 @@
 /* O canal depois do fim: arquivar, tirar o cliente, deixar como está ou apagar com a conversa guardada, os prazos e o pedido de teste. */
 import { ChannelType } from 'discord.js';
 import { canal, comoJson, conferir, efemera, erroDoDiscord, igual, novoId, ok, textos } from './apoio/discord';
-import { calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, pode, relogio, sai, ver, volta } from './apoio/nitro';
+import { calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, mudarNoSite, pode, relogio, sai, ver, volta } from './apoio/nitro';
 import { DIA, HORA, MINUTO, andar, cl, site } from './apoio/site';
 
 const { historicoDe, contar, pedidoDoCanal } = mod('nitro/pedidos');
@@ -87,10 +87,27 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		igual([c.parent.name, pode(c, cliente, 'SendMessages')[0], c.name.startsWith('🕕'), ver(g, id).guardar], ['📂 FILA DE ESPERA', true, true, null], '"deixar como está" não mexe no canal');
 	}
 
+	// Mudaram a escolha enquanto o canal esperava a hora
+	ajustar({ espera: 30, depois: 'apagar' });
+	{
+		const { id, c } = await novo();
+		await entregar(id);
+		ajustar({ depois: 'manter' });
+		andar(31 * MINUTO);
+		await volta();
+		igual([c.parent?.name, ver(g, id).guardar, ver(g, id).canal], ['📂 FILA DE ESPERA', null, c.id], 'vale a escolha da hora: o canal fica');
+	}
+
 	// ---------- Apagar, com a conversa guardada ----------
 	ajustar({ depois: 'apagar', espera: 0 });
 	{
 		const { id, c } = await novo();
+		// O Discord avisa que o canal sumiu antes de responder a quem apagou
+		const apagaDeVerdade = c.delete;
+		c.delete = async () => {
+			await apagaDeVerdade();
+			void mod('nitro/canais').aoApagarCanal(g, c.id);
+		};
 		await escreve(c, cliente, 'oi <script>alert(1)</script>');
 		await escreve(c, entregador, 'Aqui está: https://discord.gift/AbCdEf123456 senha: hunter2');
 		await entregar(id);
@@ -116,6 +133,20 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		igual([canaisDosPedidos(g, id).length, site.mudancasDeNitro.length], [0, mudancas], 'e ele não é criado de novo');
 		const noHistorico = mod('historico/arquivo').lerHistorico([g.id], { evento: 'nitro.canal', comArquivo: true });
 		ok(noHistorico.length === 1 && /nitro-AM/.test(noHistorico[0].arquivo), 'a conversa também fica no histórico do bot, fora do Discord', noHistorico);
+	}
+	// O canal dos registros não aceita o arquivo (grande demais)
+	{
+		const { id, c } = await novo();
+		await entregar(id);
+		await registros();
+		logs.falharEnvio = (p: any) => (p.files ? erroDoDiscord(40005, 413) : undefined);
+		andar(11 * MINUTO);
+		await volta();
+		const daqui = (await registros()).filter((x) => x.includes(id) && x.includes('Conversa guardada'));
+		logs.falharEnvio = undefined;
+		igual([daqui.length, g.channels.cache.has(c.id)], [1, false], 'o registro vai sem o arquivo');
+		const guardados = mod('historico/arquivo').lerHistorico([g.id], { evento: 'nitro.canal' }).filter((h: any) => h.texto.includes(id) && h.texto.includes('Conversa guardada'));
+		igual(guardados.map((h: any) => !!h.arquivo), [true], 'e a conversa fica no histórico do bot, uma vez só');
 	}
 	// Não deu para ler a conversa: o canal fica
 	{
@@ -206,14 +237,39 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		igual([pode(c, entregador, 'ViewChannel')[0], c.name.startsWith('✅'), c.mensagens.filter((m: any) => m.p).length], [true, true, 2], 'e volta a ver, sem mensagem nova no canal');
 	}
 
+	// ---------- Dois pedidos terminam juntos, e só resta uma vaga ----------
+	{
+		const [um, dois] = [await novo(), await novo()];
+		const finalizados = [...g.channels.cache.values()].find((x: any) => x.name === '📁 PEDIDOS FINALIZADOS');
+		const cheios = Array.from({ length: 49 - finalizados.children.cache.size }, () => canal(g, novoId(), 'x', ChannelType.GuildText, { parentId: finalizados.id }));
+		await Promise.all([entregar(um.id), entregar(dois.id)]);
+		igual([um.c.parent.name, dois.c.parent.name].sort(), ['📁 PEDIDOS FINALIZADOS', '📁 PEDIDOS FINALIZADOS 2'], 'um fica com ela, e o outro abre a segunda categoria');
+		igual([ver(g, um.id).erro, ver(g, dois.id).erro], [null, null], 'sem o Discord recusar nada');
+		for (const x of cheios) await x.delete();
+	}
+
+	// ---------- O cliente trocou de conta depois da entrega ----------
+	{
+		const { id, c } = await novo();
+		await entregar(id);
+		mudarNoSite(id, admin.id, 2);
+		await volta();
+		igual([ver(g, id).pessoa, c.permissionOverwrites.cache.has(cliente.id), c.permissionOverwrites.cache.has(admin.id), c.parent.name], [admin.id, false, false, '📁 PEDIDOS FINALIZADOS'], 'a conta antiga para de ver, e um canal arquivado não se abre para a nova');
+	}
+
 	// ---------- Renomear tem limite no Discord ----------
 	{
 		const { id, c } = await novo();
 		c.travarNome = true;
+		// A equipe já trocou este nome vezes demais: a troca fica presa na fila do discord.js, e as edições de depois também
+		void c.setName('nome da equipe');
 		mudar(g, id, 'cancelado', entregador, 'teste');
 		await calma();
-		igual(ver(g, id).situacao, 'cancelado', 'o Discord segurando a troca do nome não segura o pedido');
+		igual([ver(g, id).situacao, c.name.startsWith('🕕'), c.parent.name], ['cancelado', true, '📁 PEDIDOS FINALIZADOS'], 'com o Discord segurando a troca do nome, o canal muda de categoria mesmo assim');
+		ok(!!(await novo()).c, 'e os outros pedidos não esperam por ele');
 		c.travarNome = false;
+		await calma();
+		ok(c.name.startsWith('❌・') && ver(g, id).arquivado, 'quando o Discord libera, o nome muda');
 	}
 
 	// ---------- Pedido de teste ----------
@@ -241,6 +297,8 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		igual(historicoDe({ guild: g.id, id: segundo }, 0).total, 0, 'sem deixar nada para trás');
 		const deVerdade = await novo();
 		x = await cl(g, 'botao', `ntr:apagar:${deVerdade.id}`, admin, { efemera: true });
+		await mod('nitro/canais').apagarTeste(g, deVerdade.id);
+		mod('nitro/pedidos').esquecerTeste(ver(g, deVerdade.id));
 		ok(!!ver(g, deVerdade.id) && g.channels.cache.has(deVerdade.c.id) && /só um pedido de teste|só um de teste|só um pedido/i.test(x.texto), 'um pedido de verdade não se apaga por aí', x.texto);
 	}
 	await relogio();
