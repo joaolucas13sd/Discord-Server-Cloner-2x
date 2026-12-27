@@ -1,9 +1,8 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { ChannelType, Guild, GuildMember, PermissionsBitField } from 'discord.js';
 import type { NomeIcone } from '../emojis';
 import type { Funcao } from '../permissoes';
 import type { PermissaoNoCanal } from '../util/canais';
+import { lerDeCadaPasta } from '../util/pastas';
 
 /**
  * O registro central: cada módulo conta aqui de que cargos e canais ele depende e o que ele
@@ -193,18 +192,10 @@ export function declararModulo(m: ModuloDeclarado) {
 export function carregarRegistro() {
 	if (carregado) return;
 	carregado = true;
-	const raiz = path.join(__dirname, '..');
-	const arquivo = `dependencias${path.extname(__filename)}`;
-	for (const pasta of fs.readdirSync(raiz, { withFileTypes: true })) {
-		const caminho = path.join(raiz, pasta.name, arquivo);
-		if (!pasta.isDirectory() || !fs.existsSync(caminho)) continue;
-		try {
-			require(caminho);
-		} catch (e) {
-			naoCarregaram.push({ pasta: pasta.name, motivo: e instanceof Error ? e.message : String(e) });
-			console.error(`❌ Registro: não consegui ler as dependências de "${pasta.name}":`, e);
-		}
-	}
+	lerDeCadaPasta('dependencias', (pasta, e) => {
+		naoCarregaram.push({ pasta, motivo: e instanceof Error ? e.message : String(e) });
+		console.error(`❌ Registro: não consegui ler as dependências de "${pasta}":`, e);
+	});
 }
 
 /** Todos os módulos declarados, na ordem das telas. */

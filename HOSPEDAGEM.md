@@ -115,7 +115,7 @@ O token vai no arquivo `.env` (copie de `.env.example`).
 ## Atualizar o bot depois
 
 1. Gere um zip novo (`npm run pacote`) com as mudanças.
-2. Envie de novo na hospedagem (opção de atualizar ou reenviar a aplicação).
+2. Envie de novo na hospedagem (opção de atualizar ou reenviar a aplicação). Se ela guardar arquivos de uma versão antiga, eles não atrapalham: o bot só lê os da versão enviada.
 
 A pasta `data/` (configurações, rascunhos, modelos, imagens, vídeos, mensagens automáticas, sorteios, produtos e atualizações já postados, a chave da loja e o token do tema colados no painel, convites e proteção) não vai no zip. Se a hospedagem apagar os arquivos ao reenviar, configure de novo pelo `/painel` (inclusive o **Conectar loja** e o **Conectar tema**). Antes de atualizar, evite deixar sorteios acontecendo: se os dados forem apagados, eles se perdem.
 

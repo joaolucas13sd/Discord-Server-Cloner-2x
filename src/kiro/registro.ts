@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { lerDeCadaPasta } from '../util/pastas';
 import { verKiro } from './dados';
 import type { Ferramenta } from './tipos';
 
@@ -31,18 +30,10 @@ export function declararFerramentas(modulo: string, ...lista: Ferramenta[]) {
 export function carregarFerramentas() {
 	if (carregado) return;
 	carregado = true;
-	const raiz = path.join(__dirname, '..');
-	const arquivo = `ferramentas${path.extname(__filename)}`;
-	for (const pasta of fs.readdirSync(raiz, { withFileTypes: true })) {
-		const caminho = path.join(raiz, pasta.name, arquivo);
-		if (!pasta.isDirectory() || !fs.existsSync(caminho)) continue;
-		try {
-			require(caminho);
-		} catch (e) {
-			naoCarregaram.push({ pasta: pasta.name, motivo: e instanceof Error ? e.message : String(e) });
-			console.error(`❌ Kiro: não consegui ler as ferramentas de "${pasta.name}":`, e);
-		}
-	}
+	lerDeCadaPasta('ferramentas', (pasta, e) => {
+		naoCarregaram.push({ pasta, motivo: e instanceof Error ? e.message : String(e) });
+		console.error(`❌ Kiro: não consegui ler as ferramentas de "${pasta}":`, e);
+	});
 }
 
 /** Todas, das que mais gente usa para as mais restritas. */

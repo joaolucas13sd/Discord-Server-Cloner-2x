@@ -1,7 +1,7 @@
 /* A fila das Decorações de Perfil, da compra no site à entrega, com os textos e os nomes dela. O motor é o da fila de Nitro: o resto dele está nos testes nitro*. */
 import { ChannelType } from 'discord.js';
 import { OUTRO, campoDoModal, canal, checarModal, checarPainel, comoJson, conferir, efemera, igual, membro, novoId, ok, textos } from './apoio/discord';
-import { DECORACOES, FAIXA, apagar, calma, canaisDosPedidos, canalDe, cartoes, comprar, conferirDocumento, escreve, loja, mod, mudarNoSite, pode, reiniciar, ver, volta } from './apoio/decoracoes';
+import { DECORACOES, FAIXA, apagar, calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, mudarNoSite, pode, reiniciar, ver, volta } from './apoio/decoracoes';
 import { DIA, HORA, MINUTO, andar, cl, quantas, site } from './apoio/site';
 
 const { historicoDe, contar } = mod('filas/pedidos');

@@ -6,7 +6,7 @@ import { SRC, banco, cargo, client, comoJson, conferir, escrever, igual, membro,
 import * as D from './apoio/decoracoes';
 import { apagar, calma, entra, escreve, lojaCom, mod, pode, sai } from './apoio/filas';
 import * as N from './apoio/nitro';
-import { MINUTO, andar, cl, site } from './apoio/site';
+import { cl, site } from './apoio/site';
 
 const { DECORACOES } = D, { NITRO } = N;
 const { contar, perderCanal, historicoDe } = mod('filas/pedidos');
@@ -14,7 +14,6 @@ const { lerConfig, mudarConfig, filaDoCanal } = mod('filas/dados');
 const { definirCategoria, resumoDaFila } = mod('filas/painel');
 const { bancoDa } = mod('filas/banco');
 const { pararFila, iniciarFila } = mod('filas/rodada');
-const { situacaoDoSite } = mod('filas/site');
 const DE_NITRO = '📂 FILA DE ESPERA', DE_DECORACOES = '🎨 DECORAÇÕES DE PERFIL';
 
 /** As duas dão uma volta juntas, como no bot de verdade. */

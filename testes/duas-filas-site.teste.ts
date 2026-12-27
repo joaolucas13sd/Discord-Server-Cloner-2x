@@ -142,7 +142,7 @@ conferir('as duas filas: a busca no site', async () => {
 		}
 	}
 	// O banco de uma não abre: os avisos dela esperam no site, e a outra é pedida sozinha
-	for (const [f, corpo] of [[DECORACOES, SO_NITRO], [NITRO, SO_DECORACOES]]) {
+	for (const [f, corpo] of [[DECORACOES, SO_NITRO], [NITRO, SO_DECORACOES]] as const) {
 		const { problema } = bancoDa(f);
 		bancoDa(f).problema = () => 'não abriu';
 		igual(buscas(await chamadas(voltas)), [corpo], `sem o banco da ${f.nome}, só a outra é pedida`);
@@ -236,7 +236,7 @@ conferir('as duas filas: a busca no site', async () => {
 		};
 		igual(buscas(await chamadas(voltas)), [AS_DUAS, SO_NITRO, SO_DECORACOES], 'se a resposta das duas esquece o Nitro, cada uma é pedida sozinha');
 		igual([!!N.canalDe(g, xn), !!D.canalDe(g, xd), estadoDoSite(NITRO).semRota], [true, true, false], 'e nenhum pedido fica para trás');
-		const outra = { ...N.aviso(cliente.id), fila: 'outra_fila' };
+		const outra: any = { ...N.aviso(cliente.id), fila: 'outra_fila' };
 		rotas['nitro/eventos/pegar'] = (d) => {
 			const r = pegar(d);
 			return { ...r, eventos: [...r.eventos, outra] };

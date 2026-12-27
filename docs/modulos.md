@@ -2,6 +2,8 @@
 
 Cada função do bot é uma pasta em `src/`. Para os cargos, os canais e os registros de uma função nova aparecerem em **Configurações**, basta um arquivo `dependencias.ts` na pasta dela. O bot acha o arquivo sozinho ao ligar (`src/registro/registro.ts`): não é preciso mexer em nenhuma tela.
 
+Pode mudar um módulo de pasta sem deixar rastro: `npm run build` tira de `lib/` o que saiu de `src/` e escreve `lib/arquivos.json`, com os arquivos da versão. A hospedagem pode guardar a pasta antiga, e o bot só lê o que está nessa lista (`src/util/pastas.ts`).
+
 ## O arquivo
 
 ```ts

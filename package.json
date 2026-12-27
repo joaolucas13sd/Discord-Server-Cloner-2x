@@ -5,7 +5,7 @@
 	"main": "lib/index.js",
 	"private": true,
 	"scripts": {
-		"build": "tsc && node -e \"require('node:fs').copyFileSync('src/pedidos/rdn-loja.mjs','lib/pedidos/rdn-loja.mjs')\"",
+		"build": "node scripts/compilar.js",
 		"start": "node lib/index.js",
 		"dev": "tsx watch src/index.ts",
 		"deploy": "tsx src/deploy-commands.ts",
