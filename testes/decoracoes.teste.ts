@@ -1,0 +1,218 @@
+/* A fila das Decorações de Perfil, da compra no site à entrega, com os textos e os nomes dela. O motor é o da fila de Nitro: o resto dele está nos testes nitro*. */
+import { ChannelType } from 'discord.js';
+import { OUTRO, campoDoModal, canal, checarModal, checarPainel, comoJson, conferir, efemera, igual, membro, novoId, ok, textos } from './apoio/discord';
+import { DECORACOES, apagar, calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, mudarNoSite, pode, reiniciar, ver, volta } from './apoio/decoracoes';
+import { HORA, MINUTO, andar, cl, quantas, site } from './apoio/site';
+
+const { historicoDe, contar } = mod('filas/pedidos');
+const { mudarConfig } = mod('filas/dados');
+const EMOJI = { emojiDoUsuario: true };
+const FILA = '🎨 DECORAÇÕES DE PERFIL', FINALIZADAS = '📁 DECORAÇÕES FINALIZADAS';
+const COMUM = ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'AttachFiles', 'EmbedLinks'] as const;
+const sim = COMUM.map(() => true), nao = COMUM.map(() => false);
+
+conferir('fila das Decorações de Perfil', async () => {
+	mod('emojis').marcarTemaEscolhido();
+	const { g, cargos, pessoas, registros } = await loja('820000000000000001', { ligar: false });
+	const { cliente, outroCliente, entregador, outroEntregador, gerente, admin } = pessoas;
+	const estranho = membro(g, OUTRO, [cargos.membro]);
+	const categorias = (nome: string) => [...g.channels.cache.values()].filter((c: any) => c.type === ChannelType.GuildCategory && c.name === nome);
+	const clicar = (id: string, quem: any, c: any, op: any = {}) => cl(g, 'botao', id, quem, { channelId: c.id, ...op });
+	const mudar = (id: string, para: string, quem = entregador) => cl(g, 'lista', `dcr:mudar:${id}`, quem, { channelId: canalDe(g, id).id, efemera: true, values: [para] });
+
+	// ---------- Desligada, nada acontece ----------
+	const p1 = comprar(cliente.id, { pedido: { total_centavos: 1990 } });
+	await volta();
+	igual([quantas('decoracoes/eventos/pegar'), canaisDosPedidos(g).length, site.avisosDe.decoracoes.length], [0, 0, 1], 'vem desligada: nada é buscado, e o pedido espera no site');
+
+	// ---------- A compra vira um canal, na categoria dela ----------
+	mudarConfig(DECORACOES, g.id, (c: any) => Object.assign(c, { ativo: true, desde: Date.now() }));
+	await volta();
+	const c1 = canalDe(g, p1);
+	igual(site.avisosDe.decoracoes.length, 0, 'o site soube que o pedido chegou');
+	ok(/^🎨・lorena・AM-[0-9a-f]{8}$/.test(c1.name) && p1.replace('_', '-').startsWith(c1.name.split('・')[2]), 'o nome do canal: 🎨・usuário・pedido', c1.name);
+	igual([c1.parent.name, c1.parent.type, categorias(FILA).length], [FILA, ChannelType.GuildCategory, 1], 'fica na categoria das decorações, que eu criei');
+	igual(categorias('📂 FILA DE ESPERA').length, 0, 'e nada foi criado para a fila de Nitro');
+	igual(c1.topic, `Decoração de perfil #${p1} · 1x DECORAÇÃO DE PERFIL - AURORA`, 'o assunto do canal diz o pedido inteiro');
+
+	// ---------- Quem vê ----------
+	igual([pode(c1, cliente, ...COMUM), pode(c1, cliente, 'ManageMessages', 'ManageChannels', 'MentionEveryone')], [sim, [false, false, false]], 'o cliente vê e escreve, e não cuida do canal');
+	for (const [nome, quem] of Object.entries({ entregador, outroEntregador, gerente, admin, bot: g.members.me })) igual(pode(c1, quem, ...COMUM), sim, `${nome} vê, lê e escreve`);
+	for (const [nome, quem] of Object.entries({ outroCliente, estranho, todos: g.roles.everyone, membro: cargos.membro })) igual(pode(c1, quem, ...COMUM), nao, `${nome} não vê o canal`);
+	igual([...c1.permissionOverwrites.cache.keys()].sort(), [g.id, g.members.me.id, cliente.id, cargos.gerente.id, cargos.entregador.id].sort(), 'ninguém mais tem permissão no canal');
+
+	// ---------- A mensagem do pedido, como o modelo ----------
+	igual([c1.mensagens.length, cartoes(c1).length], [1, 1], 'uma mensagem só');
+	const m1 = c1.mensagens[0];
+	const partes = m1.p.components.map((x: any) => x.toJSON());
+	igual(partes.map((x: any) => x.type), [10, 17, 1], 'o texto solto em cima, o cartão e os botões embaixo dele');
+	igual(partes[0].content, `<@${cliente.id}> Aguarde a entrega, ela será realizada neste mesmo canal.`, 'o texto do pedido, com o cliente marcado');
+	igual(
+		textos({ components: [partes[1]] }).split('\n').filter(Boolean),
+		[
+			'### 🎨 PAGAMENTO CONFIRMADO',
+			'-# Pedido:',
+			`-# **#${p1.replace('_', '\\_')}**`,
+			'**Detalhes:**',
+			'`1x DECORAÇÃO DE PERFIL - AURORA`',
+			'**Total:** `R$ 19,90`',
+			'**Status:** 🟡 `Pagamento confirmado, aguardando entrega`',
+			'### 🎨 Entrega manual',
+			'-# A equipe da Rei Dos Nitros finalizará a decoração neste mesmo canal.',
+			'-# Aguarde o atendimento de um entregador.',
+		],
+		'o cartão tem o título, o pedido, os detalhes, o total, a situação e a entrega manual',
+	);
+	igual(partes[1].accent_color, undefined, 'sem linha do lado, como as outras mensagens');
+	igual(
+		partes[2].components.map((b: any) => [b.custom_id, b.label, b.style]),
+		[[`dcr:entregue:${p1}`, 'Já foi Entregue', 3], [`dcr:notificar:${p1}`, 'Notificar comprador', 1], [`dcr:status:${p1}`, 'Atualizar status', 2]],
+		'o botão verde e o azul, como na fila de Nitro, e o de status',
+	);
+	igual(m1.p.allowedMentions, { parse: [], users: [cliente.id] }, 'só o cliente é marcado');
+	checarPainel('Canal do pedido', { ...m1.p, allowedMentions: { parse: [] } }, EMOJI);
+
+	// ---------- O site e os registros ----------
+	igual(
+		site.mudancasDe.decoracoes.map(({ id, em, ...x }) => [/^dcb_/.test(id), x]),
+		[[true, { pedido_id: p1, situacao: 'aguardando', anterior: 'aguardando', atendente: null, motivo: null, canal: { id: c1.id, url: `https://discord.com/channels/${g.id}/${c1.id}` } }]],
+		'o site sabe qual é o canal',
+	);
+	let r = await registros();
+	ok(r.length === 1 && ['**Tipo de produto:** DECORAÇÃO DE PERFIL', `#${p1}`, `<@${cliente.id}> (Lorena)`, '1x DECORAÇÃO DE PERFIL - AURORA', 'R$ 19,90', `<#${c1.id}>`].every((t) => r[0].includes(t)), 'o registro do pedido novo: tipo de produto, ID, cliente, produto, valor e canal', r);
+
+	// ---------- O nome do produto ----------
+	{
+		const nomes: [string, string | null, string][] = [
+			['Decoração de Perfil - Aurora', null, 'DECORAÇÃO DE PERFIL - Aurora'],
+			['DECORAÇÕES DE PERFIL | Espada', '30 dias', 'DECORAÇÃO DE PERFIL - Espada - 30 dias'],
+			['decoracao de perfil', 'Chama azul', 'DECORAÇÃO DE PERFIL - Chama azul'],
+			['Decoração de Perfil', null, 'DECORAÇÃO DE PERFIL'],
+			['Decoração de Perfilados', null, 'DECORAÇÃO DE PERFIL - Decoração de Perfilados'],
+			['Moldura Decoração de Perfil', null, 'DECORAÇÃO DE PERFIL - Moldura Decoração de Perfil'],
+		];
+		for (const [produto, opcao, esperado] of nomes) {
+			const id = comprar(outroCliente.id, { itens: [{ id: 'i', produto_id: 'p', produto, opcao, quantidade: 1, tipo: 'profile_decoration' }] });
+			await volta();
+			const t = textos(cartoes(canalDe(g, id))[0].p);
+			ok(t.includes(`\`1x ${esperado}\``), `"${produto}"${opcao ? ` + "${opcao}"` : ''} aparece como "${esperado}"`, t);
+		}
+	}
+
+	// ---------- Só o que é decoração, e só o que foi pago ----------
+	{
+		const antes = [canaisDosPedidos(g).length, site.recusadosDe.decoracoes.length];
+		const misto = comprar(cliente.id, { itens: [{ id: 'a', produto_id: 'p', produto: 'AURORA', opcao: null, quantidade: 2, tipo: 'profile_decoration' }, { id: 'b', produto_id: 'p', produto: 'DISCORD NITRO', opcao: '1 ANO', quantidade: 1, tipo: 'discord_nitro' }] });
+		await volta();
+		const t = textos(cartoes(canalDe(g, misto))[0].p);
+		ok(t.includes('`2x DECORAÇÃO DE PERFIL - AURORA`') && !t.includes('NITRO'), 'de um pedido com os dois, só a decoração entra aqui', t);
+		const ruins = [
+			comprar(cliente.id, { itens: [{ id: 'b', produto_id: 'p', produto: 'DISCORD NITRO', opcao: '1 ANO', quantidade: 1, tipo: 'discord_nitro' }] }),
+			comprar(cliente.id, { tipo: 'NITRO_ORDER_PAID' }),
+			comprar(cliente.id, { pedido: { pagamento: 'pendente' } }),
+			comprar(cliente.id, { pedido: { pagamento: 'cancelado' } }),
+		];
+		await volta();
+		igual([canaisDosPedidos(g).length - antes[0], site.recusadosDe.decoracoes.slice(antes[1]).map((x) => x.motivo), ruins.map((id) => ver(g, id))], [1, ['nao_e_decoracao', 'tipo_invalido', 'pagamento_invalido', 'pagamento_invalido'], [null, null, null, null]], 'sem decoração, com outro evento ou sem o pagamento aprovado, nenhum canal é criado, e o site sabe o motivo');
+	}
+
+	// ---------- Nada se repete ----------
+	const quantos = canaisDosPedidos(g).length;
+	comprar(cliente.id, { pedido: { id: p1 } });
+	comprar(cliente.id, { pedido: { id: p1 } });
+	await volta();
+	site.perde.add('decoracoes/eventos/confirmar');
+	const p2 = comprar(outroCliente.id);
+	const guardado = structuredClone(site.avisosDe.decoracoes);
+	await volta();
+	site.perde.clear();
+	site.avisosDe.decoracoes = guardado;
+	andar(MINUTO + 1000);
+	await volta();
+	igual([canaisDosPedidos(g).length, canaisDosPedidos(g, p1).length, canaisDosPedidos(g, p2).length, c1.mensagens.length, categorias(FILA).length], [quantos + 1, 1, 1, 1, 1], 'o mesmo pedido de novo, ou uma confirmação perdida, não abre outro canal nem outra categoria');
+	const c2 = canalDe(g, p2);
+	igual([pode(c1, outroCliente, 'ViewChannel'), pode(c2, cliente, 'ViewChannel'), pode(c2, outroCliente, 'ViewChannel')], [[false], [false], [true]], 'um cliente não vê o canal do outro');
+	await reiniciar();
+	await volta();
+	igual([canaisDosPedidos(g).length, c1.mensagens.length, canalDe(g, p1).id], [quantos + 1, 1, c1.id], 'depois de um reinício, os canais são os mesmos');
+
+	// ---------- Quem não é da equipe ----------
+	for (const [nome, quem] of Object.entries({ cliente, outroCliente, estranho }))
+		for (const id of [`dcr:entregue:${p1}`, `dcr:entregue-sim:${p1}`, `dcr:notificar:${p1}`, `dcr:status:${p1}`, `dcr:ver:${p1}`, 'dcr:fila:fila:0']) {
+			const x = await clicar(id, quem, c1);
+			ok(!x.modal && efemera(x.respostas[0]) && /[Ss]ó os entregadores autorizados/.test(x.texto), `${nome} não usa ${id.split(':')[1]}`, x.texto);
+		}
+	ok((await registros()).some((x) => x.includes(`<@${cliente.id}>`) && /fila de entregas das Decorações de Perfil/.test(x)), 'a tentativa fica registrada, com o nome desta fila');
+
+	// ---------- Em atendimento e problema ----------
+	await escreve(c1, entregador, 'oi! já vou aplicar');
+	igual([ver(g, p1).situacao, ver(g, p1).entregador, site.mudancasDe.decoracoes.at(-1)!.situacao], ['em_atendimento', entregador.id, 'em_atendimento'], 'o entregador escreveu: assumiu o pedido, e o site sabe');
+	await mudar(p1, 'problema');
+	await cl(g, 'modal', `dcr:motivo:problema:${p1}`, entregador, { channelId: c1.id, efemera: true, campos: { motivo: 'conta sem acesso' } });
+	await calma();
+	igual([ver(g, p1).situacao, textos(m1.p).includes('🔴 `Problema na entrega, a equipe está resolvendo`'), contar(DECORACOES, g.id).problema], ['problema', true, 1], 'um problema fica marcado no pedido, no cartão e nos números');
+
+	// ---------- Notificar o comprador ----------
+	let x = await clicar(`dcr:notificar:${p1}`, entregador, c1);
+	checarModal('Notificar comprador', x.modal);
+	igual([campoDoModal(x.modal, 'mensagem') ?? '', JSON.stringify(x.modal.toJSON()).includes('Ex.: Sua decoração está pronta. Me avise quando puder receber.')], ['', true], 'o formulário começa vazio, com um exemplo de decoração');
+	x = await cl(g, 'modal', `dcr:notificar:${p1}`, entregador, { channelId: c1.id, campos: { mensagem: 'Sua decoração está pronta! @everyone' } });
+	const nota = c1.mensagens.at(-1);
+	igual([textos(nota.p).startsWith(`<@${cliente.id}>\n`), textos(nota.p).includes('Sua decoração está pronta!'), nota.p.allowedMentions], [true, true, { parse: [], users: [cliente.id] }], 'a mensagem vai no canal e marca só o cliente');
+	const h = historicoDe(ver(g, p1), 0).itens[0];
+	igual([h.tipo, h.por, Math.abs(h.em - Date.now()) < 5000], ['notificacao', entregador.id, true], 'fica registrado quem mandou e quando');
+	r = await registros();
+	ok(['Cliente notificado', '**Tipo de produto:** DECORAÇÃO DE PERFIL', `<@${entregador.id}>`, 'Sua decoração está pronta!', `#${p1}`].every((t) => r.at(-1)!.includes(t)), 'e o registro diz o tipo de produto', r.at(-1));
+
+	// ---------- Já foi entregue ----------
+	x = await clicar(`dcr:entregue:${p1}`, outroEntregador, c1);
+	ok(efemera(x.respostas[0]) && /Confirmar a entrega/.test(x.texto) && ver(g, p1).situacao === 'problema', 'pede a confirmação antes', x.texto);
+	andar(2 * HORA);
+	const agora = Date.now();
+	x = await clicar(`dcr:entregue-sim:${p1}`, outroEntregador, c1, { efemera: true });
+	await calma();
+	const feito = ver(g, p1);
+	igual([feito.situacao, feito.entregador, Math.abs(feito.encerrado - agora) < 5000], ['entregue', outroEntregador.id, true], 'fica quem entregou, com a data e a hora');
+	const fim = textos(m1.p);
+	ok(fim.includes('**Status:** 🟢 `Entregue`') && fim.includes(`Entregue por <@${outroEntregador.id}> em <t:${Math.floor(feito.encerrado / 1000)}:f>.`) && !fim.includes('Aguarde o atendimento'), 'a mesma mensagem mostra a entrega', fim);
+	igual(textos(c1.mensagens.at(-1).p), `<@${cliente.id}> Seu pedido foi entregue. Obrigado por comprar na Rei Dos Nitros!`, 'o cliente é avisado no canal');
+	const contado = site.mudancasDe.decoracoes.at(-1)!;
+	igual([contado.pedido_id, contado.situacao, contado.atendente, Math.abs(Date.parse(contado.em) - agora) < 5000], [p1, 'entregue', { id: outroEntregador.id, nome: 'eva' }, true], 'o site sabe que foi entregue, por quem e quando');
+	igual([c1.parent.name, c1.name.startsWith('✅・lorena・AM-'), categorias(FINALIZADAS).length], [FINALIZADAS, true, 1], 'o canal vai para as decorações finalizadas');
+	igual([pode(c1, cliente, 'ViewChannel', 'SendMessages'), pode(c1, outroCliente, 'ViewChannel')], [[true, false], [false]], 'o cliente ainda lê, mas não escreve');
+	r = await registros();
+	const daEntrega = r.find((t) => t.includes('Entrega confirmada'))!;
+	ok(['**Tipo de produto:** DECORAÇÃO DE PERFIL', `#${p1}`, `<@${cliente.id}>`, '1x DECORAÇÃO DE PERFIL - AURORA', 'R$ 19,90', `<#${c1.id}>`, `<@${outroEntregador.id}>`, 'Problema na entrega → **Entregue**', '2 horas'].every((t) => daEntrega?.includes(t)), 'o registro da entrega tem tudo', daEntrega);
+	ok(r.every((t) => t.includes('**Tipo de produto:** DECORAÇÃO DE PERFIL') || t.includes('fila de entregas das Decorações de Perfil')), 'todo registro desta fila diz que é uma decoração de perfil', r.find((t) => !t.includes('DECORAÇÃO DE PERFIL')));
+	igual(historicoDe(feito, 0).itens.map((y: any) => y.tipo).filter((t: string) => t === 'situacao' || t === 'notificacao').length >= 4, true, 'o histórico do pedido fica guardado');
+
+	// ---------- Se alguém apagar o canal ----------
+	{
+		await apagar(c2);
+		await volta();
+		const outro = canalDe(g, p2);
+		ok(outro && outro.id !== c2.id && outro.parent.name === FILA && cartoes(outro).length === 1 && pode(outro, outroCliente, 'ViewChannel')[0], 'o canal volta, na mesma categoria e com a mesma mensagem');
+		igual(canaisDosPedidos(g, p2).length, 1, 'e é um só');
+	}
+
+	// ---------- O site devolveu o dinheiro ----------
+	{
+		const id = comprar(cliente.id);
+		await volta();
+		const c = canalDe(g, id);
+		mudarNoSite(id, cliente.id, 5, { pedido: { pagamento: 'reembolsado' } });
+		await volta();
+		igual([ver(g, id).situacao, c.name.startsWith('❌・'), c.parent.name], ['cancelado', true, FINALIZADAS], 'o reembolso feito no site cancela o pedido e tira o canal da fila');
+	}
+
+	// ---------- A categoria que já existia ----------
+	{
+		const { g: g2, pessoas: p } = await loja('820000000000000002');
+		const minha = canal(g2, novoId(), '🎨 Decorações de Perfil', ChannelType.GuildCategory);
+		mod('pedidos/dados').receberNesteServidor(g2.id);
+		const id = comprar(p.cliente.id);
+		await volta();
+		igual([canalDe(g2, id).parentId, [...g2.channels.cache.values()].filter((c: any) => c.type === ChannelType.GuildCategory).length], [minha.id, 1], 'uma categoria com esse nome já existia: uso a dela, sem criar outra');
+		ok(!canaisDosPedidos(g, id).length && comoJson(canalDe(g2, id).mensagens[0].p).includes('AURORA'), 'e só o servidor que recebe os pedidos ganha o canal');
+	}
+});

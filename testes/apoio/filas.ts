@@ -1,7 +1,10 @@
 /* As filas de entrega nos testes: um servidor com as permissões de verdade, os cargos, os clientes e os pedidos que o site manda. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ChannelType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import type { Fila } from '../../src/filas/fila';
-import { DONO, SRC, canal, cargo, client, comoJson, criarServidor, escrever, esperar, membro, novoId, permissoesNoCanal } from './discord';
+import { DONO, SRC, canal, cargo, client, comoJson, criarServidor, escrever, esperar, igual, membro, novoId, ok, permissoesNoCanal } from './discord';
 import { cliente, iso, site } from './site';
 
 export const mod = (caminho: string) => require(`${SRC}/${caminho}`);
@@ -138,6 +141,34 @@ export function daFila(f: Fila, item: Reg) {
 		async volta() {
 			mod('filas/site').buscarJa(f);
 			await relogio();
+		},
+		/** O documento que o site segue diz o mesmo que o bot faz. `motivos` = os de recusa; antes, o bot precisa ter contado a mudança de um entregador. */
+		async conferirDocumento(arquivo: string, motivos: Iterable<string>) {
+			const { lerAviso } = mod('filas/site');
+			const doc = fs.readFileSync(path.join(SRC, '..', 'docs', arquivo), 'utf8');
+			const [exemplo, mudanca] = [...doc.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]));
+			const lido = lerAviso(f, { ...exemplo, pedido: { ...exemplo.pedido, aprovado_em: iso() } });
+			igual([lido.id, lido.pessoa, lido.total, lido.pago, lido.itens], [exemplo.pedido.id, exemplo.cliente.discord_id, exemplo.pedido.total_centavos, true, [{ produto: item.produto, opcao: item.opcao, quantidade: 1 }]], `${arquivo}: o aviso de exemplo é aceito`);
+			// Sem a primeira linha de cada tabela, que é o nome das colunas
+			const secao = (titulo: string) => doc.replace(/^\|.*\n(?=\|---)/gm, '').split(/^#{2,3} /m).find((x) => x.startsWith(titulo))!;
+			const primeiraColuna = (titulo: string) => [...secao(titulo).matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]).sort();
+			igual(primeiraColuna('Motivos de recusa'), [...motivos].sort(), 'os motivos de recusa são os do bot');
+			igual(primeiraColuna('As mudanças que o bot conta'), Object.keys(mod('filas/pedidos').SITUACOES).sort(), 'as situações também');
+			igual(Object.keys(mudanca), Object.keys(site.mudancasDe[f.id].find((x) => x.atendente && x.canal)!), 'a mudança de exemplo tem os mesmos campos da que o bot manda');
+			igual([mudanca.id.split('_')[0], mudanca.pedido_id], [f.site.mudanca, exemplo.pedido.id], 'com o começo do ID desta fila, e do mesmo pedido');
+			const doDocumento = Object.fromEntries([...secao('Quando mandar').matchAll(/^\| `(\w+)` \| [^|]+ \| ([^|]+) \|$/gm)].map(([, tipo, lista]) => [tipo, [...lista.matchAll(/`(\w+)`/g)].map((m) => m[1])]));
+			igual(Object.keys(doDocumento).sort(), ['CANCELLED', 'PAID', 'UPDATED'].map((x) => `${f.site.evento}_${x}`), 'os três eventos estão lá');
+			for (const [tipo, aceitos] of Object.entries(doDocumento))
+				for (const pagamento of ['pago', 'reembolso_parcial', 'reembolsado', 'cancelado', 'pago_apos_cancelar', 'pendente', 'constructor'])
+					igual(typeof lerAviso(f, aviso(exemplo.cliente.discord_id, { tipo, pedido: { pagamento } })) === 'object', aceitos.includes(pagamento), `${tipo} com o pagamento "${pagamento}" é ${aceitos.includes(pagamento) ? 'aceito' : 'recusado'}, como no documento`);
+			for (const rota of ['eventos/pegar', 'eventos/confirmar', 'saude', 'status']) ok(doc.includes(`/v1/bot/${f.id}/${rota}\``), `a rota ${rota} está lá`);
+			// O código de exemplo assina como o módulo da loja, e a conta do documento fecha
+			const { assinar, responderAssinado } = new Function(`${/```js\n([\s\S]*?)```/.exec(doc)![1]}; return { assinar, responderAssinado };`)();
+			const conta = Object.fromEntries([...secao('As respostas também são assinadas').matchAll(/^\| (.+?) \| `(.+?)` \|$/gm)].map((m) => [m[1].replace(/`/g, ''), m[2]]));
+			igual(await assinar(conta.segredo, conta['webhook-id'], conta['webhook-timestamp'], conta['corpo da resposta']), conta['webhook-signature'], 'a conta de exemplo da assinatura fecha');
+			const { verificar } = await new Function('u', 'return import(u)')(pathToFileURL(path.join(SRC, 'pedidos', 'rdn-loja.mjs')).href);
+			const resposta: Response = await responderAssinado(new Request('https://exemplo.dev', { headers: { 'webhook-id': 'x1' } }), conta.segredo, { id: 'x1', eventos: [] });
+			igual(verificar(await resposta.text(), resposta.headers, conta.segredo).id, 'x1', 'a resposta feita com o código do documento passa na conferência');
 		},
 	};
 }
