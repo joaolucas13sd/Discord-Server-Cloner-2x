@@ -1,0 +1,268 @@
+import { ButtonStyle, CheckboxBuilder, ModalBuilder, RoleSelectMenuBuilder, type Guild, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
+import { icone } from '../emojis';
+import { ID_LOG } from '../logs/ids';
+import { COR_DO_LOG } from '../logs/registrar';
+import { ID_PAINEL } from '../painel/ids';
+import { bom, plural, ruim, voltarPara } from '../util/texto';
+import { botao, campo, container, lerInteiro, linha, lista, maiuscula, marcado, mostrar, opcao, painel, rotulo, separador, texto, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
+import { corHex, explicarErro, lerCorHex } from '../util/validacao';
+import { criarTeste } from './acoes';
+import { bancoDa } from './banco';
+import { faltaParaOsCanais } from './canais';
+import * as cliques from './cliques';
+import { DEPOIS, LIMITES, MAX_TEXTO, ehDepois, lerConfig, mudarConfig, outraNaCategoria } from './dados';
+import { cargosDosEntregadores } from './equipe';
+import type { Fila, Textos } from './fila';
+import { contar, mudarPrazoDosArquivados, refazerPendentes, verPedido } from './pedidos';
+import { registrarNaFila } from './registros';
+import { rodadaDaFila } from './rodada';
+import { buscarJa, situacaoDoSite } from './site';
+import { numerosDaFila, painelPedido } from './telas';
+import { FILAS } from './todas';
+
+/** O painel de cada fila (/painel → Fila de Nitro, /painel → Decorações de Perfil). */
+
+/** O Discord aceita 500 canais por servidor: aviso antes. */
+const PERTO_DO_LIMITE = 450;
+
+export function resumoDaFila(f: Fila, guildId: string): string {
+	if (bancoDa(f).problema()) return 'parada: o banco não abriu';
+	const c = contar(f, guildId);
+	const pendentes = c.aguardando + c.em_atendimento + c.em_entrega + c.problema;
+	const fila = pendentes ? plural(pendentes, 'pedido na fila', 'pedidos na fila') : 'ninguém na fila';
+	return lerConfig(f, guildId).ativo ? fila : pendentes ? `desligada, com ${fila}` : 'desligada';
+}
+
+/** O que impede a fila de funcionar direito, uma linha para cada coisa. */
+export function problemasDaFila(f: Fila, guild: Guild): string[] {
+	const c = lerConfig(f, guild.id);
+	const banco = bancoDa(f).problema();
+	const falta = faltaParaOsCanais(guild);
+	const canais = guild.channels.cache.size;
+	const comErro = banco ? 0 : contar(f, guild.id).comErro;
+	return [
+		...(banco ? [`o banco dos pedidos não abriu (${banco})`] : []),
+		...(falta.length ? [`falta ao bot a permissão ${falta.join(', ')}`] : []),
+		...(cargosDosEntregadores(f, guild).length ? [] : ['nenhum cargo de entregador escolhido: só os administradores veem os canais']),
+		...(comErro ? [`${plural(comErro, 'pedido está', 'pedidos estão')} com um problema no canal: abra a fila`] : []),
+		...(canais >= PERTO_DO_LIMITE && c.depois !== 'apagar' ? [`o servidor tem ${canais} dos 500 canais que o Discord permite: apague os arquivados antigos em **Ajustes**`] : []),
+	];
+}
+
+export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): Painel {
+	const { guild } = member;
+	const c = lerConfig(f, guild.id);
+	const site = situacaoDoSite(f, guild.id);
+	const problemas = problemasDaFila(f, guild);
+	const [minutos, dias] = [c.espera, c.apagarDepois];
+	const depois = `${DEPOIS[c.depois].nome}${c.depois === 'manter' ? '' : minutos ? ` · ${plural(minutos, 'minuto', 'minutos')} depois` : c.depois === 'apagar' ? ' · 10 minutos depois' : ' · na hora'}${dias && c.depois !== 'apagar' && c.depois !== 'manter' ? ` · os arquivados somem em ${plural(dias, 'dia', 'dias')}` : ''}`;
+	const cargos = cargosDosEntregadores(f, guild);
+	const categoria = (id: string | null, nome: string) => (id && guild.channels.cache.has(id) ? `<#${id}>` : `**${nome}**, que eu crio sozinho`);
+	const mudou = Object.keys(c.textos).length > 0 || c.cor !== null;
+	return painel(
+		container([
+			texto([`## ${icone(f.icone)} ${f.titulo}`, `-# ${f.sobre}`, ...(aviso ? [aviso] : [])].join('\n')),
+			separador(),
+			texto(
+				[
+					`${icone(!c.ativo ? 'pausar' : problemas.length || !site.bom ? 'aviso' : 'ligar')} **Fila** · ${c.ativo ? 'ligada' : 'desligada: os pedidos novos esperam no site'}`,
+					`${icone('link')} **Site** · ${site.texto}`,
+					`${icone('arquivo')} **Pendentes** · ${categoria(c.categoriaId, f.categorias.fila)}`,
+					`${icone('pacote')} **Finalizados** · ${categoria(c.arquivoId, f.categorias.arquivo)}`,
+					`${icone('historico')} **Depois da entrega** · ${depois}`,
+					`${icone('suporte')} **Entregadores** · ${cargos.length ? cargos.map((id) => `<@&${id}>`).join(' ') : 'nenhum cargo'}${c.marcar && cargos.length ? ' · marcados em cada pedido novo' : ''}`,
+					...problemas.map((p) => `-# ${icone('aviso')} ${maiuscula(p)}.`),
+				].join('\n'),
+			),
+			...(bancoDa(f).problema() ? [] : [separador(), texto(numerosDaFila(f, guild.id))]),
+			linha(new RoleSelectMenuBuilder().setCustomId(f.painel.cargos).setPlaceholder('Cargos dos entregadores').setMinValues(0).setMaxValues(LIMITES.entregadores).setDefaultRoles(cargos)),
+			linha(lista(f.painel.depois, ...Object.entries(DEPOIS).map(([id, d]) => opcao(id, d.nome, { descricao: d.descricao, padrao: id === c.depois }))).setPlaceholder('Depois da entrega')),
+		]),
+		linha(
+			botao(f.painel.ligar, c.ativo ? 'Desligar' : 'Ligar', { estilo: c.ativo ? ButtonStyle.Danger : ButtonStyle.Success, emoji: icone(c.ativo ? 'pausar' : 'ligar') }),
+			botao(`${f.equipe.fila}:fila:0`, 'Abrir a fila', { estilo: ButtonStyle.Primary, emoji: icone(f.icone) }),
+			botao(f.painel.testar, 'Pedido de teste', { emoji: icone('teste') }),
+			botao(f.painel.atualizar, 'Atualizar', { emoji: icone('repetir') }),
+		),
+		linha(
+			botao(f.painel.ajustes, 'Ajustes', { emoji: icone('configuracoes') }),
+			botao(f.painel.textos, 'Textos e cor', { emoji: icone('editar') }),
+			...(mudou ? [botao(f.painel.padrao, 'Voltar ao padrão', { emoji: icone('restaurar') })] : []),
+			botao(`${ID_LOG.ver}:${f.id}`, 'Canal de registros', { emoji: icone('logs') }),
+			voltarPara(ID_PAINEL.inicio),
+		),
+	);
+}
+
+const registrarAjuste = (f: Fila, guild: Guild, por: string, oQue: string, cor: number = COR_DO_LOG.neutro) => void registrarNaFila(f, guild, 'ajustes', { por, cor, linhas: [['O que mudou', oQue]] });
+
+/** Escolhe os cargos dos entregadores, por aqui ou por Configurações → Cargos. Os canais abertos são acertados na próxima volta do relógio. */
+export function definirEntregadores(f: Fila, guild: Guild, ids: string[]): string {
+	const servem = ids.filter((id) => id !== guild.id && !guild.roles.cache.get(id)?.managed);
+	mudarConfig(f, guild.id, (c) => void (c.entregadores = servem.slice(0, LIMITES.entregadores)));
+	const recusados = ids.length - servem.length;
+	const fora = recusados ? `\n${icone('info')} Deixei de fora ${recusados === 1 ? 'um cargo que não serve' : `${recusados} cargos que não servem`}: @everyone e os cargos de bots.` : '';
+	return `${servem.length ? bom(`${servem.map((id) => `<@&${id}>`).join(' ')} ${servem.length === 1 ? 'entrega' : 'entregam'} os pedidos. Os canais abertos mudam em instantes.`) : bom('Nenhum cargo de entregador. Só os administradores veem os canais.')}${fora}`;
+}
+
+/** Escolhe a categoria dos pendentes ou a dos finalizados (sem nenhuma, eu acho pelo nome ou crio). */
+export function definirCategoria(f: Fila, guild: Guild, qual: 'categoriaId' | 'arquivoId', id: string | null): string {
+	const outra = id && outraNaCategoria(f, guild.id, id);
+	if (outra) return ruim(`não mudei: <#${id}> já é da **${outra.nome}**, e cada fila tem as próprias categorias`);
+	mudarConfig(f, guild.id, (c) => void (c[qual] = id));
+	return bom(id ? `Os próximos canais vão para <#${id}>. Os que já existem ficam onde estão.` : 'Sem categoria escolhida: eu acho pelo nome ou crio.');
+}
+
+/** Ligada pela primeira vez sem entregadores, a fila começa com os da outra. Devolve de quem são (null = não mudei nada). */
+function herdarEntregadores(f: Fila, guild: Guild): Fila | null {
+	const { desde, entregadores } = lerConfig(f, guild.id);
+	const cargos = f.entregadoresDe && desde === null && !entregadores.length ? cargosDosEntregadores(f.entregadoresDe, guild) : [];
+	if (!cargos.length) return null;
+	mudarConfig(f, guild.id, (c) => void (c.entregadores = cargos));
+	return f.entregadoresDe;
+}
+
+async function ligar(f: Fila, i: Componente): Promise<string> {
+	const { guild } = i;
+	if (lerConfig(f, guild.id).ativo) {
+		mudarConfig(f, guild.id, (c) => void (c.ativo = false));
+		registrarAjuste(f, guild, i.user.id, 'fila desligada', COR_DO_LOG.atencao);
+		return bom('Desliguei. Os canais abertos continuam funcionando, e os pedidos novos esperam no site.');
+	}
+	const { abrir, problema } = bancoDa(f);
+	if (problema() && !abrir()) return ruim(`não liguei: o banco dos pedidos não abre (${problema()})`);
+	const falta = faltaParaOsCanais(guild);
+	if (falta.length) return ruim(`não liguei: falta ao bot a permissão ${falta.join(', ')}`);
+	const herdou = herdarEntregadores(f, guild);
+	mudarConfig(f, guild.id, (c) => Object.assign(c, { ativo: true, desde: c.desde ?? Date.now() }));
+	registrarAjuste(f, guild, i.user.id, `fila ligada${herdou ? `, com os ${herdou.entregadores}` : ''}`, COR_DO_LOG.bom);
+	buscarJa(f);
+	await rodadaDaFila(f, i.client);
+	const site = situacaoDoSite(f, guild.id);
+	const cargos = cargosDosEntregadores(f, guild);
+	const entregam = herdou ? `Comecei com os ${herdou.entregadores}: ${cargos.map((id) => `<@&${id}>`).join(' ')}. Troque no menu se aqui forem outros.` : cargos.length ? null : 'Escolha os cargos dos entregadores no menu.';
+	return [bom('Liguei.'), ...(site.bom ? [] : [`${icone('info')} Site: ${site.texto}.`]), ...(entregam ? [`${icone('info')} ${entregam}`] : [])].join('\n');
+}
+
+async function testar(f: Fila, i: Componente): Promise<Painel> {
+	const problema = bancoDa(f).problema();
+	if (problema) return painelDosAjustes(f, i.member, ruim(`o banco dos pedidos não abre (${problema})`));
+	try {
+		const { id, erro } = await criarTeste(f, i.guild, i.member);
+		const p = verPedido(f, i.guildId, id);
+		if (p) return painelPedido(i.member, p, erro ? ruim(`o teste não saiu: ${erro}`) : bom(`Criei um pedido de teste com você no lugar do cliente. Veja em <#${p.canal}> e apague quando terminar.`));
+	} catch (e) {
+		return painelDosAjustes(f, i.member, ruim(`o teste não saiu: ${explicarErro(e)}`));
+	}
+	return painelDosAjustes(f, i.member);
+}
+
+function modalDosAjustes(f: Fila, guildId: string) {
+	const c = lerConfig(f, guildId);
+	return new ModalBuilder()
+		.setCustomId(f.painel.ajustes)
+		.setTitle('Ajustes da fila')
+		.addLabelComponents(
+			rotulo('Minutos até arquivar ou apagar', `Contados da entrega. 0 = na hora (para apagar, no mínimo 10). Até ${LIMITES.espera[1].toLocaleString('pt-BR')}.`).setTextInputComponent(campo('espera', { obrigatorio: true, max: 6, valor: String(c.espera) })),
+			rotulo('Dias até apagar os canais arquivados', `A conversa fica nos registros. 0 = nunca apagar. Até ${LIMITES.apagarDepois[1]}.`).setTextInputComponent(campo('apagar', { obrigatorio: true, max: 3, valor: String(c.apagarDepois) })),
+			rotulo('Marcar os entregadores', 'Menciona os cargos deles em cada pedido novo.').setCheckboxComponent(new CheckboxBuilder().setCustomId('marcar').setDefault(c.marcar)),
+			rotulo('Assumir ao escrever no canal', 'O pedido passa para "Em atendimento" quando um entregador escreve nele.').setCheckboxComponent(new CheckboxBuilder().setCustomId('assumir').setDefault(c.assumirAoEscrever)),
+		);
+}
+
+const CAMPOS_DE_TEXTO = ['topo', 'titulo', 'entrega', 'fim'] as const satisfies readonly (keyof Textos)[];
+const explicacaoDo = (f: Fila): Record<keyof Textos, [string, string]> => ({
+	topo: ['Texto em cima do cartão', '{cliente} marca o cliente. Também valem {pedido} e {produto}.'],
+	titulo: ['Título do cartão', `Ex.: ${f.textos.titulo}`],
+	entrega: ['Texto da entrega manual', 'Aparece no fim do cartão, enquanto o pedido espera.'],
+	fim: ['Mensagem depois da entrega', 'Vai no canal quando alguém confirma a entrega.'],
+});
+
+function modalDosTextos(f: Fila, guildId: string) {
+	const c = lerConfig(f, guildId);
+	const explicacao = explicacaoDo(f);
+	return new ModalBuilder()
+		.setCustomId(f.painel.textos)
+		.setTitle('Textos e cor')
+		.addLabelComponents(
+			...CAMPOS_DE_TEXTO.map((t) => rotulo(...explicacao[t]).setTextInputComponent(campo(t, { longo: t !== 'titulo', max: MAX_TEXTO[t], valor: c.textos[t] ?? f.textos[t] }))),
+			rotulo('Cor da barra do cartão', 'Em hexadecimal, como #5865F2, enquanto o pedido espera. Vazio = sem cor.').setTextInputComponent(campo('cor', { max: 7, valor: c.cor === null ? '' : corHex(c.cor) })),
+		);
+}
+
+function salvarAjustes(f: Fila, i: ModalSubmitInteraction<'cached'>): string {
+	const espera = lerInteiro(valorDoCampo(i, 'espera'), ...LIMITES.espera);
+	const apagarDepois = lerInteiro(valorDoCampo(i, 'apagar'), ...LIMITES.apagarDepois);
+	if (espera === null) return ruim(`não salvei: os minutos vão de ${LIMITES.espera[0]} a ${LIMITES.espera[1].toLocaleString('pt-BR')}`);
+	if (apagarDepois === null) return ruim(`não salvei: os dias vão de ${LIMITES.apagarDepois[0]} a ${LIMITES.apagarDepois[1]}`);
+	const outroPrazo = lerConfig(f, i.guildId).apagarDepois !== apagarDepois;
+	mudarConfig(f, i.guildId, (c) => Object.assign(c, { espera, apagarDepois, marcar: marcado(i, 'marcar'), assumirAoEscrever: marcado(i, 'assumir') }));
+	registrarAjuste(f, i.guild, i.user.id, 'ajustes da fila');
+	const vencidos = outroPrazo && !bancoDa(f).problema() ? mudarPrazoDosArquivados(f, i.guildId, apagarDepois) : 0;
+	return `${bom('Salvei.')}${vencidos ? `\n${icone('aviso')} ${plural(vencidos, 'canal arquivado já passou', 'canais arquivados já passaram')} desse prazo: apago daqui a 24 horas, com a conversa nos registros.` : ''}`;
+}
+
+function salvarTextos(f: Fila, i: ModalSubmitInteraction<'cached'>): string {
+	const escrita = valorDoCampo(i, 'cor').trim();
+	const cor = escrita ? lerCorHex(escrita) : null;
+	if (escrita && cor === null) return ruim('não salvei: a cor vai em hexadecimal, como #5865F2');
+	// Só guardo o que mudou: um texto igual ao padrão acompanha o padrão
+	const textos = Object.fromEntries(CAMPOS_DE_TEXTO.map((t) => [t, valorDoCampo(i, t).trim()]).filter(([t, v]) => v && v !== f.textos[t as keyof Textos])) as Partial<Textos>;
+	mudarConfig(f, i.guildId, (c) => Object.assign(c, { textos, cor }));
+	registrarAjuste(f, i.guild, i.user.id, 'textos e cor da mensagem');
+	return refazerMensagens(f, i.guildId, 'Salvei.');
+}
+/** Os canais abertos mostram os textos novos na próxima volta do relógio. */
+function refazerMensagens(f: Fila, guildId: string, certo: string): string {
+	const n = bancoDa(f).problema() ? 0 : refazerPendentes(f, guildId);
+	return bom(n ? `${certo} ${plural(n, 'canal aberto muda', 'canais abertos mudam')} em instantes.` : certo);
+}
+
+async function tratarDaqui(f: Fila, i: Interacao): Promise<unknown> {
+	const ID = f.painel;
+	const inicio = (aviso?: string) => mostrar(i, painelDosAjustes(f, i.member, aviso));
+	if (i.isModalSubmit()) return inicio(i.customId === ID.textos ? salvarTextos(f, i) : salvarAjustes(f, i));
+	switch (i.customId) {
+		case ID.atualizar:
+			await i.deferUpdate();
+			buscarJa(f);
+			await rodadaDaFila(f, i.client);
+			return inicio();
+		case ID.ligar:
+			await i.deferUpdate();
+			return inicio(await ligar(f, i));
+		case ID.cargos: {
+			if (!i.isRoleSelectMenu()) return;
+			const aviso = definirEntregadores(f, i.guild, i.values);
+			registrarAjuste(f, i.guild, i.user.id, `entregadores: ${cargosDosEntregadores(f, i.guild).map((id) => `<@&${id}>`).join(' ') || 'nenhum'}`);
+			return inicio(aviso);
+		}
+		case ID.depois: {
+			const depois = i.isStringSelectMenu() ? i.values[0] : '';
+			if (!ehDepois(depois)) return inicio();
+			mudarConfig(f, i.guildId, (c) => void (c.depois = depois));
+			registrarAjuste(f, i.guild, i.user.id, `depois da entrega: ${DEPOIS[depois].nome}`);
+			return inicio(bom(`${DEPOIS[depois].nome}. Vale a partir de agora: os canais já arquivados não mudam.`));
+		}
+		case ID.testar:
+			await i.deferUpdate();
+			return mostrar(i, await testar(f, i));
+		case ID.ajustes:
+			return i.showModal(modalDosAjustes(f, i.guildId));
+		case ID.textos:
+			return i.showModal(modalDosTextos(f, i.guildId));
+		case ID.padrao:
+			mudarConfig(f, i.guildId, (c) => Object.assign(c, { textos: {}, cor: null }));
+			registrarAjuste(f, i.guild, i.user.id, 'textos e cor de volta ao padrão');
+			return inicio(refazerMensagens(f, i.guildId, 'Os textos e a cor voltaram ao padrão.'));
+		default:
+			return inicio();
+	}
+}
+
+export async function tratarComponente(i: Interacao): Promise<boolean> {
+	const f = FILAS.find((x) => i.customId.startsWith(x.painel.prefixo));
+	if (!f) return cliques.tratarComponente(i);
+	await tratarDaqui(f, i);
+	return true;
+}

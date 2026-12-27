@@ -1,19 +1,19 @@
 /* O canal depois do fim: arquivar, tirar o cliente, deixar como está ou apagar com a conversa guardada, os prazos e o pedido de teste. */
 import { ChannelType } from 'discord.js';
 import { canal, comoJson, conferir, efemera, erroDoDiscord, igual, novoId, ok, textos } from './apoio/discord';
-import { calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, mudarNoSite, pode, relogio, sai, ver, volta } from './apoio/nitro';
+import { NITRO, calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, mudarNoSite, pode, relogio, sai, ver, volta } from './apoio/nitro';
 import { DIA, HORA, MINUTO, andar, cl, site } from './apoio/site';
 
-const { historicoDe, contar, pedidoDoCanal } = mod('nitro/pedidos');
-const { mudar } = mod('nitro/acoes');
-const { mudarConfig, ehCanalDaFila } = mod('nitro/dados');
+const { historicoDe, contar, pedidoDoCanal } = mod('filas/pedidos');
+const { mudar } = mod('filas/acoes');
+const { mudarConfig, filaDoCanal } = mod('filas/dados');
 
 conferir('fila de Nitro: depois da entrega', async () => {
 	mod('emojis').marcarTemaEscolhido();
 	mod('util/discord')._mudarEsperas([1, 1, 1]);
 	const { g, pessoas, logs, registros } = await loja('810000000000000004');
 	const { cliente, outroCliente, entregador, gerente, admin } = pessoas;
-	const ajustar = (c: any) => mudarConfig(g.id, (x: any) => Object.assign(x, c));
+	const ajustar = (c: any) => mudarConfig(NITRO, g.id, (x: any) => Object.assign(x, c));
 	const historico = (id: string) => historicoDe(ver(g, id), 0).itens.map((h: any) => h.texto).join('\n');
 	const novo = async (quem = cliente) => {
 		const id = comprar(quem.id);
@@ -21,7 +21,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		return { id, c: canalDe(g, id) };
 	};
 	const entregar = async (id: string, quem = entregador) => {
-		igual(mudar(g, id, 'entregue', quem), null, 'entregou');
+		igual(mudar(NITRO, g, id, 'entregue', quem), null, 'entregou');
 		await calma();
 	};
 
@@ -41,7 +41,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		// Reaberto antes da hora
 		const outro = await novo();
 		await entregar(outro.id);
-		igual(mudar(g, outro.id, 'problema', gerente, 'não funcionou'), null, 'quem cuida da fila reabre');
+		igual(mudar(NITRO, g, outro.id, 'problema', gerente, 'não funcionou'), null, 'quem cuida da fila reabre');
 		andar(HORA);
 		await volta();
 		igual([outro.c.parent.name, ver(g, outro.id).situacao, pode(outro.c, cliente, 'SendMessages')[0]], ['📂 FILA DE ESPERA', 'problema', true], 'reaberto antes da hora: não arquiva mais');
@@ -59,7 +59,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		igual(notificar.disabled, true, 'o botão de notificar fica apagado: o cliente não veria');
 		const x = await cl(g, 'modal', `ntr:notificar:${id}`, entregador, { channelId: c.id, campos: { mensagem: 'oi' } });
 		ok(/não vê este canal agora/.test(x.texto), 'e pelo botão do canal, a resposta explica', x.texto);
-		mudar(g, id, 'aguardando', gerente);
+		mudar(NITRO, g, id, 'aguardando', gerente);
 		await calma();
 		igual([c.parent.name, pode(c, cliente, 'ViewChannel', 'SendMessages')], ['📂 FILA DE ESPERA', [true, true]], 'reaberto: o cliente volta a ver');
 	}
@@ -106,7 +106,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		const apagaDeVerdade = c.delete;
 		c.delete = async () => {
 			await apagaDeVerdade();
-			void mod('nitro/canais').aoApagarCanal(g, c.id);
+			void mod('filas/canais').aoApagarCanal(g, c.id);
 		};
 		await escreve(c, cliente, 'oi <script>alert(1)</script>');
 		await escreve(c, entregador, 'Aqui está: https://discord.gift/AbCdEf123456 senha: hunter2');
@@ -117,7 +117,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		ok(!!canalDe(g, id), 'antes de 10 minutos, não');
 		andar(2 * MINUTO);
 		await volta();
-		igual([g.channels.cache.has(c.id), ver(g, id).canal, ver(g, id).situacao, ehCanalDaFila(g.id, c.id)], [false, null, 'entregue', false], 'depois o canal some, e o pedido continua guardado');
+		igual([g.channels.cache.has(c.id), ver(g, id).canal, ver(g, id).situacao, filaDoCanal(g.id, c.id) === NITRO], [false, null, 'entregue', false], 'depois o canal some, e o pedido continua guardado');
 		await registros();
 		const comArquivo = logs.mensagens.filter((m: any) => m.p?.files?.length);
 		igual(comArquivo.length, 1, 'a conversa vai num arquivo para os registros');
@@ -128,9 +128,9 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		ok(html.includes('discord.gift/••••••') && !/AbCdEf123456|hunter2/.test(html), 'o link do presente e a senha não ficam guardados');
 		const h = historico(id);
 		ok(/Canal apagado, com a conversa guardada/.test(h) && !/O canal foi apagado/.test(h), 'o histórico sabe que foi de propósito', h);
-		const mudancas = site.mudancasDeNitro.length;
+		const mudancas = site.mudancasDe.nitro.length;
 		await volta();
-		igual([canaisDosPedidos(g, id).length, site.mudancasDeNitro.length], [0, mudancas], 'e ele não é criado de novo');
+		igual([canaisDosPedidos(g, id).length, site.mudancasDe.nitro.length], [0, mudancas], 'e ele não é criado de novo');
 		const noHistorico = mod('historico/arquivo').lerHistorico([g.id], { evento: 'nitro.canal', comArquivo: true });
 		ok(noHistorico.length === 1 && /nitro-AM/.test(noHistorico[0].arquivo), 'a conversa também fica no histórico do bot, fora do Discord', noHistorico);
 	}
@@ -203,7 +203,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		await entregar(recente.id);
 		const salvar = (apagar: string, mais = {}) => cl(g, 'modal', 'nitro:ajustes', admin, { efemera: true, campos: { espera: '0', apagar, marcar: false, assumir: true, ...mais } });
 		let x = await salvar('10');
-		const passados = [...canaisDosPedidos(g)].filter((y: any) => { const p = pedidoDoCanal(g.id, y.id); return p?.arquivado && Date.now() - p.encerrado > 9 * DIA; }).length;
+		const passados = [...canaisDosPedidos(g)].filter((y: any) => { const p = pedidoDoCanal(NITRO, g.id, y.id); return p?.arquivado && Date.now() - p.encerrado > 9 * DIA; }).length;
 		ok(passados >= 1 && x.texto.includes(`${passados === 1 ? '1 canal arquivado já passou' : `${passados} canais arquivados já passaram`} desse prazo: apago daqui a 24 horas`), 'o painel avisa quantos já passaram do prazo novo', [passados, x.texto]);
 		igual([Math.round((ver(g, velho.id).apagar - Date.now()) / HORA), Math.round((ver(g, recente.id).apagar - Date.now()) / DIA)], [24, 10], 'quem já passou ganha mais um dia; os outros, o prazo inteiro');
 		await volta();
@@ -220,7 +220,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 	// ---------- A categoria dos finalizados ----------
 	{
 		const minha = canal(g, novoId(), 'Já entregues', ChannelType.GuildCategory);
-		mod('nitro/painel').definirCategoria(g, 'arquivoId', minha.id);
+		mod('filas/painel').definirCategoria(NITRO, g, 'arquivoId', minha.id);
 		const { id, c } = await novo();
 		await entregar(id);
 		igual(c.parent.name, 'Já entregues', 'dá para escolher a categoria dos finalizados');
@@ -228,11 +228,11 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		await volta();
 		igual([c.parent?.name, ver(g, id).arquivado], ['📁 PEDIDOS FINALIZADOS', true], 'apagaram a categoria: os arquivados voltam para uma, sem reabrir o pedido');
 		// Uma troca de cargos chega também nos arquivados
-		const antigo = mod('nitro/dados').lerConfig(g.id).entregadores;
-		mod('nitro/painel').definirEntregadores(g, []);
+		const antigo = mod('filas/dados').lerConfig(NITRO, g.id).entregadores;
+		mod('filas/painel').definirEntregadores(NITRO, g, []);
 		await volta();
 		igual([pode(c, entregador, 'ViewChannel')[0], pode(c, gerente, 'ViewChannel')[0]], [false, true], 'quem deixa de ser entregador para de ver também os arquivados');
-		mod('nitro/painel').definirEntregadores(g, antigo);
+		mod('filas/painel').definirEntregadores(NITRO, g, antigo);
 		await volta();
 		igual([pode(c, entregador, 'ViewChannel')[0], c.name.startsWith('✅'), c.mensagens.filter((m: any) => m.p).length], [true, true, 2], 'e volta a ver, sem mensagem nova no canal');
 	}
@@ -263,7 +263,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		c.travarNome = true;
 		// A equipe já trocou este nome vezes demais: a troca fica presa na fila do discord.js, e as edições de depois também
 		void c.setName('nome da equipe');
-		mudar(g, id, 'cancelado', entregador, 'teste');
+		mudar(NITRO, g, id, 'cancelado', entregador, 'teste');
 		await calma();
 		igual([ver(g, id).situacao, c.name.startsWith('🕕'), c.parent.name], ['cancelado', true, '📁 PEDIDOS FINALIZADOS'], 'com o Discord segurando a troca do nome, o canal muda de categoria mesmo assim');
 		ok(!!(await novo()).c, 'e os outros pedidos não esperam por ele');
@@ -274,7 +274,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 
 	// ---------- Pedido de teste ----------
 	{
-		const [numeros, mudancas] = [JSON.stringify({ ...contar(g.id), media: 0 }), site.mudancasDeNitro.length];
+		const [numeros, mudancas] = [JSON.stringify({ ...contar(NITRO, g.id), media: 0 }), site.mudancasDe.nitro.length];
 		let x = await cl(g, 'botao', 'nitro:testar', gerente, { efemera: true });
 		const id = /teste-[0-9a-f]{8}/.exec(x.texto)?.[0] ?? '';
 		const c = canalDe(g, id);
@@ -285,7 +285,7 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		await cl(g, 'botao', `ntr:entregue-sim:${id}`, entregador, { channelId: c.id, efemera: true });
 		await calma();
 		await volta();
-		igual([ver(g, id).situacao, JSON.stringify({ ...contar(g.id), media: 0 }), site.mudancasDeNitro.length], ['entregue', numeros, mudancas], 'dá para testar tudo sem contar nos números nem falar com o site');
+		igual([ver(g, id).situacao, JSON.stringify({ ...contar(NITRO, g.id), media: 0 }), site.mudancasDe.nitro.length], ['entregue', numeros, mudancas], 'dá para testar tudo sem contar nos números nem falar com o site');
 		x = await cl(g, 'botao', `ntr:apagar:${id}`, entregador, { efemera: true });
 		ok(!!ver(g, id) && /só quem cuida da fila/i.test(x.texto), 'o entregador não apaga o teste');
 		x = await cl(g, 'botao', 'nitro:testar', gerente, { efemera: true });
@@ -294,11 +294,11 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		const c2 = canalDe(g, segundo);
 		x = await cl(g, 'botao', `ntr:apagar:${segundo}`, gerente, { channelId: c2.id });
 		ok(efemera(x.respostas[0]) && /Apagando/.test(x.texto) && !g.channels.cache.has(c2.id) && ver(g, segundo) === null, 'o botão dentro do canal também apaga', x.texto);
-		igual(historicoDe({ guild: g.id, id: segundo }, 0).total, 0, 'sem deixar nada para trás');
+		igual(historicoDe({ fila: NITRO, guild: g.id, id: segundo }, 0).total, 0, 'sem deixar nada para trás');
 		const deVerdade = await novo();
 		x = await cl(g, 'botao', `ntr:apagar:${deVerdade.id}`, admin, { efemera: true });
-		await mod('nitro/canais').apagarTeste(g, deVerdade.id);
-		mod('nitro/pedidos').esquecerTeste(ver(g, deVerdade.id));
+		await mod('filas/canais').apagarTeste(NITRO, g, deVerdade.id);
+		mod('filas/pedidos').esquecerTeste(ver(g, deVerdade.id));
 		ok(!!ver(g, deVerdade.id) && g.channels.cache.has(deVerdade.c.id) && /só um pedido de teste|só um de teste|só um pedido/i.test(x.texto), 'um pedido de verdade não se apaga por aí', x.texto);
 	}
 	await relogio();

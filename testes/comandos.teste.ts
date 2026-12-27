@@ -12,7 +12,7 @@ const TODOS = Object.keys(pessoas) as Nome[];
 /** Dono do servidor, Administrador do Discord e Cargo de Administrador do bot. */
 const ADMINS: Nome[] = ['dona', 'adm', 'gerente'];
 const { ana } = pessoas;
-const NEGADO = /não tem permissão para usar|não tem acesso ao painel|só para os administradores|Só administradores fecham|não pode usar o \/entregar|só os entregadores do Nitro/i;
+const NEGADO = /não tem permissão para usar|não tem acesso ao painel|só para os administradores|Só administradores fecham|não pode usar o \/entregar|só os entregadores (?:do Nitro|das Decorações de Perfil)/i;
 
 /** O comando, as opções, quem pode (como está no README), o que essa pessoa vê e a função que libera o comando para um cargo. */
 const COMANDOS: [string, any, Nome[], RegExp, string | null][] = [
@@ -32,6 +32,8 @@ const COMANDOS: [string, any, Nome[], RegExp, string | null][] = [
 	['streaming', { sub: 'listar' }, ADMINS, /Em andamento/, 'streamings'],
 	['nitro', {}, ADMINS, /FILA DE ENTREGAS DO NITRO/, 'nitro'],
 	['nitro', { pedido: 'AM-nao-existe' }, ADMINS, /não achei nenhum pedido/i, 'nitro'],
+	['decoracoes', {}, ADMINS, /FILA DE ENTREGAS DAS DECORAÇÕES DE PERFIL/, 'decoracoes'],
+	['decoracoes', { pedido: 'AM-nao-existe' }, ADMINS, /não achei nenhum pedido/i, 'decoracoes'],
 	['close_all_tickets', {}, ADMINS, /nenhum ticket aberto/, null],
 	['backup', { sub: 'status' }, ['dona', 'adm'], /Backup do servidor/, null],
 	['loja', {}, TODOS, /KIRO POINTS/, null],
@@ -51,8 +53,8 @@ async function usar(guild: any, commandName: string, opcoes: any, quem: any) {
 	igual(r.respostas.length + r.edicoes.length, 1, `${onde}: uma resposta`);
 	igual(r.followUps.length, 0, `${onde}: e nada depois dela`);
 	ok(new MessageFlagsBitField(Number((r.adiado ?? r.respostas[0]).flags ?? 0)).has(MessageFlags.Ephemeral), `${onde}: só a pessoa vê`);
-	// O 📺 das streamings e os 🟡 da fila de Nitro vieram do modelo do dono da loja
-	checarPainel(onde, r.ultimo, { emojiDoUsuario: ['streaming', 'nitro'].includes(commandName) });
+	// O 📺 das streamings e os 🟡 das filas de entrega vieram do modelo do dono da loja
+	checarPainel(onde, r.ultimo, { emojiDoUsuario: ['streaming', 'nitro', 'decoracoes'].includes(commandName) });
 	const t = textos(r.ultimo);
 	ok(t.trim() && !/Algo deu errado|undefined|\[object|NaN/.test(t), `${onde}: o texto está inteiro`, t);
 	return { r, t };

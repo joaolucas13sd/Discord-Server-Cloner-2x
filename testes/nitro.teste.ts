@@ -1,9 +1,9 @@
 /* A fila de Nitro, da compra no site à entrega: um canal privado por pedido, a mensagem, os botões e o que o site fica sabendo. */
 import { DONO, OUTRO, campoDoModal, checarModal, checarPainel, comoJson, conferir, efemera, idsDe, igual, membro, ok, permissoesNoCanal, textos } from './apoio/discord';
-import { calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, pode, ver, volta } from './apoio/nitro';
+import { NITRO, calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, pode, ver, volta } from './apoio/nitro';
 import { HORA, MINUTO, andar, cl, quantas, site } from './apoio/site';
 
-const { historicoDe, contar } = mod('nitro/pedidos');
+const { historicoDe, contar } = mod('filas/pedidos');
 const EMOJI = { emojiDoUsuario: true };
 
 conferir('fila de Nitro', async () => {
@@ -18,7 +18,7 @@ conferir('fila de Nitro', async () => {
 	igual([quantas('nitro/eventos/pegar'), canaisDosPedidos(g).length, site.avisosDe.nitro.length], [0, 0, 1], 'vem desligada: nada é buscado, e o pedido espera no site');
 
 	// ---------- A compra vira um canal ----------
-	mod('nitro/dados').mudarConfig(g.id, (c: any) => Object.assign(c, { ativo: true, desde: Date.now() }));
+	mod('filas/dados').mudarConfig(NITRO, g.id, (c: any) => Object.assign(c, { ativo: true, desde: Date.now() }));
 	await volta();
 	const c1 = canalDe(g, p1);
 	igual(site.avisosDe.nitro.length, 0, 'o site soube que o pedido chegou');
@@ -55,7 +55,7 @@ conferir('fila de Nitro', async () => {
 
 	// ---------- O site e os registros ----------
 	const url = `https://discord.com/channels/${g.id}/${c1.id}`;
-	igual(site.mudancasDeNitro.map(({ id, em, ...x }) => x), [{ pedido_id: p1, situacao: 'aguardando', anterior: 'aguardando', atendente: null, motivo: null, canal: { id: c1.id, url } }], 'o site sabe qual é o canal');
+	igual(site.mudancasDe.nitro.map(({ id, em, ...x }) => x), [{ pedido_id: p1, situacao: 'aguardando', anterior: 'aguardando', atendente: null, motivo: null, canal: { id: c1.id, url } }], 'o site sabe qual é o canal');
 	let r = await registros();
 	ok(r.length === 1 && [`#${p1}`, `<@${cliente.id}> (Lorena)`, '1x DISCORD NITRO - 1 MÊS', 'R$ 8,99', `<#${c1.id}>`].every((x) => r[0].includes(x)), 'o registro do pedido novo: ID, cliente, produto, valor e canal', r);
 
@@ -66,7 +66,7 @@ conferir('fila de Nitro', async () => {
 	comprar(cliente.id, { pedido: { id: p1 } });
 	await volta();
 	await volta();
-	igual([canaisDosPedidos(g).length, c1.mensagens.length, contar(g.id).aguardando, site.mudancasDeNitro.length], [1, 1, 1, 1], 'o mesmo pedido de novo não abre outro canal, nem manda outra mensagem');
+	igual([canaisDosPedidos(g).length, c1.mensagens.length, contar(NITRO, g.id).aguardando, site.mudancasDe.nitro.length], [1, 1, 1, 1], 'o mesmo pedido de novo não abre outro canal, nem manda outra mensagem');
 	// O site não ouviu a confirmação: ele manda o mesmo aviso outra vez
 	site.perde.add('nitro/eventos/confirmar');
 	const p2 = comprar(outroCliente.id, { cliente: { nome: 'Carlos Alberto' }, pedido: { total_centavos: 123456 }, itens: [{ id: 'a', produto_id: 'p', produto: 'DISCORD NITRO', opcao: '1 ANO', quantidade: 2, tipo: 'discord_nitro' }, { id: 'b', produto_id: 'p', produto: 'NITRO BASIC', opcao: null, quantidade: 1, tipo: 'discord_nitro' }, { id: 'c', produto_id: 'q', produto: 'Robux', opcao: '1000', quantidade: 1, tipo: 'robux' }] });
@@ -107,10 +107,10 @@ conferir('fila de Nitro', async () => {
 	await escreve(c1, entregador, 'oi! já vou entregar');
 	igual([ver(g, p1).situacao, ver(g, p1).entregador], ['em_atendimento', entregador.id], 'o entregador escreveu: ele assumiu o pedido');
 	ok(textos(m1.p).includes('**Status:** 🔵 `Em atendimento`') && m1.p.components.at(-1).toJSON().components.length === 3, 'a mesma mensagem mostra a situação nova', textos(m1.p));
-	igual(site.mudancasDeNitro.filter((x) => x.pedido_id === p1).at(-1), { ...site.mudancasDeNitro.filter((x) => x.pedido_id === p1).at(-1), situacao: 'em_atendimento', anterior: 'aguardando', atendente: { id: entregador.id, nome: 'edu' }, motivo: null }, 'o site sabe quem começou');
-	const quantasMudancas = site.mudancasDeNitro.length;
+	igual(site.mudancasDe.nitro.filter((x) => x.pedido_id === p1).at(-1), { ...site.mudancasDe.nitro.filter((x) => x.pedido_id === p1).at(-1), situacao: 'em_atendimento', anterior: 'aguardando', atendente: { id: entregador.id, nome: 'edu' }, motivo: null }, 'o site sabe quem começou');
+	const quantasMudancas = site.mudancasDe.nitro.length;
 	await escreve(c1, outroEntregador, 'posso ajudar?');
-	igual([ver(g, p1).entregador, site.mudancasDeNitro.length], [entregador.id, quantasMudancas], 'outro entregador escrever não tira o pedido de quem começou');
+	igual([ver(g, p1).entregador, site.mudancasDe.nitro.length], [entregador.id, quantasMudancas], 'outro entregador escrever não tira o pedido de quem começou');
 	await escreve(c2, estranho, 'posso ajudar?');
 	igual(ver(g, p2).situacao, 'aguardando', 'alguém que não entrega escrever também não muda nada');
 	const dele = comprar(outroEntregador.id);
@@ -119,10 +119,10 @@ conferir('fila de Nitro', async () => {
 	igual(ver(g, dele).situacao, 'aguardando', 'um entregador que comprou escreve como cliente: não assume o próprio pedido');
 	await escreve(canalDe(g, dele), entregador, 'já te entrego');
 	igual(ver(g, dele).entregador, entregador.id, 'quem assume é outro');
-	mod('nitro/dados').mudarConfig(g.id, (c: any) => void (c.assumirAoEscrever = false));
+	mod('filas/dados').mudarConfig(NITRO, g.id, (c: any) => void (c.assumirAoEscrever = false));
 	await escreve(c2, entregador, 'oi');
 	igual(ver(g, p2).situacao, 'aguardando', 'com o ajuste desligado, escrever não muda nada');
-	mod('nitro/dados').mudarConfig(g.id, (c: any) => void (c.assumirAoEscrever = true));
+	mod('filas/dados').mudarConfig(NITRO, g.id, (c: any) => void (c.assumirAoEscrever = true));
 
 	// ---------- Atualizar status ----------
 	let x = await clicar(`ntr:status:${p1}`, entregador, c1);
@@ -148,7 +148,7 @@ conferir('fila de Nitro', async () => {
 	igual([ver(g, p1).situacao, ver(g, p1).motivo], ['problema', 'O link **veio** vencido @everyone'], 'o problema fica guardado');
 	const cartao = textos(m1.p);
 	ok(cartao.includes('🔴 `Problema na entrega, a equipe está resolvendo`') && !cartao.includes('vencido') && m1.p.components[1].toJSON().accent_color === 0xfee75c, 'o cliente sabe que há um problema, mas não lê o motivo interno', cartao);
-	igual(site.mudancasDeNitro.at(-1)!.motivo, 'O link **veio** vencido @everyone', 'o site recebe o motivo');
+	igual(site.mudancasDe.nitro.at(-1)!.motivo, 'O link **veio** vencido @everyone', 'o site recebe o motivo');
 	r = await registros();
 	ok(r.at(-1)!.includes('Problema na entrega') && r.at(-1)!.includes('\\\\*\\\\*veio'), 'o registro mostra o motivo sem formatação', r.at(-1));
 
@@ -190,7 +190,7 @@ conferir('fila de Nitro', async () => {
 	igual(idsDe(m1.p), [`ntr:notificar:${p1}`, `ntr:status:${p1}`], 'o botão da entrega sai');
 	const ultima = c1.mensagens.at(-1);
 	igual([textos(ultima.p), ultima.p.allowedMentions.users], [`<@${cliente.id}> Seu pedido foi entregue. Obrigado por comprar na Rei Dos Nitros!`, [cliente.id]], 'o cliente é avisado no canal');
-	const aviso = site.mudancasDeNitro.at(-1)!;
+	const aviso = site.mudancasDe.nitro.at(-1)!;
 	igual([aviso.pedido_id, aviso.situacao, aviso.anterior, aviso.atendente, Math.abs(Date.parse(aviso.em) - agora) < 5000], [p1, 'entregue', 'problema', { id: outroEntregador.id, nome: 'eva' }, true], 'o site sabe que foi entregue, por quem e quando');
 	r = await registros();
 	const daEntrega = r.find((t) => t.includes('Entrega confirmada'))!;
@@ -199,20 +199,20 @@ conferir('fila de Nitro', async () => {
 	// ---------- Sai da fila e vai para os finalizados ----------
 	igual([c1.parent.name, c1.name.startsWith('✅・lorena・AM-')], ['📁 PEDIDOS FINALIZADOS', true], 'o canal vai para os finalizados');
 	igual([pode(c1, cliente, 'ViewChannel', 'ReadMessageHistory', 'SendMessages', 'AddReactions'), pode(c1, outroCliente, 'ViewChannel'), pode(c1, entregador, 'SendMessages')], [[true, true, false, false], [false], [true]], 'o cliente ainda lê, mas não escreve; a equipe continua');
-	igual([contar(g.id).entregue, contar(g.id).aguardando, contar(g.id).problema], [1, 2, 0], 'os números mudam');
+	igual([contar(NITRO, g.id).entregue, contar(NITRO, g.id).aguardando, contar(NITRO, g.id).problema], [1, 2, 0], 'os números mudam');
 	x = await clicar(`ntr:entregue-sim:${p1}`, entregador, c1, { efemera: true });
 	ok(ver(g, p1).entregador === outroEntregador.id && x.texto.includes(`já está como **Entregue**, com <@${outroEntregador.id}>`), 'confirmar de novo não muda quem entregou, e diz quem foi', x.texto);
 	x = await mudar(p1, 'em_entrega', gerente);
 	ok(/m pedido \*\*Entregue\*\* não muda para \*\*Em processo de entrega\*\*/.test(x.texto) && ver(g, p1).situacao === 'entregue', 'uma mudança que a tela não oferece é recusada até para quem cuida da fila', x.texto);
-	const contadas = site.mudancasDeNitro.length;
+	const contadas = site.mudancasDe.nitro.length;
 	await volta();
 	await volta();
-	igual([site.mudancasDeNitro.length, c1.mensagens.at(-1).id], [contadas, ultima.id], 'as voltas seguintes não repetem nada');
+	igual([site.mudancasDe.nitro.length, c1.mensagens.at(-1).id], [contadas, ultima.id], 'as voltas seguintes não repetem nada');
 
 	// ---------- Dois entregadores ao mesmo tempo ----------
 	await Promise.all([clicar(`ntr:entregue-sim:${p2}`, entregador, c2, { efemera: true }), clicar(`ntr:entregue-sim:${p2}`, outroEntregador, c2, { efemera: true })]);
 	await calma();
-	igual([site.mudancasDeNitro.filter((m) => m.pedido_id === p2 && m.situacao === 'entregue').length, c2.mensagens.filter((m: any) => m.p && /foi entregue\. Obrigado/.test(comoJson(m.p))).length], [1, 1], 'dois cliques juntos registram uma entrega só');
+	igual([site.mudancasDe.nitro.filter((m) => m.pedido_id === p2 && m.situacao === 'entregue').length, c2.mensagens.filter((m: any) => m.p && /foi entregue\. Obrigado/.test(comoJson(m.p))).length], [1, 1], 'dois cliques juntos registram uma entrega só');
 
 	// ---------- Cancelar ----------
 	const c3 = canalDe(g, p3);
@@ -221,7 +221,7 @@ conferir('fila de Nitro', async () => {
 	x = await cl(g, 'modal', `ntr:motivo:cancelado:${p3}`, entregador, { channelId: c3.id, efemera: true, campos: { motivo: 'cliente desistiu' } });
 	await calma();
 	ok(/reembolso na loja/.test(x.texto) && textos(cartoes(c3)[0].p).includes('⚫ `Cancelado`') && c3.name.startsWith('❌・') && c3.parent.name === '📁 PEDIDOS FINALIZADOS', 'cancelado: o cartão, o nome e a categoria mudam', [x.texto, c3.name]);
-	igual([site.mudancasDeNitro.at(-1)!.situacao, site.mudancasDeNitro.at(-1)!.motivo], ['cancelado', 'cliente desistiu'], 'o site sabe do cancelamento');
+	igual([site.mudancasDe.nitro.at(-1)!.situacao, site.mudancasDe.nitro.at(-1)!.motivo], ['cancelado', 'cliente desistiu'], 'o site sabe do cancelamento');
 	ok(!c3.mensagens.some((m: any) => /Obrigado por comprar/.test(comoJson(m.p ?? m))), 'sem a mensagem de entregue');
 
 	// ---------- Reabrir: só quem cuida da fila ----------
@@ -233,10 +233,10 @@ conferir('fila de Nitro', async () => {
 	await calma();
 	igual([ver(g, p3).situacao, ver(g, p3).entregador, c3.parent.name, c3.name.startsWith('🕕・lorena・')], ['aguardando', null, '📂 FILA DE ESPERA', true], 'quem cuida da fila reabre: o canal volta para a espera');
 	igual(pode(c3, cliente, 'ViewChannel', 'SendMessages', 'AddReactions'), [true, true, true], 'o cliente volta a escrever');
-	igual(site.mudancasDeNitro.at(-1)!.situacao, 'aguardando', 'o site também sabe');
+	igual(site.mudancasDe.nitro.at(-1)!.situacao, 'aguardando', 'o site também sabe');
 
 	// ---------- Números e tempo ----------
-	igual(contar(g.id).media! > 0, true, 'a média do tempo de entrega');
+	igual(contar(NITRO, g.id).media! > 0, true, 'a média do tempo de entrega');
 	igual(site.assinaturaRuim, 0, 'todas as chamadas saíram assinadas');
 	ok(permissoesNoCanal(c3, g.members.cache.get(DONO)).has(1024n), 'o dono do servidor vê tudo');
 });

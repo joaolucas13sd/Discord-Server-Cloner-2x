@@ -27,6 +27,10 @@ import * as encomendas from './encomendas/painel';
 import * as clientesCargo from './clientes/cargo-comando';
 import * as clientesConsulta from './clientes/consulta';
 import * as clientesPainel from './clientes/painel';
+import * as filasJuntas from './filas/acompanhar';
+import { comandoDaFila } from './filas/comando';
+import * as filas from './filas/painel';
+import { FILAS } from './filas/todas';
 import * as kiroComando from './kiro/comando';
 import * as kiroConversa from './kiro/conversa';
 import * as kiroPainel from './kiro/painel';
@@ -53,8 +57,6 @@ import { comoAutor } from './logs/autor';
 import { registrarNegado } from './logs/negado';
 import * as logs from './logs/painel';
 import { COR_DO_LOG, registrarEvento } from './logs/registrar';
-import * as nitroComando from './nitro/comando';
-import * as nitro from './nitro/painel';
 import { declararInventario } from './olho/inventario';
 import * as olho from './olho/painel';
 import { anotarUso } from './olho/sinais';
@@ -82,8 +84,10 @@ import { interacaoPerdida } from './util/discord';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
+/** /nitro e /decoracoes. */
+const comandosDasFilas = FILAS.map(comandoDaFila);
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, authPublico, authComando, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, nitroComando, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, authPublico, authComando, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, clientesConsulta, clientesCargo, streaming, ...comandosDasFilas, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -133,7 +137,8 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	posVendaPainel,
 	streamingsPainel,
 	presentes,
-	nitro,
+	filas,
+	filasJuntas,
 	olho,
 	kiroPainel,
 	kiroConversa,
@@ -203,6 +208,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	stm: ['streamings'],
 	prs: ['presentes'],
 	nitro: ['nitro'],
+	decoracoes: ['decoracoes'],
 	odd: ['olho'],
 	kia: ['kiro'],
 	auth: ['auth'],
@@ -251,8 +257,10 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	verif: 'publico',
 	// O convite do servidor reserva e a autorização, na DM (conferem de quem são)
 	autdm: 'publico',
-	// Fila de Nitro: os botões do canal do pedido e a fila (conferem se é entregador)
+	// Filas de entrega: os botões do canal do pedido, a fila e a tela que mostra todas (conferem se é entregador)
 	ntr: 'publico',
+	dcr: 'publico',
+	filas: 'publico',
 	// A migração de emergência, no servidor principal, no reserva ou na DM (confere a cada clique quem é a pessoa)
 	mig: 'publico',
 };
@@ -313,9 +321,9 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 const MODULO_DO_PREFIXO: Record<string, string> = {
 	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
-	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', ntr: 'nitro', etg: 'entregas', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', etg: 'entregas', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
-const MODULO_DO_COMANDO: Record<string, string> = { auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
+const MODULO_DO_COMANDO: Record<string, string> = { auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', decoracoes: 'decoracoes', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
 /** O que a pessoa usou, sem nenhum ID: "/painel" ou "tkt:fechar". */
 function usoDaInteracao(i: Interaction): { chave: string; contexto: Contexto } {
@@ -375,7 +383,7 @@ async function tratar(i: Interaction): Promise<{ erro?: unknown; demorou?: strin
 
 		// A lista que aparece enquanto a pessoa escreve
 		if (i.isAutocomplete()) {
-			for (const c of [entregas, streaming, nitroComando]) if (i.commandName === c.data.name) await c.autocompletar(i);
+			for (const c of [entregas, streaming, ...comandosDasFilas]) if (i.commandName === c.data.name) await c.autocompletar(i);
 			return;
 		}
 		if (i.isChatInputCommand()) {

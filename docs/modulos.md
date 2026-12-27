@@ -137,9 +137,21 @@ Um módulo novo entra no monitoramento sem fazer nada: a configuração vem do q
 
 ## Avisos do site
 
-Uma fila de avisos do site (compras de streaming, presentes, pedidos de Nitro) usa `criarLeitorDeAvisos`, de `src/pedidos/avisos-do-site.ts`. Ele assina, busca, confirma, recusa com motivo, espera quando dá erro e registra as falhas. O módulo diz só a rota, como ler um aviso e o que guardar, e declara o evento `integracao` nos registros. Com `respostaAssinada`, o bot também confere a assinatura da resposta: use quando um aviso falso causaria estrago.
+Uma fila de avisos do site (compras de streaming, presentes, pedidos das filas de entrega) usa `criarLeitorDeAvisos`, de `src/pedidos/avisos-do-site.ts`. Ele assina, busca, confirma, recusa com motivo, espera quando dá erro e registra as falhas. O módulo diz só a rota, como ler um aviso e o que guardar, e declara o evento `integracao` nos registros. Com `respostaAssinada`, o bot também confere a assinatura da resposta: use quando um aviso falso causaria estrago.
 
 ## Banco próprio e canais privados
 
-- Muitos registros que mudam o tempo todo (as contas do Auth, os pedidos da fila de Nitro) ficam num banco SQLite só do módulo: `criarBanco`, de `src/util/banco.ts`, com as versões do esquema, a cópia diária e a volta sozinha para a última cópia boa.
-- Um canal privado para uma pessoa e a equipe (tickets, fila de Nitro) usa `src/util/canal-privado.ts`: as mesmas permissões em todo o bot. Para mudar o canal de categoria, use `moverCanal`, e não o `setParent` do discord.js: ele fica preso, até 10 minutos, quando o Discord está segurando uma troca de nome do mesmo canal.
+- Muitos registros que mudam o tempo todo (as contas do Auth, os pedidos das filas de entrega) ficam num banco SQLite só do módulo: `criarBanco`, de `src/util/banco.ts`, com as versões do esquema, a cópia diária e a volta sozinha para a última cópia boa.
+- Um canal privado para uma pessoa e a equipe (tickets, filas de entrega) usa `src/util/canal-privado.ts`: as mesmas permissões em todo o bot. Para mudar o canal de categoria, use `moverCanal`, e não o `setParent` do discord.js: ele fica preso, até 10 minutos, quando o Discord está segurando uma troca de nome do mesmo canal.
+
+## Outra fila de entrega
+
+`src/filas/` é um motor só para todas as filas (Discord Nitro e Decorações de Perfil): cada função recebe a fila, e o banco, as travas, o relógio, os registros e as rotas do site saem do `id` dela. Uma fila nova é:
+
+1. Uma definição como `src/filas/decoracoes.ts` (nomes, categorias, textos, começos dos botões e o contrato com o site), posta em `src/filas/todas.ts`.
+2. A função dela em `src/permissoes.ts`, com o ícone em `src/painel/dependencias.ts`.
+3. O destino em `src/painel/painel.ts` e `src/painel/comando.ts`, e os botões e o comando nas listas de `src/comandos.ts`.
+4. O nome do módulo nas listas de `src/historico/importar.ts` e `src/olho/`.
+5. O documento para o site, como `docs/fila-de-decoracoes-site.md`.
+
+O `assunto` e os começos dos botões precisam ser diferentes dos das outras: é por eles que cada fila acha os próprios canais e cliques.

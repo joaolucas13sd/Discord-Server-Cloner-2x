@@ -4,6 +4,8 @@ import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { ChannelType } from 'discord.js';
 import { naPastaDeDados, type DadosDoServidor } from '../armazenamento';
+import { moduloDosCanais } from '../filas/dados';
+import { FILAS } from '../filas/todas';
 import { dataISO, hojeNoFuso } from '../util/tempo';
 
 /**
@@ -310,11 +312,11 @@ export function lerBackup(guildId: string, qual: QualBackup = 'atual'): BackupDo
 	return { ...estrutura, versao: 1, n: v.n, feitoEm: v.em, feitoPor: v.por, donoId: v.donoId, autorizados: v.autorizados, config, feedbacks: feedbacks ?? [] };
 }
 
-/** Os canais e as calls dos tickets (abertos, e os fechados que ainda vão ser apagados), e os dos pedidos de Nitro: vêm e vão com cada atendimento. */
+/** Os canais e as calls dos tickets (abertos, e os fechados que ainda vão ser apagados), e os dos pedidos das filas de entrega: vêm e vão com cada atendimento. */
 export function canaisDosTickets(config: DadosDoServidor): Set<string> {
-	const nitro = config.modulos.nitro_canais as { canais?: string[] } | undefined;
+	const dasFilas = FILAS.flatMap((f) => (config.modulos[moduloDosCanais(f)] as { canais?: string[] } | undefined)?.canais ?? []);
 	const t = config.modulos.tickets as { abertos?: Record<string, { callId?: string | null }>; apagar?: { canais: string[] }[] } | undefined;
-	return new Set([...Object.entries(t?.abertos ?? {}).flatMap(([id, x]) => (x.callId ? [id, x.callId] : [id])), ...(t?.apagar ?? []).flatMap((x) => x.canais), ...(nitro?.canais ?? [])]);
+	return new Set([...Object.entries(t?.abertos ?? {}).flatMap(([id, x]) => (x.callId ? [id, x.callId] : [id])), ...(t?.apagar ?? []).flatMap((x) => x.canais), ...dasFilas]);
 }
 
 const DIA = 24 * 60 * 60_000;

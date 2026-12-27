@@ -14,8 +14,8 @@ import {
 import { lerModulo, salvarModulo, verModulo } from '../armazenamento';
 import { icone } from '../emojis';
 import { estado } from '../estado';
-import { ehCanalDaFila } from '../nitro/dados';
-import { podeEntregar } from '../nitro/equipe';
+import { filaDoCanal } from '../filas/dados';
+import { podeEntregar } from '../filas/equipe';
 import { ehAdminDoBot } from '../permissoes';
 import type { ConfigModeracao, Punicao, TipoPunicao } from '../tipos';
 import { apagarMensagem, insistir } from '../util/discord';
@@ -97,8 +97,11 @@ const LINK = /https?:\/\/\S+/i;
 /** promos.discord.gg é um presente de Nitro, e não um convite. */
 const CONVITE = /(?:https?:\/\/)?(?:www\.)?(?:discord(?:app)?\.com\/invite|(?<!promos\.)discord\.gg|dsc\.gg)\/([\w-]{2,32})/gi;
 
-/** A equipe, e quem entrega os pedidos de Nitro nos canais deles: mandar vários links seguidos ali é o trabalho. */
-const liberado = (m: Message<true>, membro: GuildMember) => ehStaff(membro) || (ehCanalDaFila(m.guildId, m.channelId) && podeEntregar(membro));
+/** A equipe, e quem entrega os pedidos de uma fila nos canais dela: mandar vários links seguidos ali é o trabalho. */
+function liberado(m: Message<true>, membro: GuildMember): boolean {
+	const fila = filaDoCanal(m.guildId, m.channelId);
+	return ehStaff(membro) || (!!fila && podeEntregar(fila, membro));
+}
 
 /** Confere uma mensagem nova. Devolve true se ela foi apagada (aí as outras funções a ignoram). */
 export async function aoMensagemModeracao(m: Message): Promise<boolean> {

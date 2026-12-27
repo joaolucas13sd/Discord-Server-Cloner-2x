@@ -26,6 +26,8 @@ import { MODULO_AUTH, type ConfigDoAuth } from '../auth/dados';
 import { MODULO_RESERVA, lerReserva } from '../auth/migracao/dados';
 import { reenviarPaineisDoAuth } from '../auth/paineis';
 import { reenviarMensagensDePedidos } from '../estoque/comando';
+import { moduloDosCanais } from '../filas/dados';
+import { FILAS } from '../filas/todas';
 import { quemFez } from '../logs/autor';
 import { acharEvento, definirCanalDoEvento, definirCanalDoGrupo, definirCanalPadrao, situacaoDoEvento } from '../logs/dados';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
@@ -74,7 +76,7 @@ const porqueDoCargo = (e: unknown): string => (e instanceof DiscordAPIError && e
 export const mudaOEveryone = (guild: Guild, b: Pick<BackupDoServidor, 'everyone'>) => guild.roles.everyone.permissions.bitfield.toString() !== b.everyone;
 
 /** Módulos que não fazem sentido em outro servidor (mensagens, convites e clientes de lá, e caixas autorizadas só para lá). O reserva de um não é o do outro. */
-export const SO_DE_LA = ['feedbacks_alertas', 'estoque_pedidos', 'convites_dados', 'emails', 'emails_na_tela', 'encomendas', 'identificacao_tickets', 'identificacao_emails', 'solicitacoes_casos', 'cargo_cliente', 'streamings', 'streamings_dados', 'presentes', 'presentes_dados', 'olho', 'olho_dados', 'nitro_canais', 'kiro_memoria', MODULO_RESERVA];
+export const SO_DE_LA = ['feedbacks_alertas', 'estoque_pedidos', 'convites_dados', 'emails', 'emails_na_tela', 'encomendas', 'identificacao_tickets', 'identificacao_emails', 'solicitacoes_casos', 'cargo_cliente', 'streamings', 'streamings_dados', 'presentes', 'presentes_dados', 'olho', 'olho_dados', ...FILAS.map(moduloDosCanais), 'kiro_memoria', MODULO_RESERVA];
 
 /** Um tipo de canal que pode não existir no servidor novo (anúncios e palco pedem Comunidade): o que usar no lugar. */
 const PLANO_B: Partial<Record<number, number[]>> = {

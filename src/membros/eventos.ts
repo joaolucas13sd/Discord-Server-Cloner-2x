@@ -6,7 +6,9 @@ import { aoEntrarMembro } from '../boas-vindas/evento';
 import { aoEntrarCliente } from '../clientes/cargo-rodada';
 import { estado } from '../estado';
 import { registraEvento } from '../logs/registrar';
-import { aoEntrarNaFila, aoSairDaFila } from '../nitro/rodada';
+import type { Fila } from '../filas/fila';
+import { aoEntrarNaFila, aoSairDaFila } from '../filas/rodada';
+import { FILAS } from '../filas/todas';
 import { darCargoDeMembro } from './cargo';
 import { registrarEntrada, registrarSaida } from './registros';
 
@@ -48,7 +50,10 @@ async function fazerTudo(tarefas: Record<string, () => unknown>) {
 	);
 }
 
-/** Alguém entrou: boas-vindas, Cargo de Membro, cargo de cliente, cargos da verificação, o canal do pedido de Nitro, registro de entradas, Invite Tracker e a DM do Enviar DM, tudo junto. */
+/** Uma tarefa para cada fila de entrega: "o canal dos pedidos de Nitro"… */
+const nasFilas = (fazer: (f: Fila) => unknown) => Object.fromEntries(FILAS.map((f) => [`o canal dos ${f.pedidos}`, () => fazer(f)]));
+
+/** Alguém entrou: boas-vindas, Cargo de Membro, cargo de cliente, cargos da verificação, o canal dos pedidos dela nas filas de entrega, registro de entradas, Invite Tracker e a DM do Enviar DM, tudo junto. */
 export async function aoEntrar(member: GuildMember) {
 	await fazerTudo({
 		'a fila do Enviar DM': () => aoEntrarEnviarDm(member),
@@ -56,7 +61,7 @@ export async function aoEntrar(member: GuildMember) {
 		'o Cargo de Membro': () => darCargoDeMembro(member),
 		'o cargo de cliente': () => aoEntrarCliente(member),
 		'os cargos da verificação': () => aoEntrarNoAuth(member),
-		'o canal do pedido de Nitro': () => aoEntrarNaFila(member),
+		...nasFilas((f) => aoEntrarNaFila(f, member)),
 		'o registro de entradas': () => registrarEntrada(member),
 		'o Invite Tracker': () => registrarEntradaConvite(member),
 	});
@@ -70,7 +75,7 @@ export async function aoAtualizar(antigo: GuildMember | PartialGuildMember, novo
 export async function aoSair(member: GuildMember | PartialGuildMember) {
 	await fazerTudo({
 		'a fila do Enviar DM': () => aoSairEnviarDm(member),
-		'o canal do pedido de Nitro': () => aoSairDaFila(member),
+		...nasFilas((f) => aoSairDaFila(f, member)),
 		'o registro de saídas': () => registrarSaida(member),
 		'o Invite Tracker': () => registrarSaidaConvite(member),
 	});

@@ -14,7 +14,8 @@ import { icone } from '../emojis';
 import { resumoEstoque } from '../estoque/comando';
 import { resumoDoKiro } from '../kiro/painel';
 import { resumoDoAuth } from '../auth/painel';
-import { resumoDaFila } from '../nitro/painel';
+import { resumoDaFila } from '../filas/painel';
+import { FILAS } from '../filas/todas';
 import { resumoLeiloes } from '../leilao/comando';
 import { resumoProdutos } from '../loja/produtos';
 import { resumoTickets } from '../tickets/comando';
@@ -68,6 +69,8 @@ export const DESTINOS = {
 	kiro: ['kiro'],
 	auth: ['auth'],
 	nitro: ['nitro'],
+	decoracoes: ['decoracoes'],
+	filas: ['nitro', 'decoracoes'],
 	icones: null,
 	// Quem só cuida dos e-mails, das encomendas, dos pedidos ou dos prêmios entra direto no painel deles
 	configuracoes: ['configuracoes', 'emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'olho', 'solicitacoes', 'premios', 'premios_pagamentos'],
@@ -106,7 +109,7 @@ function resumo(guild: Guild): string[] {
 		`${icone('moedas')} **Loja de Pontos** · ${resumoPontos(guild)}`,
 		`${icone('cerebro')} **Kiro** · ${resumoDoKiro(guild.id)}`,
 		`${icone('verificado')} **Auth** · ${resumoDoAuth(guild)}`,
-		`${icone('entrega')} **Fila de Nitro** · ${resumoDaFila(guild.id)}`,
+		...FILAS.map((f) => `${icone(f.icone)} **${f.nome}** · ${resumoDaFila(f, guild.id)}`),
 	];
 }
 
@@ -184,7 +187,8 @@ export function painelPrincipal(member: GuildMember, permissoes: Permissoes, avi
 			),
 			linha(
 				botao(ir('auth'), 'Auth', { estilo: ButtonStyle.Success, emoji: icone('verificado'), desativado: bloqueado('auth') }),
-				botao(ir('nitro'), 'Fila de Nitro', { estilo: ButtonStyle.Success, emoji: icone('entrega'), desativado: bloqueado('nitro') }),
+				...FILAS.map((f) => botao(ir(f.id), f.noPainel, { estilo: ButtonStyle.Success, emoji: icone(f.icone), desativado: bloqueado(f.id) })),
+				botao(ir('filas'), 'Filas de entrega', { estilo: ButtonStyle.Primary, emoji: icone('painel'), desativado: bloqueado('filas') }),
 			),
 			texto(`-# ${nomeDoBot}${VERSAO ? ` © v${VERSAO}` : ''}`),
 		),

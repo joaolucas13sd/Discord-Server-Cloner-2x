@@ -1,10 +1,11 @@
 import { lerModulo, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
+import type { Fila, Textos } from './fila';
+import { FILAS } from './todas';
 
-/** A configuração da fila de entregas do Nitro. Os pedidos ficam no banco (src/nitro/pedidos.ts). */
+/** Os ajustes de cada fila, cada uma no módulo dela. Os pedidos ficam no banco (src/filas/pedidos.ts). */
 
-export const MODULO_NITRO = 'nitro';
 /** Os canais que a fila criou, fora do banco para o backup saber, mesmo com ele fechado, que são passageiros. */
-export const MODULO_CANAIS = 'nitro_canais';
+export const moduloDosCanais = (f: Fila) => `${f.id}_canais`;
 
 export const MINUTO = 60_000;
 export const DIA = 86_400_000;
@@ -19,19 +20,11 @@ export const DEPOIS = {
 export type Depois = keyof typeof DEPOIS;
 export const ehDepois = (v: string): v is Depois => Object.hasOwn(DEPOIS, v);
 
-/** Os textos da mensagem do canal. `{cliente}`, `{pedido}` e `{produto}` viram os dados do pedido. */
-export const TEXTOS = {
-	topo: '{cliente} Aguarde a entrega, ela será realizada neste mesmo canal.',
-	titulo: '📦 Pagamento confirmado',
-	entrega: 'A equipe da Rei Dos Nitros finalizará a entrega neste mesmo canal.\nAguarde o atendimento de um entregador.',
-	fim: '{cliente} Seu pedido foi entregue. Obrigado por comprar na Rei Dos Nitros!',
-} as const;
-export type Textos = Record<keyof typeof TEXTOS, string>;
 export const MAX_TEXTO: Record<keyof Textos, number> = { topo: 300, titulo: 100, entrega: 600, fim: 600 };
 
 export const LIMITES = { espera: [0, 10_080], apagarDepois: [0, 365], entregadores: 10 } as const;
 
-export interface ConfigNitro {
+export interface ConfigDaFila {
 	ativo: boolean;
 	/** Quando a fila foi ligada pela primeira vez: pedidos bem mais velhos que isso o site não devia mandar. */
 	desde: number | null;
@@ -54,24 +47,30 @@ export interface ConfigNitro {
 	/** Cor da barra do cartão enquanto o pedido espera (null = sem cor). */
 	cor: number | null;
 }
-const padrao = (): ConfigNitro => ({ ativo: false, desde: null, entregadores: [], marcar: false, assumirAoEscrever: true, categoriaId: null, arquivoId: null, depois: 'arquivar', espera: 0, apagarDepois: 0, textos: {}, cor: null });
-export const lerConfig = (guildId: string) => lerModulo(guildId, MODULO_NITRO, padrao);
-export const mudarConfig = (guildId: string, mudar: (c: ConfigNitro) => void) => mudarModulo(guildId, MODULO_NITRO, padrao, mudar);
-export const servidoresComNitro = () => servidoresComModulo(MODULO_NITRO).filter((id) => lerConfig(id).ativo);
+const padrao = (): ConfigDaFila => ({ ativo: false, desde: null, entregadores: [], marcar: false, assumirAoEscrever: true, categoriaId: null, arquivoId: null, depois: 'arquivar', espera: 0, apagarDepois: 0, textos: {}, cor: null });
+export const lerConfig = (f: Fila, guildId: string) => lerModulo(guildId, f.id, padrao);
+export const mudarConfig = (f: Fila, guildId: string, mudar: (c: ConfigDaFila) => void) => mudarModulo(guildId, f.id, padrao, mudar);
+/** Os servidores com esta fila ligada. */
+export const servidoresLigados = (f: Fila) => servidoresComModulo(f.id).filter((id) => lerConfig(f, id).ativo);
+
+/** Outra fila que já usa esta categoria. Cada uma tem as suas: os pedidos de uma nunca vão parar na da outra. */
+export const outraNaCategoria = (f: Fila, guildId: string, id: string): Fila | undefined =>
+	FILAS.find((x) => x !== f && [lerConfig(x, guildId).categoriaId, lerConfig(x, guildId).arquivoId].includes(id));
 
 /** Antes de apagar o canal, o cliente tem este tempo para ver que o pedido foi entregue. */
 const MINIMO_PARA_APAGAR = 10;
 /** Quantos minutos depois do fim eu cuido do canal, conforme o que estiver escolhido nessa hora. */
-export const esperaAntesDeGuardar = (c: Pick<ConfigNitro, 'depois' | 'espera'>) => (c.depois === 'apagar' ? Math.max(c.espera, MINIMO_PARA_APAGAR) : c.espera);
+export const esperaAntesDeGuardar = (c: Pick<ConfigDaFila, 'depois' | 'espera'>) => (c.depois === 'apagar' ? Math.max(c.espera, MINIMO_PARA_APAGAR) : c.espera);
 
 interface Canais {
 	canais: string[];
 }
 const semCanais = (): Canais => ({ canais: [] });
-const canaisDaFila = (guildId: string): readonly string[] => verModulo<Canais>(guildId, MODULO_CANAIS)?.canais ?? [];
-export const ehCanalDaFila = (guildId: string, canalId: string) => canaisDaFila(guildId).includes(canalId);
-export function guardarCanais(guildId: string, canais: string[]) {
-	const antes = canaisDaFila(guildId);
+const canaisDaFila = (f: Fila, guildId: string): readonly string[] => verModulo<Canais>(guildId, moduloDosCanais(f))?.canais ?? [];
+/** De que fila é este canal (null = de nenhuma). */
+export const filaDoCanal = (guildId: string, canalId: string): Fila | null => FILAS.find((f) => canaisDaFila(f, guildId).includes(canalId)) ?? null;
+export function guardarCanais(f: Fila, guildId: string, canais: string[]) {
+	const antes = canaisDaFila(f, guildId);
 	if (antes.length === canais.length && canais.every((id) => antes.includes(id))) return;
-	mudarModulo(guildId, MODULO_CANAIS, semCanais, (c) => void (c.canais = canais));
+	mudarModulo(guildId, moduloDosCanais(f), semCanais, (c) => void (c.canais = canais));
 }

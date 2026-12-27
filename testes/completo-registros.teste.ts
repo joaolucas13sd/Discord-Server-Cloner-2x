@@ -123,7 +123,11 @@ const pedido = (id: string, extra: any = {}) => {
 	igual(sem, [], 'nenhuma pasta usa canal ou cargo sem declarar');
 	const fontes = pastas.flatMap(arquivosDe).concat(fs.readdirSync(R).filter((f: string) => f.endsWith('.ts'))).filter((f: string) => !f.endsWith('dependencias.ts'));
 	const codigo = fontes.map(src).join('\n');
-	const naoUsados = todos.map((x: any) => x.nome).filter((n: string) => !codigo.includes(`'${n}'`) && !new RegExp(`\`${n.split('.')[0]}\\.\\$\\{`).test(codigo));
+	// As filas de entrega usam o mesmo código: o começo do nome do evento é o id da fila
+	const filas: string[] = require(`${R}/filas/todas`).FILAS.map((f: any) => f.id);
+	const dasFilas = fontes.filter((f: string) => f.startsWith('filas/')).map(src).join('\n');
+	const usadoNaFila = (m: string, e: string) => filas.includes(m) && new RegExp(`registrar(?:NaFila)?\\([^\\n]*'${e}'|\\.id\\}\\.${e}\``).test(dasFilas);
+	const naoUsados = todos.map((x: any) => x.nome).filter((n: string) => !codigo.includes(`'${n}'`) && !new RegExp(`\`${n.split('.')[0]}\\.\\$\\{`).test(codigo) && !usadoNaFila(...(n.split('.') as [string, string])));
 	igual(naoUsados, [], `os ${todos.length} eventos declarados são usados no código`);
 	const mandados = [...codigo.matchAll(/(?:registrarEvento|mandarAoLog|registraEvento|registrar)\([^,()]+(?:\([^)]*\))?, *(?:dosClientes \? )?'([a-z_]+\.[a-z_]+)'/g)].map((x) => x[1]).filter((n) => n !== 'estoque.avisado');
 	igual([...new Set(mandados)].filter((n) => !logsDados.acharEvento(n)), [], 'todo evento mandado foi declarado');
@@ -653,6 +657,26 @@ const pedido = (id: string, extra: any = {}) => {
 	const diag = textos((await toque(g, 'botao', 'cfg:diag', dono)).ultimo);
 	ok(/canal foi apagado/.test(diag) && /cargo foi apagado/.test(diag), 'canal e cargo apagados aparecem');
 	await abrirTudo('com apagados');
+	// A lista dos Registros cabe numa mensagem com qualquer escolha: sem espaço para os ícones, vai sem eles
+	{
+		const comLogs = modulos.filter((m: any) => m.logs?.length);
+		const tela = async (nome: string) => {
+			const p = (await toque(g, 'botao', 'log:abrir', dono)).ultimo;
+			checarPainel(`Registros (${nome})`, p);
+			const t = textos(p);
+			igual(comLogs.filter((m: any) => !t.includes(`**${m.nome}** · `)).map((m: any) => m.id), [], `${nome}: todos os módulos aparecem na lista`);
+			return t;
+		};
+		const antes = comLogs.map((m: any) => logsDados.canalDoGrupo(G, m));
+		const padrao = logsDados.canalPadraoDosLogs(G);
+		logsDados.definirCanalPadrao(g, logs.id);
+		for (const m of comLogs) logsDados.definirCanalDoGrupo(g, m, null);
+		ok((await tela('tudo no canal padrão')).split(`<#${logs.id}>`).length < 5, 'quem vai para o canal padrão não repete o nome dele');
+		for (const m of comLogs) logsDados.definirCanalDoGrupo(g, m, proprio.id);
+		ok((await tela('cada módulo com o próprio canal')).includes(` · <#${proprio.id}>`), 'e quem vai para outro diz qual');
+		comLogs.forEach((m: any, k: number) => logsDados.definirCanalDoGrupo(g, m, antes[k]));
+		logsDados.definirCanalPadrao(g, padrao);
+	}
 	const outroSrv = criarServidor('700000000000000201', 'Outro servidor', OUTRO);
 	igual(logsDados.canalPadraoDosLogs(outroSrv.id), null, 'cada servidor tem os próprios registros');
 	vendasDados.mudarVendas(G, (c: any) => { c.canalId = geral.id; c.vip.cargoId = cVip.id; });

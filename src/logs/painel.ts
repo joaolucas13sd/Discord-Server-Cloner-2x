@@ -1,10 +1,10 @@
 import { ButtonStyle, ChannelSelectMenuBuilder, type Guild, type GuildMember, type PermissionsBitField } from 'discord.js';
-import { icone } from '../emojis';
+import { icone, type NomeIcone } from '../emojis';
 import { ID_CFG } from '../painel/ids';
 import { podeUsar } from '../permissoes';
 import { moduloDeclarado, modulosDeclarados, type EventoDeclarado, type ModuloDeclarado } from '../registro/registro';
 import { ENVIAR, avisoDoCanal } from '../util/canais';
-import { emPartes } from '../util/texto';
+import { caber, emPartes } from '../util/texto';
 import { TIPOS_DE_CANAL, botao, canalDeTexto, container, linha, lista, mostrar, opcao, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { canalDoGrupo, canalPadraoDosLogs, canalSoDoEvento, definirCanalDoEvento, definirCanalDoGrupo, definirCanalPadrao, definirLigados, situacaoDoEvento } from './dados';
 import { ID_LOG } from './ids';
@@ -52,6 +52,14 @@ const semMencao = (guild: Guild, id: string | null) => {
 	return canal ? `#${canal.name}` : 'nenhum';
 };
 
+/** O texto de uma mensagem inteira. */
+const MAX_TEXTO = 4000;
+/** Um módulo por linha. Os ícones são a parte mais comprida e estão também no menu: sem espaço para todos, a lista vai sem eles. */
+function listaDosModulos(linhas: readonly [NomeIcone, string][], max: number): string {
+	const comIcones = linhas.map(([emoji, l]) => `${icone(emoji)} ${l}`).join('\n');
+	return comIcones.length <= max ? comIcones : caber(linhas.map(([, l]) => l), max).join('\n');
+}
+
 export function painelLogs(member: GuildMember, permissoes: Permissoes, aviso?: string): Painel {
 	const guild = member.guild;
 	const padrao = canalPadraoDosLogs(guild.id);
@@ -64,22 +72,25 @@ export function painelLogs(member: GuildMember, permissoes: Permissoes, aviso?: 
 	if (problema) topo.push(`-# ${problema}`);
 	const falha = falhaDosLogs(guild.id);
 	if (falha) topo.push(`-# ${icone('aviso')} O último registro não chegou em <#${falha.canalId}>: ${falha.motivo}.`);
-	const linhas = comLogs().map((m) => {
-		if (!podeUsar(member, m.funcao, permissoes)) return `${icone(m.emoji)} **${m.nome}** · ${icone('cadeado')}`;
+	const linhas = comLogs().map((m): [NomeIcone, string] => {
+		if (!podeUsar(member, m.funcao, permissoes)) return [m.emoji, `**${m.nome}** · ${icone('cadeado')}`];
 		const situacoes = m.logs.map((e) => situacaoDoEvento(guild.id, m, e));
 		const n = situacoes.filter((s) => s.ligado).length;
 		const canais = [...new Set(situacoes.filter((s) => s.ligado).map((s) => s.canalId))];
-		return `${icone(m.emoji)} **${m.nome}** · ${n ? `${n} de ${m.logs.length} · ${canais.length > 1 ? `${canais.length} canais` : nomeDoCanal(guild, canais[0])}` : 'desligado'}`;
+		// O canal padrão está logo acima: só digo onde quando é outro
+		const onde = canais.length > 1 ? ` · ${canais.length} canais` : padrao && canais[0] === padrao ? '' : ` · ${nomeDoCanal(guild, canais[0])}`;
+		return [m.emoji, `**${m.nome}** · ${n ? `${n} de ${m.logs.length}${onde}` : 'desligado'}`];
 	});
+	const oPadrao = `${icone('canal')} **Canal padrão**\n-# Recebe tudo o que não tem outro canal: na lista, os módulos que não dizem para onde vão. Deixe visível só para a equipe.`;
 	const abertos = comLogs().filter((m) => podeUsar(member, m.funcao, permissoes));
 	return painel(
 		container([
 			texto(topo.join('\n')),
 			separador(),
-			texto(`${icone('canal')} **Canal padrão**\n-# Recebe tudo o que não tem um canal próprio. Deixe visível só para a equipe.`),
+			texto(oPadrao),
 			linha(menuDeCanal(guild, ID_LOG.canal, padrao, 'Nenhum: só registro o que tem canal próprio')),
 			separador(),
-			texto(linhas.join('\n')),
+			texto(listaDosModulos(linhas, MAX_TEXTO - topo.join('\n').length - oPadrao.length)),
 			// Um menu do Discord tem até 25 opções: os outros módulos vão no seguinte
 			...emPartes(abertos, 25).map((parte, k) =>
 				linha(

@@ -14,6 +14,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência 
 | `/cliente` | Mostra à equipe o cadastro e as compras de um cliente no site, pela pessoa ou pelo Discord ID |
 | `/cargo_cliente` | Mostra se um cliente tem direito ao cargo de cliente, sincroniza e mostra o histórico. Só administradores |
 | `/nitro` | A fila de entregas do Discord Nitro, ou um pedido dela: `/nitro pedido:ID`. Só os entregadores e quem cuida da fila |
+| `/decoracoes` | A fila de entregas das Decorações de Perfil, ou um pedido dela. Só os entregadores dela e quem cuida dela |
 | `/close_all_tickets` | Fecha todos os tickets abertos, depois de confirmar. Só administradores |
 | `/backup` | Backup do servidor: `criar`, `restaurar`, `historico`, `verificar`, `status`, `comparar` e `configurar`. Só o dono do servidor e administradores |
 | `/verificar` | Verifica a sua conta do Discord no servidor, ou mostra como ela está |
@@ -44,6 +45,8 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Proteção** | Moderação, Sistema Anti-Raid e Backup |
 | **Auth** | A verificação das contas com o login do Discord, os cargos dela, as contas, o histórico e a migração de emergência |
 | **Fila de Nitro** | A fila de entregas do Discord Nitro: ligar, entregadores, o que acontece com os canais, textos e os pedidos |
+| **Decorações de Perfil** | O mesmo, para as Decorações de Perfil |
+| **Filas de entrega** | As duas filas lado a lado: quantos pedidos cada uma tem em cada situação, e o caminho para qualquer lista |
 | **Ícones** | A lista de ícones do bot para usar nos textos |
 
 Os botões das funções que a pessoa não pode usar aparecem desativados. O rodapé mostra o nome do bot e a versão.
@@ -219,20 +222,33 @@ Passo a passo: [`docs/entregas-e-feedback.md`](docs/entregas-e-feedback.md).
 
 O nome e o e-mail ficam cifrados no disco e fora do backup do servidor.
 
-### Fila de entregas do Nitro
-**/painel → Fila de Nitro.** Cada compra de Discord Nitro aprovada no site abre um canal privado (`🕕・lorena・am-b25b4a1b`) na categoria `📂 FILA DE ESPERA`, que o bot acha pelo nome ou cria. Vem desligada.
+### Filas de entrega: Discord Nitro e Decorações de Perfil
+Cada compra aprovada no site abre um canal privado, com o cliente e os entregadores. São duas filas iguais e separadas: cada uma tem os próprios pedidos, canais, entregadores, textos e registros, e o que acontece numa não mexe na outra. As duas vêm desligadas.
+
+| | Discord Nitro | Decorações de Perfil |
+|---|---|---|
+| Onde ligar | **/painel → Fila de Nitro** | **/painel → Decorações de Perfil** |
+| Comando | `/nitro` | `/decoracoes` |
+| Canal | `🕕・lorena・am-b25b4a1b` | `🎨・lorena・am-b25b4a1b` |
+| Categoria | `📂 FILA DE ESPERA` | `🎨 DECORAÇÕES DE PERFIL` |
+| Finalizados | `📁 PEDIDOS FINALIZADOS` | `📁 DECORAÇÕES FINALIZADAS` |
+| O que o site manda | [`docs/fila-de-nitro-site.md`](docs/fila-de-nitro-site.md) | [`docs/fila-de-decoracoes-site.md`](docs/fila-de-decoracoes-site.md) |
+
+O bot acha as categorias pelo nome ou cria. Uma categoria de uma fila não serve para a outra.
 
 - **Quem vê o canal:** o cliente daquele pedido, os cargos de entregador, os administradores e o bot. O cliente é o do login com o Discord no site. Se ele não conectou, ou não está no servidor, o canal fica só com a equipe e é liberado sozinho depois.
 - **Já foi Entregue:** pede a confirmação, guarda quem entregou e quando, muda a mensagem, avisa o cliente e o site, e arquiva o canal.
 - **Notificar comprador:** abre um formulário e manda a mensagem no canal, marcando só o cliente.
 - **Atualizar status:** em atendimento, em processo de entrega, problema, cancelado, e o histórico do pedido. Quando um entregador escreve no canal, o pedido passa sozinho para "em atendimento" (dá para desligar em **Ajustes**).
-- **Depois da entrega:** arquivar em `📁 PEDIDOS FINALIZADOS` (o padrão: o cliente vê, mas não escreve), arquivar e tirar o cliente, deixar como está ou apagar. Antes de apagar, a conversa vai para os registros. O Discord aceita até 500 canais por servidor: em **Ajustes** dá para apagar os arquivados depois de alguns dias.
-- **A fila:** `/nitro` ou **Abrir a fila** mostra quantos aguardam, estão em andamento, com problema e entregues, quanto cada um espera e os mais antigos primeiro.
+- **Depois da entrega:** arquivar na categoria dos finalizados (o padrão: o cliente vê, mas não escreve), arquivar e tirar o cliente, deixar como está ou apagar. Antes de apagar, a conversa vai para os registros. O Discord aceita até 500 canais por servidor: em **Ajustes** dá para apagar os arquivados depois de alguns dias.
+- **A fila:** o comando ou **Abrir a fila** mostra quantos aguardam, estão em andamento, com problema e entregues, quanto cada um espera e os mais antigos primeiro.
+- **As duas juntas:** **/painel → Filas de entrega** mostra os números de cada uma, separados, e abre qualquer lista. Cada pessoa só vê as filas em que entrega.
+- **Entregadores das decorações:** ao ligar pela primeira vez, a fila começa com os do Nitro, se você ainda não escolheu outros. Depois disso, cada uma tem os seus.
 - **Textos e cor:** o que a mensagem do canal diz, com `{cliente}`, `{pedido}` e `{produto}`.
 - **Pedido de teste:** cria um canal com você no lugar do cliente, sem avisar o site.
 - **Sem repetir e sem perder:** um pedido nunca abre dois canais, nem depois de um reinício. Se alguém apagar o canal ou a mensagem, o bot faz de novo com os mesmos dados (até 3 vezes; depois, pelo botão **Criar o canal de novo**).
 
-Cancelar um pedido no Discord não devolve o dinheiro: o reembolso continua sendo feito no site. O que o site precisa mandar está em [`docs/fila-de-nitro-site.md`](docs/fila-de-nitro-site.md).
+Cancelar um pedido no Discord não devolve o dinheiro: o reembolso continua sendo feito no site. Uma compra com Nitro e decoração abre um canal em cada fila, com o mesmo número.
 
 ### Logs de presentes
 **Configurações → Presentes** avisa num canal privado quando um presente é criado no site e quando ele é resgatado. Vem desligado; ao ligar, o bot cria o canal `🎁・logs-presentes` se você não escolheu outro.
@@ -1031,7 +1047,8 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Escolher o servidor que cuida dos prêmios | Só o **dono do bot** |
 | Administração de streamings (painel, canal e `/streaming`) | **Administrador**, ou os cargos com a função **administração de streamings** |
 | Fila de entregas do Nitro: ajustes, reabrir um pedido e criar um teste | **Administrador**, ou os cargos com a função **fila de entregas do Nitro** |
-| Entregar os pedidos de Nitro (`/nitro` e os botões do canal) | Os mesmos, e os cargos de entregador escolhidos no painel |
+| Fila das Decorações de Perfil: o mesmo | **Administrador**, ou os cargos com a função **fila de entregas das Decorações de Perfil** |
+| Entregar os pedidos de uma fila (`/nitro`, `/decoracoes` e os botões do canal) | Os mesmos, e os cargos de entregador escolhidos no painel dela |
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
 | Olho de Deus (painel, canais, autorizar uma correção) | **Administrador**, ou os cargos com a função **Olho de Deus** |
 | Painel do Kiro | **Administrador**, ou os cargos com a função **Kiro**. O acesso de proprietário no Kiro, só o dono do servidor dá |
@@ -1065,7 +1082,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos da fila de Nitro, com o histórico de cada um, ficam em `data/nitro.db`, com cópias em `data/backups-nitro/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/`

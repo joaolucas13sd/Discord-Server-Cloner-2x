@@ -30,8 +30,8 @@ import { desligarDireito } from './desligar';
 import { aoTrocarACorDosIcones, iconesProntos, sincronizarIcones } from './emojis';
 import { tirarLinhasBrancas } from './tema/linha-branca';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
-import { aoApagarCanal, aoApagarMensagens } from './nitro/canais';
-import { aoEscreverNaFila } from './nitro/cliques';
+import { aoApagarCanal, aoApagarMensagens } from './filas/canais';
+import { aoEscreverNaFila } from './filas/cliques';
 import { declararInventario, inventario } from './olho/inventario';
 import { capturarConsole, observarRede } from './olho/sinais';
 import { estado } from './estado';
@@ -281,7 +281,7 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	});
 	// Ticket apagado na mão: sai da lista
 	ouvir(client, Events.ChannelDelete, 'ao tirar o ticket apagado', aoApagarCanalDosTickets);
-	// O canal ou a mensagem de um pedido de Nitro foi apagado: volta, com os mesmos dados
+	// O canal ou a mensagem de um pedido de uma fila de entrega foi apagado: volta, com os mesmos dados
 	ouvir(client, Events.ChannelDelete, 'ao recriar o canal de um pedido', (c) => (c.isDMBased() ? undefined : aoApagarCanal(c.guild, c.id)));
 	ouvir(client, Events.MessageDelete, 'ao refazer a mensagem de um pedido', (m) => (m.guild ? aoApagarMensagens(m.guild, m.channelId, [m.id]) : undefined));
 	ouvir(client, Events.MessageBulkDelete, 'ao refazer a mensagem de um pedido', (ms, c) => aoApagarMensagens(c.guild, c.id, [...ms.keys()]));

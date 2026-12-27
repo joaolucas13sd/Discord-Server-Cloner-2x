@@ -3,19 +3,21 @@ import { icone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { caber, quantoTempo, segundos, voltarPara } from '../util/texto';
 import { botao, botaoLink, container, emCodigo, encurtar, linha, lista, opcao, painel, painelConfirmar, separador, texto, trecho, type Painel } from '../util/ui';
-import { podeCuidar } from './equipe';
-import { ID_NITRO, ID_NTR } from './ids';
-import { FILTROS, NA_PAGINA, NO_HISTORICO, SITUACOES, contar, destinosDe, esperaDe, historicoDe, iconeDoHistorico, idCurto, linhasDosItens, listar, naFila, valorDe, type Filtro, type PedidoNitro } from './pedidos';
+import { podeCuidar, podeEntregar } from './equipe';
+import type { Fila } from './fila';
+import { ID_FILAS } from './ids';
+import { FILTROS, NA_PAGINA, NO_HISTORICO, SITUACOES, contar, destinosDe, esperaDe, historicoDe, iconeDoHistorico, idCurto, linhasDosItens, listar, naFila, valorDe, type Filtro, type Pedido } from './pedidos';
+import { FILAS } from './todas';
 
 /** As telas da equipe: a fila, um pedido e o histórico dele. Só aparecem para quem clicou. */
 
-const quem = (p: PedidoNitro) => (p.pessoa ? `<@${p.pessoa}>` : p.cliente ? trecho(p.cliente, 40) : 'sem Discord');
+const quem = (p: Pedido) => (p.pessoa ? `<@${p.pessoa}>` : p.cliente ? trecho(p.cliente, 40) : 'sem Discord');
 /** Um pedido numa linha sem formatação, para os menus. */
-export const emUmaLinha = (p: PedidoNitro) => encurtar(`${idCurto(p.id)} · ${linhasDosItens(p).join(', ')}${p.cliente ? ` · ${p.cliente}` : ''}`, 100);
+export const emUmaLinha = (p: Pedido) => encurtar(`${idCurto(p.id)} · ${linhasDosItens(p).join(', ')}${p.cliente ? ` · ${p.cliente}` : ''}`, 100);
 
 /** Os números da fila e quanto o cliente espera. */
-export function numerosDaFila(guildId: string): string {
-	const c = contar(guildId);
+export function numerosDaFila(f: Fila, guildId: string): string {
+	const c = contar(f, guildId);
 	const tempos = [
 		c.maisAntigo ? `O pedido mais antigo espera há ${quantoTempo(Date.now() - c.maisAntigo)}` : 'Ninguém esperando',
 		...(c.media !== null ? [`nos últimos 30 dias, a entrega levou ${quantoTempo(c.media)} em média`] : []),
@@ -27,7 +29,7 @@ export function numerosDaFila(guildId: string): string {
 }
 
 /** `lugar` = a posição na fila (0 = não mostro). */
-function daLista(p: PedidoNitro, lugar: number): string {
+function daLista(p: Pedido, lugar: number): string {
 	const s = SITUACOES[p.situacao];
 	const pendente = naFila(p.situacao);
 	const tempo = pendente ? `espera há ${esperaDe(p)}` : `<t:${segundos(p.encerrado ?? p.mudou)}:R>, depois de ${esperaDe(p)}`;
@@ -35,27 +37,31 @@ function daLista(p: PedidoNitro, lugar: number): string {
 	return `${pendente && lugar ? `**${lugar}º** ` : ''}${s.emoji} **${idCurto(p.id)}**${p.teste ? ' (teste)' : ''} · ${quem(p)} · ${tempo}\n-# ${detalhes.filter(Boolean).join(' · ')}`;
 }
 
+/** As filas em que a pessoa entrega. */
+export const filasDe = (member: GuildMember): Fila[] => FILAS.filter((f) => podeEntregar(f, member));
+
 /** A fila, do que espera há mais tempo para o mais novo; ou o resultado de uma busca. */
-export function painelFila(member: GuildMember, filtro: Filtro = 'fila', pagina = 0, aviso?: string, achados?: PedidoNitro[]): Painel {
+export function painelFila(f: Fila, member: GuildMember, filtro: Filtro = 'fila', pagina = 0, aviso?: string, achados?: Pedido[]): Painel {
 	const { id } = member.guild;
-	const total = achados?.length ?? listar(id, filtro, 0, 0).total;
+	const total = achados?.length ?? listar(f, id, filtro, 0, 0).total;
 	const paginas = Math.max(1, Math.ceil(total / NA_PAGINA));
 	const p = achados ? 0 : Math.min(Math.max(0, pagina), paginas - 1);
-	const nestas = achados?.slice(0, NA_PAGINA) ?? listar(id, filtro, p).itens;
+	const nestas = achados?.slice(0, NA_PAGINA) ?? listar(f, id, filtro, p).itens;
 	const linhas = nestas.map((x, k) => daLista(x, achados ? 0 : p * NA_PAGINA + k + 1));
 	return painel(
 		container([
-			texto([`## ${icone('entrega')} FILA DE ENTREGAS DO NITRO`, ...(aviso ? [aviso] : []), numerosDaFila(id)].join('\n')),
+			texto([`## ${icone(f.icone)} ${f.titulo}`, ...(aviso ? [aviso] : []), numerosDaFila(f, id)].join('\n')),
 			separador(),
 			texto([`### ${achados ? 'Resultado da busca' : FILTROS[filtro].nome}`, ...(linhas.length ? caber(linhas, 2600) : ['Nenhum pedido aqui.'])].join('\n')),
 		]),
-		...(nestas.length ? [linha(lista(ID_NTR.abrir, ...nestas.map((x) => opcao(x.id, emUmaLinha(x), { descricao: `${SITUACOES[x.situacao].nome} · ${naFila(x.situacao) ? `espera há ${esperaDe(x)}` : `levou ${esperaDe(x)}`}` }))).setPlaceholder('Abrir um pedido'))] : []),
-		linha(lista(ID_NTR.filtro, ...Object.entries(FILTROS).map(([valor, f]) => opcao(valor, f.nome, { padrao: !achados && valor === filtro }))).setPlaceholder('Mostrar outros')),
+		...(nestas.length ? [linha(lista(f.equipe.abrir, ...nestas.map((x) => opcao(x.id, emUmaLinha(x), { descricao: `${SITUACOES[x.situacao].nome} · ${naFila(x.situacao) ? `espera há ${esperaDe(x)}` : `levou ${esperaDe(x)}`}` }))).setPlaceholder('Abrir um pedido'))] : []),
+		linha(lista(f.equipe.filtro, ...Object.entries(FILTROS).map(([valor, { nome }]) => opcao(valor, nome, { padrao: !achados && valor === filtro }))).setPlaceholder('Mostrar outros')),
 		linha(
-			botao(`${ID_NTR.fila}:${filtro}:${p - 1}`, 'Anterior', { emoji: icone('voltar'), desativado: p === 0 }),
-			botao(`${ID_NTR.fila}:${filtro}:${p + 1}`, `Próxima (${p + 1} de ${achados ? 1 : paginas})`, { emoji: icone('seta_direita'), desativado: !!achados || p >= paginas - 1 }),
-			botao(`${ID_NTR.fila}:${filtro}:${p}`, 'Atualizar', { emoji: icone('repetir') }),
-			...(podeCuidar(member) ? [voltarPara(ID_NITRO.inicio, 'Ajustes da fila')] : []),
+			botao(`${f.equipe.fila}:${filtro}:${p - 1}`, 'Anterior', { emoji: icone('voltar'), desativado: p === 0 }),
+			botao(`${f.equipe.fila}:${filtro}:${p + 1}`, `Próxima (${p + 1} de ${achados ? 1 : paginas})`, { emoji: icone('seta_direita'), desativado: !!achados || p >= paginas - 1 }),
+			botao(`${f.equipe.fila}:${filtro}:${p}`, 'Atualizar', { emoji: icone('repetir') }),
+			...(podeCuidar(f, member) ? [voltarPara(f.painel.inicio, 'Ajustes da fila')] : []),
+			...(filasDe(member).length > 1 ? [botao(ID_FILAS.inicio, 'Todas as filas', { emoji: icone('painel') })] : []),
 		),
 	);
 }
@@ -64,15 +70,16 @@ const ACESSO = { tem: 'vê o canal', falta: 'ainda não vê o canal', fora: 'nã
 const O_QUE_FAZ = { aguardando: 'Volta para a fila, sem entregador', em_atendimento: 'Você assume o pedido', em_entrega: 'A entrega começou', problema: 'Pede o motivo', entregue: 'Pede a confirmação', cancelado: 'Pede o motivo. Não devolve o dinheiro' } as const;
 
 /** Tudo de um pedido, e o que dá para fazer com ele agora. */
-export function painelPedido(member: GuildMember, p: PedidoNitro, aviso?: string): Painel {
+export function painelPedido(member: GuildMember, p: Pedido, aviso?: string): Painel {
 	const s = SITUACOES[p.situacao];
 	const pendente = naFila(p.situacao);
-	const cuida = podeCuidar(member);
+	const { equipe } = p.fila;
+	const cuida = podeCuidar(p.fila, member);
 	const destinos = pendente || cuida ? destinosDe(p) : [];
 	const valor = valorDe(p);
 	return painel(
 		container([
-			texto([`## ${icone('entrega')} Pedido ${idCurto(p.id)}`, `-# ${emCodigo(p.id, 60)}${p.teste ? ` · ${icone('teste')} pedido de teste` : ''}`, ...(aviso ? [aviso] : [])].join('\n')),
+			texto([`## ${icone(p.fila.icone)} Pedido ${idCurto(p.id)}`, `-# ${emCodigo(p.id, 60)}${p.teste ? ` · ${icone('teste')} pedido de teste` : ''}`, ...(aviso ? [aviso] : [])].join('\n')),
 			separador(),
 			texto(
 				[
@@ -90,19 +97,19 @@ export function painelPedido(member: GuildMember, p: PedidoNitro, aviso?: string
 				].join('\n'),
 			),
 		]),
-		...(destinos.length ? [linha(lista(`${ID_NTR.mudar}:${p.id}`, ...destinos.map((d) => opcao(d, SITUACOES[d].nome, { emoji: SITUACOES[d].emoji, descricao: O_QUE_FAZ[d] }))).setPlaceholder('Mudar para…'))] : []),
+		...(destinos.length ? [linha(lista(`${equipe.mudar}:${p.id}`, ...destinos.map((d) => opcao(d, SITUACOES[d].nome, { emoji: SITUACOES[d].emoji, descricao: O_QUE_FAZ[d] }))).setPlaceholder('Mudar para…'))] : []),
 		linha(
-			...(pendente ? [botao(`${ID_NTR.entregue}:${p.id}`, 'Já foi Entregue', { estilo: ButtonStyle.Success, emoji: icone('reestoque') })] : []),
-			botao(`${ID_NTR.notificar}:${p.id}`, 'Notificar comprador', { estilo: ButtonStyle.Primary, desativado: p.acesso !== 'tem' || !p.canal }),
-			botao(`${ID_NTR.historico}:${p.id}:0`, 'Histórico', { emoji: icone('calendario') }),
-			...(p.canal ? [botaoLink('Ir para o canal', `https://discord.com/channels/${p.guild}/${p.canal}`)] : pendente ? [botao(`${ID_NTR.canal}:${p.id}`, 'Criar o canal de novo', { emoji: icone('canal') })] : []),
+			...(pendente ? [botao(`${equipe.entregue}:${p.id}`, 'Já foi Entregue', { estilo: ButtonStyle.Success, emoji: icone('reestoque') })] : []),
+			botao(`${equipe.notificar}:${p.id}`, 'Notificar comprador', { estilo: ButtonStyle.Primary, desativado: p.acesso !== 'tem' || !p.canal }),
+			botao(`${equipe.historico}:${p.id}:0`, 'Histórico', { emoji: icone('calendario') }),
+			...(p.canal ? [botaoLink('Ir para o canal', `https://discord.com/channels/${p.guild}/${p.canal}`)] : pendente ? [botao(`${equipe.canal}:${p.id}`, 'Criar o canal de novo', { emoji: icone('canal') })] : []),
 		),
-		linha(botao(`${ID_NTR.ver}:${p.id}`, 'Atualizar', { emoji: icone('repetir') }), ...(p.teste && cuida ? [botao(`${ID_NTR.apagar}:${p.id}`, 'Apagar o teste', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') })] : []), voltarPara(`${ID_NTR.fila}:fila:0`, 'Fila')),
+		linha(botao(`${equipe.ver}:${p.id}`, 'Atualizar', { emoji: icone('repetir') }), ...(p.teste && cuida ? [botao(`${equipe.apagar}:${p.id}`, 'Apagar o teste', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') })] : []), voltarPara(`${equipe.fila}:fila:0`, 'Fila')),
 	);
 }
 
 /** Tudo o que aconteceu com o pedido, do mais novo para o mais velho. */
-export function painelHistorico(p: PedidoNitro, pagina: number): Painel {
+export function painelHistorico(p: Pedido, pagina: number): Painel {
 	const { total } = historicoDe(p, 0);
 	const paginas = Math.max(1, Math.ceil(total / NO_HISTORICO));
 	const n = Math.min(Math.max(0, pagina), paginas - 1);
@@ -110,15 +117,15 @@ export function painelHistorico(p: PedidoNitro, pagina: number): Painel {
 	return painel(
 		container([texto(`## ${icone('calendario')} Histórico do ${idCurto(p.id)}`), separador(), texto(caber(linhas, 3600).join('\n') || 'Nada ainda.')]),
 		linha(
-			botao(`${ID_NTR.historico}:${p.id}:${n - 1}`, 'Mais novos', { emoji: icone('voltar'), desativado: n === 0 }),
-			botao(`${ID_NTR.historico}:${p.id}:${n + 1}`, `Mais antigos (${n + 1} de ${paginas})`, { emoji: icone('seta_direita'), desativado: n >= paginas - 1 }),
-			voltarPara(`${ID_NTR.ver}:${p.id}`, 'Pedido'),
+			botao(`${p.fila.equipe.historico}:${p.id}:${n - 1}`, 'Mais novos', { emoji: icone('voltar'), desativado: n === 0 }),
+			botao(`${p.fila.equipe.historico}:${p.id}:${n + 1}`, `Mais antigos (${n + 1} de ${paginas})`, { emoji: icone('seta_direita'), desativado: n >= paginas - 1 }),
+			voltarPara(`${p.fila.equipe.ver}:${p.id}`, 'Pedido'),
 		),
 	);
 }
 
 /** "Já foi entregue?", com o que vai ser registrado. */
-export const painelDaEntrega = (p: PedidoNitro): Painel =>
+export const painelDaEntrega = (p: Pedido): Painel =>
 	painelConfirmar({
 		titulo: 'Confirmar a entrega?',
 		emoji: icone('reestoque'),
@@ -129,6 +136,6 @@ export const painelDaEntrega = (p: PedidoNitro): Painel =>
 			escrito(linhasDosItens(p).join(', '), 400),
 			`-# ${p.teste ? 'É um teste: nada vai para o site.' : 'O site também é avisado. Confirme só depois de entregar.'}`,
 		],
-		sim: { id: `${ID_NTR.entregueSim}:${p.id}`, rotulo: 'Sim, já entreguei', estilo: ButtonStyle.Success },
-		nao: { id: `${ID_NTR.ver}:${p.id}`, rotulo: 'Ainda não' },
+		sim: { id: `${p.fila.equipe.entregueSim}:${p.id}`, rotulo: 'Sim, já entreguei', estilo: ButtonStyle.Success },
+		nao: { id: `${p.fila.equipe.ver}:${p.id}`, rotulo: 'Ainda não' },
 	});

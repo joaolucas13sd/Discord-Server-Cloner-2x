@@ -58,14 +58,14 @@ export const site = {
 	quebraNaPagina: 0,
 	/** O serviço de antes destas filas: 404 em <fila>/... */
 	semFila: '',
-	avisosDe: { streamings: [], presentes: [], olho: [], nitro: [] } as Record<string, Reg[]>,
+	avisosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [] } as Record<string, Reg[]>,
 	/** olho/saude: a última auditoria que o site fez */
 	auditadoEm: null as string | null,
-	recusadosDe: { streamings: [], presentes: [], olho: [], nitro: [] } as Record<string, Reg[]>,
-	/** As respostas da fila de Nitro saem assinadas. 'sem', 'errada', 'velha' e 'outra' (a de outro pedido) imitam quem finge ser o site */
+	recusadosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [] } as Record<string, Reg[]>,
+	/** As respostas das filas de entrega saem assinadas. 'sem', 'errada', 'velha' e 'outra' (a de outro pedido) imitam quem finge ser o site */
 	assinarResposta: 'certa' as 'certa' | 'sem' | 'errada' | 'velha' | 'outra',
-	/** O que o bot contou de cada pedido de Nitro, na ordem em que chegou */
-	mudancasDeNitro: [] as Reg[],
+	/** O que o bot contou dos pedidos de cada fila de entrega, na ordem em que chegou */
+	mudancasDe: { nitro: [], decoracoes: [] } as Record<string, Reg[]>,
 	/** Recusa a mudança com este erro: { status, erro } */
 	recusarMudanca: null as null | { status: number; erro: string },
 };
@@ -148,7 +148,7 @@ export function voltouNoWhatsapp(id: string, mais: Reg = {}) {
 
 const falha = (status: number, erro: string, mensagem: string) => Object.assign(new Error(mensagem), { status, erro });
 const vistos = new Map<string, any>();
-/** As três rotas de uma fila de avisos (docs/streamings-site.md, docs/presentes-site.md, docs/olho-de-deus-site.md e docs/fila-de-nitro-site.md). */
+/** As três rotas de uma fila de avisos (docs/streamings-site.md, docs/presentes-site.md, docs/olho-de-deus-site.md e as filas de entrega). */
 const filaDeAvisos = (fila: string): Record<string, (d: any) => any> => ({
 	[`${fila}/eventos/pegar`]: ({ limite }) => ({ eventos: site.avisosDe[fila].slice(0, Math.min(10, limite)) }),
 	[`${fila}/eventos/confirmar`]({ ids, recusados }) {
@@ -159,6 +159,16 @@ const filaDeAvisos = (fila: string): Record<string, (d: any) => any> => ({
 		return { confirmados: ids.length, recusados: antes - site.avisosDe[fila].length - ids.length };
 	},
 	[`${fila}/saude`]: () => ({ pendentes: site.avisosDe[fila].length, recusados: site.recusadosDe[fila].length }),
+});
+/** Uma fila de entrega tem mais uma rota: o que o bot conta de cada pedido (docs/fila-de-nitro-site.md e docs/fila-de-decoracoes-site.md). */
+const filaDeEntrega = (fila: string, prefixo: string): Record<string, (d: any) => any> => ({
+	...filaDeAvisos(fila),
+	[`${fila}/status`](d) {
+		if (site.recusarMudanca) throw falha(site.recusarMudanca.status, site.recusarMudanca.erro, 'Recusei esta mudança.');
+		if (!new RegExp(`^${prefixo}_[\\w-]{10,60}$`).test(d.id) || !d.pedido_id || !d.situacao || Number.isNaN(Date.parse(d.em))) throw falha(400, 'dados', 'Dados inválidos.');
+		if (!site.mudancasDe[fila].some((x) => x.id === d.id)) site.mudancasDe[fila].push(d);
+		return { ok: true };
+	},
 });
 
 /** As rotas do site. Um teste pode acrescentar as dele. */
@@ -302,13 +312,8 @@ export const rotas: Record<string, (d: any) => any> = {
 	...filaDeAvisos('streamings'),
 	...filaDeAvisos('presentes'),
 	...filaDeAvisos('olho'),
-	...filaDeAvisos('nitro'),
-	'nitro/status'(d) {
-		if (site.recusarMudanca) throw falha(site.recusarMudanca.status, site.recusarMudanca.erro, 'Recusei esta mudança.');
-		if (!/^ntb_[\w-]{10,60}$/.test(d.id) || !d.pedido_id || !d.situacao || Number.isNaN(Date.parse(d.em))) throw falha(400, 'dados', 'Dados inválidos.');
-		if (!site.mudancasDeNitro.some((x) => x.id === d.id)) site.mudancasDeNitro.push(d);
-		return { ok: true };
-	},
+	...filaDeEntrega('nitro', 'ntb'),
+	...filaDeEntrega('decoracoes', 'dcb'),
 	'olho/saude': () => ({ pendentes: site.avisosDe.olho.length, recusados: site.recusadosDe.olho.length, ultima_auditoria_em: site.auditadoEm, vivo_em: iso() }),
 	'restock/saude'() {
 		const c = (e: string) => [...site.avisos.values()].filter((a) => a.estado === e).length;
@@ -351,7 +356,7 @@ async function noSite(url: URL, init: any) {
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta
-	const responder = (r: any) => (rota.startsWith('nitro/') ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
+	const responder = (r: any) => (/^(nitro|decoracoes)\//.test(rota) ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
 	if (vistos.has(h['webhook-id'])) return responder(vistos.get(h['webhook-id']));
 	const dados = metodo === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(init.body);
 	site.pedidas.push({ rota, dados });

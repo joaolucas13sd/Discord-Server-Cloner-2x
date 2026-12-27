@@ -1,6 +1,6 @@
 import type { Guild } from 'discord.js';
 import { problemaAoSalvar, salvarPendencias } from '../armazenamento';
-import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
+import { COR_DO_LOG, registrarEvento, type Registro } from '../logs/registrar';
 import { esperaDaTentativa } from '../util/discord';
 import { plural, segundos } from '../util/texto';
 import { trecho } from '../util/ui';
@@ -24,6 +24,8 @@ interface Fila<T> {
 	rota: string;
 	/** O registro das falhas e recusas: "streamings.integracao". */
 	evento: string;
+	/** O que vem primeiro em cada um desses registros. */
+	linhas?: NonNullable<Registro['linhas']>;
 	/** Como aparece no console: "📺 Streamings". */
 	nome: string;
 	/** Confere o aviso inteiro. Um texto é o motivo da recusa, e volta para o site. */
@@ -49,7 +51,7 @@ export function criarLeitorDeAvisos<T extends object>(fila: Fila<T>) {
 		proximaSaude: 0,
 	};
 	const chamar = (metodo: 'GET' | 'POST', rota: string, dados: Record<string, unknown>) => chamarRota(metodo, `${fila.rota}/${rota}`, dados, { respostaAssinada: fila.respostaAssinada });
-	const registrar = (guild: Guild, r: Parameters<typeof registrarEvento>[2]) => void registrarEvento(guild, fila.evento, r);
+	const registrar = (guild: Guild, r: Registro) => void registrarEvento(guild, fila.evento, { ...r, linhas: [...(fila.linhas ?? []), ...(r.linhas ?? [])] });
 
 	async function lerTudo(guild: Guild) {
 		for (let n = 0; n < MAX_VEZES; n++) {

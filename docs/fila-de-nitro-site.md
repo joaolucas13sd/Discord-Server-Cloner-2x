@@ -1,6 +1,6 @@
 # Fila de entregas do Nitro: o que o site manda para o bot
 
-Pedido para o chat do site. O bot já segue este documento (`src/nitro/`): cada compra de Discord Nitro aprovada abre um canal privado no Discord, com o cliente e os entregadores, e o site fica sabendo de cada mudança.
+Pedido para o chat do site. As Decorações de Perfil têm outra fila, com o [próprio documento](fila-de-decoracoes-site.md). O bot já segue este documento (`src/filas/`): cada compra de Discord Nitro aprovada abre um canal privado no Discord, com o cliente e os entregadores, e o site fica sabendo de cada mudança.
 
 É a mesma conexão da [administração de streamings](streamings-site.md): mesmo endereço, mesmo `BOT_SEGREDO` e a mesma assinatura das rotas `/v1/bot/...`. Nada de URL do bot nem de segredo novo: a hospedagem do bot não recebe chamadas de fora, então é ele que busca, a cada 15 segundos.
 

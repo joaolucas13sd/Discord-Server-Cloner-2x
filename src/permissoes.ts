@@ -28,6 +28,7 @@ export type Funcao =
 	| 'posvenda'
 	| 'streamings'
 	| 'nitro'
+	| 'decoracoes'
 	| 'presentes'
 	| 'olho'
 	| 'kiro'
@@ -58,8 +59,9 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	posvenda: { nome: 'o Sistema de Entregas e o Sistema de Feedback', permissao: PermissionFlagsBits.ManageGuild, nomeDaPermissao: 'Gerenciar servidor' },
 	// Mostra o e-mail do cliente e muda prazos
 	streamings: { nome: 'a administração de streamings', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
-	// Vê todos os canais da fila e muda os ajustes. Os entregadores têm os próprios cargos (src/nitro/equipe.ts)
+	// As filas de entrega: vê todos os canais dela e muda os ajustes. Os entregadores têm os próprios cargos (src/filas/equipe.ts)
 	nitro: { nome: 'a fila de entregas do Nitro', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
+	decoracoes: { nome: 'a fila de entregas das Decorações de Perfil', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra o link que resgata o presente e o e-mail do cliente
 	presentes: { nome: 'os logs de presentes', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra as falhas por dentro e autoriza correções

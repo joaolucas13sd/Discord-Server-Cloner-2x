@@ -1,8 +1,11 @@
 import { criarBanco } from '../util/banco';
+import type { Fila } from './fila';
+import { paraCadaFila } from './todas';
 
 /**
- * O banco da fila do Nitro: data/nitro.db (src/util/banco.ts). Cada pedido é uma linha só, então o mesmo pedido nunca abre
- * dois canais. Não entra aqui e-mail, telefone, documento nem o que foi entregue.
+ * O banco de cada fila: data/nitro.db, data/decoracoes.db (src/util/banco.ts). São iguais por dentro e separados: um estragado
+ * não para a outra fila. Cada pedido é uma linha só, então o mesmo pedido nunca abre dois canais na mesma fila. Não entra aqui
+ * e-mail, telefone, documento nem o que foi entregue.
  */
 
 /** Cada versão do banco, na ordem. Nunca mude uma que já foi para produção: acrescente outra no fim. */
@@ -65,13 +68,5 @@ const VERSOES: readonly string[] = [
 	CREATE INDEX saida_do_servidor ON saida (guild, n);`,
 ];
 
-export const {
-	abrir: abrirBanco,
-	fechar: fecharBanco,
-	problema: problemaDoBanco,
-	todos,
-	um,
-	rodar,
-	transacao,
-	copiarDoDia,
-} = criarBanco({ nome: 'nitro', titulo: 'Fila de Nitro', versoes: VERSOES });
+const bancos = paraCadaFila((f) => criarBanco({ nome: f.id, titulo: f.nome, versoes: VERSOES }));
+export const bancoDa = (f: Fila) => bancos[f.id];

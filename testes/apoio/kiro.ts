@@ -336,7 +336,7 @@ export async function montar() {
 	// Auth: a verificação ligada, ainda sem o login do Discord configurado
 	mod('auth/banco').abrirBanco();
 	mod('auth/dados').mudarConfig(G, (c: any) => void (c.ativo = true));
-	mod('nitro/banco').abrirBanco();
+	for (const f of mod('filas/todas').FILAS) mod('filas/banco').bancoDa(f).abrir();
 
 	// Agendamentos, sorteios e leilões (os dos canais fechados não são de todo mundo)
 	const texto = (titulo: string) => ({ formato: 'container', titulo, descricao: 'x', imagem: null, cor: null, rodape: '', mostrarData: false, botoes: [], canalId: canais.avisos.id, mencao: 'nenhuma', cargoId: null, publicar: false });

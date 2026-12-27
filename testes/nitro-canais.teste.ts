@@ -1,11 +1,11 @@
 /* Os canais da fila de Nitro: a categoria, as quedas no meio do caminho, o que alguém apaga e o cliente que entra, sai ou troca de conta. */
 import { ChannelType, PermissionFlagsBits as P, PermissionsBitField } from 'discord.js';
 import { canal, client, comoJson, conferir, erroDoDiscord, esperar, foraDoAr, igual, novoId, ok, textos } from './apoio/discord';
-import { apagar, apagarMensagens, calma, canaisDosPedidos, canalDe, cartoes, comprar, entra, escreve, loja, mod, mudarNoSite, pode, reiniciar, relogio, sai, ver, volta } from './apoio/nitro';
+import { NITRO, apagar, apagarMensagens, calma, canaisDosPedidos, canalDe, cartoes, comprar, entra, escreve, loja, mod, mudarNoSite, pode, reiniciar, relogio, sai, ver, volta } from './apoio/nitro';
 import { MINUTO, andar, cl, cliente as conta, site } from './apoio/site';
 
-const { historicoDe } = mod('nitro/pedidos');
-const { ehCanalDaFila, guardarCanais, lerConfig, mudarConfig } = mod('nitro/dados');
+const { historicoDe } = mod('filas/pedidos');
+const { filaDoCanal, guardarCanais, lerConfig, mudarConfig } = mod('filas/dados');
 
 conferir('canais da fila de Nitro', async () => {
 	mod('emojis').marcarTemaEscolhido();
@@ -22,14 +22,14 @@ conferir('canais da fila de Nitro', async () => {
 	const a = comprar(cliente.id);
 	await volta();
 	igual([canalDe(g, a).parentId, categorias()], [minha.id, ['🎁┃Fila de Espera']], 'reusa a categoria que já existe, mesmo com outro enfeite no nome');
-	igual(lerConfig(g.id).categoriaId, minha.id, 'e guarda qual é');
+	igual(lerConfig(NITRO, g.id).categoriaId, minha.id, 'e guarda qual é');
 	await minha.setName('Entregas de hoje');
 	const b = comprar(outroCliente.id);
 	await volta();
 	igual([canalDe(g, b).parentId, categorias().length], [minha.id, 1], 'a equipe pode trocar o nome dela');
 	// Dois pedidos juntos, sem categoria nenhuma
 	const outra = canal(g, novoId(), 'Nitro', ChannelType.GuildCategory);
-	ok(/próximos canais/.test(mod('nitro/painel').definirCategoria(g, 'categoriaId', outra.id)), 'a categoria também pode ser escolhida');
+	ok(/próximos canais/.test(mod('filas/painel').definirCategoria(NITRO, g, 'categoriaId', outra.id)), 'a categoria também pode ser escolhida');
 	const c = comprar(cliente.id);
 	await volta();
 	igual([canalDe(g, c).parentId, canalDe(g, a).parentId], [outra.id, minha.id], 'os próximos vão para a escolhida, e os de antes ficam');
@@ -40,7 +40,7 @@ conferir('canais da fila de Nitro', async () => {
 	await volta();
 	g.demorarCriacao = 0;
 	igual([canalDe(g, d).parent.name, canalDe(g, e).parent.name, categorias().filter((n) => n.startsWith('Nitro'))], ['Nitro 2', 'Nitro 2', ['Nitro', 'Nitro 2']], 'cheia (50 canais), abre a segunda, uma vez só');
-	igual(lerConfig(g.id).categoriaId, outra.id, 'a escolhida continua sendo a principal');
+	igual(lerConfig(NITRO, g.id).categoriaId, outra.id, 'a escolhida continua sendo a principal');
 	for (const x of [...outra.children.cache.values()].filter((x: any) => x.name === 'x')) await x.delete();
 
 	// ---------- Apagaram a categoria ----------
@@ -92,7 +92,7 @@ conferir('canais da fila de Nitro', async () => {
 	const cf = canalDe(g, f);
 	igual([canaisDosPedidos(g, f).length, cf.id, cartoes(cf).length, ver(g, f).erro, ver(g, f).criacoes], [1, canaisDosPedidos(g, f)[0].id, 1, null, 1], 'depois acha o canal pelo assunto: não cria outro');
 	ok(pode(cf, cliente, 'ViewChannel', 'SendMessages').every(Boolean) && /que eu já tinha criado/.test(historico(f)), 'o cliente vê o canal', historico(f));
-	igual(site.mudancasDeNitro.filter((x) => x.pedido_id === f).map((x) => x.canal.id), [cf.id], 'e o site sabe qual é');
+	igual(site.mudancasDe.nitro.filter((x) => x.pedido_id === f).map((x) => x.canal.id), [cf.id], 'e o site sabe qual é');
 	g.channels.create = cria;
 
 	// ---------- O bot caiu logo depois de mandar a mensagem ----------
@@ -120,7 +120,7 @@ conferir('canais da fila de Nitro', async () => {
 
 	// ---------- Reiniciar ----------
 	await escreve(ch, entregador, 'vou cuidar deste');
-	const contar = () => [canaisDosPedidos(g).length, canaisDosPedidos(g).reduce((n: number, x: any) => n + x.mensagens.length, 0), site.mudancasDeNitro.length];
+	const contar = () => [canaisDosPedidos(g).length, canaisDosPedidos(g).reduce((n: number, x: any) => n + x.mensagens.length, 0), site.mudancasDe.nitro.length];
 	const [era, tinha] = [[a, b, c, d, e, f, h].map((id) => JSON.stringify(ver(g, id))), contar()];
 	await reiniciar();
 	await volta();
@@ -129,26 +129,26 @@ conferir('canais da fila de Nitro', async () => {
 	await volta();
 	ok(!!canalDe(g, i), 'e os pedidos novos continuam chegando');
 	const ci = canalDe(g, i);
-	guardarCanais(g.id, []);
+	guardarCanais(NITRO, g.id, []);
 	await reiniciar();
-	ok(ehCanalDaFila(g.id, ci.id), 'ao ligar, a lista dos canais da fila sai do banco');
-	mod('nitro/rodada').pararFilaDeNitro();
-	igual(mod('nitro/banco').problemaDoBanco() !== null, true, 'desligado, o banco está fechado');
+	ok(filaDoCanal(g.id, ci.id) === NITRO, 'ao ligar, a lista dos canais da fila sai do banco');
+	mod('filas/rodada').pararFila(NITRO);
+	igual(mod('filas/banco').bancoDa(NITRO).problema() !== null, true, 'desligado, o banco está fechado');
 	await apagar(ci).catch(() => ok(false, 'com o banco fechado, um canal apagado não dá erro'));
-	mod('nitro/rodada').iniciarFilaDeNitro(client);
+	mod('filas/rodada').iniciarFila(NITRO, client);
 	await esperar(60);
 	igual([canaisDosPedidos(g, i).length, ver(g, i).situacao], [1, 'aguardando'], 'um canal apagado com o bot desligado volta quando ele liga');
 	ok(/O canal foi apagado/.test(historico(i)), 'o histórico conta');
 
 	// ---------- Alguém apaga o canal ----------
-	const [msgs, anterior] = [site.mudancasDeNitro.length, ch.id];
+	const [msgs, anterior] = [site.mudancasDe.nitro.length, ch.id];
 	await apagar(ch);
 	const ch2 = canalDe(g, h);
 	ok(ch2 && ch2.id !== anterior, 'o canal volta na hora');
 	igual([ver(g, h).situacao, ver(g, h).entregador, canaisDosPedidos(g, h).length, cartoes(ch2).length], ['em_atendimento', entregador.id, 1, 1], 'com a mesma situação e o mesmo entregador');
 	ok(textos(cartoes(ch2)[0].p).includes('🔵 `Em atendimento`') && cartoes(ch2)[0].p.allowedMentions.users[0] === cliente.id && pode(ch2, cliente, 'ViewChannel', 'SendMessages').every(Boolean), 'com os mesmos dados, e o cliente é chamado para o canal novo');
 	await volta();
-	igual([site.mudancasDeNitro.length, site.mudancasDeNitro.at(-1)!.canal.id], [msgs + 1, ch2.id], 'o site recebe o endereço novo');
+	igual([site.mudancasDe.nitro.length, site.mudancasDe.nitro.at(-1)!.canal.id], [msgs + 1, ch2.id], 'o site recebe o endereço novo');
 	const r = await registros();
 	ok(r.some((x) => x.includes('Canal apagado') && x.includes(h)) && r.some((x) => x.includes('O pedido tem outro canal') && x.includes(ch2.id)), 'os registros contam o que houve', r.slice(-3));
 	await apagar(ch2);
@@ -177,12 +177,12 @@ conferir('canais da fila de Nitro', async () => {
 	igual(cartoes(ca).length, 1, 'apagadas várias de uma vez (limpar o canal), ela também volta');
 	// Sem o aviso do Discord (o bot estava desligado): a próxima mudança manda de novo
 	ca.mensagens.length = 0;
-	mod('nitro/acoes').mudar(g, a, 'em_entrega', entregador);
+	mod('filas/acoes').mudar(NITRO, g, a, 'em_entrega', entregador);
 	await calma();
 	igual([cartoes(ca).length, textos(cartoes(ca)[0].p).includes('Entrega em andamento')], [1, true], 'e volta também quando ninguém avisou que ela sumiu');
 	// Quem marca os entregadores marca uma vez só, no pedido novo; e o aviso do Discord junto com o relógio não manda duas mensagens
 	{
-		mudarConfig(g.id, (x: any) => void (x.marcar = true));
+		mudarConfig(NITRO, g.id, (x: any) => void (x.marcar = true));
 		const id = comprar(cliente.id);
 		await volta();
 		const c = canalDe(g, id);
@@ -193,7 +193,7 @@ conferir('canais da fila de Nitro', async () => {
 		c.demorarEnvio = 0;
 		await calma();
 		igual([cartoes(c).length, marcas()], [1, 1], 'a mensagem volta uma vez só, sem marcar a equipe de novo');
-		mudarConfig(g.id, (x: any) => void (x.marcar = false));
+		mudarConfig(NITRO, g.id, (x: any) => void (x.marcar = false));
 	}
 	const solto = canal(g, novoId(), 'conversa', ChannelType.GuildText);
 	const quantosCanais = g.channels.cache.size;
@@ -206,7 +206,7 @@ conferir('canais da fila de Nitro', async () => {
 		await volta();
 		const sumido = canalDe(g, id);
 		sumido.falharEdicao = sumido.falharEnvio = erroDoDiscord(10003, 404);
-		mod('nitro/acoes').mudar(g, id, 'em_entrega', entregador);
+		mod('filas/acoes').mudar(NITRO, g, id, 'em_entrega', entregador);
 		await calma();
 		await volta();
 		igual([canalDe(g, id).id !== sumido.id, ver(g, id).situacao, ver(g, id).erro, historicoDe(ver(g, id), 0).itens.some((x: any) => x.tipo === 'falha')], [true, 'em_entrega', null, false], 'o pedido ganha outro canal sem esperar o aviso, e isso não conta como falha');
@@ -215,20 +215,20 @@ conferir('canais da fila de Nitro', async () => {
 
 	// ---------- Os cargos de quem vê ----------
 	{
-		const { definirEntregadores } = mod('nitro/painel');
+		const { definirEntregadores } = mod('filas/painel');
 		const editadas = cartoes(ca)[0].editada ?? 0;
 		// Alguém já tinha tirado a permissão à mão
 		ca.permissionOverwrites.cache.delete(cargos.entregador.id);
-		definirEntregadores(g, []);
+		definirEntregadores(NITRO, g, []);
 		await volta();
 		igual([ver(g, a).erro, ver(g, a).cargos.includes(cargos.entregador.id), pode(canalDe(g, c), entregador, 'ViewChannel')], [null, false, [false]], 'tirar uma permissão que já não existe não é erro');
-		definirEntregadores(g, [cargos.entregador.id]);
+		definirEntregadores(NITRO, g, [cargos.entregador.id]);
 		await volta();
 		igual([pode(ca, entregador, 'ViewChannel', 'SendMessages'), cartoes(ca)[0].editada ?? 0], [[true, true], editadas], 'os cargos mudam sem mexer na mensagem');
 	}
 
 	// ---------- Já entregue: o canal apagado não volta ----------
-	mod('nitro/acoes').mudar(g, b, 'entregue', entregador);
+	mod('filas/acoes').mudar(NITRO, g, b, 'entregue', entregador);
 	await calma();
 	await apagar(canalDe(g, b));
 	await volta();
@@ -257,9 +257,9 @@ conferir('canais da fila de Nitro', async () => {
 	const deNovo = await entra(g, nina);
 	igual([ver(g, j).acesso, pode(cj, deNovo, 'ViewChannel')[0], cj.name], ['tem', true, 'nina-urgente'], 'voltou: vê de novo, e o nome que a equipe pôs fica');
 	const semPedido = conta('ze');
-	const mudancas = site.mudancasDeNitro.length;
+	const mudancas = site.mudancasDe.nitro.length;
 	await sai(await entra(g, semPedido));
-	igual(site.mudancasDeNitro.length, mudancas, 'quem não tem pedido entra e sai sem mexer em nada');
+	igual(site.mudancasDe.nitro.length, mudancas, 'quem não tem pedido entra e sai sem mexer em nada');
 
 	// ---------- O cliente não conectou o Discord no site ----------
 	const k = comprar(null, { cliente: { nome: null } });
@@ -283,5 +283,5 @@ conferir('canais da fila de Nitro', async () => {
 	await volta();
 	igual([ver(g, k).pessoa, pode(ck, outroCliente, 'ViewChannel'), /ainda não conectou/.test(textos(cartoes(ck)[0].p))], [null, [false], true], 'desconectou: perde o acesso');
 
-	mod('nitro/rodada').pararFilaDeNitro();
+	mod('filas/rodada').pararFila(NITRO);
 });
