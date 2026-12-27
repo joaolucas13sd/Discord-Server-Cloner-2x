@@ -43,6 +43,8 @@ npx wrangler deploy
 
 O `DISCORD_WEBHOOK` e as variáveis que você já criou continuam lá.
 
+**Só vai trocar o código de um Worker que já funciona?** Não crie outro banco: ponha no `wrangler.toml` o `database_id` do que já está ligado (`npx wrangler versions view` mostra) e publique com `npx wrangler deploy --strict`. O passo a passo, com o que conferir e como voltar atrás, está em [`docs/pedido-worker-do-auth.md`](../../docs/pedido-worker-do-auth.md).
+
 ## Ligar no bot
 
 1. `/painel` → **Configurações** → **Encomendas** → **Conexão com o site** → **Conectar**. Cole o endereço do Worker e o mesmo `SEGREDO_BOT` (só o dono do bot).

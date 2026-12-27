@@ -8,7 +8,8 @@ workers_dev = true
 keep_vars = true
 
 # O banco da fila. Sem "database_id", a Cloudflare cria o banco sozinha no primeiro deploy.
-# Se você já criou um no painel, coloque aqui o ID dele: database_id = "..."
+# Já tem um? Ponha o ID dele aqui ANTES de publicar: database_id = "..."
+# Sem o ID, e com um nome diferente deste, o deploy liga um banco vazio no lugar do seu, sem perguntar.
 [[d1_databases]]
 binding = "DB"
 database_name = "pedidos-rei-dos-nitros"
