@@ -108,6 +108,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Sistema de Entregas | Entrega na DM (nunca o conteúdo), entrega que falhou, ação da equipe (liberar, reenviar, cancelar, formato), problema com o site, ajustes |
 | Sistema de Feedback | Pedido de avaliação enviado, cliente avaliou, pedido que falhou, lembretes encerrados, problema com o site, ajustes |
 | Notificações de restock | Quantos avisos saíram e falharam em cada reposição (nunca quem pediu), problema com o site, ajustes |
+| Fila de Nitro e Fila de Decorações de Perfil | Pedido novo na fila, mudança de situação, entrega confirmada, cliente notificado, canal arquivado, criado de novo ou apagado (com a conversa), erro num pedido, problema com o site, ajustes (são dois módulos separados; os registros das decorações dizem **Tipo de produto: DECORAÇÃO DE PERFIL**) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -229,7 +230,7 @@ Cada compra aprovada no site abre um canal privado, com o cliente e os entregado
 |---|---|---|
 | Onde ligar | **/painel → Fila de Nitro** | **/painel → Decorações de Perfil** |
 | Comando | `/nitro` | `/decoracoes` |
-| Canal | `🕕・lorena・am-b25b4a1b` | `🎨・lorena・am-b25b4a1b` |
+| Canal | `🕕・lorena・am-b25b4a1b` | `🎨・lorena・ord-b25b4a1b` |
 | Categoria | `📂 FILA DE ESPERA` | `🎨 DECORAÇÕES DE PERFIL` |
 | Finalizados | `📁 PEDIDOS FINALIZADOS` | `📁 DECORAÇÕES FINALIZADAS` |
 | O que o site manda | [`docs/fila-de-nitro-site.md`](docs/fila-de-nitro-site.md) | [`docs/fila-de-decoracoes-site.md`](docs/fila-de-decoracoes-site.md) |
@@ -244,11 +245,15 @@ O bot acha as categorias pelo nome ou cria. Uma categoria de uma fila não serve
 - **A fila:** o comando ou **Abrir a fila** mostra quantos aguardam, estão em andamento, com problema e entregues, quanto cada um espera e os mais antigos primeiro.
 - **As duas juntas:** **/painel → Filas de entrega** mostra os números de cada uma, separados, e abre qualquer lista. Cada pessoa só vê as filas em que entrega.
 - **Entregadores das decorações:** ao ligar pela primeira vez, a fila começa com os do Nitro, se você ainda não escolheu outros. Depois disso, cada uma tem os seus.
+- **Qual decoração:** o cliente compra uma faixa de preço, e não uma decoração certa. A mensagem do canal pede a print da escolhida na loja do Discord e pergunta se é presente, mostra a faixa para a equipe conferir e avisa que ninguém pede a senha. Se o site já mandar o nome da decoração, a print não é pedida.
+- **Garantia:** a mensagem das decorações diz que são 7 dias e, depois da entrega, até quando vale.
 - **Textos e cor:** o que a mensagem do canal diz, com `{cliente}`, `{pedido}` e `{produto}`.
 - **Pedido de teste:** cria um canal com você no lugar do cliente, sem avisar o site.
 - **Sem repetir e sem perder:** um pedido nunca abre dois canais, nem depois de um reinício. Se alguém apagar o canal ou a mensagem, o bot faz de novo com os mesmos dados (até 3 vezes; depois, pelo botão **Criar o canal de novo**).
 
-Cancelar um pedido no Discord não devolve o dinheiro: o reembolso continua sendo feito no site. Uma compra com Nitro e decoração abre um canal em cada fila, com o mesmo número.
+O bot busca os pedidos das filas ligadas numa chamada só ao site, a cada 15 segundos. Se o site ainda não tiver a fila de decorações, ou der erro só nela, a de Nitro segue igual, e o painel da outra diz o que falta.
+
+Cancelar um pedido no Discord não devolve o dinheiro: o reembolso continua sendo feito no site. Uma compra com Nitro e decoração abre um canal em cada fila, com o mesmo número. Cada decoração também conta em **Precisam da equipe**, no Sistema de Entregas: o atendimento é um só, o canal da fila.
 
 ### Logs de presentes
 **Configurações → Presentes** avisa num canal privado quando um presente é criado no site e quando ele é resgatado. Vem desligado; ao ligar, o bot cria o canal `🎁・logs-presentes` se você não escolheu outro.

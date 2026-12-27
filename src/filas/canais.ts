@@ -1,5 +1,5 @@
 import { ChannelType, DiscordAPIError, OverwriteType, PermissionFlagsBits, RESTJSONErrorCodes, type CategoryChannel, type Guild, type GuildBasedChannel, type TextChannel } from 'discord.js';
-import { COR_DO_LOG } from '../logs/registrar';
+import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { nomeSimples, visivelParaTodos } from '../painel/canais-automaticos';
 import { LIMITE_DA_CATEGORIA, slug } from '../tickets/dados';
 import { nomesPara } from '../tickets/atendimento';
@@ -87,7 +87,7 @@ const acharPeloTopico = (guild: Guild, p: Pedido) =>
 /** "🕕・lorena・AM-b25b4a1b". O Discord passa os nomes de canal para minúsculas. */
 export function nomeDoCanal(p: Pedido, usuario: string | null): string {
 	const pessoa = (usuario ?? '').toLowerCase().replace(/[^a-z0-9._-]/g, '') || (nomeSimples(p.cliente ?? '') ? slug(p.cliente!, 32) : 'cliente');
-	return `${p.fila.esperando}・${pessoa.slice(0, 32)}・${idCurto(p.id)}`;
+	return `${p.fila.esperando}・${pessoa.slice(0, 32)}・${idCurto(p)}`;
 }
 /** Troca só o emoji do começo: o resto do nome alguém da equipe pode ter mudado. */
 const comEmoji = (nome: string, emoji: string) => `${emoji}・${nome.replace(/^[^・]*・/, '')}`.slice(0, 100);
@@ -115,7 +115,7 @@ async function criarCanal(guild: Guild, p: Pedido): Promise<Achado> {
 		name: nomeDoCanal(p, membro?.user.username ?? null),
 		type: ChannelType.GuildText,
 		parent: (await categoria(p.fila, guild, 'fila')).id,
-		topic: `${marcaDoTopico(p)} ${linhasDosItens(p).join(', ')}`.slice(0, 1000),
+		topic: `${marcaDoTopico(p)} ${escrito(linhasDosItens(p).join(', '), 800)}`.slice(0, 1000),
 		permissionOverwrites: permissoesPrivadas(guild, { pessoas: membro ? [membro.id] : [], cargos }),
 		reason: `${p.fila.nome}: pedido ${p.id}`,
 	});
@@ -181,7 +181,7 @@ async function acertarCliente(guild: Guild, canal: TextChannel, p: Pedido): Prom
 	// O canal foi criado sem saber quem era: ganha o nome de usuário. Um nome que a equipe trocou fica
 	const nome = nomeDoCanal(p, membro.user.username);
 	const [emoji, , codigo] = canal.name.split('・');
-	if (emoji === p.fila.esperando && codigo?.toLowerCase() === idCurto(p.id).toLowerCase() && canal.name.toLowerCase() !== nome.toLowerCase()) await renomearCanal(canal, nome, p.fila.nome);
+	if (emoji === p.fila.esperando && codigo?.toLowerCase() === idCurto(p).toLowerCase() && canal.name.toLowerCase() !== nome.toLowerCase()) await renomearCanal(canal, nome, p.fila.nome);
 	anotar(p, 'cliente', `<@${p.pessoa}> já vê o canal`);
 	return gravar(p, { acesso: 'tem', dizer: p.mensagem ? 'chegou' : null });
 }
@@ -302,7 +302,7 @@ async function guardarConversa(guild: Guild, canal: TextChannel, p: Pedido) {
 		{
 			servidor: guild.name,
 			icone: guild.iconURL({ size: 128, extension: 'png' }),
-			titulo: `Entrega do pedido ${idCurto(p.id)}`,
+			titulo: `Entrega do pedido ${idCurto(p)}`,
 			linhas: [
 				['Pedido', p.id],
 				['Cliente', p.pessoa ?? p.cliente ?? '—'],
@@ -317,7 +317,7 @@ async function guardarConversa(guild: Guild, canal: TextChannel, p: Pedido) {
 		},
 		nomesPara(guild, mensagens),
 	);
-	await registrar(guild, 'canal', p, { titulo: 'Conversa guardada antes de apagar o canal', linhas: [['Durou', quantoTempo(Date.now() - p.criado)], ['Mensagens', mensagens.length]], arquivo: { nome: `${p.fila.id}-${idCurto(p.id)}.html`, conteudo } });
+	await registrar(guild, 'canal', p, { titulo: 'Conversa guardada antes de apagar o canal', linhas: [['Durou', quantoTempo(Date.now() - p.criado)], ['Mensagens', mensagens.length]], arquivo: { nome: `${p.fila.id}-${idCurto(p)}.html`, conteudo } });
 	guardadas.set(canal.id, ultima);
 }
 

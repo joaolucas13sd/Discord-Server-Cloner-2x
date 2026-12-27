@@ -6,7 +6,8 @@ import * as N from './apoio/nitro';
 import { HORA, cl, iso, site } from './apoio/site';
 
 const { DECORACOES } = D, { NITRO } = N;
-const { idCurto } = mod('filas/pedidos');
+/** O número curto, como aparece nas listas de cada fila. */
+const curto = (id: string) => mod('filas/pedidos').idCurto({ fila: id.startsWith('ord_') ? DECORACOES : NITRO, id });
 const { mudar } = mod('filas/acoes');
 const { lerConfig, mudarConfig } = mod('filas/dados');
 const { bancoDa } = mod('filas/banco');
@@ -159,12 +160,12 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	ok((await registros()).some((r) => r.includes('Tentou usar') && r.includes('`/decoracoes`') && r.includes(`<@${curioso.id}>`)), 'e a tentativa fica nos registros');
 	x = await comando('decoracoes', entregador);
 	tela('/decoracoes', x);
-	ok(efemera(x.respostas[0]) && x.texto.includes(`**${idCurto(p0)}**`), 'o entregador abre a fila, só para ele');
-	x = await comando('decoracoes', entregador, idCurto(p0));
+	ok(efemera(x.respostas[0]) && x.texto.includes(`**${curto(p0)}**`), 'o entregador abre a fila, só para ele');
+	x = await comando('decoracoes', entregador, curto(p0));
 	t = tela('/decoracoes pedido', x);
-	ok(t.includes(`Pedido ${idCurto(p0)}`) && t.includes('1x DECORAÇÃO DE PERFIL - AURORA') && t.includes('R$ 19,90'), 'e um pedido, com tudo dele', t);
-	ok((await comando('decoracoes', entregador, undefined, D.canalDe(g, p0).id)).texto.includes(`Pedido ${idCurto(p0)}`), 'dentro do canal, abre o pedido dali');
-	ok(/não achei nenhum pedido/i.test((await comando('nitro', entregador, idCurto(p0))).texto), 'o /nitro não acha um pedido das decorações');
+	ok(t.includes(`Pedido ${curto(p0)}`) && t.includes(`1x DECORAÇÃO DE PERFIL - ${D.FAIXA}`) && t.includes('R$ 19,90'), 'e um pedido, com tudo dele', t);
+	ok((await comando('decoracoes', entregador, undefined, D.canalDe(g, p0).id)).texto.includes(`Pedido ${curto(p0)}`), 'dentro do canal, abre o pedido dali');
+	ok(/não achei nenhum pedido/i.test((await comando('nitro', entregador, curto(p0))).texto), 'o /nitro não acha um pedido das decorações');
 	x = await toque(`dcr:hist:${p0}:0`, entregador);
 	tela('Histórico', x);
 	x = await toque(`dcr:entregue:${p0}`, entregador);
@@ -199,7 +200,7 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	);
 	const nomes = { nitro: [n1, n2, n3], decoracoes: [p0, d1, d2, d3, d4] };
 	const abre = async (valor: string, quem: any = entregador) => (await cl(g, 'lista', 'filas:abrir', quem, { efemera: true, values: [valor] })).texto as string;
-	const quais = (texto: string) => [...nomes.nitro, ...nomes.decoracoes].filter((id) => texto.includes(`**${idCurto(id)}**`));
+	const quais = (texto: string) => [...nomes.nitro, ...nomes.decoracoes].filter((id) => texto.includes(`**${curto(id)}**`));
 	igual([quais(await abre('nitro:fila')), quais(await abre('nitro:andamento')), quais(await abre('nitro:entregues'))], [[n1, n3], [n1], [n2]], 'cada opção do Nitro abre a lista dela');
 	igual([quais(await abre('decoracoes:fila')), quais(await abre('decoracoes:andamento')), quais(await abre('decoracoes:problema')), quais(await abre('decoracoes:entregues')), quais(await abre('decoracoes:cancelados'))], [[p0, d1, d2, d4], [d2], [d1], [d3], []], 'e cada opção das decorações, a dela');
 	for (const estranha of ['xyz:fila', '__proto__:fila', ':', 'constructor']) ok(/FILAS DE ENTREGA/.test(await abre(estranha)), `uma opção que não existe (${estranha}) volta para a tela`);
@@ -241,7 +242,19 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	igual([bancoDa(NITRO).abrir(), bancoDa(DECORACOES).abrir()], [true, true], 'os bancos voltam');
 	igual(vistas.length, 8, 'as telas desta fila foram conferidas');
 
-	// ---------- O documento do site ----------
-	await D.conferirDocumento('fila-de-decoracoes-site.md', ['formato', 'tipo_invalido', 'pedido_invalido', 'pagamento_invalido', 'pedido_antigo', 'discord_invalido', 'nao_e_decoracao', 'item_invalido', 'valor_invalido']);
+	// ---------- O número curto ----------
+	igual([curto('ord_b25b4a1b0000400080000000000000a1'), mod('filas/pedidos').idCurto({ fila: DECORACOES, id: 'AM_b25b4a1b-0000-4000-8000-000000000001' }), mod('filas/pedidos').idCurto({ fila: NITRO, id: 'ord_b25b4a1b0000400080000000000000a1' })], ['ord-b25b4a1b', 'AM-b25b4a1b', 'ord-b25b4a1b000040008000'], 'o número curto das decorações tem 8 letras, e o do Nitro continua como era');
+
+	// ---------- A mesma compra na Entrega por DM ----------
+	{
+		const aviso = 'Cada compra de Decorações de Perfil também conta em **Precisam da equipe**';
+		x = await toque('pve:inicio', admin);
+		checarPainel('Sistema de Entregas', x.ultimo, EMOJI);
+		ok(x.texto.includes(aviso), 'com a fila ligada, o Sistema de Entregas avisa que o atendimento é um só', x.texto);
+		mudarConfig(DECORACOES, g.id, (c: any) => void (c.ativo = false));
+		ok(!(await toque('pve:inicio', admin)).texto.includes(aviso), 'desligada, ele fica como era');
+		mudarConfig(DECORACOES, g.id, (c: any) => void (c.ativo = true));
+	}
+
 	ok(!!banco.dadosDoServidor(g.id).modulos.decoracoes && !!banco.dadosDoServidor(g.id).modulos.nitro, 'cada fila guarda os ajustes no próprio módulo');
 }, { errosEsperados: /Fila de (?:Nitro|Decorações de Perfil)/ });

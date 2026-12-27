@@ -1,7 +1,7 @@
 import type { Guild } from 'discord.js';
 import { COR_DO_LOG, type Registro } from '../logs/registrar';
 import { ErroDosPedidos } from '../pedidos/api';
-import { criarLeitorDeAvisos, ritmo } from '../pedidos/avisos-do-site';
+import { criarLeitoresDeAvisos, ritmo } from '../pedidos/avisos-do-site';
 import { servidorDosPedidos } from '../pedidos/dados';
 import { chamarRota, dataDe, escrita, faltaDoSite, idDoSite, objeto, objetos, pessoaDe } from '../pedidos/site';
 import { esperaDaTentativa } from '../util/discord';
@@ -13,13 +13,17 @@ import { DIA, lerConfig } from './dados';
 import type { Fila, Item } from './fila';
 import { SITUACOES, anotar, proximoAviso, quantosNaSaida, receber, tirarDaSaida, verPedido, type PedidoDoSite, type Situacao } from './pedidos';
 import { linhasDoTipo, registrar, registrarNaFila } from './registros';
-import { paraCadaFila } from './todas';
+import { FILAS, paraCadaFila } from './todas';
 
 /**
  * A conversa com o site, pela conexão assinada dos Pedidos do site: os pedidos que ele manda para cada fila e as mudanças que o
- * bot conta de volta. As respostas também são assinadas. Cada fila tem as próprias rotas e só aceita os próprios eventos: um
- * problema numa não para a outra. Os contratos estão em docs/fila-de-nitro-site.md e docs/fila-de-decoracoes-site.md.
+ * bot conta de volta. As respostas também são assinadas. As rotas são as mesmas para todas, e as filas ligadas vão numa busca
+ * só; cada uma só aceita os próprios eventos, e um problema numa não para a outra. Os contratos estão em
+ * docs/fila-de-nitro-site.md e docs/fila-de-decoracoes-site.md.
  */
+
+/** A de Nitro veio primeiro, e as rotas ficaram com o nome dela. */
+const ROTA = 'nitro';
 
 /** Os testes encurtam. */
 export const ritmoDaFila = { avisos: 10_000 };
@@ -38,7 +42,10 @@ const inteiroEntre = (v: unknown, min: number, max: number): v is number => type
 
 function lerItem(v: Record<string, unknown>): Item | null {
 	const produto = typeof v.produto === 'string' ? escrita(100, v.produto) : null;
-	return produto && inteiroEntre(v.quantidade, 1, 100) ? { produto, opcao: escrita(80, v.opcao), quantidade: v.quantidade } : null;
+	if (!produto || !inteiroEntre(v.quantidade, 1, 100)) return null;
+	// Texto do cliente: numa linha só, porque vai também no assunto do canal
+	const decoracao = typeof v.decoracao === 'string' ? escrita(120, v.decoracao.replace(/\s+/g, ' ')) : null;
+	return { produto, opcao: escrita(80, v.opcao), quantidade: v.quantidade, ...(decoracao && { decoracao }) };
 }
 
 /** Confere cada campo do aviso. O que não serve para esta fila volta para o site com o motivo (um texto), e nunca abre um canal. */
@@ -72,7 +79,7 @@ export function lerAviso(f: Fila, e: Record<string, unknown>): PedidoDoSite | st
 		aprovado: aprovado ?? 0,
 		// Só a conta que o site conferiu. Um ID que o cliente digitou não abre canal para ninguém
 		pessoa: cliente.vinculado === false ? null : pessoa,
-		cliente: escrita(80, cliente.nome),
+		cliente: escrita(80, cliente.nome, cliente.discord_usuario),
 		itens: itens as Item[],
 		total,
 		moeda,
@@ -87,40 +94,48 @@ function guardar(f: Fila, guild: Guild, pedidos: PedidoDoSite[]) {
 	}
 }
 
-const leitores = paraCadaFila((f) =>
-	criarLeitorDeAvisos<PedidoDoSite>({
-		rota: f.id,
+const leitores = criarLeitoresDeAvisos<PedidoDoSite>(
+	{ rota: ROTA, ritmo: ritmoDaFila, respostaAssinada: true },
+	FILAS.map((f) => ({
+		fila: f.site.tipo,
 		evento: `${f.id}.integracao`,
 		linhas: linhasDoTipo(f),
 		nome: `${f.emoji} ${f.nome}`,
+		// Desligada ou sem o banco, os avisos dela esperam no site
+		pronta: (guildId) => lerConfig(f, guildId).ativo && !bancoDa(f).problema(),
 		ler: (e) => lerAviso(f, e),
 		guardar: (guild, pedidos) => guardar(f, guild, pedidos),
-		ritmo: ritmoDaFila,
-		respostaAssinada: true,
-	}),
+	})),
 );
-export const lerDoSite = (f: Fila, guild: Guild) => leitores[f.id].buscar(guild);
-export const estadoDoSite = (f: Fila) => leitores[f.id].estado();
+const leitorDa = (f: Fila) => leitores[FILAS.indexOf(f)];
+/** Busca os pedidos desta fila, e os das outras que estão ligadas na mesma chamada. */
+export const lerDoSite = (f: Fila, guild: Guild) => leitorDa(f).buscar(guild);
+export const estadoDoSite = (f: Fila) => leitorDa(f).estado();
 
 // ---------- O que conto para o site ----------
 
 const saidas = paraCadaFila(() => ({ mandando: false, vezes: 0, proxima: 0, falha: null as { em: number; motivo: string } | null }));
 export const falhaDosAvisos = (f: Fila) => saidas[f.id].falha;
 
-/** O site entendeu e não aceitou: mandar igual de novo dá no mesmo. Um 404 sem esse código é a rota que ainda não existe. */
-const recusou = (e: unknown): e is ErroDosPedidos => e instanceof ErroDosPedidos && (e.codigo === 'pedido_nao_encontrado' || [400, 409, 410, 422].includes(e.status ?? 0));
+/** O site ainda não recebe as mudanças: não tem a rota, ou não conhece esta fila. */
+const naoRecebe = (e: unknown) => e instanceof ErroDosPedidos && (e.codigo === 'fila_invalida' || (e.status === 404 && e.codigo !== 'pedido_nao_encontrado'));
+/** O site entendeu e não aceitou: mandar igual de novo dá no mesmo. */
+const recusou = (e: unknown): e is ErroDosPedidos => e instanceof ErroDosPedidos && !naoRecebe(e) && (e.codigo === 'pedido_nao_encontrado' || [400, 409, 410, 422].includes(e.status ?? 0));
 
 /** Manda as mudanças que faltam, na ordem em que aconteceram. O que não chegar continua na fila, com o mesmo ID. */
 export async function mandarAvisos(f: Fila, guild: Guild): Promise<void> {
 	const saida = saidas[f.id];
 	if (saida.mandando || Date.now() < saida.proxima || faltaDoSite(guild.id).length) return;
+	// Um site que só conhece a primeira fila procuraria nela o pedido de outra, e a mesma compra pode estar nas duas: espero ele conhecer
+	const { semRota: naoConhece, proxima } = estadoDoSite(f);
+	if (f !== FILAS[0] && naoConhece && Date.now() < proxima) return;
 	saida.mandando = true;
 	const log = (r: Registro) => void registrarNaFila(f, guild, 'integracao', r);
 	try {
 		for (let a = proximoAviso(f, guild.id); a; a = proximoAviso(f, guild.id)) {
 			const dados = JSON.parse(a.dados) as Record<string, unknown>;
 			try {
-				await chamarRota('POST', `${f.id}/status`, dados, { respostaAssinada: true });
+				await chamarRota('POST', `${ROTA}/status`, dados, { respostaAssinada: true });
 			} catch (e) {
 				if (!recusou(e)) throw e;
 				const qual = SITUACOES[dados.situacao as Situacao].nome;
@@ -132,7 +147,7 @@ export async function mandarAvisos(f: Fila, guild: Guild): Promise<void> {
 		if (saida.falha) log({ titulo: 'O site voltou a receber as mudanças', cor: COR_DO_LOG.bom });
 		Object.assign(saida, { vezes: 0, proxima: 0, falha: null });
 	} catch (e) {
-		const semRota = e instanceof ErroDosPedidos && e.status === 404;
+		const semRota = naoRecebe(e);
 		const motivo = semRota ? 'o site ainda não recebe as mudanças dos pedidos' : explicarErro(e);
 		if (saida.falha?.motivo !== motivo) {
 			console.warn(`${f.emoji} ${f.nome}: ${motivo.replace(/\.$/, '')}. As mudanças esperam aqui.`);
@@ -147,13 +162,13 @@ export async function mandarAvisos(f: Fila, guild: Guild): Promise<void> {
 
 /** A próxima volta do relógio fala com o site de qualquer jeito. */
 export function buscarJa(f: Fila) {
-	leitores[f.id].buscarJa();
+	leitorDa(f).buscarJa();
 	saidas[f.id].proxima = 0;
 }
 
 /** O que o site está respondendo, numa frase. */
 export function situacaoDoSite(f: Fila, guildId: string): { bom: boolean; texto: string } {
-	const leitor = leitores[f.id];
+	const leitor = leitorDa(f);
 	const saida = saidas[f.id];
 	const leitura = leitor.situacao(guildId, `o site ainda não manda os ${f.pedidos}. Confiro de novo a cada 10 minutos`);
 	const n = bancoDa(f).problema() ? 0 : quantosNaSaida(f, guildId);

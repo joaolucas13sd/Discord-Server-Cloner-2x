@@ -5,6 +5,7 @@ import { quantoTempo } from '../util/texto';
 import { bancoDa } from './banco';
 import { DIA, MINUTO, esperaAntesDeGuardar, guardarCanais, lerConfig } from './dados';
 import type { Fila, Item } from './fila';
+import { nomeNoSite } from './todas';
 
 /**
  * Os pedidos de uma fila no banco dela: um por linha, com a situação, o canal, o que já aconteceu com ele e os avisos que ainda
@@ -271,7 +272,8 @@ export function receber(f: Fila, guildId: string, x: PedidoDoSite, teste = false
 export function avisarSite(p: Pedido, anterior: Situacao, quem: { id: string; nome: string } | null = null) {
 	if (p.teste) return;
 	const aviso = {
-		id: `${p.fila.site.mudanca}_${randomUUID()}`,
+		id: `ntb_${randomUUID()}`,
+		...nomeNoSite(p.fila),
 		pedido_id: p.id,
 		situacao: p.situacao,
 		anterior,
@@ -342,13 +344,13 @@ export function contar(f: Fila, guildId: string): Contas {
 // ---------- Em texto ----------
 
 /** "AM_b25b4a1b-0000-…" → "AM-b25b4a1b": o começo do ID, para o nome do canal e as listas. */
-export function idCurto(id: string): string {
+export function idCurto({ fila, id }: Pick<Pedido, 'fila' | 'id'>): string {
 	const [, letras, resto] = /^([a-z]{1,8})[_-]+(.+)$/i.exec(id) ?? [];
-	const primeiro = (resto ?? id).split(/[_-]/)[0].slice(0, 20);
+	const primeiro = (resto ?? id).split(/[_-]/)[0].slice(0, fila.codigo);
 	return letras ? `${letras}-${primeiro}` : primeiro;
 }
 /** O tipo do produto vem antes do nome, uma vez só: o site pode já ter escrito, como em "Decoração de Perfil: Aurora". */
-const nomeDoItem = ({ produto }: Fila, x: Item) => [produto?.tipo, produto ? x.produto.replace(produto.jaDiz, '') : x.produto, x.opcao].filter(Boolean).join(' - ');
+const nomeDoItem = ({ produto }: Fila, x: Item) => [produto?.tipo, produto ? x.produto.replace(produto.jaDiz, '') : x.produto, x.opcao, x.decoracao].filter(Boolean).join(' - ');
 /** "1x DISCORD NITRO - 1 MÊS" ou "1x DECORAÇÃO DE PERFIL - AURORA", uma linha por item. */
 export const linhasDosItens = (p: Pick<Pedido, 'fila' | 'itens'>) => p.itens.map((x) => `${x.quantidade}x ${nomeDoItem(p.fila, x)}`);
 export const valorDe = (p: Pick<Pedido, 'total' | 'moeda'>) => (p.total === null ? null : formatarPreco(p.total, p.moeda));

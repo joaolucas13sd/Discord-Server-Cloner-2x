@@ -1,9 +1,9 @@
 import { ButtonStyle, MessageFlags, type Guild, type MessageCreateOptions } from 'discord.js';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
-import { segundos } from '../util/texto';
+import { caber, segundos } from '../util/texto';
 import { botao, container, emCodigo, linha, separador, texto, trecho } from '../util/ui';
-import { lerConfig } from './dados';
+import { DIA, lerConfig } from './dados';
 import { cargosDosEntregadores } from './equipe';
 import type { Fila, Textos } from './fila';
 import { SITUACOES, idCurto, linhasDosItens, naFila, valorDe, type Pedido, type Situacao } from './pedidos';
@@ -30,9 +30,24 @@ function topo(p: Pedido): string {
 	return `${icone('aviso')} ${quemComprou(p)} ${falta}, eu libero este canal e aviso aqui.`;
 }
 
+/** O que a equipe precisa que o cliente responda no canal, enquanto o pedido espera (null = nada). */
+function perguntas({ fila, itens, situacao }: Pedido): string | null {
+	const quais = naFila(situacao) ? (fila.perguntas?.(itens) ?? []) : [];
+	if (!quais.length) return null;
+	return [
+		'### 💬 Responda aqui no canal',
+		...(quais.length > 1 ? quais.map((q, k) => `${k + 1}. ${q}`) : quais),
+		`-# Nunca pedimos a sua senha.${fila.garantia ? ` A garantia é de ${fila.garantia} dias, contados da entrega.` : ''}`,
+	].join('\n');
+}
+
 function fim(p: Pedido): string {
-	const quando = `<t:${segundos(p.encerrado ?? p.mudou)}:f>`;
-	if (p.situacao === 'entregue') return `### ✅ Entrega concluída\n-# Entregue${p.entregador ? ` por <@${p.entregador}>` : ''} em ${quando}.`;
+	const encerrado = p.encerrado ?? p.mudou;
+	const quando = `<t:${segundos(encerrado)}:f>`;
+	if (p.situacao === 'entregue') {
+		const { garantia } = p.fila;
+		return `### ✅ Entrega concluída\n-# Entregue${p.entregador ? ` por <@${p.entregador}>` : ''} em ${quando}.${garantia ? `\n-# A garantia de ${garantia} dias vai até <t:${segundos(encerrado + garantia * DIA)}:D>.` : ''}`;
+	}
 	if (p.situacao === 'cancelado') return `### ❌ Pedido cancelado\n-# Cancelado em ${quando}.`;
 	const linhas = preencher('entrega', p).split('\n').filter((l) => l.trim());
 	return `### ${p.fila.emoji} Entrega manual\n${linhas.map((l) => `-# ${l}`).join('\n')}`;
@@ -41,10 +56,11 @@ function fim(p: Pedido): string {
 /** A mensagem principal do canal, como na referência: o texto solto, o cartão e os botões embaixo dele. */
 export function cartaoDoPedido(p: Pedido) {
 	const itens = linhasDosItens(p);
-	const detalhes = itens.slice(0, MAX_ITENS).map((x) => emCodigo(x, 200));
-	if (itens.length > MAX_ITENS) detalhes.push(`-# e mais ${itens.length - MAX_ITENS}`);
+	const detalhes = caber(itens.slice(0, MAX_ITENS).map((x) => emCodigo(x, 240)), 2000);
+	if (itens.length > detalhes.length) detalhes.push(`-# e mais ${itens.length - detalhes.length}`);
 	const valor = valorDe(p);
 	const s = SITUACOES[p.situacao];
+	const responder = perguntas(p);
 	return {
 		components: [
 			texto(topo(p)),
@@ -53,6 +69,7 @@ export function cartaoDoPedido(p: Pedido) {
 					texto(`### ${preencher('titulo', p)}\n-# Pedido:\n-# **#${p.id.replace(/_/g, '\\_')}**`),
 					separador(),
 					texto([`**Detalhes:**`, ...detalhes, '', ...(valor ? [`**Total:** ${emCodigo(valor, 40)}`] : []), `**Status:** ${s.emoji} ${emCodigo(s.cliente, 100)}`].join('\n')),
+					...(responder ? [texto(responder)] : []),
 					texto(fim(p)),
 					...(p.teste ? [texto(`-# ${icone('teste')} Pedido de teste: não veio do site, não conta nos números e nada disso vai para lá.`)] : []),
 				],
@@ -83,7 +100,7 @@ export const avisoAoCliente = (p: Pedido): MessageCreateOptions => soTexto(preen
 
 /** A mensagem que a equipe escreveu para o cliente. */
 export const notificacao = (p: Pedido, mensagem: string): MessageCreateOptions => ({
-	components: [texto(quemComprou(p)), container([texto(`### ${icone('sino')} Mensagem da equipe\n${mensagem}`), separador(), texto(`-# Pedido ${idCurto(p.id)}`)], COR_DO_LOG.neutro)],
+	components: [texto(quemComprou(p)), container([texto(`### ${icone('sino')} Mensagem da equipe\n${mensagem}`), separador(), texto(`-# Pedido ${idCurto(p)}`)], COR_DO_LOG.neutro)],
 	flags: MessageFlags.IsComponentsV2 as const,
 	allowedMentions: marcaDoCliente(p),
 });

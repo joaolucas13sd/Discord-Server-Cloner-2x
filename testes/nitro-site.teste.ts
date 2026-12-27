@@ -1,7 +1,8 @@
 /* O que o site e o bot dizem um ao outro na fila de Nitro: o que é recusado, as assinaturas, os repetidos, os cancelamentos e as quedas de cada lado. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { comoJson, conferir, igual, ok, textos } from './apoio/discord';
+import { pathToFileURL } from 'node:url';
+import { SRC, comoJson, conferir, igual, ok, textos } from './apoio/discord';
 import { NITRO, apagar, aviso, calma, canaisDosPedidos, canalDe, cartoes, comprar, conferirDocumento, loja, mod, mudarNoSite, pode, relogio, ver, volta } from './apoio/nitro';
 import { DIA, HORA, MINUTO, andar, cl, iso, quantas, site } from './apoio/site';
 
@@ -291,7 +292,23 @@ conferir('fila de Nitro: site', async () => {
 	}
 
 	// ---------- O documento do site ----------
-	await conferirDocumento('fila-de-nitro-site.md', motivos);
+	{
+		const { doc, secao, primeiraColuna, pessoa } = conferirDocumento('fila-de-nitro-site.md');
+		igual(primeiraColuna('Motivos de recusa'), [...motivos].sort(), 'os motivos de recusa do documento são os do bot');
+		const doDocumento = Object.fromEntries([...secao('Quando mandar').matchAll(/^\| `(\w+)` \| [^|]+ \| ([^|]+) \|$/gm)].map(([, tipo, lista]) => [tipo, [...lista.matchAll(/`(\w+)`/g)].map((m) => m[1])]));
+		igual(Object.keys(doDocumento).sort(), ['NITRO_ORDER_CANCELLED', 'NITRO_ORDER_PAID', 'NITRO_ORDER_UPDATED'], 'os três eventos estão lá');
+		for (const [tipo, aceitos] of Object.entries(doDocumento))
+			for (const pagamento of ['pago', 'reembolso_parcial', 'reembolsado', 'cancelado', 'pago_apos_cancelar', 'pendente', 'constructor'])
+				igual(typeof lerAviso(NITRO, aviso(pessoa, { tipo, pedido: { pagamento } })) === 'object', aceitos.includes(pagamento), `${tipo} com o pagamento "${pagamento}" é ${aceitos.includes(pagamento) ? 'aceito' : 'recusado'}, como no documento`);
+		for (const rota of ['eventos/pegar', 'eventos/confirmar', 'saude', 'status']) ok(doc.includes(`/v1/bot/nitro/${rota}\``), `a rota ${rota} está lá`);
+		// O código de exemplo assina como o módulo da loja, e a conta do documento fecha
+		const { assinar, responderAssinado } = new Function(`${/```js\n([\s\S]*?)```/.exec(doc)![1]}; return { assinar, responderAssinado };`)();
+		const conta = Object.fromEntries([...secao('As respostas também são assinadas').matchAll(/^\| (.+?) \| `(.+?)` \|$/gm)].map((m) => [m[1].replace(/`/g, ''), m[2]]));
+		igual(await assinar(conta.segredo, conta['webhook-id'], conta['webhook-timestamp'], conta['corpo da resposta']), conta['webhook-signature'], 'a conta de exemplo da assinatura fecha');
+		const { verificar } = await new Function('u', 'return import(u)')(pathToFileURL(path.join(SRC, 'pedidos', 'rdn-loja.mjs')).href);
+		const resposta: Response = await responderAssinado(new Request('https://exemplo.dev', { headers: { 'webhook-id': 'x1' } }), conta.segredo, { id: 'x1', eventos: [] });
+		igual(verificar(await resposta.text(), resposta.headers, conta.segredo).id, 'x1', 'a resposta feita com o código do documento passa na conferência');
+	}
 
 	// ---------- Só o servidor que recebe os pedidos ----------
 	{

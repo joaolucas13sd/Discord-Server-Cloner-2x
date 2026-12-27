@@ -1,5 +1,7 @@
 import { ButtonStyle, MessageFlags, ModalBuilder, StringSelectMenuBuilder, type Guild, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
 import { icone } from '../emojis';
+import { lerConfig } from '../filas/dados';
+import { DECORACOES } from '../filas/decoracoes';
 import { ID_LOG } from '../logs/ids';
 import { COR_DO_LOG } from '../logs/registrar';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
@@ -82,6 +84,9 @@ export function painelEntregas(member: GuildMember, aviso?: string): Painel {
 							].join('\n')
 						: '-# Toque em **Atualizar** para buscar os números do site.',
 			),
+			...(lerConfig(DECORACOES, guild.id).ativo
+				? [texto(`-# ${icone('info')} Cada compra de Decorações de Perfil também conta em **Precisam da equipe**. O atendimento é um só: o canal dela na fila.`)]
+				: []),
 			texto(`-# ${icone('info')} O site só libera quem ligou o Discord à conta, com o e-mail do Discord confirmado. Os outros continuam recebendo o produto no site.`),
 		]),
 		linha(

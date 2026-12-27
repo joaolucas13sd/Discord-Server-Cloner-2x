@@ -129,8 +129,8 @@ async function traduzindo<T>(pedir: (m: ModuloDaLoja) => Promise<T>): Promise<T>
 		if (codigo === 'rede') throw new ErroDosPedidos('a loja não respondeu', 'rede');
 		if (codigo === SEM_ASSINATURA) throw new ErroDosPedidos('a resposta do site veio sem a assinatura certa, e não usei nada dela', SEM_ASSINATURA);
 		if (typeof status !== 'number') throw new ErroDosPedidos('a loja mandou uma resposta que não entendi', 'resposta');
-		if (status >= 500) throw new ErroDosPedidos(`a loja está com problema (erro ${status})`, 'rede');
-		if (status === 401) throw new ErroDosPedidos('a loja recusou o segredo: confira se é o mesmo BOT_SEGREDO do serviço de pedidos', 'assinatura');
+		if (status >= 500) throw new ErroDosPedidos(`a loja está com problema (erro ${status})`, 'rede', status);
+		if (status === 401) throw new ErroDosPedidos('a loja recusou o segredo: confira se é o mesmo BOT_SEGREDO do serviço de pedidos', 'assinatura', status);
 		const texto = typeof message === 'string' && message.trim() && message !== `Erro ${status}` ? message.trim().slice(0, 300) : status === 404 ? 'a loja não encontrou isso' : `a loja respondeu com o erro ${status}`;
 		throw new ErroDosPedidos(texto, typeof codigo === 'string' ? codigo.slice(0, 60) : `http_${status}`, status);
 	}

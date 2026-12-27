@@ -32,6 +32,7 @@ export async function rodadaDaFila(f: Fila, client: Client<true>): Promise<void>
 			const guild = servidorPronto(client, id);
 			if (!guild) continue;
 			const partes = [
+				// A mesma busca traz os pedidos das outras filas ligadas: quem chega primeiro faz, e a outra só espera
 				() => (lerConfig(f, id).ativo ? lerDoSite(f, guild) : undefined),
 				() => conferirCanais(f, guild),
 				() => cuidarDe(f, guild, paraArrumar(f, id).map((p) => p.id), arrumar),

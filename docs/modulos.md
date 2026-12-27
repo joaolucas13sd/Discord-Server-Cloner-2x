@@ -137,7 +137,7 @@ Um módulo novo entra no monitoramento sem fazer nada: a configuração vem do q
 
 ## Avisos do site
 
-Uma fila de avisos do site (compras de streaming, presentes, pedidos das filas de entrega) usa `criarLeitorDeAvisos`, de `src/pedidos/avisos-do-site.ts`. Ele assina, busca, confirma, recusa com motivo, espera quando dá erro e registra as falhas. O módulo diz só a rota, como ler um aviso e o que guardar, e declara o evento `integracao` nos registros. Com `respostaAssinada`, o bot também confere a assinatura da resposta: use quando um aviso falso causaria estrago.
+Uma fila de avisos do site (compras de streaming, presentes, pedidos das filas de entrega) usa `criarLeitorDeAvisos`, de `src/pedidos/avisos-do-site.ts`. Ele assina, busca, confirma, recusa com motivo, espera quando dá erro e registra as falhas. O módulo diz só a rota, como ler um aviso e o que guardar, e declara o evento `integracao` nos registros. Com `respostaAssinada`, o bot também confere a assinatura da resposta: use quando um aviso falso causaria estrago. Duas filas na mesma rota, como as de entrega, usam `criarLeitoresDeAvisos`: uma busca só para as que estão ligadas, com o campo `filas`, e cada uma com a própria situação e a própria espera quando dá erro.
 
 ## Banco próprio e canais privados
 
@@ -146,9 +146,9 @@ Uma fila de avisos do site (compras de streaming, presentes, pedidos das filas d
 
 ## Outra fila de entrega
 
-`src/filas/` é um motor só para todas as filas (Discord Nitro e Decorações de Perfil): cada função recebe a fila, e o banco, as travas, o relógio, os registros e as rotas do site saem do `id` dela. Uma fila nova é:
+`src/filas/` é um motor só para todas as filas (Discord Nitro e Decorações de Perfil): cada função recebe a fila, e o banco, as travas, o relógio e os registros saem do `id` dela. As rotas do site são as mesmas para todas (`nitro/...`), e o campo `fila` diz de qual é: a primeira de `todas.ts` é a de sempre, que vai sem ele. Uma fila nova é:
 
-1. Uma definição como `src/filas/decoracoes.ts` (nomes, categorias, textos, começos dos botões e o contrato com o site), posta em `src/filas/todas.ts`.
+1. Uma definição como `src/filas/decoracoes.ts` (nomes, categorias, textos, começos dos botões, o que perguntar ao cliente no canal, os dias de garantia e o contrato com o site), posta no fim de `src/filas/todas.ts`.
 2. A função dela em `src/permissoes.ts`, com o ícone em `src/painel/dependencias.ts`.
 3. O destino em `src/painel/painel.ts` e `src/painel/comando.ts`, e os botões e o comando nas listas de `src/comandos.ts`.
 4. O nome do módulo nas listas de `src/historico/importar.ts` e `src/olho/`.

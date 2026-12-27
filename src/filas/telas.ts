@@ -13,7 +13,7 @@ import { FILAS } from './todas';
 
 const quem = (p: Pedido) => (p.pessoa ? `<@${p.pessoa}>` : p.cliente ? trecho(p.cliente, 40) : 'sem Discord');
 /** Um pedido numa linha sem formatação, para os menus. */
-export const emUmaLinha = (p: Pedido) => encurtar(`${idCurto(p.id)} · ${linhasDosItens(p).join(', ')}${p.cliente ? ` · ${p.cliente}` : ''}`, 100);
+export const emUmaLinha = (p: Pedido) => encurtar(`${idCurto(p)} · ${linhasDosItens(p).join(', ')}${p.cliente ? ` · ${p.cliente}` : ''}`, 100);
 
 /** Os números da fila e quanto o cliente espera. */
 export function numerosDaFila(f: Fila, guildId: string): string {
@@ -34,7 +34,7 @@ function daLista(p: Pedido, lugar: number): string {
 	const pendente = naFila(p.situacao);
 	const tempo = pendente ? `espera há ${esperaDe(p)}` : `<t:${segundos(p.encerrado ?? p.mudou)}:R>, depois de ${esperaDe(p)}`;
 	const detalhes = [escrito(linhasDosItens(p).join(', '), 90), valorDe(p), p.canal && `<#${p.canal}>`, p.entregador && `com <@${p.entregador}>`, p.erro && `${icone('aviso')} ${escrito(p.erro, 80)}`];
-	return `${pendente && lugar ? `**${lugar}º** ` : ''}${s.emoji} **${idCurto(p.id)}**${p.teste ? ' (teste)' : ''} · ${quem(p)} · ${tempo}\n-# ${detalhes.filter(Boolean).join(' · ')}`;
+	return `${pendente && lugar ? `**${lugar}º** ` : ''}${s.emoji} **${idCurto(p)}**${p.teste ? ' (teste)' : ''} · ${quem(p)} · ${tempo}\n-# ${detalhes.filter(Boolean).join(' · ')}`;
 }
 
 /** As filas em que a pessoa entrega. */
@@ -79,7 +79,7 @@ export function painelPedido(member: GuildMember, p: Pedido, aviso?: string): Pa
 	const valor = valorDe(p);
 	return painel(
 		container([
-			texto([`## ${icone(p.fila.icone)} Pedido ${idCurto(p.id)}`, `-# ${emCodigo(p.id, 60)}${p.teste ? ` · ${icone('teste')} pedido de teste` : ''}`, ...(aviso ? [aviso] : [])].join('\n')),
+			texto([`## ${icone(p.fila.icone)} Pedido ${idCurto(p)}`, `-# ${emCodigo(p.id, 60)}${p.teste ? ` · ${icone('teste')} pedido de teste` : ''}`, ...(aviso ? [aviso] : [])].join('\n')),
 			separador(),
 			texto(
 				[
@@ -115,7 +115,7 @@ export function painelHistorico(p: Pedido, pagina: number): Painel {
 	const n = Math.min(Math.max(0, pagina), paginas - 1);
 	const linhas = historicoDe(p, n).itens.map((x) => `${icone(iconeDoHistorico(x.tipo))} <t:${segundos(x.em)}:f>${x.por ? ` · <@${x.por}>` : ''}\n-# ${x.tipo === 'notificacao' ? 'Notificou o cliente: ' : ''}${escrito(x.texto, 300)}`);
 	return painel(
-		container([texto(`## ${icone('calendario')} Histórico do ${idCurto(p.id)}`), separador(), texto(caber(linhas, 3600).join('\n') || 'Nada ainda.')]),
+		container([texto(`## ${icone('calendario')} Histórico do ${idCurto(p)}`), separador(), texto(caber(linhas, 3600).join('\n') || 'Nada ainda.')]),
 		linha(
 			botao(`${p.fila.equipe.historico}:${p.id}:${n - 1}`, 'Mais novos', { emoji: icone('voltar'), desativado: n === 0 }),
 			botao(`${p.fila.equipe.historico}:${p.id}:${n + 1}`, `Mais antigos (${n + 1} de ${paginas})`, { emoji: icone('seta_direita'), desativado: n >= paginas - 1 }),
@@ -132,7 +132,7 @@ export const painelDaEntrega = (p: Pedido): Painel =>
 		emojiVoltar: icone('voltar'),
 		cor: COR_DO_LOG.bom,
 		linhas: [
-			`O pedido **${idCurto(p.id)}** de ${quem(p)} fica como **Entregue**, com o seu nome, a data e a hora.`,
+			`O pedido **${idCurto(p)}** de ${quem(p)} fica como **Entregue**, com o seu nome, a data e a hora.`,
 			escrito(linhasDosItens(p).join(', '), 400),
 			`-# ${p.teste ? 'É um teste: nada vai para o site.' : 'O site também é avisado. Confirme só depois de entregar.'}`,
 		],

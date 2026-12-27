@@ -4,7 +4,8 @@ import type { idsDaEquipe, idsDoPainel } from './ids';
 /**
  * As filas de entrega manual. Cada compra aprovada no site abre um canal privado, com o cliente e os entregadores. O motor é
  * um só, o desta pasta, e cada fila é uma definição destas (nitro.ts, decoracoes.ts), com os próprios ajustes, banco,
- * categorias, canais, botões, registros e rotas do site: o que acontece numa nunca mexe na outra.
+ * categorias, canais, botões e registros: o que acontece numa nunca mexe na outra. As rotas do site são as mesmas, e cada
+ * aviso diz de que fila é.
  *
  * Uma fila nova é outro arquivo assim, posto em todas.ts, e a função dela em src/permissoes.ts e src/comandos.ts.
  */
@@ -13,6 +14,8 @@ export interface Item {
 	produto: string;
 	opcao: string | null;
 	quantidade: number;
+	/** O que o cliente escolheu, se ele escreveu na compra: "Aurora". */
+	decoracao?: string;
 }
 
 /** Os textos da mensagem do canal. `{cliente}`, `{pedido}` e `{produto}` viram os dados do pedido. */
@@ -27,7 +30,7 @@ export interface Textos {
 }
 
 export interface Fila {
-	/** O nome do módulo: os ajustes, a função, o banco (data/<id>.db), as rotas do site, os registros e as travas. Nunca muda. */
+	/** O nome do módulo: os ajustes, a função, o banco (data/<id>.db), os registros e as travas. Nunca muda. */
 	id: 'nitro' | 'decoracoes';
 	/** O nome nas Configurações, no console e no motivo das mudanças do Discord. */
 	nome: string;
@@ -57,6 +60,8 @@ export interface Fila {
 	 * seu: o mesmo pedido pode estar nas duas.
 	 */
 	assunto: string;
+	/** Quantas letras do número do pedido aparecem no nome do canal e nas listas. */
+	codigo: number;
 	textos: Textos;
 	/** O exemplo do formulário de "Notificar comprador". */
 	exemplo: string;
@@ -64,15 +69,17 @@ export interface Fila {
 	site: {
 		/** O começo dos eventos: "NITRO_ORDER" + "_PAID", "_UPDATED" e "_CANCELLED". */
 		evento: string;
-		/** O `tipo` dos itens que são desta fila. */
+		/** O nome dela lá: a `fila` de cada aviso e o `tipo` dos itens que são dela. */
 		tipo: string;
 		/** O motivo de recusa quando nenhum item é. */
 		recusa: string;
-		/** O começo do ID das mudanças que o bot conta. */
-		mudanca: string;
 	};
 	/** O tipo de produto, escrito antes do nome dele e em todos os registros; `jaDiz` acha o nome que já começa com ele (null = o nome do produto basta). */
 	produto: { tipo: string; jaDiz: RegExp } | null;
+	/** O que o cliente responde no canal antes da entrega, conforme o que comprou (null = nada). */
+	perguntas: ((itens: readonly Item[]) => string[]) | null;
+	/** Dias de garantia, contados da entrega (null = a mensagem não fala disso). */
+	garantia: number | null;
 	/** O pedido de teste. */
 	teste: { item: Item; total: number };
 	/** Ligada pela primeira vez sem entregadores, começa com os desta fila. */

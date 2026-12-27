@@ -169,7 +169,7 @@ conferir('fila de Nitro: painel', async () => {
 	await calma();
 	x = await cl(g, 'botao', 'ntr:fila:fila:0', entregador, { efemera: true });
 	checarPainel('Fila, página 1', x.ultimo, EMOJI);
-	const curto = (id: string) => mod('filas/pedidos').idCurto(id);
+	const curto = (id: string) => mod('filas/pedidos').idCurto({ fila: NITRO, id });
 	const naOrdem = (t: string, lista: string[]) => lista.map((id) => t.indexOf(`**${curto(id)}**`)).every((n, k, l) => n > 0 && (!k || l[k - 1] < n));
 	ok(naOrdem(x.texto, ids.slice(0, 8)) && !x.texto.includes(`**${curto(ids[8])}**`) && x.texto.includes(`**1º** 🟡 **${curto(ids[0])}**`), 'do que espera há mais tempo para o mais novo, com o lugar na fila', x.texto.slice(0, 1200));
 	ok(/Aguardando entrega: \*\*7\*\*/.test(x.texto) && /Em andamento: \*\*2\*\*/.test(x.texto) && /Com problema: \*\*1\*\*/.test(x.texto) && /Entregues: \*\*1\*\*/.test(x.texto) && /Cancelados: \*\*1\*\*/.test(x.texto) && /O pedido mais antigo espera há 10 horas/.test(x.texto), 'os números de cada situação e o mais antigo', x.texto.slice(0, 500));

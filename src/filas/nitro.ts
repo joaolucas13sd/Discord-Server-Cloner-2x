@@ -20,6 +20,7 @@ export const NITRO: Fila = {
 	// O relógio, como na referência
 	esperando: '🕕',
 	assunto: 'Pedido',
+	codigo: 20,
 	textos: {
 		topo: '{cliente} Aguarde a entrega, ela será realizada neste mesmo canal.',
 		titulo: '📦 Pagamento confirmado',
@@ -27,8 +28,10 @@ export const NITRO: Fila = {
 		fim: '{cliente} Seu pedido foi entregue. Obrigado por comprar na Rei Dos Nitros!',
 	},
 	exemplo: 'Ex.: Seu Nitro está pronto. Me avise quando puder receber.',
-	site: { evento: 'NITRO_ORDER', tipo: 'discord_nitro', recusa: 'nao_e_nitro', mudanca: 'ntb' },
+	site: { evento: 'NITRO_ORDER', tipo: 'discord_nitro', recusa: 'nao_e_nitro' },
 	produto: null,
+	perguntas: null,
+	garantia: null,
 	teste: { item: { produto: 'DISCORD NITRO', opcao: '1 MÊS', quantidade: 1 }, total: 899 },
 	entregadoresDe: null,
 };
