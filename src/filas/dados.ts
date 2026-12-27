@@ -1,5 +1,5 @@
 import { lerModulo, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
-import type { Fila, Textos } from './fila';
+import type { Fila, Perguntas, Textos } from './fila';
 import { FILAS } from './todas';
 
 /** Os ajustes de cada fila, cada uma no módulo dela. Os pedidos ficam no banco (src/filas/pedidos.ts). */
@@ -21,8 +21,9 @@ export type Depois = keyof typeof DEPOIS;
 export const ehDepois = (v: string): v is Depois => Object.hasOwn(DEPOIS, v);
 
 export const MAX_TEXTO: Record<keyof Textos, number> = { topo: 300, titulo: 100, entrega: 600, fim: 600 };
+export const MAX_PERGUNTA: Record<keyof Perguntas, number> = { titulo: 80, escolha: 300, outras: 600 };
 
-export const LIMITES = { espera: [0, 10_080], apagarDepois: [0, 365], entregadores: 10 } as const;
+export const LIMITES = { espera: [0, 10_080], apagarDepois: [0, 365], entregadores: 10, perguntas: 10 } as const;
 
 export interface ConfigDaFila {
 	ativo: boolean;
@@ -44,12 +45,16 @@ export interface ConfigDaFila {
 	apagarDepois: number;
 	/** Os textos que a equipe trocou. */
 	textos: Partial<Textos>;
+	/** As perguntas que ela trocou, nas filas que perguntam (vazia = não pergunto). */
+	perguntas?: Partial<Perguntas>;
 	/** Cor da barra do cartão enquanto o pedido espera (null = sem cor). */
 	cor: number | null;
 }
 const padrao = (): ConfigDaFila => ({ ativo: false, desde: null, entregadores: [], marcar: false, assumirAoEscrever: true, categoriaId: null, arquivoId: null, depois: 'arquivar', espera: 0, apagarDepois: 0, textos: {}, cor: null });
 export const lerConfig = (f: Fila, guildId: string) => lerModulo(guildId, f.id, padrao);
 export const mudarConfig = (f: Fila, guildId: string, mudar: (c: ConfigDaFila) => void) => mudarModulo(guildId, f.id, padrao, mudar);
+/** As perguntas que valem agora: as de fábrica, com o que a equipe trocou (null = esta fila não pergunta nada). */
+export const perguntasDaFila = (f: Fila, guildId: string): Perguntas | null => f.perguntas && { ...f.perguntas.textos, ...lerConfig(f, guildId).perguntas };
 /** Os servidores com esta fila ligada. */
 export const servidoresLigados = (f: Fila) => servidoresComModulo(f.id).filter((id) => lerConfig(f, id).ativo);
 

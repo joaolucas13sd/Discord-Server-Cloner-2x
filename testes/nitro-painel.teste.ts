@@ -145,7 +145,9 @@ conferir('fila de Nitro: painel', async () => {
 	const m0 = cartoes(canalDe(g, p0))[0];
 	ok(textos(m0.p).startsWith(`Oi <@${cliente.id}>! #${p0} · 1x DISCORD NITRO - 1 MÊS @everyone`) && /### Compra aprovada/.test(textos(m0.p)) && textos(m0.p).endsWith('-# Já vamos.\n-# Obrigado!') && m0.p.components[1].toJSON().accent_color === 0x8b5cf6, 'os canais abertos mostram os textos novos', textos(m0.p));
 	igual([m0.p.allowedMentions, canalDe(g, p0).mensagens.length], [{ parse: [] }, mensagens], 'editando a mesma mensagem, sem marcar ninguém');
-	ok(!!botaoDe((await abrir(gerente)).ultimo, 'nitro:padrao'), 'aparece o botão de voltar ao padrão');
+	const comTextos = (await abrir(gerente)).ultimo;
+	ok(!!botaoDe(comTextos, 'nitro:padrao'), 'aparece o botão de voltar ao padrão');
+	igual(idsDe({ components: [comTextos.components.at(-1)] }), ['nitro:ajustes', 'nitro:textos', 'nitro:padrao', 'log:ver:nitro', 'painel:inicio'], 'na mesma linha dos outros: esta fila não faz perguntas ao cliente');
 	x = await cl(g, 'botao', 'nitro:padrao', gerente, { efemera: true });
 	await relogio();
 	ok(textos(m0.p).includes(NITRO.textos.topo.replace('{cliente}', `<@${cliente.id}>`)) && !botaoDe(x.ultimo, 'nitro:padrao') && lerConfig(NITRO, g.id).cor === null && m0.p.components[1].toJSON().accent_color === undefined, 'que volta tudo, e a linha do lado some');

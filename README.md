@@ -246,8 +246,9 @@ O bot acha as categorias pelo nome ou cria. Uma categoria de uma fila não serve
 - **As duas juntas:** **/painel → Filas de entrega** mostra os números de cada uma, separados, e abre qualquer lista. Cada pessoa só vê as filas em que entrega.
 - **Entregadores das decorações:** ao ligar pela primeira vez, a fila começa com os do Nitro, se você ainda não escolheu outros. Depois disso, cada uma tem os seus.
 - **Qual decoração:** o cliente compra uma faixa de preço, e não uma decoração certa. A mensagem do canal pede a print da escolhida na loja do Discord e pergunta se é presente, mostra a faixa para a equipe conferir e avisa que ninguém pede a senha. Se o site já mandar o nome da decoração, a print não é pedida.
+- **Perguntas** (só nas decorações): muda o título, a pergunta da decoração e as outras, uma por linha (até 10). `{faixa}` e `{quantidade}` dizem o que o cliente comprou, e os dados de **Textos e cor** também valem. Um campo vazio não aparece. O aviso da senha e da garantia fica sempre embaixo, e o bot recusa uma pergunta que peça senha ou código de acesso.
 - **Garantia:** a mensagem das decorações diz que são 7 dias e, depois da entrega, até quando vale.
-- **Textos e cor:** o que a mensagem do canal diz, com `{cliente}`, `{pedido}` e `{produto}`.
+- **Textos e cor:** o que a mensagem do canal diz, com `{cliente}`, `{pedido}` e `{produto}`. Ao salvar os textos ou as perguntas, os canais abertos mudam em instantes, e **Voltar ao padrão** desfaz tudo.
 - **Pedido de teste:** cria um canal com você no lugar do cliente, sem avisar o site.
 - **Sem repetir e sem perder:** um pedido nunca abre dois canais, nem depois de um reinício. Se alguém apagar o canal ou a mensagem, o bot faz de novo com os mesmos dados (até 3 vezes; depois, pelo botão **Criar o canal de novo**).
 

@@ -1,19 +1,10 @@
-import { listaCurta } from '../util/texto';
-import { emCodigo } from '../util/ui';
-import type { Fila, Item } from './fila';
+import type { Fila } from './fila';
 import { idsDaEquipe, idsDoPainel } from './ids';
 import { NITRO } from './nitro';
 
 /** Quem não disse qual quer comprou uma faixa de preço: a equipe precisa da print, e confere se ela cabe na faixa. */
-function qualDecoracao(itens: readonly Item[]): string[] {
-	const semNome = itens.filter((x) => !x.decoracao);
-	if (!semNome.length) return [];
-	const quantas = semNome.reduce((n, x) => n + x.quantidade, 0);
-	const faixas = [...new Set(semNome.flatMap((x) => x.opcao ?? []))].map((x) => emCodigo(x, 40));
-	const pedido = quantas > 1 ? `Mande a print das **${quantas} decorações** que você escolheu na loja do Discord.` : 'Mande a **print da decoração** que você escolheu na loja do Discord.';
-	const comprou = faixas.length > 1 ? ' As faixas que você comprou são' : ' A faixa que você comprou é';
-	return [`${pedido}${faixas.length ? `${comprou} ${listaCurta(faixas, 3)}.` : ''}`];
-}
+const QUAL = 'Mande a **print da decoração** que você escolheu na loja do Discord.';
+const DA_FAIXA = ' A faixa que você comprou é {faixa}.';
 
 /** A fila de entregas das Decorações de Perfil. */
 export const DECORACOES: Fila = {
@@ -43,7 +34,12 @@ export const DECORACOES: Fila = {
 	exemplo: 'Ex.: Sua decoração está pronta. Me avise quando puder receber.',
 	site: { evento: 'PROFILE_DECORATION_ORDER', tipo: 'profile_decoration', recusa: 'nao_e_decoracao' },
 	produto: { tipo: 'DECORAÇÃO DE PERFIL', jaDiz: /^decora(?:ção|cao|ções|coes) de perfil(?![\p{L}\p{N}])[\s:|·•–—-]*/iu },
-	perguntas: (itens) => [...qualDecoracao(itens), 'É para você ou é **presente** para outra pessoa?'],
+	perguntas: {
+		textos: { titulo: '💬 Responda aqui no canal', escolha: `${QUAL}${DA_FAIXA}`, outras: 'É para você ou é **presente** para outra pessoa?' },
+		rotulo: 'Qual é a decoração',
+		escolha: (quantas, faixas) =>
+			`${quantas > 1 ? 'Mande a print das **{quantidade} decorações** que você escolheu na loja do Discord.' : QUAL}${faixas > 1 ? ' As faixas que você comprou são {faixa}.' : faixas ? DA_FAIXA : ''}`,
+	},
 	garantia: 7,
 	teste: { item: { produto: 'Decorações de Perfil', opcao: 'EXEMPLO', quantidade: 1 }, total: 1990 },
 	entregadoresDe: NITRO,

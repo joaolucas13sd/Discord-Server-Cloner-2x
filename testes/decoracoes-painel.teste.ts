@@ -1,5 +1,5 @@
 /* A fila das Decorações de Perfil para a equipe: o painel, os entregadores que vêm do Nitro, o /decoracoes e a tela que mostra as duas filas. */
-import { OUTRO, SRC, banco, botaoDe, campoDoModal, cargo, checarModal, checarPainel, comoJson, conferir, efemera, idsDe, igual, membro, menusDe, novoId, ok, textos } from './apoio/discord';
+import { OUTRO, SRC, banco, botaoDe, campoDoModal, camposDoModal, cargo, checarModal, checarPainel, comoJson, conferir, efemera, idsDe, igual, membro, menusDe, novoId, ok, textos } from './apoio/discord';
 import * as D from './apoio/decoracoes';
 import { calma, lojaCom, mod, pode } from './apoio/filas';
 import * as N from './apoio/nitro';
@@ -43,7 +43,7 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	x = await toque('painel:ir:decoracoes', gerente);
 	ok(/FILA DE ENTREGAS DAS DECORAÇÕES DE PERFIL/.test(x.texto), 'quem tem a função abre pelo /painel');
 	for (const [nome, quem] of Object.entries({ entregador, cliente, estranho }))
-		for (const id of ['inicio', 'ligar', 'ajustes', 'textos', 'padrao', 'testar', 'atualizar']) {
+		for (const id of ['inicio', 'ligar', 'ajustes', 'textos', 'perguntas', 'padrao', 'testar', 'atualizar']) {
 			const y = await toque(`decoracoes:${id}`, quem);
 			ok(!y.modal && /permissão/i.test(y.texto) && !/FILA DE ENTREGAS/.test(y.texto), `${nome} não usa decoracoes:${id}`, y.texto.slice(0, 200));
 		}
@@ -121,6 +121,92 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	x = await toque('decoracoes:padrao', gerente);
 	await D.relogio();
 	ok(textos(D.cartoes(D.canalDe(g, p0))[0].p).includes('### 🎨 PAGAMENTO CONFIRMADO'), 'e volta ao padrão dela');
+
+	// ---------- As perguntas ao cliente ----------
+	{
+		const FABRICA = DECORACOES.perguntas!.textos;
+		const SENHA = '-# Nunca pedimos a sua senha. A garantia é de 7 dias, contados da entrega.';
+		const cartao = () => textos(D.cartoes(D.canalDe(g, p0))[0].p);
+		const guardadas = () => lerConfig(DECORACOES, g.id).perguntas;
+		const salvar = (campos: any, quem: any = gerente) => cl(g, 'modal', 'decoracoes:perguntas', quem, { efemera: true, campos: { ...FABRICA, ...campos } });
+		const formulario = async () => {
+			const { modal } = await toque('decoracoes:perguntas', gerente);
+			return { modal, campos: Object.fromEntries(camposDoModal(modal).map((c: string) => [c, campoDoModal(modal, c)])) };
+		};
+		const doNitro = structuredClone(lerConfig(NITRO, g.id));
+
+		x = await toque('decoracoes:inicio', gerente);
+		t = tela('Perguntas de fábrica', x);
+		igual([t.includes('**Perguntas ao cliente** · 2'), botaoDe(x.ultimo, 'decoracoes:perguntas')?.label, !!botaoDe(x.ultimo, 'decoracoes:padrao')], [true, 'Perguntas', false], 'o painel diz quantas são e tem o botão delas');
+		let f = await formulario();
+		checarModal('Perguntas ao cliente', f.modal);
+		igual([f.campos, semANitro(comoJson(f.modal))], [FABRICA, true], 'o formulário abre com as de fábrica');
+		x = await salvar({});
+		igual([/Salvei/.test(x.texto), guardadas(), !!botaoDe(x.ultimo, 'decoracoes:padrao')], [true, {}, false], 'salvar sem mudar nada continua acompanhando as de fábrica');
+
+		// As que a equipe escreve
+		x = await salvar({ titulo: '### Conta pra gente', escolha: '1. Qual você quer?\n(a faixa é {faixa})', outras: '- É presente?\n\n  2) Qual é o seu   usuário?  \n• **Pode ser hoje?**\n**Nome** da conta?' });
+		t = tela('Perguntas da equipe', x);
+		igual(guardadas(), { titulo: 'Conta pra gente', escolha: 'Qual você quer? (a faixa é {faixa})', outras: 'É presente?\nQual é o seu usuário?\n**Pode ser hoje?**\n**Nome** da conta?' }, 'guarda uma por linha, sem os números, os traços e as linhas vazias');
+		ok(/Salvei\. 1 canal aberto muda em instantes/.test(t) && t.includes('**Perguntas ao cliente** · 5') && !!botaoDe(x.ultimo, 'decoracoes:padrao'), 'diz que os canais abertos mudam, e aparece o botão de voltar', t);
+		await D.relogio();
+		ok(cartao().includes(['### Conta pra gente', `1. Qual você quer? (a faixa é \`${D.FAIXA}\`)`, '2. É presente?', '3. Qual é o seu usuário?', '4. **Pode ser hoje?**', '5. **Nome** da conta?', SENHA].join('\n')), 'o canal aberto mostra as novas, com os números e o aviso da senha', cartao());
+		ok((await registros()).some((r) => r.includes('**O que mudou:** perguntas ao cliente') && r.includes(`<@${gerente.id}>`)), 'e o registro diz quem mudou');
+		igual((await formulario()).campos, guardadas(), 'o formulário abre com as que estão valendo');
+		x = await salvar({ ...guardadas(), escolha: FABRICA.escolha });
+		igual(Object.keys(guardadas()), ['titulo', 'outras'], 'uma pergunta igual à de fábrica volta a acompanhar a de fábrica');
+
+		// O que não pode
+		const antes = guardadas();
+		const onze = Array.from({ length: 11 }, (_, k) => `Pergunta ${k}?`);
+		for (const [nome, campos, motivo] of [
+			['a senha', { outras: 'É presente?\nQual é a sua SENHA?' }, /nunca pede senha nem código de acesso/],
+			['a senha, no título', { titulo: 'Mande o e-mail e a senha' }, /nunca pede senha/],
+			['um código de verificação', { escolha: 'Mande o código de verificação do Discord' }, /nunca pede senha/],
+			['os códigos de backup', { outras: 'Quais são os codigos de backup?' }, /nunca pede senha/],
+			['os códigos reserva', { outras: 'Quais são os códigos reserva?' }, /nunca pede senha/],
+			['o código que chega no e-mail', { outras: 'Mande o código de 6 dígitos' }, /nunca pede senha/],
+			['o 2FA', { outras: 'Me passa o 2fa' }, /nunca pede senha/],
+			['o token', { outras: 'Cole o token aqui' }, /nunca pede senha/],
+			['onze perguntas', { outras: onze.join('\n') }, /no máximo 10 perguntas/],
+		] as const) {
+			x = await salvar(campos);
+			ok(/Não salvei/.test(x.texto) && motivo.test(x.texto), `recusa ${nome}`, x.texto.slice(0, 300));
+			igual(guardadas(), antes, `e nada muda (${nome})`);
+		}
+		for (const campos of [{ outras: 'Qual é o código do presente?' }, { outras: 'Qual é o e-mail da conta?' }, { outras: onze.slice(1).join('\n') }]) {
+			x = await salvar(campos);
+			ok(/Salvei/.test(x.texto), `aceita "${campos.outras.split('\n')[0]}"`, x.texto.slice(0, 300));
+		}
+
+		// Vazio = não pergunta
+		x = await salvar({ outras: '' });
+		ok(/Salvei\. 1 canal aberto muda/.test(x.texto) && x.texto.includes('**Perguntas ao cliente** · 1'), 'só com a da decoração, conta uma', x.texto.slice(0, 300));
+		x = await salvar({ titulo: 'Oi', escolha: '  ', outras: '\n \n- \n' });
+		t = tela('Sem perguntas', x);
+		ok(/Salvei\. Os canais não perguntam mais nada ao cliente\. 1 canal aberto muda/.test(t) && t.includes('**Perguntas ao cliente** · nenhuma'), 'sem nenhuma pergunta, o painel conta', t);
+		await D.relogio();
+		ok(!/### Oi|💬/.test(cartao()) && cartao().includes(`\n${SENHA}\n### 🎨 Entrega manual`), 'e o canal só mostra o aviso da senha e da garantia', cartao());
+		f = await formulario();
+		igual([f.campos.escolha, f.campos.outras, comoJson(f.modal).includes(`"placeholder":"${FABRICA.outras}"`)], [undefined, undefined, true], 'o formulário abre vazio, com a de fábrica como exemplo');
+
+		// De volta
+		x = await toque('decoracoes:padrao', gerente);
+		await D.relogio();
+		ok(/Os textos, as perguntas e a cor voltaram ao padrão/.test(x.texto) && x.texto.includes('**Perguntas ao cliente** · 2') && !botaoDe(x.ultimo, 'decoracoes:padrao') && cartao().includes('### 💬 Responda aqui no canal\n1. Mande a **print da decoração**'), '"Voltar ao padrão" traz as de fábrica', x.texto);
+		ok((await registros()).some((r) => r.includes('textos, perguntas e cor de volta ao padrão')), 'e fica registrado');
+
+		// Quem não cuida da fila, e a fila de Nitro, que não pergunta nada
+		for (const [nome, quem] of Object.entries({ entregador, cliente, estranho })) {
+			x = await salvar({ outras: 'Minha?' }, quem);
+			ok(/permissão/i.test(x.texto) && !guardadas()?.outras, `${nome} não muda as perguntas`, x.texto.slice(0, 200));
+		}
+		for (const tipo of ['botao', 'modal']) {
+			x = await cl(g, tipo, 'nitro:perguntas', gerente, { efemera: true, campos: { ...FABRICA, outras: 'Minha?' } });
+			ok(!x.modal && /FILA DE ENTREGAS DO NITRO/.test(x.texto) && !/Salvei|Perguntas/.test(x.texto) && !botaoDe(x.ultimo, 'nitro:perguntas'), `a fila de Nitro não tem perguntas (${tipo})`, x.texto.slice(0, 300));
+		}
+		igual(lerConfig(NITRO, g.id), doNitro, 'e nada dela mudou');
+	}
 
 	// ---------- Pedido de teste ----------
 	{
@@ -240,7 +326,7 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	checarPainel('Filas de entrega (sem os bancos)', x.ultimo, EMOJI);
 	igual([menusDe(x.ultimo).length, idsDe(x.ultimo)], [0, ['filas:inicio', 'painel:inicio']], 'com as duas paradas, a tela ainda abre');
 	igual([bancoDa(NITRO).abrir(), bancoDa(DECORACOES).abrir()], [true, true], 'os bancos voltam');
-	igual(vistas.length, 8, 'as telas desta fila foram conferidas');
+	igual(vistas.length, 11, 'as telas desta fila foram conferidas');
 
 	// ---------- O número curto ----------
 	igual([curto('ord_b25b4a1b0000400080000000000000a1'), mod('filas/pedidos').idCurto({ fila: DECORACOES, id: 'AM_b25b4a1b-0000-4000-8000-000000000001' }), mod('filas/pedidos').idCurto({ fila: NITRO, id: 'ord_b25b4a1b0000400080000000000000a1' })], ['ord-b25b4a1b', 'AM-b25b4a1b', 'ord-b25b4a1b000040008000'], 'o número curto das decorações tem 8 letras, e o do Nitro continua como era');

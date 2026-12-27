@@ -68,16 +68,19 @@ export function checarPainel(nome: string, p: any, op: { emojiDoUsuario?: boolea
 	lembrarMenus(p);
 	let total = 0;
 	let textoTotal = 0;
+	let maiorLinha = 0;
 	const ids: string[] = [];
 	const partes = p.components.map((x: any) => (x.toJSON ? x.toJSON() : x));
 	for (const c of partes)
 		percorrer(c, (n) => {
 			total++;
 			if (n.type === 10) textoTotal += n.content.length;
+			if (n.type === 1) maiorLinha = Math.max(maiorLinha, n.components.length);
 			if (n.custom_id) ids.push(n.custom_id);
 		});
 	ok(!partes.some((c: any) => c.accent_color === 0xffffff), `${nome}: tem uma linha branca do lado`);
 	ok(total <= 40, `${nome}: ${total} componentes (máx. 40)`);
+	ok(maiorLinha <= 5, `${nome}: ${maiorLinha} botões numa linha (máx. 5)`);
 	ok(textoTotal <= 4000, `${nome}: ${textoTotal} caracteres (máx. 4000)`);
 	ok(new Set(ids).size === ids.length, `${nome}: customIds repetidos ${ids}`);
 	ok(ids.every((id) => id.length <= 100), `${nome}: customId longo`);

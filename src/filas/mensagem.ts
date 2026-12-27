@@ -1,9 +1,9 @@
 import { ButtonStyle, MessageFlags, type Guild, type MessageCreateOptions } from 'discord.js';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
-import { caber, segundos } from '../util/texto';
-import { botao, container, emCodigo, linha, separador, texto, trecho } from '../util/ui';
-import { DIA, lerConfig } from './dados';
+import { caber, listaCurta, segundos } from '../util/texto';
+import { botao, container, emCodigo, encurtar, linha, separador, texto, trecho } from '../util/ui';
+import { DIA, lerConfig, perguntasDaFila } from './dados';
 import { cargosDosEntregadores } from './equipe';
 import type { Fila, Textos } from './fila';
 import { SITUACOES, idCurto, linhasDosItens, naFila, valorDe, type Pedido, type Situacao } from './pedidos';
@@ -12,14 +12,15 @@ import { SITUACOES, idCurto, linhasDosItens, naFila, valorDe, type Pedido, type 
 
 const COR: Partial<Record<Situacao, number>> = { problema: COR_DO_LOG.atencao, entregue: COR_DO_LOG.bom, cancelado: COR_DO_LOG.ruim };
 const MAX_ITENS = 10;
+/** O Discord aceita 4.000 letras por mensagem: a lista dos itens fica com o que sobrar, até a metade. */
+const MAX_LETRAS = 3900, MAX_LISTA = 2000;
 
 export const quemComprou = (p: Pick<Pedido, 'pessoa' | 'cliente'>) => (p.pessoa ? `<@${p.pessoa}>` : `**${trecho(p.cliente ?? 'O cliente', 80)}**`);
 
-/** Um texto da equipe com os dados do pedido no lugar de {cliente}, {pedido} e {produto}. */
-const preencher = (qual: keyof Textos, p: Pedido) => {
-	const dados: Record<string, string> = { cliente: quemComprou(p), pedido: `#${p.id}`, produto: escrito(linhasDosItens(p).join(', '), 200) };
-	return (lerConfig(p.fila, p.guild).textos[qual] ?? p.fila.textos[qual]).replace(/\{(cliente|pedido|produto)\}/g, (_, k: string) => dados[k]);
-};
+/** Os dados do pedido que entram nos textos da equipe, no lugar de {cliente}, {pedido} e {produto}. */
+const dadosDo = (p: Pedido) => ({ cliente: quemComprou(p), pedido: `#${p.id}`, produto: escrito(linhasDosItens(p).join(', '), 200) });
+const trocar = (t: string, dados: Record<string, string>) => t.replace(new RegExp(`\\{(${Object.keys(dados).join('|')})\\}`, 'g'), (_, k: string) => dados[k]);
+const preencher = (qual: keyof Textos, p: Pedido) => trocar(lerConfig(p.fila, p.guild).textos[qual] ?? p.fila.textos[qual], dadosDo(p));
 
 /** O texto solto em cima do cartão. Quando o cliente ainda não vê o canal, conta para a equipe por quê. */
 function topo(p: Pedido): string {
@@ -30,14 +31,23 @@ function topo(p: Pedido): string {
 	return `${icone('aviso')} ${quemComprou(p)} ${falta}, eu libero este canal e aviso aqui.`;
 }
 
-/** O que a equipe precisa que o cliente responda no canal, enquanto o pedido espera (null = nada). */
-function perguntas({ fila, itens, situacao }: Pedido): string | null {
-	const quais = naFila(situacao) ? (fila.perguntas?.(itens) ?? []) : [];
-	if (!quais.length) return null;
+/** O que a equipe precisa que o cliente responda no canal, enquanto o pedido espera (null = esta fila não pergunta nada). */
+function perguntas(p: Pedido): string | null {
+	const { perguntas: padrao, garantia } = p.fila;
+	const textos = perguntasDaFila(p.fila, p.guild);
+	if (!padrao || !textos || !naFila(p.situacao)) return null;
+	const semNome = p.itens.filter((x) => !x.decoracao);
+	const itens = semNome.length ? semNome : p.itens;
+	const quantas = itens.reduce((n, x) => n + x.quantidade, 0);
+	const faixas = new Set(itens.flatMap((x) => x.opcao ?? []));
+	const faixa = listaCurta([...(faixas.size ? faixas : new Set(itens.map((x) => x.produto)))].map((x) => emCodigo(x, 40)), 3);
+	const dados = { ...dadosDo(p), faixa, quantidade: String(quantas) };
+	const escolha = textos.escolha === padrao.textos.escolha ? padrao.escolha(quantas, faixas.size) : textos.escolha;
+	const quais = caber([...(semNome.length ? [escolha] : []), ...textos.outras.split('\n')].filter(Boolean).map((q) => encurtar(trocar(q, dados), 500)), 1200);
 	return [
-		'### 💬 Responda aqui no canal',
+		...(quais.length && textos.titulo ? [`### ${encurtar(trocar(textos.titulo, dados), 200)}`] : []),
 		...(quais.length > 1 ? quais.map((q, k) => `${k + 1}. ${q}`) : quais),
-		`-# Nunca pedimos a sua senha.${fila.garantia ? ` A garantia é de ${fila.garantia} dias, contados da entrega.` : ''}`,
+		`-# Nunca pedimos a sua senha.${garantia ? ` A garantia é de ${garantia} dias, contados da entrega.` : ''}`,
 	].join('\n');
 }
 
@@ -55,26 +65,25 @@ function fim(p: Pedido): string {
 
 /** A mensagem principal do canal, como na referência: o texto solto, o cartão e os botões embaixo dele. */
 export function cartaoDoPedido(p: Pedido) {
-	const itens = linhasDosItens(p);
-	const detalhes = caber(itens.slice(0, MAX_ITENS).map((x) => emCodigo(x, 240)), 2000);
-	if (itens.length > detalhes.length) detalhes.push(`-# e mais ${itens.length - detalhes.length}`);
+	const emCima = topo(p);
+	const titulo = `### ${preencher('titulo', p)}\n-# Pedido:\n-# **#${p.id.replace(/_/g, '\\_')}**`;
 	const valor = valorDe(p);
 	const s = SITUACOES[p.situacao];
+	const resumo = ['', ...(valor ? [`**Total:** ${emCodigo(valor, 40)}`] : []), `**Status:** ${s.emoji} ${emCodigo(s.cliente, 100)}`];
 	const responder = perguntas(p);
+	const embaixo = [
+		...(responder ? [responder] : []),
+		fim(p),
+		...(p.teste ? [`-# ${icone('teste')} Pedido de teste: não veio do site, não conta nos números e nada disso vai para lá.`] : []),
+	];
+	const itens = linhasDosItens(p);
+	const sobram = MAX_LETRAS - [emCima, titulo, ...resumo, ...embaixo].join('\n').length;
+	const detalhes = caber(itens.slice(0, MAX_ITENS).map((x) => emCodigo(x, 240)), Math.min(MAX_LISTA, sobram));
+	if (itens.length > detalhes.length) detalhes.push(`-# e mais ${itens.length - detalhes.length}`);
 	return {
 		components: [
-			texto(topo(p)),
-			container(
-				[
-					texto(`### ${preencher('titulo', p)}\n-# Pedido:\n-# **#${p.id.replace(/_/g, '\\_')}**`),
-					separador(),
-					texto([`**Detalhes:**`, ...detalhes, '', ...(valor ? [`**Total:** ${emCodigo(valor, 40)}`] : []), `**Status:** ${s.emoji} ${emCodigo(s.cliente, 100)}`].join('\n')),
-					...(responder ? [texto(responder)] : []),
-					texto(fim(p)),
-					...(p.teste ? [texto(`-# ${icone('teste')} Pedido de teste: não veio do site, não conta nos números e nada disso vai para lá.`)] : []),
-				],
-				COR[p.situacao] ?? lerConfig(p.fila, p.guild).cor,
-			),
+			texto(emCima),
+			container([texto(titulo), separador(), texto(['**Detalhes:**', ...detalhes, ...resumo].join('\n')), ...embaixo.map((t) => texto(t))], COR[p.situacao] ?? lerConfig(p.fila, p.guild).cor),
 			linha(
 				...(naFila(p.situacao) ? [botao(`${p.fila.equipe.entregue}:${p.id}`, 'Já foi Entregue', { estilo: ButtonStyle.Success, emoji: icone('reestoque') })] : []),
 				botao(`${p.fila.equipe.notificar}:${p.id}`, 'Notificar comprador', { estilo: ButtonStyle.Primary }),

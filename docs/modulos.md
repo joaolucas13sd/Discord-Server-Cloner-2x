@@ -150,7 +150,7 @@ Uma fila de avisos do site (compras de streaming, presentes, pedidos das filas d
 
 `src/filas/` é um motor só para todas as filas (Discord Nitro e Decorações de Perfil): cada função recebe a fila, e o banco, as travas, o relógio e os registros saem do `id` dela. As rotas do site são as mesmas para todas (`nitro/...`), e o campo `fila` diz de qual é: a primeira de `todas.ts` é a de sempre, que vai sem ele. Uma fila nova é:
 
-1. Uma definição como `src/filas/decoracoes.ts` (nomes, categorias, textos, começos dos botões, o que perguntar ao cliente no canal, os dias de garantia e o contrato com o site), posta no fim de `src/filas/todas.ts`.
+1. Uma definição como `src/filas/decoracoes.ts` (nomes, categorias, textos, começos dos botões, as perguntas ao cliente no canal, que a equipe muda no painel, os dias de garantia e o contrato com o site), posta no fim de `src/filas/todas.ts`.
 2. A função dela em `src/permissoes.ts`, com o ícone em `src/painel/dependencias.ts`.
 3. O destino em `src/painel/painel.ts` e `src/painel/comando.ts`, e os botões e o comando nas listas de `src/comandos.ts`.
 4. O nome do módulo nas listas de `src/historico/importar.ts` e `src/olho/`.

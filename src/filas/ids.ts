@@ -14,7 +14,8 @@ export const idsDoPainel = (p: string) => ({
 	depois: `${p}:depois`,
 	ajustes: `${p}:ajustes`,
 	textos: `${p}:textos`,
-	/** Volta os textos e a cor ao que eram. */
+	perguntas: `${p}:perguntas`,
+	/** Volta os textos, as perguntas e a cor ao que eram. */
 	padrao: `${p}:padrao`,
 	testar: `${p}:testar`,
 });

@@ -151,8 +151,38 @@ conferir('fila das Decorações de Perfil', async () => {
 		const doRegistro = (await registros()).find((x) => x.includes('golpe.exemplo'))!;
 		ok(semLink(doRegistro) && !doRegistro.includes(' **oi**'), 'nem nos registros', doRegistro);
 
+		igual(DECORACOES.perguntas!.escolha(1, 1), DECORACOES.perguntas!.textos.escolha, 'o formulário mostra a pergunta de quem compra uma só');
+
+		// As perguntas que a equipe trocou no painel
+		const trocar = (novas: any) => mudarConfig(DECORACOES, g.id, (x: any) => void (x.perguntas = novas));
+		/** O bloco inteiro, com o título, se houver. */
+		const bloco = (p: any) => p.components[1].toJSON().components.map((x: any) => x.content).find((t?: string) => t?.includes('Nunca pedimos'))?.split('\n') ?? null;
+		const TITULO = '### 💬 Responda aqui no canal', aurora = item({ decoracao: 'Aurora' }), ESCOLHA = 'Qual você quer? São {quantidade}, da faixa {faixa}.';
+		const trocadas: [string, any, any[], (id: string) => string[]][] = [
+			['a da decoração, com a faixa e a quantidade', { escolha: ESCOLHA }, [item()], () => [TITULO, `1. Qual você quer? São 1, da faixa \`${FAIXA}\`.`, `2. ${PRESENTE}`, SENHA]],
+			['três, de duas faixas', { escolha: ESCOLHA }, [item({ quantidade: 2 }), item({ opcao: 'Decorações de R$28,99' }), item({ ...aurora, opcao: 'OUTRA' })], () => [TITULO, `1. Qual você quer? São 3, da faixa \`${FAIXA}\`, \`Decorações de R$28,99\`.`, `2. ${PRESENTE}`, SENHA]],
+			['sem a faixa, o nome do produto', { escolha: ESCOLHA }, [item({ opcao: null }), item({ opcao: null })], () => [TITULO, '1. Qual você quer? São 2, da faixa `Decorações de Perfil`.', `2. ${PRESENTE}`, SENHA]],
+			['a decoração escrita na compra', { escolha: ESCOLHA }, [aurora], () => [TITULO, PRESENTE, SENHA]],
+			['três outras perguntas', { titulo: 'Oi, {cliente}!', outras: 'É presente?\nPara {quantidade}x {faixa}, qual conta?\nPode ser hoje?' }, [aurora], () => [`### Oi, <@${outroCliente.id}>!`, '1. É presente?', `2. Para 1x \`${FAIXA}\`, qual conta?`, '3. Pode ser hoje?', SENHA]],
+			['só as outras', { escolha: '' }, [item()], () => [TITULO, PRESENTE, SENHA]],
+			['só a da decoração', { escolha: 'Qual você quer?', outras: '' }, [item()], () => [TITULO, 'Qual você quer?', SENHA]],
+			['sem título', { titulo: '' }, [aurora], () => [PRESENTE, SENHA]],
+			['nenhuma', { escolha: '', outras: '' }, [item()], () => [SENHA]],
+			['nenhuma, para quem já disse qual é', { outras: '' }, [aurora], () => [SENHA]],
+			['os dados do pedido', { outras: '{pedido} {produto} {cliente} {nada} {constructor}' }, [aurora], (id) => [TITULO, `#${id} 1x DECORAÇÃO DE PERFIL - ${FAIXA} - Aurora <@${outroCliente.id}> {nada} {constructor}`, SENHA]],
+		];
+		for (const [nome, novas, itens, esperado] of trocadas) {
+			trocar(novas);
+			const n = comprar(outroCliente.id, { itens });
+			await volta();
+			const p = cartoes(canalDe(g, n))[0].p;
+			igual(bloco(p), esperado(n), `as perguntas da equipe: ${nome}`);
+			checarPainel('Perguntas da equipe', { ...p, allowedMentions: { parse: [] } }, EMOJI);
+		}
+		trocar(undefined);
+
 		// O maior pedido possível ainda cabe na mensagem
-		const { MAX_TEXTO } = mod('filas/dados');
+		const { MAX_TEXTO, MAX_PERGUNTA } = mod('filas/dados');
 		mudarConfig(DECORACOES, g.id, (x: any) => void (x.textos = { topo: 'T'.repeat(MAX_TEXTO.topo), titulo: 'I'.repeat(MAX_TEXTO.titulo), entrega: 'E'.repeat(MAX_TEXTO.entrega) }));
 		const enorme = comprar(outroCliente.id, { itens: Array.from({ length: 50 }, (_, k) => item({ produto: 'P'.repeat(100), opcao: `${k}`.padEnd(80, 'O'), decoracao: k < 40 ? 'D'.repeat(120) : null, quantidade: 100 })) });
 		await volta();
@@ -160,6 +190,22 @@ conferir('fila das Decorações de Perfil', async () => {
 		checarPainel('O maior cartão', { ...grande, allowedMentions: { parse: [] } }, EMOJI);
 		const mostra = textos(grande).split('\n').filter((l) => l.startsWith('`100x'));
 		igual([mostra.length > 5, new RegExp(`^-# e mais ${50 - mostra.length}$`, 'm').test(textos(grande)), perguntas(grande)!.length], [true, true, 3], 'o cartão mostra os primeiros itens, diz quantos faltam e continua perguntando');
+		// Também com as maiores perguntas que o formulário aceita, e com textos que crescem ao receber os dados do pedido
+		const dez = Array.from({ length: 10 }, () => 'Q'.repeat(59)).join('\n');
+		for (const [nome, novas, quantas] of [
+			['as maiores perguntas', { titulo: 'T'.repeat(MAX_PERGUNTA.titulo), escolha: 'E'.repeat(MAX_PERGUNTA.escolha), outras: dez }, 11],
+			['só {produto}', { titulo: '{produto}'.repeat(8), escolha: '{produto}'.repeat(33), outras: Array(10).fill('{produto}'.repeat(6)).join('\n') }, 2],
+		] as const) {
+			ok(Object.entries(novas).every(([k, v]) => v.length <= MAX_PERGUNTA[k]), `${nome}: cabe no formulário`);
+			trocar(novas);
+			const n = comprar(outroCliente.id, { itens: Array.from({ length: 50 }, (_, k) => item({ produto: 'P'.repeat(100), opcao: `${k}`.padEnd(80, 'O'), quantidade: 100 })) });
+			await volta();
+			const { p } = cartoes(canalDe(g, n))[0], t = textos(p);
+			checarPainel(`O maior cartão, com ${nome}`, { ...p, allowedMentions: { parse: [] } }, EMOJI);
+			const vistos = t.split('\n').filter((l) => l.startsWith('`100x')).length;
+			ok(vistos >= 3 && t.includes(`-# e mais ${50 - vistos}`) && bloco(p).filter((l: string) => /^\d+\. /.test(l)).length >= quantas && bloco(p).at(-1) === SENHA, `${nome}: ainda aparecem os primeiros itens, as perguntas e o aviso da senha`, [vistos, bloco(p).length]);
+		}
+		trocar(undefined);
 		mudarConfig(DECORACOES, g.id, (x: any) => void (x.textos = {}));
 	}
 

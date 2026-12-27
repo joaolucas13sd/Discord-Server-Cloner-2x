@@ -116,6 +116,7 @@ Enquanto o pedido está aberto, o `canal.url` vira o botão **Ver entrega** do c
 - Ele também pergunta se é para o cliente ou de presente para outra pessoa: a página do produto promete as duas coisas.
 - A faixa (`opcao`) aparece no cartão, para a equipe conferir se a decoração escolhida cabe nela.
 - O bot nunca pede a senha. A garantia é de 7 dias, contados da entrega.
+- Estas são as perguntas de fábrica. A equipe pode mudá-las em `/painel` → **Decorações de Perfil** → **Perguntas**, menos o aviso da senha e da garantia. O site não muda nada por isso.
 - A mesma compra também entra na conta **Precisam da equipe** da Entrega por DM, porque o estoque deste produto manda abrir um ticket. O atendimento é um só, o da fila.
 
 ## Como o bot faz

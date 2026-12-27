@@ -29,6 +29,16 @@ export interface Textos {
 	fim: string;
 }
 
+/** O que o cliente responde no canal antes da entrega. Além dos dados dos textos, `{faixa}` e `{quantidade}` dizem o que ele comprou. */
+export interface Perguntas {
+	/** Em cima delas. */
+	titulo: string;
+	/** Só quando ele não disse na compra qual quer. */
+	escolha: string;
+	/** Uma por linha, em todo pedido. */
+	outras: string;
+}
+
 export interface Fila {
 	/** O nome do módulo: os ajustes, a função, o banco (data/<id>.db), os registros e as travas. Nunca muda. */
 	id: 'nitro' | 'decoracoes';
@@ -76,8 +86,14 @@ export interface Fila {
 	};
 	/** O tipo de produto, escrito antes do nome dele e em todos os registros; `jaDiz` acha o nome que já começa com ele (null = o nome do produto basta). */
 	produto: { tipo: string; jaDiz: RegExp } | null;
-	/** O que o cliente responde no canal antes da entrega, conforme o que comprou (null = nada). */
-	perguntas: ((itens: readonly Item[]) => string[]) | null;
+	/** As perguntas ao cliente, que a equipe muda no painel (null = nenhuma, e o painel não tem esse botão). */
+	perguntas: {
+		textos: Perguntas;
+		/** O nome da `escolha` no formulário. */
+		rotulo: string;
+		/** A `escolha` de fábrica, que acompanha quantas ele comprou e de quantas faixas. */
+		escolha: (quantas: number, faixas: number) => string;
+	} | null;
 	/** Dias de garantia, contados da entrega (null = a mensagem não fala disso). */
 	garantia: number | null;
 	/** O pedido de teste. */

@@ -4,15 +4,15 @@ import { ID_LOG } from '../logs/ids';
 import { COR_DO_LOG } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import { bom, plural, ruim, voltarPara } from '../util/texto';
-import { botao, campo, container, lerInteiro, linha, lista, maiuscula, marcado, mostrar, opcao, painel, rotulo, separador, texto, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
+import { botao, campo, container, encurtar, lerInteiro, linha, lista, maiuscula, marcado, mostrar, opcao, painel, rotulo, separador, texto, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
 import { criarTeste } from './acoes';
 import { bancoDa } from './banco';
 import { faltaParaOsCanais } from './canais';
 import * as cliques from './cliques';
-import { DEPOIS, LIMITES, MAX_TEXTO, ehDepois, lerConfig, mudarConfig, outraNaCategoria } from './dados';
+import { DEPOIS, LIMITES, MAX_PERGUNTA, MAX_TEXTO, ehDepois, lerConfig, mudarConfig, outraNaCategoria, perguntasDaFila } from './dados';
 import { cargosDosEntregadores } from './equipe';
-import type { Fila, Textos } from './fila';
+import type { Fila, Perguntas, Textos } from './fila';
 import { contar, mudarPrazoDosArquivados, refazerPendentes, verPedido } from './pedidos';
 import { registrarNaFila } from './registros';
 import { rodadaDaFila } from './rodada';
@@ -58,7 +58,16 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 	const depois = `${DEPOIS[c.depois].nome}${c.depois === 'manter' ? '' : minutos ? ` · ${plural(minutos, 'minuto', 'minutos')} depois` : c.depois === 'apagar' ? ' · 10 minutos depois' : ' · na hora'}${dias && c.depois !== 'apagar' && c.depois !== 'manter' ? ` · os arquivados somem em ${plural(dias, 'dia', 'dias')}` : ''}`;
 	const cargos = cargosDosEntregadores(f, guild);
 	const categoria = (id: string | null, nome: string) => (id && guild.channels.cache.has(id) ? `<#${id}>` : `**${nome}**, que eu crio sozinho`);
-	const mudou = Object.keys(c.textos).length > 0 || c.cor !== null;
+	const perguntas = perguntasDaFila(f, guild.id);
+	const quantas = perguntas ? [perguntas.escolha, ...perguntas.outras.split('\n')].filter(Boolean).length : 0;
+	const mudou = Object.keys({ ...c.textos, ...c.perguntas }).length > 0 || c.cor !== null;
+	const editar = [
+		botao(f.painel.ajustes, 'Ajustes', { emoji: icone('configuracoes') }),
+		botao(f.painel.textos, 'Textos e cor', { emoji: icone('editar') }),
+		...(perguntas ? [botao(f.painel.perguntas, 'Perguntas', { emoji: icone('chat') })] : []),
+		...(mudou ? [botao(f.painel.padrao, 'Voltar ao padrão', { emoji: icone('restaurar') })] : []),
+	];
+	const sair = [botao(`${ID_LOG.ver}:${f.id}`, 'Canal de registros', { emoji: icone('logs') }), voltarPara(ID_PAINEL.inicio)];
 	return painel(
 		container([
 			texto([`## ${icone(f.icone)} ${f.titulo}`, `-# ${f.sobre}`, ...(aviso ? [aviso] : [])].join('\n')),
@@ -70,6 +79,7 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 					`${icone('arquivo')} **Pendentes** · ${categoria(c.categoriaId, f.categorias.fila)}`,
 					`${icone('pacote')} **Finalizados** · ${categoria(c.arquivoId, f.categorias.arquivo)}`,
 					`${icone('historico')} **Depois da entrega** · ${depois}`,
+					...(perguntas ? [`${icone('chat')} **Perguntas ao cliente** · ${quantas || 'nenhuma'}`] : []),
 					`${icone('suporte')} **Entregadores** · ${cargos.length ? cargos.map((id) => `<@&${id}>`).join(' ') : 'nenhum cargo'}${c.marcar && cargos.length ? ' · marcados em cada pedido novo' : ''}`,
 					...problemas.map((p) => `-# ${icone('aviso')} ${maiuscula(p)}.`),
 				].join('\n'),
@@ -84,13 +94,7 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 			botao(f.painel.testar, 'Pedido de teste', { emoji: icone('teste') }),
 			botao(f.painel.atualizar, 'Atualizar', { emoji: icone('repetir') }),
 		),
-		linha(
-			botao(f.painel.ajustes, 'Ajustes', { emoji: icone('configuracoes') }),
-			botao(f.painel.textos, 'Textos e cor', { emoji: icone('editar') }),
-			...(mudou ? [botao(f.painel.padrao, 'Voltar ao padrão', { emoji: icone('restaurar') })] : []),
-			botao(`${ID_LOG.ver}:${f.id}`, 'Canal de registros', { emoji: icone('logs') }),
-			voltarPara(ID_PAINEL.inicio),
-		),
+		...(editar.length + sair.length > 5 ? [linha(...editar), linha(...sair)] : [linha(...editar, ...sair)]),
 	);
 }
 
@@ -190,6 +194,21 @@ function modalDosTextos(f: Fila, guildId: string) {
 		);
 }
 
+const CAMPOS_DAS_PERGUNTAS = ['titulo', 'escolha', 'outras'] as const satisfies readonly (keyof Perguntas)[];
+
+function modalDasPerguntas(f: Fila, guildId: string, { textos, rotulo: qual }: NonNullable<Fila['perguntas']>) {
+	const agora = { ...textos, ...lerConfig(f, guildId).perguntas };
+	const explicacao: Record<keyof Perguntas, [string, string]> = {
+		titulo: ['Título', 'Fica em cima das perguntas. Vazio = sem título.'],
+		escolha: [qual, 'Só quando ele não disse na compra. Valem {faixa} e {quantidade}. Vazio = não pergunto.'],
+		outras: ['Outras perguntas', 'Uma por linha, em todo pedido. Nunca peça senha. Vazio = nenhuma.'],
+	};
+	return new ModalBuilder()
+		.setCustomId(f.painel.perguntas)
+		.setTitle('Perguntas ao cliente')
+		.addLabelComponents(...CAMPOS_DAS_PERGUNTAS.map((t) => rotulo(...explicacao[t]).setTextInputComponent(campo(t, { longo: t !== 'titulo', max: MAX_PERGUNTA[t], dica: encurtar(textos[t], 100), valor: agora[t] }))));
+}
+
 function salvarAjustes(f: Fila, i: ModalSubmitInteraction<'cached'>): string {
 	const espera = lerInteiro(valorDoCampo(i, 'espera'), ...LIMITES.espera);
 	const apagarDepois = lerInteiro(valorDoCampo(i, 'apagar'), ...LIMITES.apagarDepois);
@@ -212,6 +231,25 @@ function salvarTextos(f: Fila, i: ModalSubmitInteraction<'cached'>): string {
 	registrarAjuste(f, i.guild, i.user.id, 'textos e cor da mensagem');
 	return refazerMensagens(f, i.guildId, 'Salvei.');
 }
+
+/** O que a loja nunca pede ao cliente: o cartão diz isso embaixo das perguntas. */
+const SEGREDO = /\b(?:senhas?|passwords?|tokens?|2fa)\b|c[oó]digos? (?:d[eoa] )?(?:verifica|autentica|seguran|acesso|backup|reserva|login|e-?mail|\d)/iu;
+
+function salvarPerguntas(f: Fila, i: ModalSubmitInteraction<'cached'>): string | undefined {
+	if (!f.perguntas) return;
+	const { textos } = f.perguntas;
+	// Os números e o tamanho do título são por minha conta: "1.", "-" e "#" do começo saem
+	const pergunta = (t: string) => encurtar(t.replace(/^\s*(?:\d{1,2}[.)]|[-–—•*])\s+/, ''), MAX_PERGUNTA.outras);
+	const outras = valorDoCampo(i, 'outras').split('\n').map(pergunta).filter(Boolean);
+	const novas: Perguntas = { titulo: valorDoCampo(i, 'titulo').replace(/^[\s#]+/, '').trim(), escolha: pergunta(valorDoCampo(i, 'escolha')), outras: outras.join('\n') };
+	if (outras.length > LIMITES.perguntas) return ruim(`não salvei: são no máximo ${LIMITES.perguntas} perguntas, uma por linha`);
+	if (SEGREDO.test(Object.values(novas).join('\n'))) return ruim('não salvei: a loja nunca pede senha nem código de acesso ao cliente. Esse aviso já aparece embaixo das perguntas');
+	const trocadas = Object.fromEntries(CAMPOS_DAS_PERGUNTAS.filter((t) => novas[t] !== textos[t]).map((t) => [t, novas[t]])) as Partial<Perguntas>;
+	mudarConfig(f, i.guildId, (c) => void (c.perguntas = trocadas));
+	registrarAjuste(f, i.guild, i.user.id, 'perguntas ao cliente');
+	return refazerMensagens(f, i.guildId, novas.escolha || novas.outras ? 'Salvei.' : 'Salvei. Os canais não perguntam mais nada ao cliente.');
+}
+
 /** Os canais abertos mostram os textos novos na próxima volta do relógio. */
 function refazerMensagens(f: Fila, guildId: string, certo: string): string {
 	const n = bancoDa(f).problema() ? 0 : refazerPendentes(f, guildId);
@@ -221,7 +259,7 @@ function refazerMensagens(f: Fila, guildId: string, certo: string): string {
 async function tratarDaqui(f: Fila, i: Interacao): Promise<unknown> {
 	const ID = f.painel;
 	const inicio = (aviso?: string) => mostrar(i, painelDosAjustes(f, i.member, aviso));
-	if (i.isModalSubmit()) return inicio(i.customId === ID.textos ? salvarTextos(f, i) : salvarAjustes(f, i));
+	if (i.isModalSubmit()) return inicio(i.customId === ID.textos ? salvarTextos(f, i) : i.customId === ID.perguntas ? salvarPerguntas(f, i) : salvarAjustes(f, i));
 	switch (i.customId) {
 		case ID.atualizar:
 			await i.deferUpdate();
@@ -251,10 +289,15 @@ async function tratarDaqui(f: Fila, i: Interacao): Promise<unknown> {
 			return i.showModal(modalDosAjustes(f, i.guildId));
 		case ID.textos:
 			return i.showModal(modalDosTextos(f, i.guildId));
+		case ID.perguntas:
+			return f.perguntas ? i.showModal(modalDasPerguntas(f, i.guildId, f.perguntas)) : inicio();
 		case ID.padrao:
-			mudarConfig(f, i.guildId, (c) => Object.assign(c, { textos: {}, cor: null }));
-			registrarAjuste(f, i.guild, i.user.id, 'textos e cor de volta ao padrão');
-			return inicio(refazerMensagens(f, i.guildId, 'Os textos e a cor voltaram ao padrão.'));
+			mudarConfig(f, i.guildId, (c) => {
+				Object.assign(c, { textos: {}, cor: null });
+				delete c.perguntas;
+			});
+			registrarAjuste(f, i.guild, i.user.id, `textos${f.perguntas ? ', perguntas' : ''} e cor de volta ao padrão`);
+			return inicio(refazerMensagens(f, i.guildId, `Os textos${f.perguntas ? ', as perguntas' : ''} e a cor voltaram ao padrão.`));
 		default:
 			return inicio();
 	}
