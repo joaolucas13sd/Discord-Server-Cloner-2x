@@ -186,7 +186,7 @@ conferir('fila de Nitro', async () => {
 	igual([feito.situacao, feito.entregador, feito.motivo, Math.abs(feito.encerrado - agora) < 5000], ['entregue', outroEntregador.id, null, true], 'fica quem entregou, com a data e a hora');
 	igual([cartoes(c1).length, cartoes(c1)[0].id], [1, m1.id], 'a mensagem original é a mesma, atualizada');
 	const fim = textos(m1.p);
-	ok(fim.includes('**Status:** 🟢 `Entregue`') && fim.includes(`### ✅ Entrega concluída\n-# Entregue por <@${outroEntregador.id}> em <t:${Math.floor(feito.encerrado / 1000)}:f>.`) && !fim.includes('Aguarde'), 'ela diz quem entregou e quando', fim);
+	ok(fim.includes('**Status:** 🟢 `Entregue`') && fim.includes(`### ✅ Entrega concluída\n-# Entregue por <@${outroEntregador.id}> em <t:${Math.floor(feito.encerrado / 1000)}:f>.`) && !/Aguarde|garantia|Responda/.test(fim), 'ela diz quem entregou e quando, e mais nada', fim);
 	igual(idsDe(m1.p), [`ntr:notificar:${p1}`, `ntr:status:${p1}`], 'o botão da entrega sai');
 	const ultima = c1.mensagens.at(-1);
 	igual([textos(ultima.p), ultima.p.allowedMentions.users], [`<@${cliente.id}> Seu pedido foi entregue. Obrigado por comprar na Rei Dos Nitros!`, [cliente.id]], 'o cliente é avisado no canal');

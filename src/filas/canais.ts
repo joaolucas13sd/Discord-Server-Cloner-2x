@@ -115,7 +115,7 @@ async function criarCanal(guild: Guild, p: Pedido): Promise<Achado> {
 		name: nomeDoCanal(p, membro?.user.username ?? null),
 		type: ChannelType.GuildText,
 		parent: (await categoria(p.fila, guild, 'fila')).id,
-		topic: `${marcaDoTopico(p)} ${escrito(linhasDosItens(p).join(', '), 800)}`.slice(0, 1000),
+		topic: `${marcaDoTopico(p)} ${linhasDosItens(p, escrito).join(', ')}`.slice(0, 1000),
 		permissionOverwrites: permissoesPrivadas(guild, { pessoas: membro ? [membro.id] : [], cargos }),
 		reason: `${p.fila.nome}: pedido ${p.id}`,
 	});

@@ -350,9 +350,10 @@ export function idCurto({ fila, id }: Pick<Pedido, 'fila' | 'id'>): string {
 	return letras ? `${letras}-${primeiro}` : primeiro;
 }
 /** O tipo do produto vem antes do nome, uma vez só: o site pode já ter escrito, como em "Decoração de Perfil: Aurora". */
-const nomeDoItem = ({ produto }: Fila, x: Item) => [produto?.tipo, produto ? x.produto.replace(produto.jaDiz, '') : x.produto, x.opcao, x.decoracao].filter(Boolean).join(' - ');
-/** "1x DISCORD NITRO - 1 MÊS" ou "1x DECORAÇÃO DE PERFIL - AURORA", uma linha por item. */
-export const linhasDosItens = (p: Pick<Pedido, 'fila' | 'itens'>) => p.itens.map((x) => `${x.quantidade}x ${nomeDoItem(p.fila, x)}`);
+const nomeDoItem = ({ produto }: Fila, x: Item, doCliente: (t: string) => string) =>
+	[produto?.tipo, produto ? x.produto.replace(produto.jaDiz, '') : x.produto, x.opcao, x.decoracao && doCliente(x.decoracao)].filter(Boolean).join(' - ');
+/** "1x DISCORD NITRO - 1 MÊS" ou "1x DECORAÇÃO DE PERFIL - AURORA", uma linha por item. `doCliente` cuida do que foi o cliente que escreveu. */
+export const linhasDosItens = (p: Pick<Pedido, 'fila' | 'itens'>, doCliente = (t: string) => t) => p.itens.map((x) => `${x.quantidade}x ${nomeDoItem(p.fila, x, doCliente)}`);
 export const valorDe = (p: Pick<Pedido, 'total' | 'moeda'>) => (p.total === null ? null : formatarPreco(p.total, p.moeda));
 /** Há quanto tempo espera; o que já terminou mostra quanto esperou. */
 export const esperaDe = (p: Pick<Pedido, 'aprovado' | 'encerrado'>) => quantoTempo(Math.max(0, (p.encerrado ?? Date.now()) - p.aprovado));

@@ -71,9 +71,9 @@ conferir('logs de presentes', async () => {
 	fila().push(c1, criado({ id: c1.presente.id }), resgatado(c1.presente.id));
 	await rodar();
 	igual([textos().length, fila().length], [2, 0], 'o mesmo aviso, e outro do mesmo presente: confirma e não repete');
-	fila().push(resgatado('so_resgate'));
+	fila().push({ ...resgatado('so_resgate'), fila: 'outra', novidade: 1 });
 	await rodar();
-	ok(textos().length === 3 && /so_resgate/.test(textos()[2]), 'resgate de um presente que não vi nascer: sai só ele');
+	ok(textos().length === 3 && /so_resgate/.test(textos()[2]), 'resgate de um presente que não vi nascer: sai só ele, e um campo a mais no aviso não muda nada');
 
 	// ---------- Sem inventar ----------
 	const nada = { nome: null, email: null, discord_id: null };

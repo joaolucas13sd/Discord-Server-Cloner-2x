@@ -234,11 +234,17 @@ conferir('fila de Nitro: site', async () => {
 
 	// ---------- O site sem as rotas da fila ----------
 	{
+		const aberto = comprar(cliente.id);
+		await volta();
 		site.semFila = 'nitro';
 		const espera = comprar(cliente.id);
 		await volta();
 		ok(estadoDoSite(NITRO).semRota && /ainda não manda os pedidos de Nitro/.test(situacaoDoSite(NITRO, g.id).texto), 'sem as rotas no site, o painel explica', situacaoDoSite(NITRO, g.id).texto);
 		site.semFila = '';
+		// O site já recebe as mudanças, e só não manda os pedidos: as do Nitro não esperam
+		mudar(NITRO, g, aberto, 'problema', entregador, 'teste');
+		await calma();
+		igual([estadoDoSite(NITRO).semRota, quantosNaSaida(NITRO, g.id), site.mudancasDe.nitro.at(-1)!.situacao], [true, 0, 'problema'], 'sem conseguir ler, as mudanças continuam indo');
 		await relogio();
 		igual(ver(g, espera), null, 'confiro de novo só depois de um tempo');
 		andar(11 * MINUTO);

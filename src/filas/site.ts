@@ -127,8 +127,7 @@ export async function mandarAvisos(f: Fila, guild: Guild): Promise<void> {
 	const saida = saidas[f.id];
 	if (saida.mandando || Date.now() < saida.proxima || faltaDoSite(guild.id).length) return;
 	// Um site que só conhece a primeira fila procuraria nela o pedido de outra, e a mesma compra pode estar nas duas: espero ele conhecer
-	const { semRota: naoConhece, proxima } = estadoDoSite(f);
-	if (f !== FILAS[0] && naoConhece && Date.now() < proxima) return;
+	if (f !== FILAS[0] && estadoDoSite(f).semRota) return;
 	saida.mandando = true;
 	const log = (r: Registro) => void registrarNaFila(f, guild, 'integracao', r);
 	try {
