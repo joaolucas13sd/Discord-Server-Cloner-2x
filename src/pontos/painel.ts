@@ -9,7 +9,7 @@ import {
 	type GuildMember,
 	type ModalSubmitInteraction,
 } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { botaoPainel } from '../painel/ids';
 import { ErroDaLoja, buscarPedidoParaPontos, formatarPreco, lojaConfigurada } from '../loja/ereemby';
 import { explicarProblemaDoCargo, problemaDoCargoDeMembro } from '../membros/cargo';
@@ -107,7 +107,7 @@ function caber(linhas: string[], max: number, resto = (n: number) => `-# … e m
 	return saida.join('\n');
 }
 const s = (ms: number) => Math.floor(ms / 1000);
-const corDe = (guildId: string) => lojaDe(guildId).cor ?? corDoTema();
+const corDe = (guildId: string) => lojaDe(guildId).cor;
 const erroEmTexto = (e: unknown) => `${icone('aviso')} ${maiuscula(e instanceof ErroDosPontos ? e.message : e instanceof Error ? e.message : String(e))}.`;
 const ok = (t: string) => `${icone('sucesso')} ${t}`;
 const voltarAoInicio = () => botao(`${KPA}:inicio`, 'Voltar', { emoji: icone('voltar') });
@@ -189,7 +189,7 @@ export function painelPontos(guild: Guild, aviso?: string): Painel {
 			botao(`${KPA}:textos`, 'Textos e cor', { emoji: icone('aparencia') }),
 		),
 		separador(),
-		texto(`${mensagem}${textosMudados ? '' : `\n-# Textos: os padrão. Cor: ${loja.cor === null ? 'a do tema' : `\`${corHex(loja.cor)}\``}.`}`),
+		texto(`${mensagem}${textosMudados ? '' : `\n-# Textos: os padrão. Cor: ${loja.cor === null ? 'nenhuma' : `\`${corHex(loja.cor)}\``}.`}`),
 		linha(
 			botao(`${KPA}:publicar`, msg ? 'Atualizar loja' : 'Publicar loja', { estilo: ButtonStyle.Success, emoji: icone(msg ? 'repetir' : 'enviar'), desativado: falta.length > 0 }),
 			botao(`${KPA}:publicar-novo`, 'Postar de novo', { emoji: icone('enviar'), desativado: !msg || falta.length > 0 }),
@@ -705,7 +705,7 @@ function modalTextos(guild: Guild) {
 			rotulo('Título').setTextInputComponent(campo('titulo', { max: 100, valor: l.textos.titulo, dica: PADRAO_TEXTOS_DA_LOJA.titulo })),
 			rotulo('Descrição').setTextInputComponent(campo('descricao', { longo: true, max: 400, valor: l.textos.descricao, dica: PADRAO_TEXTOS_DA_LOJA.descricao })),
 			rotulo('Como funciona').setTextInputComponent(campo('como', { longo: true, max: 700, valor: l.textos.comoFunciona })),
-			rotulo('Cor da faixa', 'Em hexadecimal, como #5865F2. Vazio = a cor do tema.').setTextInputComponent(campo('cor', { max: 7, valor: l.cor === null ? undefined : corHex(l.cor) })),
+			rotulo('Cor da faixa', 'Em hexadecimal, como #5865F2. Vazio = sem cor.').setTextInputComponent(campo('cor', { max: 7, valor: l.cor === null ? undefined : corHex(l.cor) })),
 		);
 }
 

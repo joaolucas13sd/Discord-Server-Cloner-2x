@@ -7,7 +7,6 @@ import {
 } from 'discord.js';
 import {
 	CORES_DO_TEMA,
-	corDoTema,
 	ehCorDoTema,
 	escolherCorDosIcones,
 	icone,
@@ -100,7 +99,7 @@ export function painelTema(o: OpcoesDoTema): PainelDoTema {
 	if (s.andamento || (s.emUso !== cor && s.falha?.cor !== cor)) botoes.push(botao(`${ID_TEMA.ver}:${o.origem}`, 'Atualizar', { emoji: icone('repetir') }));
 	if (o.podeConectar) botoes.push(botao(`${ID_TEMA.conectar}:${o.origem}`, 'Conectar a loja', { estilo: ButtonStyle.Primary, emoji: icone('loja') }));
 	return {
-		...painel(container(itens, corDoTema()), linha(...botoes)),
+		...painel(container(itens), linha(...botoes)),
 		files: [{ attachment: bannerDoTema(cor), name: NOME_DO_BANNER }],
 	};
 }

@@ -1,5 +1,5 @@
 import { ButtonStyle, MessageFlags, escapeMarkdown, type Client, type User } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { mascararEmail } from '../identificacao/verificacao';
 import { buscarUsuario } from '../util/membros';
 import { FUSO_BRASILIA, escreverData } from '../util/tempo';
@@ -48,27 +48,24 @@ export async function mensagemDaInscricao(client: Client, x: Inscricao, { teste 
 		const alvo = teste ? 'exemplo' : x.id;
 		return {
 			components: [
-				container(
-					[
-						texto(`## 📥 NOVA INSCRIÇÃO NA LISTA DE ESPERA${fim ? `\n${fim}` : ''}`),
-						separador(),
-						texto(['### 👤 CLIENTE', ...linhasDoCliente(x, u), ...linhaDoEmail(x, false)].join('\n')),
-						...(x.whatsapp ? [texto(['### 📱 WHATSAPP', ...linhasDoWhatsapp(x)].join('\n'))] : []),
-						texto(`### 🛒 PRODUTO DESEJADO\n**Produto:** ${nomeDoProduto(x.produto)}\n**ID:** \`${x.produto.id}\``),
-						texto(['### 📅 DATA E HORÁRIO', ...linhasDaData(x.em), '**Fuso horário:** Brasília (GMT-3)'].join('\n')),
-						texto(`### 📊 LISTA DE ESPERA\n**Posição:** ${x.posicao ? `${x.posicao.toLocaleString('pt-BR')}º` : 'sem ordem definida'}\n**Interessados neste produto:** ${x.interessados?.toLocaleString('pt-BR') ?? 'o site não informou'}`),
-						separador(),
-						linha(
-							...(fim ? [] : botaoDoWhatsapp(x)),
-							...(link ? [botaoLink('Ver produto', link, emoji('link'))] : []),
-							botao(`${ID_LDE.lista}:${alvo}:0`, 'Ver lista de espera', { emoji: emoji('usuarios') }),
-							botao(`${ID_LDE.cliente}:${alvo}`, 'Ver cliente', { emoji: emoji('usuario') }),
-							botao(`${ID_LDE.remover}:${alvo}`, 'Remover da lista', { estilo: ButtonStyle.Danger, emoji: emoji('lixeira'), desativado: !!fim }),
-						),
-						texto(teste ? '-# Isto é só um teste do painel, com dados de exemplo.' : `-# ${marcaDaInscricao(x.id)}`),
-					],
-					corDoTema(),
-				),
+				container([
+					texto(`## 📥 NOVA INSCRIÇÃO NA LISTA DE ESPERA${fim ? `\n${fim}` : ''}`),
+					separador(),
+					texto(['### 👤 CLIENTE', ...linhasDoCliente(x, u), ...linhaDoEmail(x, false)].join('\n')),
+					...(x.whatsapp ? [texto(['### 📱 WHATSAPP', ...linhasDoWhatsapp(x)].join('\n'))] : []),
+					texto(`### 🛒 PRODUTO DESEJADO\n**Produto:** ${nomeDoProduto(x.produto)}\n**ID:** \`${x.produto.id}\``),
+					texto(['### 📅 DATA E HORÁRIO', ...linhasDaData(x.em), '**Fuso horário:** Brasília (GMT-3)'].join('\n')),
+					texto(`### 📊 LISTA DE ESPERA\n**Posição:** ${x.posicao ? `${x.posicao.toLocaleString('pt-BR')}º` : 'sem ordem definida'}\n**Interessados neste produto:** ${x.interessados?.toLocaleString('pt-BR') ?? 'o site não informou'}`),
+					separador(),
+					linha(
+						...(fim ? [] : botaoDoWhatsapp(x)),
+						...(link ? [botaoLink('Ver produto', link, emoji('link'))] : []),
+						botao(`${ID_LDE.lista}:${alvo}:0`, 'Ver lista de espera', { emoji: emoji('usuarios') }),
+						botao(`${ID_LDE.cliente}:${alvo}`, 'Ver cliente', { emoji: emoji('usuario') }),
+						botao(`${ID_LDE.remover}:${alvo}`, 'Remover da lista', { estilo: ButtonStyle.Danger, emoji: emoji('lixeira'), desativado: !!fim }),
+					),
+					texto(teste ? '-# Isto é só um teste do painel, com dados de exemplo.' : `-# ${marcaDaInscricao(x.id)}`),
+				]),
 			],
 			flags: MessageFlags.IsComponentsV2 as const,
 			allowedMentions: { parse: [] as never[] },
@@ -84,25 +81,22 @@ export function mensagemDaChamada(id: string, x: Inscricao, { link, fim }: { lin
 		const emoji = (nome: Parameters<typeof icone>[0]) => (rico ? icone(nome) : undefined);
 		return {
 			components: [
-				container(
-					[
-						texto(`## 🔔 PRODUTO VOLTOU: AVISAR NO WHATSAPP${fim ? `\n${fim}` : ''}`),
-						separador(),
-						texto([`🛒 **Produto:** ${nomeDoProduto(x.produto)}`, `📱 **Número:** ${emCodigo(numero, 40)}`, `⏳ **Esperando desde:** <t:${segundos(x.em)}:f> (<t:${segundos(x.em)}:R>)`].join('\n')),
-						...(fim
-							? []
-							: [
-									separador(),
-									linha(
-										...(link ? [botaoLink('Abrir conversa', link, emoji('link'))] : []),
-										botao(`${ID_LDE.avisei}:${id}`, 'Já avisei', { estilo: ButtonStyle.Success, emoji: emoji('check') }),
-										botao(`${ID_LDE.semWhatsapp}:${id}`, 'Número sem WhatsApp', { emoji: emoji('fechar') }),
-									),
-								]),
-						texto(`-# ${marcaDaChamada(id)}`),
-					],
-					corDoTema(),
-				),
+				container([
+					texto(`## 🔔 PRODUTO VOLTOU: AVISAR NO WHATSAPP${fim ? `\n${fim}` : ''}`),
+					separador(),
+					texto([`🛒 **Produto:** ${nomeDoProduto(x.produto)}`, `📱 **Número:** ${emCodigo(numero, 40)}`, `⏳ **Esperando desde:** <t:${segundos(x.em)}:f> (<t:${segundos(x.em)}:R>)`].join('\n')),
+					...(fim
+						? []
+						: [
+								separador(),
+								linha(
+									...(link ? [botaoLink('Abrir conversa', link, emoji('link'))] : []),
+									botao(`${ID_LDE.avisei}:${id}`, 'Já avisei', { estilo: ButtonStyle.Success, emoji: emoji('check') }),
+									botao(`${ID_LDE.semWhatsapp}:${id}`, 'Número sem WhatsApp', { emoji: emoji('fechar') }),
+								),
+							]),
+					texto(`-# ${marcaDaChamada(id)}`),
+				]),
 			],
 			flags: MessageFlags.IsComponentsV2 as const,
 			allowedMentions: { parse: [] as never[] },

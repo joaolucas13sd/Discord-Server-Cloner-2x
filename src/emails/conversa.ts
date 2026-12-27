@@ -1,6 +1,6 @@
 import { ButtonStyle, MessageFlags, type Client, type Guild, type Message, type TextChannel, type NewsChannel } from 'discord.js';
 import { lerModulo, mudarModulo, servidoresComModulo } from '../armazenamento';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { daEreemby } from '../identificacao/pedido';
 import { mascararEmail } from '../identificacao/verificacao';
 import { emailCadastrado, verAndamento } from '../identificacao/dados';
@@ -180,7 +180,7 @@ async function dizer(canal: Canal, donoId: string, conteudo: string): Promise<st
 	return m?.id ?? null;
 }
 
-const emContainer = (itens: Parameters<typeof container>[0]) => ({ components: [container(itens, corDoTema())], flags: MessageFlags.IsComponentsV2 as const });
+const emContainer = (itens: Parameters<typeof container>[0]) => ({ components: [container(itens)], flags: MessageFlags.IsComponentsV2 as const });
 
 const cartaoProcurando = (nome: string, email: string) =>
 	emContainer([

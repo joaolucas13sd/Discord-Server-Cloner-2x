@@ -183,6 +183,9 @@ conferir(
 			const cheios = Array.from({ length: 6 }, (_, k) => canal(g, `81000000000000006${k}`, `cheio-${k}`, ChannelType.GuildText));
 			const ids = cheios.map((c) => c.id);
 			// Dois pedidos ao mesmo tempo
+			await paineis.publicarPainel(g, ids[0]);
+			igual([await paineis.refazerPaineis(g), paineisEm(cheios[0])[0].editada ?? 0], [0, 0], 'um painel que acabou de ser publicado não precisa ser refeito');
+			await paineis.tirarPainel(g, ids[0]);
 			await Promise.all([paineis.publicarPainel(g, ids[0]), paineis.publicarPainel(g, ids[0])]);
 			igual([paineisEm(cheios[0]).length, cfg().paineis.length], [1, 1], 'dois cliques ao mesmo tempo publicam um painel só');
 			await paineis.publicarPainel(g, ids[1]);
@@ -214,6 +217,43 @@ conferir(
 			igual(paineisEm(um)[0].p.files.map((f: any) => f.name), ['verificacao.png'], 'o arquivo vai junto');
 			mudar((c) => (c.aparencia.imagem = null));
 
+			// Só o que a equipe escolheu aparece no painel
+			const painelLimpo = paineis.mensagemDoPainel(g);
+			ok(textos(painelLimpo).startsWith(`## ${cfg().aparencia.titulo}\n`) && painelLimpo.components[0].toJSON().accent_color === undefined, 'o título vem sem ícone, e a mensagem sem linha do lado', textos(painelLimpo));
+			igual(idsDe(painelLimpo), [ID_VERIF.comecar, ID_VERIF.porque], 'com os dois botões da verificação');
+
+			// O bot foi atualizado: o painel que estava no canal ganha o jeito novo
+			await tela(adm, ID_AUTH.atualizar);
+			const edicoes = () => cheios.slice(0, 2).map((c) => paineisEm(c)[0]?.editada ?? 0);
+			let [e1, e2] = edicoes();
+			igual([await paineis.refazerPaineis(g), edicoes()], [0, [e1, e2]], 'se ele já está igual, eu não mexo');
+			mudar((c) => (c.aparencia.titulo = 'Verifique a sua conta'));
+			dois.falharEdicao = erroDoDiscord(50013, 403);
+			await tela(adm, ID_AUTH.atualizar);
+			delete dois.falharEdicao;
+			[e1, e2] = edicoes();
+			igual([await paineis.refazerPaineis(g), edicoes()], [2, [e1 + 1, e2 + 1]], 'o que um canal recusou pela tela é refeito quando eu ligar de novo');
+			mudar((c) => (c.aparencia.titulo = 'Verifique-se'));
+			await tela(adm, ID_AUTH.atualizar);
+			[e1, e2] = edicoes();
+			igual([await paineis.refazerPaineis(g), edicoes()], [0, [e1, e2]], 'e, se deu certo pela tela, não há nada a refazer');
+			mudar((c) => (c.visual = null));
+			igual([await paineis.refazerPaineis(g), edicoes()], [2, [e1 + 1, e2 + 1]], 'um painel de antes da atualização é refeito, em cada canal');
+			igual([await paineis.refazerPaineis(g), edicoes()], [0, [e1 + 1, e2 + 1]], 'uma vez só');
+			mudar((c) => (c.aparencia.titulo = 'Outro título'));
+			dois.falharEdicao = erroDoDiscord(50013, 403);
+			igual([await paineis.refazerPaineis(g), edicoes()], [1, [e1 + 2, e2 + 1]], 'se um canal recusar, o outro muda');
+			delete dois.falharEdicao;
+			igual([await paineis.refazerPaineis(g), edicoes()[1]], [2, e2 + 2], 'e na próxima vez eu tento de novo');
+			mudar((c) => (c.aparencia.titulo = 'Os ícones mudaram de cor'));
+			[e1, e2] = edicoes();
+			igual([await mod('tema/mensagens').atualizarMensagensComNovosIcones(client), edicoes()], [2, [e1 + 1, e2 + 1]], 'trocar a cor dos ícones também refaz os painéis');
+			const [guardada] = dois.mensagens.splice(0);
+			mudar((c) => (c.visual = null));
+			igual([await paineis.refazerPaineis(g), paineisEm(dois).length], [1, 0], 'um painel que a equipe apagou do canal não volta sozinho');
+			dois.mensagens.push(guardada);
+			await tela(adm, ID_AUTH.atualizar);
+
 			// Depois de restaurar um backup
 			const ficou = paineisEm(um)[0].id;
 			igual(await paineis.reenviarPaineisDoAuth(g), 0, 'os painéis que continuam lá não são mandados de novo');
@@ -230,15 +270,13 @@ conferir(
 			await paineis.atualizarPaineis(g);
 			for (const c of cheios) g.channels.cache.delete(c.id);
 
-			// O convite para autorizar o servidor reserva só aparece quando a loja está pedindo
+			// Pedir a autorização do servidor reserva não mexe no painel do canal: o botão fica nas respostas que só a pessoa vê
 			await paineis.publicarPainel(g, canais.verificar.id);
 			const { mudarReserva } = mod('auth/migracao/dados');
 			mudarReserva(g.id, (x: any) => (x.pedir = true));
 			await paineis.atualizarPaineis(g);
-			ok(idsDe(paineisEm(canais.verificar)[0].p).includes(ID_VERIF.reserva), 'pedindo a autorização, o painel ganha o botão do servidor reserva');
+			igual(idsDe(paineisEm(canais.verificar)[0].p), [ID_VERIF.comecar, ID_VERIF.porque], 'mesmo pedindo a autorização, o painel do canal só tem os botões da verificação');
 			mudarReserva(g.id, (x: any) => (x.pedir = false));
-			await paineis.atualizarPaineis(g);
-			ok(!idsDe(paineisEm(canais.verificar)[0].p).includes(ID_VERIF.reserva), 'e perde quando a loja para de pedir');
 		}
 
 		// ---------- Reiniciar os processos ----------

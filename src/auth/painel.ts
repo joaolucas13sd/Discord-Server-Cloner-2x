@@ -234,7 +234,7 @@ function painelAparencia(guild: Guild, aviso?: string): Painel {
 					`${icone('editar')} **Texto** · ${trecho(a.texto, 200)}`,
 					`${icone('verificado')} **Botão** · ${trecho(a.botao, 80)}`,
 					`${icone('ajuda')} **Por que verificar?** · ${a.porque ? trecho(a.porque, 120) : 'sem esse botão'}`,
-					`${icone('aparencia')} **Cor** · ${a.cor === null ? 'a do tema' : corHex(a.cor)} · **Imagem** · ${imagem}`,
+					`${icone('aparencia')} **Cor** · ${a.cor === null ? 'nenhuma' : corHex(a.cor)} · **Imagem** · ${imagem}`,
 					`${icone('canal')} **Publicado em** · ${paineis.length ? paineis.map((p) => (guild.channels.cache.has(p.canalId) ? `<#${p.canalId}>` : 'um canal apagado')).join(' ') : 'nenhum canal'}`,
 				].join('\n'),
 			),
@@ -263,7 +263,7 @@ function modalDosTextos(guildId: string) {
 			rotulo('Texto', VARIAVEIS).setTextInputComponent(campo('texto', { longo: true, max: 1500, obrigatorio: true, valor: a.texto })),
 			rotulo('Texto do botão').setTextInputComponent(campo('botao', { max: 40, obrigatorio: true, valor: a.botao })),
 			rotulo('Por que verificar?', 'Quem toca nesse botão lê isto. Vazio = sem o botão.').setTextInputComponent(campo('porque', { longo: true, max: 1500, valor: a.porque })),
-			rotulo('Cor da barra', 'Um código como #5865F2. Vazio = a cor do tema.').setTextInputComponent(campo('cor', { max: 7, valor: a.cor === null ? '' : corHex(a.cor) })),
+			rotulo('Cor da barra', 'Um código como #5865F2. Vazio = sem cor.').setTextInputComponent(campo('cor', { max: 7, valor: a.cor === null ? '' : corHex(a.cor) })),
 		);
 }
 

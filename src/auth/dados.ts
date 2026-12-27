@@ -21,7 +21,7 @@ export interface AparenciaDoPainel {
 	botao: string;
 	/** O que o botão "Por que verificar?" responde (vazio = sem o botão). */
 	porque: string;
-	/** null = a cor do tema. */
+	/** null = sem cor. */
 	cor: number | null;
 	imagem: ImagemEnviada | null;
 }
@@ -42,6 +42,8 @@ export interface ConfigDoAuth {
 	tirarAoVencer: boolean;
 	aparencia: AparenciaDoPainel;
 	paineis: PainelPublicado[];
+	/** A marca do painel que está nos canais (null = de antes de eu guardar). Diferente da de agora, ele é refeito sozinho. */
+	visual: string | null;
 	/** Vazias = as mensagens padrão. */
 	certo: string;
 	erro: string;
@@ -70,6 +72,7 @@ const padrao = (): ConfigDoAuth => ({
 	tirarAoVencer: true,
 	aparencia: aparenciaPadrao(),
 	paineis: [],
+	visual: null,
 	certo: '',
 	erro: '',
 	ultimoErro: null,

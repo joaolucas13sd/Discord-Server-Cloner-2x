@@ -1,16 +1,14 @@
 import { ButtonStyle, DiscordAPIError, MediaGalleryBuilder, MessageFlags, RESTJSONErrorCodes, type AttachmentPayload, type Guild, type MessageCreateOptions } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { escrito } from '../logs/registrar';
 import { prepararImagem } from '../tickets/mensagens';
 import { ENVIAR, nomesFaltando } from '../util/canais';
-import { apagarMensagem, mandar, mensagemExiste } from '../util/discord';
+import { apagarMensagem, assinaturaDe, mandar, mensagemExiste } from '../util/discord';
 import { comTrava } from '../util/trava';
 import { botao, canalDeTexto, container, encurtar, linha, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { MAX_PAINEIS, lerConfig, mudarConfig, preencher } from './dados';
 import { ID_VERIF } from './ids';
-import { botaoDaAutorizacao } from './migracao/autorizacao';
-import { estaPedindo } from './migracao/dados';
 
 /** O painel de verificação que fica nos canais: montar, publicar, atualizar e mandar de novo depois de um backup. */
 
@@ -20,16 +18,15 @@ export function mensagemDoPainel(guild: Guild): MessageCreateOptions & { files: 
 	const imagem = prepararImagem(a.imagem, 'verificacao');
 	const itens: ItemDoContainer[] = [
 		...(imagem ? [new MediaGalleryBuilder().addItems((m) => m.setURL(imagem.url).setDescription(trecho(a.titulo, 200)))] : []),
-		texto(`## ${icone('verificado')} ${preencher(a.titulo, valores)}\n${preencher(a.texto, valores)}`.slice(0, 3800)),
+		texto(`## ${preencher(a.titulo, valores)}\n${preencher(a.texto, valores)}`.slice(0, 3800)),
 		texto(`-# ${icone('escudo')} Login oficial do Discord: só vejo o seu nome e o seu ID.`),
 		separador(),
 		linha(
 			botao(ID_VERIF.comecar, encurtar(a.botao, 80), { estilo: ButtonStyle.Success, emoji: icone('verificado') }),
 			...(a.porque ? [botao(ID_VERIF.porque, 'Por que verificar?', { emoji: icone('ajuda') })] : []),
-			...(estaPedindo(guild.id) ? [botaoDaAutorizacao()] : []),
 		),
 	];
-	return { components: [container(itens, a.cor ?? corDoTema())], files: imagem?.arquivo ? [imagem.arquivo] : [], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+	return { components: [container(itens, a.cor)], files: imagem?.arquivo ? [imagem.arquivo] : [], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
 /** O que falta para eu publicar nesse canal (null = nada). */
@@ -61,7 +58,11 @@ const porNoCanal = async (guild: Guild, canalId: string): Promise<string | null>
 	}
 	try {
 		const { id: mensagemId } = await mandar(canal, msg, { vezes: 1 });
-		mudarConfig(guild.id, (c) => (c.paineis = [...c.paineis.filter((p) => p.canalId !== canalId), { canalId, mensagemId }]));
+		mudarConfig(guild.id, (c) => {
+			const outros = c.paineis.filter((p) => p.canalId !== canalId);
+			if (!outros.length) c.visual = assinaturaDe(msg);
+			c.paineis = [...outros, { canalId, mensagemId }];
+		});
 		return null;
 	} catch (e) {
 		return `não consegui mandar o painel em ${canal}: ${explicarErro(e)}`;
@@ -78,6 +79,7 @@ export const publicarPainel = (guild: Guild, canalId: string): Promise<string | 
 /** Atualiza os painéis publicados. Devolve o que não deu certo. */
 export const atualizarPaineis = (guild: Guild): Promise<string[]> =>
 	travado(guild, async () => {
+		const visual = assinaturaDe(mensagemDoPainel(guild));
 		const erros: string[] = [];
 		for (const p of lerConfig(guild.id).paineis) {
 			if (canalDeTexto(guild, p.canalId)) {
@@ -85,7 +87,31 @@ export const atualizarPaineis = (guild: Guild): Promise<string[]> =>
 				if (erro) erros.push(erro);
 			} else mudarConfig(guild.id, (c) => (c.paineis = c.paineis.filter((x) => x.canalId !== p.canalId)));
 		}
+		if (!erros.length) mudarConfig(guild.id, (c) => (c.visual = visual));
 		return erros;
+	});
+
+/**
+ * O painel mudou de jeito sem ninguém mexer nele (uma atualização do bot, os ícones de outra cor): refaz os que estão nos
+ * canais. Um que a equipe apagou não volta. Devolve quantos; o que o Discord recusar fica para a próxima vez que eu ligar.
+ */
+export const refazerPaineis = (guild: Guild): Promise<number> =>
+	travado(guild, async () => {
+		const { paineis, visual: noCanal } = lerConfig(guild.id);
+		const visual = assinaturaDe(mensagemDoPainel(guild));
+		if (!paineis.length || visual === noCanal) return 0;
+		let feitos = 0;
+		const erros: string[] = [];
+		for (const p of paineis) {
+			const canal = canalDeTexto(guild, p.canalId);
+			if (!canal || !(await mensagemExiste(canal, p.mensagemId))) continue;
+			const erro = await porNoCanal(guild, canal.id);
+			if (erro) erros.push(erro);
+			else feitos++;
+		}
+		if (erros.length) console.warn(`Não consegui refazer o painel de verificação de "${guild.name}": ${erros.join('; ')}`);
+		else mudarConfig(guild.id, (c) => (c.visual = visual));
+		return feitos;
 	});
 
 /** Tira o painel de um canal. null = deu certo (ou não havia nenhum). */

@@ -107,7 +107,7 @@ export interface LojaDoServidor {
 	/** Os Cargos de Suporte também entram nos resgates manuais (além dos Cargos de Administrador). */
 	incluirSuporte: boolean;
 	textos: TextosDaLoja;
-	/** Cor da faixa (null = a cor do tema da loja). */
+	/** Cor da faixa (null = sem cor). */
 	cor: number | null;
 	recompensas: Recompensa[];
 	proximaRecompensa: number;

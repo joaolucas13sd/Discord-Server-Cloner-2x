@@ -110,11 +110,10 @@ conferir('a migração (cliente e motor)', async () => {
 		igual(auto(ana).resposta, 'revogada', 'e revogar funciona sempre');
 		m.dados.mudarReserva(g.id, (c: any) => (c.pedir = true));
 
-		// Onde o botão aparece
-		const painel = mod('auth/paineis').mensagemDoPainel(g);
-		ok(idsDe(painel).includes('verif:reserva'), 'o painel de verificação tem o botão');
+		// Onde o botão aparece: nas respostas que só a pessoa vê, e nunca no painel do canal
+		igual(idsDe(mod('auth/paineis').mensagemDoPainel(g)), ['verif:comecar', 'verif:porque'], 'o painel do canal só tem os botões da verificação');
 		m.dados.mudarReserva(g.id, (c: any) => (c.pedir = false));
-		ok(!idsDe(mod('auth/paineis').mensagemDoPainel(g)).includes('verif:reserva'), 'só enquanto a equipe pede');
+		ok(!idsDe((await verificar(cliente('Sem Pedido'))).final).includes('verif:reserva'), 'quem se verifica só vê o botão enquanto a equipe pede');
 		m.dados.mudarReserva(g.id, (c: any) => ((c.pedir = true), (c.nota = 'O reserva é o "Rei 2" @everyone **sério**')));
 		const nova = cliente('Nova');
 		ligarDm(nova.id);

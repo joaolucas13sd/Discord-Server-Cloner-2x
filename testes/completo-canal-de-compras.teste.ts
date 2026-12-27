@@ -383,7 +383,7 @@ const pedidosDeCompras = () => pedidosALoja.filter((p) => p.caminho === '/api/v2
 		igual(m.allowedMentions, { parse: [] }, 'mensagem: ninguém é marcado');
 		ok(m.flags & MessageFlags.IsComponentsV2, 'mensagem: componentes novos');
 		const json = m.components[0].toJSON();
-		igual(json.accent_color, emojis.corDoTema(), 'mensagem: a barra na cor do tema');
+		igual(json.accent_color, undefined, 'mensagem: sem linha do lado');
 		ok(idsDe(m).includes('https://lojaexemplo.com.br'), 'mensagem: Ir para a loja');
 		checarPainel('Mensagem da compra', m);
 	}
@@ -481,14 +481,14 @@ const pedidosDeCompras = () => pedidosALoja.filter((p) => p.caminho === '/api/v2
 	ok(/Um cliente/.test(textos(canalCompras.mensagens.at(-1).p)) && !/Cliente Discord Um/.test(comoJson(canalCompras.mensagens.at(-1).p)), 'escondido: "Um cliente"');
 	await clicar(g, 'botao', 'cmp:cliente', dono);
 
-	// A cor do tema muda o comprovante e a barra
+	// A cor do tema muda o comprovante
 	const tema = emojis.lerTemaDosIcones();
 	tema.cor = 'roxo';
 	banco.salvarModulo(banco.GLOBAL, 'tema_icones', tema);
 	pedido(Date.now(), [{ produto: 'prod_robux', nome: 'Robux 1000', preco: 3490 }]);
 	await canal.verificarCompras(client);
 	const roxa = canalCompras.mensagens.at(-1).p;
-	igual(roxa.components[0].toJSON().accent_color, parseInt(emojis.CORES_DO_TEMA.roxo.hex.slice(1), 16), 'tema roxo: a barra roxa');
+	igual(roxa.components[0].toJSON().accent_color, undefined, 'tema roxo: a mensagem continua sem linha');
 	ok(perto(pixel(roxa.files[0].attachment, 1140, 230).rgb, hexRgb(emojis.CORES_DO_TEMA.roxo.hex), 30), 'tema roxo: o canhoto roxo');
 
 	// Outro servidor ligado depois só recebe as compras dali em diante

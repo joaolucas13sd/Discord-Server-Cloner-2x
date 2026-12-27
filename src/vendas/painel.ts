@@ -1,6 +1,6 @@
 import { ButtonStyle, ChannelSelectMenuBuilder, ModalBuilder, RoleSelectMenuBuilder, escapeMarkdown, type Guild, type ModalSubmitInteraction } from 'discord.js';
 import { erroDaLeitura } from '../compras/canal';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { PRIVADA } from '../loja/cartoes';
 import { buscarCatalogo, formatarPreco, lojaConfigurada } from '../loja/ereemby';
 import { ID_PROD } from '../loja/ids';
@@ -40,7 +40,6 @@ import { corHex, explicarErro, lerCorHex } from '../util/validacao';
 import { curto, estoqueEmTexto, plural, precoEmTexto, vitrineDasVendas, type Vitrine } from './catalogo';
 import { MAX_POSTS, PADRAO_TEXTOS_VENDAS, lerVendas, mudarVendas, posCompraLigado, type ConfigVendas } from './dados';
 import { ID_VND, MODAL_VND } from './ids';
-import { corDasVendas } from './mensagens';
 import {
 	agendarAtualizacao,
 	apagarPost,
@@ -65,7 +64,6 @@ import {
 
 const POR_PAGINA = 25;
 const DIA = 24 * 60 * 60_000;
-const corDoPainel = (cfg: ConfigVendas) => corDasVendas(cfg, corDoTema());
 
 /** A vitrine com o catálogo já buscado (o painel não espera a loja). */
 function vitrineDeAgora(cfg: ConfigVendas): Vitrine | null {
@@ -161,13 +159,13 @@ export function painelVendas(guild: Guild, aviso?: string): Painel {
 			botao(ID_VND.compra, 'Configurar', { emoji: icone('editar') }),
 		),
 		secao(
-			`${icone('aparencia')} **Aparência:** ${cfg.cor === null ? 'a cor do tema' : `\`${corHex(cfg.cor)}\``} · textos ${textosMudados ? 'os seus' : 'os padrão'}`,
+			`${icone('aparencia')} **Aparência:** ${cfg.cor === null ? 'sem cor' : `\`${corHex(cfg.cor)}\``} · textos ${textosMudados ? 'os seus' : 'os padrão'}`,
 			botao(ID_VND.aparencia, 'Editar', { emoji: icone('editar') }),
 		),
 	);
 	if (v?.trocas.length) itens.push(texto(`-# ${icone('regras')} Para seguir as regras do Discord, troquei nos nomes: ${listaCurta(v.trocas.map((t) => trecho(t, 40)), 6)}.`));
 	return painel(
-		container(itens, corDoPainel(cfg)),
+		container(itens, cfg.cor),
 		linha(
 			botao(ID_VND.voltar, 'Voltar', { emoji: icone('voltar') }),
 			botao(ID_VND.previa, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho'), desativado: !conectada }),
@@ -217,7 +215,7 @@ export function painelProdutosDasVendas(guild: Guild, pagina: number, aviso?: st
 		);
 	} else itens.push(texto(cat ? `${icone('info')} A loja ainda não tem produtos à venda.` : `${icone('aviso')} Não consegui ler a loja agora. Tente de novo em instantes.`));
 	return painel(
-		container(itens, corDoPainel(cfg)),
+		container(itens, cfg.cor),
 		linha(
 			botao(`${ID_VND.produtos}:${p - 1}`, 'Anterior', { emoji: icone('voltar'), desativado: p === 0 }),
 			botao(`${ID_VND.produtos}:${p + 1}`, 'Próxima', { emoji: icone('seta_direita'), desativado: p >= paginas - 1 }),
@@ -290,7 +288,7 @@ function painelPostarProduto(guild: Guild, pagina: number, aviso?: string): Pain
 		);
 	}
 	botoes.push(botao(ID_VND.abrir, 'Voltar', { emoji: icone('voltar') }));
-	return painel(container(itens, corDoPainel(cfg)), linha(...botoes));
+	return painel(container(itens, cfg.cor), linha(...botoes));
 }
 
 function painelCanalDoPost(guild: Guild, produtoId: string): Painel {
@@ -298,7 +296,7 @@ function painelCanalDoPost(guild: Guild, produtoId: string): Painel {
 	const nome = buscarCatalogo.agora()?.produtos.find((p) => p.id === produtoId)?.name.trim() || 'o produto';
 	const canal = new ChannelSelectMenuBuilder().setCustomId(`${ID_VND.postCanal}:${produtoId}`).setChannelTypes(...TIPOS_DE_CANAL).setPlaceholder('Escolha o canal do post');
 	return painel(
-		container([texto(`## ${icone('canal')} Onde postar **${trecho(nome, 80)}**?\n-# Escolha o canal: o post sai na hora.`), separador(), linha(canal)], corDoPainel(cfg)),
+		container([texto(`## ${icone('canal')} Onde postar **${trecho(nome, 80)}**?\n-# Escolha o canal: o post sai na hora.`), separador(), linha(canal)], cfg.cor),
 		linha(botao(`${ID_VND.posts}:0`, 'Voltar', { emoji: icone('voltar') })),
 	);
 }
@@ -351,7 +349,7 @@ function painelPosCompra(guild: Guild, aviso?: string): Painel {
 			`-# ${icone('grafico')} ${plural(cfg.contagem.dms, 'DM mandada', 'DMs mandadas')} · ${plural(cfg.contagem.cargos, 'cargo dado', 'cargos dados')}${cfg.posCompraDesde ? ` · ligado desde <t:${segundos(cfg.posCompraDesde)}:f>` : ''}`,
 		),
 	);
-	return painel(container(itens, corDoPainel(cfg)), linha(botao(ID_VND.abrir, 'Voltar', { emoji: icone('voltar') })));
+	return painel(container(itens, cfg.cor), linha(botao(ID_VND.abrir, 'Voltar', { emoji: icone('voltar') })));
 }
 
 // ---------- Estatísticas ----------
@@ -363,7 +361,7 @@ function linhaDoResumo(nome: string, r: ResumoDasCompras): string {
 
 async function painelEstatisticas(guild: Guild, atualizar: boolean): Promise<Painel> {
 	const cfg = lerVendas(guild.id);
-	const cor = corDoPainel(cfg);
+	const { cor } = cfg;
 	const topo = `## ${icone('grafico')} Estatísticas da loja`;
 	const botoes = linha(botao(ID_VND.abrir, 'Voltar', { emoji: icone('voltar') }), botao(`${ID_VND.estatisticas}:1`, 'Atualizar', { emoji: icone('repetir') }));
 	let dados: Awaited<ReturnType<typeof comprasDoMes>>;
@@ -414,7 +412,7 @@ function modalAparencia(cfg: ConfigVendas) {
 			rotulo('Título da vitrine').setTextInputComponent(campo('titulo', { dica: PADRAO_TEXTOS_VENDAS.titulo, max: 150, valor: cfg.textos.titulo })),
 			rotulo('Frase de abertura').setTextInputComponent(campo('descricao', { longo: true, dica: trecho(PADRAO_TEXTOS_VENDAS.descricao, 100), max: 600, valor: cfg.textos.descricao })),
 			rotulo('Botão que leva ao site').setTextInputComponent(campo('botao', { dica: PADRAO_TEXTOS_VENDAS.botao, max: 40, valor: cfg.textos.botao })),
-			rotulo('Cor', 'Em hexadecimal, como #3B82F6. Deixe vazio para a cor do tema da loja.').setTextInputComponent(
+			rotulo('Cor', 'Em hexadecimal, como #3B82F6. Vazio = sem cor.').setTextInputComponent(
 				campo('cor', { dica: '#3B82F6', max: 7, valor: cfg.cor === null ? undefined : corHex(cfg.cor) }),
 			),
 		);
@@ -659,7 +657,7 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 	if (i.customId !== MODAL_VND.aparencia) return;
 	const valorDaCor = i.fields.getTextInputValue('cor').trim();
 	const cor = valorDaCor ? lerCorHex(valorDaCor) : null;
-	if (valorDaCor && cor === null) return mostrar(i, painelVendas(i.guild, `${icone('aviso')} “${trecho(valorDaCor, 20)}” não é uma cor. Use o formato #3B82F6 (ou deixe vazio para a cor do tema).`));
+	if (valorDaCor && cor === null) return mostrar(i, painelVendas(i.guild, `${icone('aviso')} “${trecho(valorDaCor, 20)}” não é uma cor. Use o formato #3B82F6 (ou deixe vazio para ficar sem cor).`));
 	mudarVendas(i.guildId, (c) => {
 		c.cor = cor;
 		c.textos = {

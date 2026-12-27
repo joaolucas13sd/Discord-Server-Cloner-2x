@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import {
 	ButtonBuilder,
 	ButtonStyle,
@@ -10,9 +9,9 @@ import {
 	type Guild,
 	type Message,
 } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { textoSeguro } from '../loja/regras-do-discord';
-import { apagarMensagem, sumiu } from '../util/discord';
+import { apagarMensagem, assinaturaDe, sumiu } from '../util/discord';
 import { comTrava } from '../util/trava';
 import { botao, canalDeTexto, container, linha, lista, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -116,7 +115,7 @@ export function opcoesDasRecompensas(rs: Recompensa[]) {
 }
 
 /** A mensagem pública da loja. */
-export function mensagemDaLoja(loja: LojaDoServidor, d: DadosDaLoja, cfg: Pick<ConfigDosPontos, 'ativo' | 'pontosPorCompra'>, tema: number) {
+export function mensagemDaLoja(loja: LojaDoServidor, d: DadosDaLoja, cfg: Pick<ConfigDosPontos, 'ativo' | 'pontosPorCompra'>) {
 	const titulo = trecho(preencher(loja.textos.titulo, PADRAO_TEXTOS_DA_LOJA.titulo, d.loja, cfg.pontosPorCompra), 150);
 	const descricao = preencher(loja.textos.descricao, PADRAO_TEXTOS_DA_LOJA.descricao, d.loja, cfg.pontosPorCompra).slice(0, 500);
 	const comoFunciona = preencher(loja.textos.comoFunciona, PADRAO_TEXTOS_DA_LOJA.comoFunciona, d.loja, cfg.pontosPorCompra).slice(0, 800);
@@ -151,14 +150,8 @@ export function mensagemDaLoja(loja: LojaDoServidor, d: DadosDaLoja, cfg: Pick<C
 	];
 	if (linkValido(d.site)) botoes.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(d.site).setLabel('Ver loja').setEmoji(icone('loja')));
 	itens.push(linha(...botoes), texto(rodape));
-	return { components: [container(itens, loja.cor ?? tema)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
+	return { components: [container(itens, loja.cor)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
 }
-
-/** A marca do conteúdo: só edito a mensagem quando ela muda. */
-export const assinaturaDe = (m: { components: { toJSON(): unknown }[] }) =>
-	createHash('sha1')
-		.update(JSON.stringify(m.components.map((c) => c.toJSON())))
-		.digest('hex');
 
 const travar = <T>(guildId: string, fazer: () => Promise<T>) => comTrava(`kp:${guildId}`, fazer);
 
@@ -189,7 +182,7 @@ export function publicarLoja(guild: Guild, { novaMensagem = false } = {}): Promi
 		if (falta.length) return { ok: false, erro: `falta ${falta.join(' e ')}` };
 		const loja = lojaDe(guild.id);
 		const canal = canalDeTexto(guild, loja.canalId)!;
-		const m = mensagemDaLoja(loja, await dadosDaLoja(), configDosPontos(), corDoTema());
+		const m = mensagemDaLoja(loja, await dadosDaLoja(), configDosPontos());
 		const anterior = loja.mensagem;
 		let msg: Message | null = null;
 		let editada = false;
@@ -236,7 +229,7 @@ export function atualizarLoja(guild: Guild): Promise<'igual' | 'editada' | 'sumi
 		const loja = lojaDe(guild.id);
 		const atual = loja.mensagem;
 		if (!atual) return 'sem_mensagem';
-		const m = mensagemDaLoja(loja, await dadosDaLoja(), configDosPontos(), corDoTema());
+		const m = mensagemDaLoja(loja, await dadosDaLoja(), configDosPontos());
 		const assinatura = assinaturaDe(m);
 		if (assinatura === atual.assinatura) return 'igual';
 		const canal = guild.channels.cache.get(atual.canalId);

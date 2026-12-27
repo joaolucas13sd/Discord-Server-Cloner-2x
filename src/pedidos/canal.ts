@@ -1,5 +1,5 @@
 import { ButtonStyle, MessageFlags, type Guild } from 'discord.js';
-import { corDoTema, icone, type NomeIcone } from '../emojis';
+import { icone, type NomeIcone } from '../emojis';
 import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { problemaDoCanal } from '../util/canais';
@@ -43,7 +43,7 @@ function titulo(e: Evento): [NomeIcone, string] {
 export function corDoPedido(p: Pedido, resultado = false): number | null {
 	if (p.status === 'cancelado' || p.status === 'reembolsado' || naoLocalizado(p)) return COR.vermelho;
 	if (p.status.endsWith('entregue')) return COR.verde;
-	return resultado ? COR.amarelo : corDoTema();
+	return resultado ? COR.amarelo : null;
 }
 
 /** Só link do próprio Roblox vira link: qualquer outro pode ser golpe. */

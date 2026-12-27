@@ -1,5 +1,5 @@
 import { ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits, escapeMarkdown, type Client, type Guild, type GuildBasedChannel, type GuildMember, type MessageCreateOptions } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { cargosDeMembro, ehSuporte, podeUsar } from '../permissoes';
 import { receberDaFila } from '../site/fila';
@@ -90,7 +90,7 @@ const QUEM_MUDOU: Record<Situacao, string> = { aguardando: 'reaberta por', atend
 export const situacaoDa = (e: Readonly<Encomenda>) =>
 	`${icone(ICONE_DA_SITUACAO[e.situacao])} **${NOME_DA_SITUACAO[e.situacao]}**${e.por ? ` ${QUEM_MUDOU[e.situacao]} <@${e.por}>${e.mudouEm ? ` · <t:${segundos(e.mudouEm)}:R>` : ''}` : ''}`;
 /** Amarelo = alguém precisa atender. */
-const corDa = (e: Readonly<Encomenda>) => ({ aguardando: COR_DO_LOG.atencao, atendendo: corDoTema(), concluida: COR_DO_LOG.bom, cancelada: COR_DO_LOG.ruim })[e.situacao];
+const corDa = (e: Readonly<Encomenda>) => ({ aguardando: COR_DO_LOG.atencao, atendendo: null, concluida: COR_DO_LOG.bom, cancelada: COR_DO_LOG.ruim })[e.situacao];
 
 function mensagemDaEncomenda(guild: Guild, e: Readonly<Encomenda>) {
 	const c = clienteDa(e);
@@ -123,13 +123,10 @@ const versaoSimples = (e: Readonly<Encomenda>): ReturnType<typeof mensagemDaEnco
 
 const mensagemDeTeste = (guild: Guild, por: string): MessageCreateOptions => ({
 	components: [
-		container(
-			[
-				texto(`## ${icone('teste')} Teste das encomendas\nOs pedidos do formulário **Sob encomenda** do site vão aparecer aqui.\n-# Isto é só um teste, pedido por <@${por}>: nenhum cliente enviou nada.`),
-				texto(`-# ${escrito(guild.name, 60).toUpperCase()} — SISTEMA DE ENCOMENDAS`),
-			],
-			corDoTema(),
-		),
+		container([
+			texto(`## ${icone('teste')} Teste das encomendas\nOs pedidos do formulário **Sob encomenda** do site vão aparecer aqui.\n-# Isto é só um teste, pedido por <@${por}>: nenhum cliente enviou nada.`),
+			texto(`-# ${escrito(guild.name, 60).toUpperCase()} — SISTEMA DE ENCOMENDAS`),
+		]),
 	],
 	flags: MessageFlags.IsComponentsV2,
 	allowedMentions: { parse: [] },

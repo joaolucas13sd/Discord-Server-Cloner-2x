@@ -69,12 +69,14 @@ export function checarPainel(nome: string, p: any, op: { emojiDoUsuario?: boolea
 	let total = 0;
 	let textoTotal = 0;
 	const ids: string[] = [];
-	for (const c of p.components.map((x: any) => (x.toJSON ? x.toJSON() : x)))
+	const partes = p.components.map((x: any) => (x.toJSON ? x.toJSON() : x));
+	for (const c of partes)
 		percorrer(c, (n) => {
 			total++;
 			if (n.type === 10) textoTotal += n.content.length;
 			if (n.custom_id) ids.push(n.custom_id);
 		});
+	ok(!partes.some((c: any) => c.accent_color === 0xffffff), `${nome}: tem uma linha branca do lado`);
 	ok(total <= 40, `${nome}: ${total} componentes (máx. 40)`);
 	ok(textoTotal <= 4000, `${nome}: ${textoTotal} caracteres (máx. 4000)`);
 	ok(new Set(ids).size === ids.length, `${nome}: customIds repetidos ${ids}`);
@@ -602,9 +604,10 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 					throw new DiscordAPIError({ code: 50035, message: 'Invalid Form Body' }, 50035, 400, 'PATCH', '/x', {});
 				}
 				m.p = { ...m.p, ...p };
-				if (p.components) m.components = p.components;
+				if (p.components) m.components = recebidos(p.components);
 				if (p.content !== undefined) m.content = p.content;
 				m.editada = (m.editada ?? 0) + 1;
+				m.editedTimestamp = Date.now();
 				return m;
 			},
 			delete: async (mid: string) => {
@@ -822,6 +825,7 @@ export function mensagemDoBot(c: any, p: any) {
 		system: false,
 		webhookId: null,
 		createdTimestamp: Date.now(),
+		editedTimestamp: null,
 		mentions: { users: new Collection(), members: new Collection() },
 		reference: p.reply?.messageReference ? { messageId: typeof p.reply.messageReference === 'string' ? p.reply.messageReference : p.reply.messageReference.id } : null,
 		fetchReference: async () => {
@@ -833,6 +837,7 @@ export function mensagemDoBot(c: any, p: any) {
 			m.p = { ...m.p, ...q };
 			if (q.components) m.components = recebidos(q.components);
 			m.editada = (m.editada ?? 0) + 1;
+			m.editedTimestamp = Date.now();
 			return m;
 		},
 	};

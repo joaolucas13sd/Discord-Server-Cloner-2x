@@ -248,7 +248,7 @@ console.warn = (...a: any[]) => {
 		'mensagem: botões como no modelo',
 	);
 	const json1 = msg1.p.components[0].toJSON();
-	igual(json1.accent_color, emojis.corDoTema(), 'mensagem: cor do tema');
+	igual(json1.accent_color, undefined, 'mensagem: sem linha do lado');
 	const galeria = json1.components.find((x: any) => x.type === 12);
 	igual([galeria?.items[0].media.url, msg1.p.files?.[0]?.name], ['attachment://leilao.png', 'leilao.png'], 'mensagem: a imagem enviada vai anexada');
 	igual(msg1.p.allowedMentions, { parse: [] }, 'mensagem: não notifica');
@@ -442,6 +442,7 @@ console.warn = (...a: any[]) => {
 	const pergEnc = await clicar(g, 'botao', `lei:encerrar:${l3.id}`, gerente);
 	checarPainel('Confirmar o encerramento', pergEnc.ultimo);
 	ok(todos()[l3.id].status === 'ativo' && idsDe(pergEnc.ultimo).includes(`lei:encerrar-sim:${l3.id}`), 'encerrar: primeiro pergunta');
+	igual(pergEnc.ultimo.components[0].toJSON().accent_color, undefined, 'encerrar: a pergunta sem linha do lado (não é um perigo)');
 	const enc = await clicar(g, 'botao', `lei:encerrar-sim:${l3.id}`, gerente);
 	ok(/encerrado sem vencedor/.test(enc.texto), 'encerrar agora: sem lances');
 	ok(/## Encerrado sem lances/.test(textos(canalLeiloes.mensagens.find((m: any) => m.id === l3.mensagemId).p)), 'sem lances: mensagem');
@@ -490,7 +491,8 @@ console.warn = (...a: any[]) => {
 	await clicar(g, 'botao', `lei:reenviar:${l4.id}`, gerente);
 	ok(todos()[l4.id].mensagemId !== idAntigo && !canalLeiloes.mensagens.some((m: any) => m.id === idAntigo), 'reenviar: mensagem nova, antiga apagada');
 
-	await clicar(g, 'botao', `lei:cancelar:${l4.id}`, gerente);
+	const pergCanc = await clicar(g, 'botao', `lei:cancelar:${l4.id}`, gerente);
+	igual(pergCanc.ultimo.components[0].toJSON().accent_color, 0xed4245, 'cancelar: a pergunta em vermelho, porque não tem volta');
 	await clicar(g, 'botao', `lei:cancelar-sim:${l4.id}`, gerente);
 	igual(todos()[l4.id].status, 'cancelado', 'cancelar: salvo');
 	ok(/## Leilão cancelado/.test(textos(msg4().p)) && msg4().p.components[0].toJSON().accent_color === 0x80848e, 'cancelar: mensagem cinza');
@@ -590,7 +592,7 @@ console.warn = (...a: any[]) => {
 	const edicoes6 = msg6.editada ?? 0;
 	const feitas = await temaMensagens.atualizarMensagensComNovosIcones(client);
 	ok(feitas >= 2 && (msg6.editada ?? 0) === edicoes6 + 1, 'tema: os leilões acontecendo são atualizados');
-	igual(msg6.p.components[0].toJSON().accent_color, parseInt(emojis.CORES_DO_TEMA.roxo.hex.slice(1), 16), 'tema: a barra na cor nova');
+	igual(msg6.p.components[0].toJSON().accent_color, undefined, 'tema: a cor é só dos ícones');
 
 	// ---------- Guardar ----------
 	console.log('Guardar');

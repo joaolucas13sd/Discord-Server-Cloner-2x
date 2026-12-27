@@ -14,7 +14,7 @@ import {
 	type StringSelectMenuInteraction,
 } from 'discord.js';
 import { integracaoAqui } from '../clientes/dados';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { resumirParaAEquipe } from '../ia/atendente';
 import { PROVEDORES, conectar, desconectar, escolherModelo, iaConfigurada, nomeDoModelo, origemDaChave, provedorDaChave, provedorDaIa, temChave, traduzirErro, usarProvedor, type ProvedorDaIa } from '../ia/provedor';
 import { atualizarBase, baseDoSite } from '../ia/conhecimento';
@@ -189,7 +189,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 
 const sucesso = (mensagem: string) => `${icone('sucesso')} ${mensagem}`;
 /** Uma resposta curta só para quem clicou. */
-const soParaVoce = (conteudo: string, ...extras: ReturnType<typeof linha>[]): Painel => painel(container([texto(conteudo)], corDoTema()), ...extras);
+const soParaVoce = (conteudo: string, ...extras: ReturnType<typeof linha>[]): Painel => painel(container([texto(conteudo)]), ...extras);
 const responder = (i: Componente | ModalSubmitInteraction<'cached'>, p: Painel) => i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
 
 const opcaoDoTicket = (guildId: string, t: Pick<Ticket, 'painelId' | 'opcaoId'>) => {
@@ -491,7 +491,7 @@ export async function resumoDoTicket(guild: Guild, t: Readonly<Ticket>): Promise
 
 /** Uma tela pequena dentro do painel da equipe: um texto, um menu e o Voltar. */
 const telinha = (conteudo: string, menu: StringSelectMenuBuilder | UserSelectMenuBuilder): Painel =>
-	painel(container([texto(conteudo), linha(menu)], corDoTema()), linha(botao(`${ID_TKT.acao}:${ACAO.voltar}`, 'Voltar', { emoji: icone('voltar') })));
+	painel(container([texto(conteudo), linha(menu)]), linha(botao(`${ID_TKT.acao}:${ACAO.voltar}`, 'Voltar', { emoji: icone('voltar') })));
 
 /** Fecha o ticket e, se não deu, troca o "Fechando…" pelo motivo. */
 async function fecharEResponder(i: Interacao, canalId: string, motivo: string) {
@@ -694,7 +694,7 @@ async function acaoDaEquipe(i: Componente, t: Ticket, o: OpcaoDeTicket | undefin
 				nomesPara(guild, mensagens),
 			);
 			await i.followUp({
-				components: [container([texto(`${icone('arquivo')} **Transcript até agora** · ${mensagens.length} mensagens`), new FileBuilder().setURL(`attachment://${nome}`)], corDoTema())],
+				components: [container([texto(`${icone('arquivo')} **Transcript até agora** · ${mensagens.length} mensagens`), new FileBuilder().setURL(`attachment://${nome}`)])],
 				files: [{ attachment: arquivo, name: nome }],
 				flags: FLAGS_PAINEL_NOVO,
 				allowedMentions: { parse: [] },

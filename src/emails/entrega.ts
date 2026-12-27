@@ -1,5 +1,5 @@
 import { ButtonStyle, MessageFlags, type Guild, type Message } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { buscarPedidoParaPontos, lojaConfigurada } from '../loja/ereemby';
 import { ESPERA_CHAMAR, chamarEquipe, ehDaEquipe, estaFechando, mudarTicket } from '../tickets/atendimento';
@@ -34,7 +34,7 @@ const BUSCAS_POR_HORA = 12;
 const codigoCurto = (pedidoId: string) => pedidoId.replace(/^ord_/, '').slice(-8).toUpperCase();
 export const nomeDoPedido = (pedidoId: string) => `#${codigoCurto(pedidoId)}`;
 
-const tela = (itens: ItemDoContainer[], cor?: number) => painel(container(itens, cor ?? corDoTema()));
+const tela = (itens: ItemDoContainer[], cor?: number) => painel(container(itens, cor));
 const recado = (conteudo: string, ...botoes: Parameters<typeof linha>) => tela(botoes.length ? [texto(conteudo), linha(...botoes)] : [texto(conteudo)], COR_ATENCAO);
 export const botaoEquipe = () => botao(ID_COD.equipe, 'Falar com a equipe', { emoji: icone('suporte') });
 const botaoDeNovo = (v: Pick<Vinculo, 'id'>, rotulo = 'Verificar de novo') => botao(`${ID_COD.de}:${v.id}`, rotulo, { estilo: ButtonStyle.Primary, emoji: icone('repetir') });
@@ -361,7 +361,7 @@ const ESPERA_CONVITE = 10 * MINUTO;
 
 /** A mensagem com o botão, para o ticket. */
 export const mensagemDoCodigo = (clienteId: string, conteudo: string) => ({
-	components: [container([texto(conteudo), linha(botao(ID_COD.pedir, 'Pegar código', { estilo: ButtonStyle.Primary, emoji: icone('chave') }))], corDoTema())],
+	components: [container([texto(conteudo), linha(botao(ID_COD.pedir, 'Pegar código', { estilo: ButtonStyle.Primary, emoji: icone('chave') }))])],
 	flags: MessageFlags.IsComponentsV2 as const,
 	allowedMentions: { parse: [] as [], users: [clienteId] },
 });

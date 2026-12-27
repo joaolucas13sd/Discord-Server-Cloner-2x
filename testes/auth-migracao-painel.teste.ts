@@ -1,7 +1,7 @@
 /* O painel da migração de emergência: quem pode o quê, o servidor reserva, começar com confirmação, a simulação, as pessoas, o relatório, a mensagem e os ajustes, no servidor e na DM. */
 import { ChannelType } from 'discord.js';
-import { DONO, botaoDe, botoesDe, campoDoModal, camposDoModal, canal, client, comoJson, conferir, criarServidor, efemera, idsDe, igual, membro, menusDe, ok, textos, usuario, usuarios } from './apoio/discord';
-import { DIA, DONA, acoes, andar, bancoDoAuth, canais, cargos, cliente, contas, equipe, eventos, g, mod, outro, registros, tiposDe } from './apoio/auth-mundo';
+import { DONO, botaoDe, botoesDe, campoDoModal, camposDoModal, canal, client, conferir, criarServidor, efemera, idsDe, igual, membro, menusDe, ok, textos, usuario, usuarios } from './apoio/discord';
+import { DIA, DONA, acoes, andar, bancoDoAuth, canais, cargos, cliente, contas, equipe, eventos, g, mod, outro, registros, tiposDe, tocar } from './apoio/auth-mundo';
 import { ID_MIG, P, autorizada, caixa, cargo, clique, convites, convitesDe, derrubar, discord, entrarEm, levantar, ligarDm, m, montarMigracao, passar, r, responder, situacaoDe, ultimaDm, usarConvite, verificada, volta } from './apoio/auth-migracao';
 
 const { adm, dona, dono, liberado, suporte } = equipe;
@@ -70,13 +70,10 @@ conferir('o painel da migração', async () => {
 		m.dados.mudarReserva(outro.id, (c: any) => (c.servidorId = null));
 		for (const s of [soMembro, administra]) client.guilds.cache.delete(s.id);
 		discord.dmFechada.add(dona.id);
-		const paineis = canais.verificar;
-		igual(await mod('auth/paineis').publicarPainel(g, paineis.id), null, 'o painel de verificação está publicado');
 		t = await clique(dona, ID_MIG.escolherSim, { resto: [r.id] });
 		ok(/Servidor reserva escolhido/.test(t.t) && /não consegui mandar DM para <@600000000000000020>/i.test(t.t), 'escolhido, e avisa que a DM de quem comanda está fechada', t.t);
 		discord.dmFechada.delete(dona.id);
 		igual([cfg().servidorId, cfg().pedir, cfg().visto], [r.id, true, { nome: g.name, donoId: DONA, desde: 0, antes: null }], 'fica guardado, com o nome e o dono do principal');
-		ok(comoJson(paineis.mensagens.at(-1).p).includes('verif:reserva'), 'o painel de verificação já publicado ganha o botão');
 		igual(eventos.listarEventos(g.id, { tipo: 'config', porPagina: 1 }).eventos[0]?.por, dona.id, 'e o histórico diz quem escolheu');
 		ok(/já há um servidor reserva/i.test((await clique(dona, ID_MIG.escolherSim, { resto: [outro.id] })).t) && cfg().servidorId === r.id, 'não dá para trocar por cima');
 		ok(/servidor reserva Reserva da Loja: ainda não conferi/.test(textos(mod('auth/painel').painelAuth(adm))), 'o painel do Auth mostra qual é');
@@ -433,10 +430,15 @@ conferir('o painel da migração', async () => {
 		igual(menusDe(t.ultimo).map((x) => !!x.disabled), [false, true, true], 'quem comanda muda o ritmo; a recuperação automática e as pessoas são do dono');
 		igual(menusDe((await clique(dona, ID_MIG.ajustes)).ultimo).map((x) => !!x.disabled), [false, false, false], 'o dono muda tudo');
 		igual(menusDe((await clique(dona, ID_MIG.ajustes, { em: null })).ultimo).length, 2, 'na DM não dá para escolher pessoas: o Discord só mostra as da conversa');
-		await clique(resp, ID_MIG.pedir);
-		ok(!cfg().pedir && !comoJson(canais.verificar.mensagens.at(-1).p).includes('verif:reserva'), 'parar de pedir tira o botão do painel de verificação');
-		await clique(resp, ID_MIG.pedir);
-		ok(cfg().pedir && comoJson(canais.verificar.mensagens.at(-1).p).includes('verif:reserva'), 'e voltar a pedir devolve');
+		const semResposta = cliente('Sem Resposta');
+		contas.registrarConta(g.id, { id: semResposta.id, nome: 'sem.resposta', apelido: 'Sem Resposta' }, null);
+		const vejoOBotao = async () => idsDe((await tocar(semResposta, 'verif:conta')).ultimo).includes('verif:reserva');
+		igual(await vejoOBotao(), true, 'enquanto a loja pede, quem não respondeu vê o botão na conta dele');
+		t = await clique(resp, ID_MIG.pedir);
+		igual([cfg().pedir, await vejoOBotao(), /Parei de pedir/.test(t.t)], [false, false, true], 'parar de pedir tira o botão');
+		t = await clique(resp, ID_MIG.pedir);
+		igual([cfg().pedir, await vejoOBotao(), /para quem acabar de se verificar e em `\/verificar`/.test(t.t)], [true, true, true], 'e voltar a pedir devolve');
+		contas.apagarDadosDaPessoa(g.id, semResposta.id);
 		await clique(resp, ID_MIG.pagina);
 		igual(cfg().pagina, false, 'a página de contingência desliga');
 		await clique(resp, ID_MIG.pagina);
@@ -542,7 +544,7 @@ conferir('o painel da migração', async () => {
 		t = await clique(dona, ID_MIG.deixarSim);
 		igual([cfg().servidorId, cfg().canalId, cfg().conferido, cfg().banidosEm, cfg().pedir], [null, null, null, null, false], 'e limpa a escolha');
 		ok(/escolha primeiro o servidor reserva/i.test((await clique(dona, ID_MIG.pedir)).t) && !cfg().pedir, 'sem ele, não dá para pedir autorização: a pessoa precisa saber o que está autorizando');
-		ok(/não é mais o reserva/.test(t.t) && !comoJson(canais.verificar.mensagens.at(-1).p).includes('verif:reserva'), 'o botão some do painel de verificação', t.t);
+		ok(/não é mais o reserva/.test(t.t) && !cfg().pedir, 'sem o reserva, eu paro de pedir a autorização', t.t);
 		ok(m.dados.estaAutorizada(g.id, p.id), 'quem já tinha autorizado continua autorizado');
 		igual(r.channels.cache.size > 2, true, 'e o servidor continua como estava');
 	}

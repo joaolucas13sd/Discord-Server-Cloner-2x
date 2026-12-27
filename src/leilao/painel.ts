@@ -10,7 +10,7 @@ import {
 	escapeMarkdown,
 	type Guild,
 } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
 import { segundos, plural } from '../util/texto';
 import {
@@ -67,9 +67,6 @@ const STATUS: Record<StatusDoLeilao, { nome: string; emoji: () => string }> = {
 	cancelado: { nome: 'Cancelado', emoji: () => icone('cor_vermelho') },
 };
 
-/** Os painéis usam a cor do Tema da loja, como a mensagem do leilão. */
-const cor = () => corDoTema();
-
 // ---------- Início ----------
 
 export function painelLeiloes(guild: Guild, aviso?: string): Painel {
@@ -91,7 +88,7 @@ export function painelLeiloes(guild: Guild, aviso?: string): Painel {
 	const proximo = ativos.filter((l) => l.terminaEm).sort((a, b) => a.terminaEm! - b.terminaEm!)[0];
 	if (proximo) linhas.push(`-# ${icone('ampulheta')} O próximo termina <t:${segundos(proximo.terminaEm!)}:R>: “${trecho(proximo.titulo, 50)}”`);
 	return painel(
-		container([texto(topo.join('\n')), separador(), texto(linhas.join('\n'))], cor()),
+		container([texto(topo.join('\n')), separador(), texto(linhas.join('\n'))]),
 		linha(
 			botao(ID_LEI.criar, 'Criar leilão', { estilo: ButtonStyle.Success, emoji: icone('mais') }),
 			botao(ID_LEI.gerenciar, 'Gerenciar leilões', { emoji: icone('regras') }),
@@ -272,7 +269,7 @@ export function painelConfigurar(l: Leilao, guild: Guild, aviso?: string): Paine
 		itens.push(texto(`-# ${icone('info')} Sem as permissões Criar tópicos públicos e Enviar mensagens em tópicos nesse canal, o leilão sai sem o tópico de discussão.`));
 	}
 	return painel(
-		container(itens, cor()),
+		container(itens),
 		linha(
 			botao(ID_LEI.inicio, 'Voltar', { emoji: icone('voltar') }),
 			botao(`${ID_LEI.apagar}:${l.id}`, 'Apagar rascunho', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
@@ -338,7 +335,7 @@ export function painelGerenciar(guild: Guild, aviso?: string): Painel {
 	const abertos = leiloes.filter((l) => !terminou(l)).length;
 	itens.push(texto(`-# ${abertos}/${LIMITE_LEILOES} leilões acontecendo ou sendo configurados`));
 	return painel(
-		container(itens, cor()),
+		container(itens),
 		linha(
 			botao(ID_LEI.criar, 'Criar leilão', { estilo: ButtonStyle.Success, emoji: icone('mais') }),
 			botao(ID_LEI.inicio, 'Voltar', { emoji: icone('voltar') }),
@@ -505,27 +502,24 @@ export function painelConfigLeiloes(guild: Guild, aviso?: string): Painel {
 	const avisos = ligado(c.avisarSuperado);
 	const topico = ligado(c.topico);
 	return painel(
-		container(
-			[
-				texto(topo.join('\n')),
-				separador(),
-				texto(`${icone('canal')} **Canal padrão**\n-# Os leilões novos já vêm com esse canal (dá para trocar em cada um).`),
-				linha(canal),
-				separador(),
-				texto(regras.join('\n')),
-				linha(botao(ID_LEI.regras, 'Editar regras', { emoji: icone('editar') })),
-				separador(),
-				secao(
-					`${icone('notificar')} **Avisar quem foi coberto**\n-# Uma DM quando alguém cobre o lance da pessoa (no máximo uma por minuto em cada leilão).`,
-					botao(ID_LEI.avisos, avisos.rotulo, { estilo: avisos.estilo }),
-				),
-				secao(
-					`${icone('chat')} **Tópico de discussão**\n-# Abre um tópico “Discussão” em cada leilão, com a contagem e o resultado.`,
-					botao(ID_LEI.topico, topico.rotulo, { estilo: topico.estilo }),
-				),
-			],
-			cor(),
-		),
+		container([
+			texto(topo.join('\n')),
+			separador(),
+			texto(`${icone('canal')} **Canal padrão**\n-# Os leilões novos já vêm com esse canal (dá para trocar em cada um).`),
+			linha(canal),
+			separador(),
+			texto(regras.join('\n')),
+			linha(botao(ID_LEI.regras, 'Editar regras', { emoji: icone('editar') })),
+			separador(),
+			secao(
+				`${icone('notificar')} **Avisar quem foi coberto**\n-# Uma DM quando alguém cobre o lance da pessoa (no máximo uma por minuto em cada leilão).`,
+				botao(ID_LEI.avisos, avisos.rotulo, { estilo: avisos.estilo }),
+			),
+			secao(
+				`${icone('chat')} **Tópico de discussão**\n-# Abre um tópico “Discussão” em cada leilão, com a contagem e o resultado.`,
+				botao(ID_LEI.topico, topico.rotulo, { estilo: topico.estilo }),
+			),
+		]),
 		linha(botao(ID_LEI.inicio, 'Voltar', { emoji: icone('voltar') })),
 	);
 }

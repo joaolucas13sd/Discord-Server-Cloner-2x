@@ -20,13 +20,15 @@ import { aoCriarConvite, carregarConvitesDeTodos } from './automacoes/convites';
 import { aoMensagemFeedback } from './automacoes/feedbacks';
 import { aoBanir, aoDesbanir } from './auth/migracao/banidos';
 import { rodadaDaVigia } from './auth/migracao/vigia';
+import { refazerPaineis } from './auth/paineis';
 import { aoMudarServidor } from './backup/monitor';
 import { aoEntrarNoServidor } from './backup/painel';
 import { nomesDosComandos, registrarComandos, tratarInteracao } from './comandos';
 import { motivoDoFim, vigiarConexao } from './conexao';
 import { aoMudarVoz, entrarNasCalls } from './customizar/call';
 import { desligarDireito } from './desligar';
-import { aoTrocarACorDosIcones, sincronizarIcones } from './emojis';
+import { aoTrocarACorDosIcones, iconesProntos, sincronizarIcones } from './emojis';
+import { tirarLinhasBrancas } from './tema/linha-branca';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
 import { aoApagarCanal, aoApagarMensagens } from './nitro/canais';
 import { aoEscreverNaFila } from './nitro/cliques';
@@ -224,14 +226,18 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 				if (r.falhas) console.warn(`⚠️ ${r.falhas} ícone(s) não puderam ser enviados; eles aparecem como emojis comuns.`);
 			})
 			.catch((e) => console.warn('⚠️ Não consegui preparar os ícones (os painéis usam emojis comuns):', mensagemDe(e)))
-			// Só com os ícones prontos: o Pedir estoque que já está no canal ganha a aparência nova (uma vez, depois da atualização)
+			// Só com os ícones prontos: o que já está nos canais ganha a aparência nova (uma vez, depois da atualização)
 			.then(async () => {
 				for (const guild of c.guilds.cache.values()) {
 					const feitas = await atualizarModeloDosPedidos(guild);
 					if (feitas) console.log(`📦 Pedir estoque com a aparência nova: ${feitas} mensagem(ns).`);
+					const paineis = iconesProntos() ? await refazerPaineis(guild) : 0;
+					if (paineis) console.log(`🛡️ Painel de verificação com a aparência nova: ${paineis} mensagem(ns).`);
 				}
 			})
-			.catch((e) => console.warn('Não consegui atualizar o Pedir estoque:', mensagemDe(e)));
+			.catch((e) => console.warn('Não consegui atualizar os painéis que já estavam nos canais:', mensagemDe(e)))
+			.then(() => tirarLinhasBrancas(c))
+			.catch((e) => console.warn('Não consegui tirar a linha das mensagens antigas:', mensagemDe(e)));
 		try {
 			const { onde } = await registrarComandos(token!);
 			console.log(`✅ Comandos ${nomesDosComandos()} registrados ${onde}.`);

@@ -423,7 +423,7 @@ async function criarCanalPrivado(guild: Guild, x: Resgate, cargos: string[]): Pr
 }
 
 /** A mensagem da equipe no atendimento do resgate (com os botões). */
-export function mensagemDaEquipe(guild: Guild, x: Resgate, cargos: string[], cor: number) {
+export function mensagemDaEquipe(guild: Guild, x: Resgate, cargos: string[], cor: number | null) {
 	const s = (ms: number) => Math.floor(ms / 1000);
 	const linhas = [
 		`## ${icone('presente')} Resgate manual · ${x.id}`,
@@ -489,7 +489,7 @@ export const semAtendimento = (x: Resgate) => x.status === 'pendente' && !(x.can
  * Abre o atendimento privado de um resgate manual (tópico privado; se não der, um canal privado). O
  * lugar fica salvo assim que é criado: se a mensagem falhar, a próxima tentativa usa o mesmo.
  */
-export async function abrirAtendimento(guild: Guild, id: string, cor: number): Promise<{ ok: boolean; motivo: string | null }> {
+export async function abrirAtendimento(guild: Guild, id: string, cor: number | null): Promise<{ ok: boolean; motivo: string | null }> {
 	const x = pontos().resgates[id];
 	if (!x || !semAtendimento(x)) return { ok: !!x?.canalId, motivo: null };
 	const cargos = cargosDaEquipe(guild.id).filter((c) => guild.roles.cache.has(c));
@@ -562,7 +562,7 @@ export async function abrirAtendimento(guild: Guild, id: string, cor: number): P
 }
 
 /** Atualiza a mensagem da equipe com o status de agora. */
-export async function atualizarMensagemDaEquipe(guild: Guild, id: string, cor: number): Promise<void> {
+export async function atualizarMensagemDaEquipe(guild: Guild, id: string, cor: number | null): Promise<void> {
 	const x = pontos().resgates[id];
 	if (!x?.canalId || !x.mensagemId) return;
 	const canal = guild.channels.cache.get(x.canalId) ?? (await guild.channels.fetch(x.canalId).catch(() => null));
@@ -574,7 +574,7 @@ export async function atualizarMensagemDaEquipe(guild: Guild, id: string, cor: n
 }
 
 /** Faz o que ficou para depois da transação: dar cargos e abrir os atendimentos. */
-export async function seguirResgates(guild: Guild, lista: readonly Resgate[], cor: number): Promise<void> {
+export async function seguirResgates(guild: Guild, lista: readonly Resgate[], cor: number | null): Promise<void> {
 	for (const x of lista) {
 		const agora = pontos().resgates[x.id];
 		if (!agora) continue;
@@ -591,7 +591,7 @@ export type AcaoDaEquipe = 'aprovar' | 'entregue' | 'recusar';
  * Aprova, marca como entregue ou recusa um resgate manual. Tudo numa transação: se duas pessoas
  * clicarem ao mesmo tempo, só a primeira vale (a outra recebe o status de agora).
  */
-export async function agirNoResgate(guild: Guild, id: string, acao: AcaoDaEquipe, por: string, nota: string | null, cor: number): Promise<Resgate> {
+export async function agirNoResgate(guild: Guild, id: string, acao: AcaoDaEquipe, por: string, nota: string | null, cor: number | null): Promise<Resgate> {
 	const antes = pontos().resgates[id];
 	if (!antes || antes.guildId !== guild.id) throw new ErroDosPontos('esse resgate não existe', 'invalido');
 	let seguir: Resgate[] = [];
@@ -635,7 +635,7 @@ export async function agirNoResgate(guild: Guild, id: string, acao: AcaoDaEquipe
 // ---------- DMs ----------
 
 /** A DM do cliente sobre o resgate (pedido, aprovado, entregue, recusado). */
-export function dmDoResgate(guild: Guild, x: Resgate, saldo: number, cor: number) {
+export function dmDoResgate(guild: Guild, x: Resgate, saldo: number, cor: number | null) {
 	const s = (ms: number) => Math.floor(ms / 1000);
 	const titulo: Record<StatusDoResgate, string> = {
 		processando: `${icone('ampulheta')} Entregando seu resgate`,
@@ -666,7 +666,7 @@ export function dmDoResgate(guild: Guild, x: Resgate, saldo: number, cor: number
 }
 
 /** Avisa o cliente por DM (se a DM estiver fechada, segue sem avisar). */
-export async function avisarDoResgate(client: Client, guild: Guild, x: Resgate, cor: number): Promise<boolean> {
+export async function avisarDoResgate(client: Client, guild: Guild, x: Resgate, cor: number | null): Promise<boolean> {
 	const saldo = pontos().carteiras[x.userId]?.saldo ?? 0;
 	const dm = { ...dmDoResgate(guild, x, saldo, cor), ...umaVezSo() };
 	return insistir(() => client.users.send(x.userId, dm), 1).then(
@@ -677,7 +677,7 @@ export async function avisarDoResgate(client: Client, guild: Guild, x: Resgate, 
 
 // ---------- Botões da equipe (kpr:) ----------
 
-export async function tratarBotaoDaEquipe(i: ButtonInteraction<'cached'> | ModalSubmitInteraction<'cached'>, cor: number): Promise<void> {
+export async function tratarBotaoDaEquipe(i: ButtonInteraction<'cached'> | ModalSubmitInteraction<'cached'>, cor: number | null): Promise<void> {
 	const [, tipo, a, b] = i.customId.split(':');
 	const acao = (tipo === 'm' ? a : tipo) as AcaoDaEquipe;
 	const id = tipo === 'm' ? b : a;
@@ -708,9 +708,10 @@ export async function tratarBotaoDaEquipe(i: ButtonInteraction<'cached'> | Modal
 // ---------- Recuperação ----------
 
 /** Termina a entrega (ou abre o atendimento) de um resgate parado, e conta para o cliente se ele andou. */
-async function retomar(client: Client<true>, x: Resgate, cor: number): Promise<void> {
+async function retomar(client: Client<true>, x: Resgate): Promise<void> {
 	const guild = servidorPronto(client, x.guildId);
 	if (!guild) return;
+	const { cor } = lojaDe(guild.id);
 	try {
 		if (x.status === 'processando') {
 			await darCargo(guild, x.id);
@@ -723,19 +724,19 @@ async function retomar(client: Client<true>, x: Resgate, cor: number): Promise<v
 }
 
 /** Ao ligar o bot: termina as entregas que pararam no meio e reabre atendimentos que não abriram. */
-export async function recuperarResgates(client: Client<true>, cor: () => number): Promise<void> {
+export async function recuperarResgates(client: Client<true>): Promise<void> {
 	for (const x of Object.values(pontos().resgates)) {
-		if (ABERTOS.includes(x.status) && !esperando.has(x.id)) await retomar(client, x, cor());
+		if (ABERTOS.includes(x.status) && !esperando.has(x.id)) await retomar(client, x);
 	}
 }
 
 /** De minuto em minuto: tenta de novo o que parou porque o Discord não respondeu. */
-export async function retomarResgates(client: Client<true>, cor: () => number, agora = Date.now()): Promise<void> {
+export async function retomarResgates(client: Client<true>, agora = Date.now()): Promise<void> {
 	for (const [id, { ate }] of [...esperando]) {
 		if (ate > agora) continue;
 		const x = pontos().resgates[id];
 		if (!x || !ABERTOS.includes(x.status) || (x.status !== 'processando' && !semAtendimento(x))) esperando.delete(id);
-		else await retomar(client, x, cor());
+		else await retomar(client, x);
 	}
 }
 

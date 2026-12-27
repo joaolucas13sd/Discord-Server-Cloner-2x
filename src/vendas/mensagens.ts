@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, type Guild } from 'discord.js';
 import { icone } from '../emojis';
 import { iconeDaCategoria } from '../loja/divulgacao';
@@ -47,9 +46,6 @@ export function preencherTexto(modelo: string, padrao: string, loja: string, qtd
 	return textoSeguro(t).texto;
 }
 
-/** A cor das mensagens: a escolhida ou a do tema da loja. */
-export const corDasVendas = (cfg: Pick<ConfigVendas, 'cor'>, tema: number) => cfg.cor ?? tema;
-
 /** O id de uma categoria da vitrine (os sem categoria juntos). */
 export const idDaCategoria = (c: Vitrine['categorias'][number]) => c.produtos[0]?.categoriaId ?? SEM_CATEGORIA;
 
@@ -90,7 +86,7 @@ export function menuDaVitrine(v: Vitrine, pausado: boolean) {
 }
 
 /** A vitrine no canal (Components V2). */
-export function mensagemDaVitrine(v: Vitrine, d: DadosDaLoja, cfg: ConfigVendas, tema: number) {
+export function mensagemDaVitrine(v: Vitrine, d: DadosDaLoja, cfg: ConfigVendas) {
 	const titulo = trecho(preencherTexto(cfg.textos.titulo, PADRAO_TEXTOS_VENDAS.titulo, d.loja, v.naMensagem), 150);
 	const descricao = preencherTexto(cfg.textos.descricao, PADRAO_TEXTOS_VENDAS.descricao, d.loja, v.naMensagem).slice(0, 600);
 	const itens: ItemDoContainer[] = [];
@@ -117,7 +113,7 @@ export function mensagemDaVitrine(v: Vitrine, d: DadosDaLoja, cfg: ConfigVendas,
 	if (cfg.avisos) botoes.push(botao(ID_VNDC.avisos, 'Meus avisos', { emoji: icone('sino') }));
 	if (d.site) botoes.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(d.site).setLabel('Ver loja').setEmoji(icone('loja')));
 	itens.push(linha(...botoes), texto(`-# ${icone('relogio')} ${RODAPE_DAS_VENDAS}`));
-	return { components: [container(itens, corDasVendas(cfg, tema))], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
+	return { components: [container(itens, cfg.cor)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
 }
 
 /** As opções de um produto no menu (no post e no cartão). */
@@ -137,7 +133,7 @@ export function botaoDoSite(url: string | null, rotulo: string) {
 }
 
 /** O post de um produto só, no canal. `itens`: as opções com o estoque de agora. */
-export function mensagemDoPost(p: ProdutoDaVitrine, itens: ItemDaLoja[], cfg: ConfigVendas, tema: number) {
+export function mensagemDoPost(p: ProdutoDaVitrine, itens: ItemDaLoja[], cfg: ConfigVendas) {
 	const resumo = resumoDoProduto(p.item.produto, 400);
 	const somados = itens.length ? itens : [p.item];
 	const qtd = somados.some((x) => x.qtd === null) ? null : somados.reduce((n, x) => n + (x.qtd ?? 0), 0);
@@ -170,14 +166,7 @@ export function mensagemDoPost(p: ProdutoDaVitrine, itens: ItemDaLoja[], cfg: Co
 	if (site) botoes.push(site);
 	if (esgotado && cfg.avisos && !cfg.pausado) botoes.push(botao(`${ID_VNDC.avisar}:${p.id}:-`, 'Avisar quando chegar', { emoji: icone('sino') }));
 	itensDoPost.push(linha(...botoes), texto(`-# ${icone('relogio')} ${RODAPE_DAS_VENDAS}`));
-	return { components: [container(itensDoPost, corDasVendas(cfg, tema))], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
-}
-
-/** A marca do conteúdo: só edito a mensagem quando ela muda. */
-export function assinaturaDe(m: { components: { toJSON(): unknown }[] }): string {
-	return createHash('sha1')
-		.update(JSON.stringify(m.components.map((c) => c.toJSON())))
-		.digest('hex');
+	return { components: [container(itensDoPost, cfg.cor)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
 }
 
 // ---------- DMs ----------
@@ -189,7 +178,7 @@ export function comImagem(conteudo: string, imagem: string | null): ItemDoContai
 }
 
 /** A DM de "chegou ao estoque". */
-export function dmDeReestoque(guild: Guild, item: ItemDaLoja, nome: string, pedidoEm: number, d: DadosDaLoja, cor: number, rotulo: string) {
+export function dmDeReestoque(guild: Guild, item: ItemDaLoja, nome: string, pedidoEm: number, d: DadosDaLoja, cor: number | null, rotulo: string) {
 	const itens: ItemDoContainer[] = [
 		comImagem(`## ${icone('reestoque')} Chegou ao estoque!\n**${trecho(nome, 120)}** voltou ao estoque na **${trecho(d.loja, 60)}**.`, item.imagem),
 		texto(`${icone('dinheiro')} ${precoEmTexto(item)} · ${icone('estoque')} ${estoqueEmTexto(item.qtd)}`),
@@ -203,7 +192,7 @@ export function dmDeReestoque(guild: Guild, item: ItemDaLoja, nome: string, pedi
 
 
 /** A DM de "compra aprovada" (nunca com o que foi entregue: isso fica no site). */
-export function dmDaCompra(c: Compra, guild: Guild, d: DadosDaLoja, cor: number, cargos: string[]) {
+export function dmDaCompra(c: Compra, guild: Guild, d: DadosDaLoja, cor: number | null, cargos: string[]) {
 	const linhas = c.itens.slice(0, 10).map((x) => `• ${x.quantidade > 1 ? `${x.quantidade}× ` : ''}**${trecho(textoSeguro(x.nome).texto || 'Produto', 70)}** — ${formatarPreco(x.preco * x.quantidade, c.moeda)}`);
 	if (c.itens.length > 10) linhas.push(`-# E mais ${plural(c.itens.length - 10, 'item', 'itens')}.`);
 	const metodo = c.metodo ? ` · ${nomeDoMetodo(c.metodo)}` : '';

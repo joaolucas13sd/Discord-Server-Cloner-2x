@@ -1,5 +1,5 @@
 import { ButtonStyle, MessageFlags, type Client, type Guild } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { formatarPreco } from '../loja/ereemby';
@@ -82,16 +82,13 @@ function mensagemDoPremio(p: Readonly<Premio>) {
 	const avisos = avisosDo(p);
 	return {
 		components: [
-			container(
-				[
-					texto(`## ${icone(ICONE_DO_PRODUTO[p.tipo])} ${NOME_DO_PRODUTO[p.tipo]} · ${numeroDoPremio(p.numero)}`),
-					separador(),
-					texto(camposDoPremio(p)),
-					...(avisos.length ? [separador(), texto(avisos.join('\n'))] : []),
-					linha(botao(`${ID_PRP.ver}:${p.numero}`, p.tipo === 'pix' ? 'Abrir pagamento' : 'Abrir entrega', { estilo: ButtonStyle.Primary, emoji: icone('olho') })),
-				],
-				corDoTema(),
-			),
+			container([
+				texto(`## ${icone(ICONE_DO_PRODUTO[p.tipo])} ${NOME_DO_PRODUTO[p.tipo]} · ${numeroDoPremio(p.numero)}`),
+				separador(),
+				texto(camposDoPremio(p)),
+				...(avisos.length ? [separador(), texto(avisos.join('\n'))] : []),
+				linha(botao(`${ID_PRP.ver}:${p.numero}`, p.tipo === 'pix' ? 'Abrir pagamento' : 'Abrir entrega', { estilo: ButtonStyle.Primary, emoji: icone('olho') })),
+			]),
 		],
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { parse: [] as [] },
@@ -101,13 +98,10 @@ function mensagemDoPremio(p: Readonly<Premio>) {
 /** O Discord recusou a mensagem completa: o prêmio aparece mesmo assim, e os dados ficam a um clique. */
 const versaoSimples = (p: Readonly<Premio>): ReturnType<typeof mensagemDoPremio> => ({
 	components: [
-		container(
-			[
-				texto(`## ${NOME_DO_PRODUTO[p.tipo]} · ${numeroDoPremio(p.numero)}\n**${p.tipo === 'pix' ? 'Pagamento do prêmio' : 'Entrega'}:** ${NOME_DO_STATUS[p.tipo][p.status]}\n-# O Discord não aceitou a mensagem completa. Abra para ver os dados.`),
-				linha(botao(`${ID_PRP.ver}:${p.numero}`, p.tipo === 'pix' ? 'Abrir pagamento' : 'Abrir entrega', { estilo: ButtonStyle.Primary })),
-			],
-			corDoTema(),
-		),
+		container([
+			texto(`## ${NOME_DO_PRODUTO[p.tipo]} · ${numeroDoPremio(p.numero)}\n**${p.tipo === 'pix' ? 'Pagamento do prêmio' : 'Entrega'}:** ${NOME_DO_STATUS[p.tipo][p.status]}\n-# O Discord não aceitou a mensagem completa. Abra para ver os dados.`),
+			linha(botao(`${ID_PRP.ver}:${p.numero}`, p.tipo === 'pix' ? 'Abrir pagamento' : 'Abrir entrega', { estilo: ButtonStyle.Primary })),
+		]),
 	],
 	flags: MessageFlags.IsComponentsV2,
 	allowedMentions: { parse: [] },

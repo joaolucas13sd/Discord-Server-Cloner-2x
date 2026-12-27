@@ -10,7 +10,7 @@ import { criarTeste } from './acoes';
 import { abrirBanco, problemaDoBanco } from './banco';
 import { faltaParaOsCanais } from './canais';
 import * as cliques from './cliques';
-import { COR_PADRAO, DEPOIS, LIMITES, MAX_TEXTO, TEXTOS, ehDepois, lerConfig, mudarConfig, type Textos } from './dados';
+import { DEPOIS, LIMITES, MAX_TEXTO, TEXTOS, ehDepois, lerConfig, mudarConfig, type Textos } from './dados';
 import { cargosDosEntregadores } from './equipe';
 import { ID_NITRO, ID_NTR } from './ids';
 import { contar, mudarPrazoDosArquivados, refazerPendentes, verPedido } from './pedidos';
@@ -167,7 +167,7 @@ function modalDosTextos(guildId: string) {
 		.setTitle('Textos e cor')
 		.addLabelComponents(
 			...CAMPOS_DE_TEXTO.map((t) => rotulo(...DOS_TEXTOS[t]).setTextInputComponent(campo(t, { longo: t !== 'titulo', max: MAX_TEXTO[t], valor: c.textos[t] ?? TEXTOS[t] }))),
-			rotulo('Cor da barra do cartão', 'Em hexadecimal, enquanto o pedido espera.').setTextInputComponent(campo('cor', { max: 7, valor: corHex(c.cor ?? COR_PADRAO) })),
+			rotulo('Cor da barra do cartão', 'Em hexadecimal, como #5865F2, enquanto o pedido espera. Vazio = sem cor.').setTextInputComponent(campo('cor', { max: 7, valor: c.cor === null ? '' : corHex(c.cor) })),
 		);
 }
 
@@ -185,11 +185,11 @@ function salvarAjustes(i: ModalSubmitInteraction<'cached'>): string {
 
 function salvarTextos(i: ModalSubmitInteraction<'cached'>): string {
 	const escrita = valorDoCampo(i, 'cor').trim();
-	const cor = escrita ? lerCorHex(escrita) : COR_PADRAO;
-	if (cor === null) return ruim('não salvei: a cor vai em hexadecimal, como #ffffff');
+	const cor = escrita ? lerCorHex(escrita) : null;
+	if (escrita && cor === null) return ruim('não salvei: a cor vai em hexadecimal, como #5865F2');
 	// Só guardo o que mudou: um texto igual ao padrão acompanha o padrão
 	const textos = Object.fromEntries(CAMPOS_DE_TEXTO.map((t) => [t, valorDoCampo(i, t).trim()]).filter(([t, v]) => v && v !== TEXTOS[t as keyof Textos])) as Partial<Textos>;
-	mudarConfig(i.guildId, (c) => Object.assign(c, { textos, cor: cor === COR_PADRAO ? null : cor }));
+	mudarConfig(i.guildId, (c) => Object.assign(c, { textos, cor }));
 	registrarAjuste(i.guild, i.user.id, 'textos e cor da mensagem');
 	return refazerMensagens(i.guildId, 'Salvei.');
 }

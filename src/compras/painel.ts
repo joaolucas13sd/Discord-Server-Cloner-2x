@@ -1,5 +1,5 @@
 import { ButtonStyle, ChannelSelectMenuBuilder, type ButtonBuilder, type Guild } from 'discord.js';
-import { CORES_DO_TEMA, corDoTema, icone, lerTemaDosIcones } from '../emojis';
+import { CORES_DO_TEMA, icone, lerTemaDosIcones } from '../emojis';
 import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, conferirPedidos, lojaConfigurada, type Compra } from '../loja/ereemby';
 import { painelProdutos } from '../loja/painel';
@@ -64,7 +64,7 @@ export function painelCompras(guild: Guild, aviso?: string): Painel {
 	}
 
 	return painel(
-		container(itens, corDoTema()),
+		container(itens),
 		linha(
 			botao(ID_CMP.voltar, 'Voltar', { emoji: icone('voltar') }),
 			botao(ID_CMP.previa, 'Prévia', { estilo: ButtonStyle.Primary, emoji: icone('olho'), desativado: !lojaConfigurada() }),

@@ -68,7 +68,7 @@ export interface PainelDeTicket {
 	titulo: string;
 	descricao: string;
 	imagem: ImagemDoPainel;
-	/** null = a cor do Tema da loja. */
+	/** null = sem cor. */
 	cor: number | null;
 	estilo: 'botoes' | 'menu';
 	/** O texto do menu fechado. */

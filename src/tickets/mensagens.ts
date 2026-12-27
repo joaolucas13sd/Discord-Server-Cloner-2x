@@ -14,7 +14,7 @@ import {
 import { caminhoImagem, imagemExiste } from '../armazenamento';
 import { emailsEmUso } from '../emails/dados';
 import { ID_COD, ID_EML } from '../emails/ids';
-import { corDoTema, emojiDoBotao, icone } from '../emojis';
+import { emojiDoBotao, icone } from '../emojis';
 import { segundos } from '../util/texto';
 import { botao, container, linha, opcao, separador, texto, trecho, type ItemDoContainer } from '../util/ui';
 import {
@@ -100,7 +100,7 @@ export function mensagemDoPainel(p: PainelDeTicket, horario: HorarioDeAtendiment
 		itens.push(linha(menu));
 	}
 	return {
-		components: [container(itens, p.cor ?? corDoTema())],
+		components: [container(itens, p.cor)],
 		files: imagem?.arquivo ? [imagem.arquivo] : [],
 		flags: MessageFlags.IsComponentsV2,
 		allowedMentions: { parse: [] },
@@ -171,7 +171,7 @@ const camposDasRespostas = (t: Ticket) => {
 export function mensagemDeAbertura(t: Ticket, o: OpcaoDeTicket, s: SituacaoDoTicket) {
 	const marca = s.marcarEquipe && !s.iaAtende ? s.equipe : [];
 	const topo = [[`<@${t.donoId}>`, ...marca.map((id) => `<@&${id}>`)].join(' '), notasDoTicket(t, s)].filter(Boolean).join('\n');
-	const cor = s.painel?.cor ?? corDoTema();
+	const cor = s.painel?.cor ?? null;
 	const allowedMentions = { parse: [] as [], users: [t.donoId], roles: marca };
 	const controles = controlesDoTicket(t, s);
 	if (!t.embed) {
@@ -202,7 +202,7 @@ export function painelDoCliente(t: Ticket, o: OpcaoDeTicket | undefined, s: Pick
 	];
 	return {
 		components: [
-			container([texto(linhas.join('\n'))], corDoTema()),
+			container([texto(linhas.join('\n'))]),
 			linha(
 				botao(ID_TKT.chamar, 'Chamar atendente', { estilo: ButtonStyle.Primary, emoji: icone('suporte') }),
 				...(s.codigos ? [botao(ID_COD.pedir, 'Pegar código', { emoji: icone('chave') })] : []),
@@ -219,7 +219,7 @@ export const ehFalaDaIa = (m: Pick<Message, 'flags' | 'components'>) => !m.flags
 /** Uma mensagem curta do bot no ticket (aviso, mudança), com quem pode ser marcado. */
 export function avisoNoTicket(conteudo: string, marcar: { users?: string[]; roles?: string[] } = {}) {
 	return {
-		components: [container([texto(conteudo.slice(0, 3900))], corDoTema())],
+		components: [container([texto(conteudo.slice(0, 3900))])],
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { parse: [] as [], users: marcar.users ?? [], roles: marcar.roles ?? [] },
 	};
@@ -260,7 +260,7 @@ export function painelDaEquipe(guild: Guild, t: Ticket, o: OpcaoDeTicket | undef
 	const temCall = t.callId && guild.channels.cache.has(t.callId);
 	return {
 		components: [
-			container(itens, corDoTema()),
+			container(itens),
 			linha(
 				t.assumidoPor
 					? botao(a(ACAO.liberar), 'Largar', { emoji: icone('cadeado_aberto') })
@@ -327,20 +327,17 @@ export function dmDoFechamento(f: TicketFechado, info: InfoDoFechamento) {
 		itens.push(new FileBuilder().setURL(`attachment://${info.arquivo}`));
 		itens.push(texto(`-# A conversa inteira está no arquivo acima: abra no navegador.`));
 	}
-	return { components: [container(itens, corDoTema())], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
+	return { components: [container(itens)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }
 
 /** O pedido de avaliação (uma mensagem à parte na DM, para a nota mudar só ela). */
 export function pedidoDeAvaliacao(guildId: string, f: TicketFechado) {
 	return {
 		components: [
-			container(
-				[
-					texto(`### ${icone('estrela')} Como foi o atendimento?\n-# Ticket #${numeroDoTicket(f.numero)} · toque numa nota de 1 (ruim) a 5 (ótimo). Sua opinião ajuda a equipe a melhorar.`),
-					linha(...botoesDeNota(guildId, f.numero)),
-				],
-				corDoTema(),
-			),
+			container([
+				texto(`### ${icone('estrela')} Como foi o atendimento?\n-# Ticket #${numeroDoTicket(f.numero)} · toque numa nota de 1 (ruim) a 5 (ótimo). Sua opinião ajuda a equipe a melhorar.`),
+				linha(...botoesDeNota(guildId, f.numero)),
+			]),
 		],
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { parse: [] as [] },
@@ -364,7 +361,7 @@ export function avaliacaoRecebida(guildId: string, f: TicketFechado) {
 	if (f.comentario) linhas.push(`> ${trecho(f.comentario, 900)}`);
 	const itens: ItemDoContainer[] = [texto(linhas.join('\n')), linha(...botoesDeNota(guildId, f.numero, f.nota ?? undefined))];
 	if (!f.comentario) itens.push(linha(botao(`${ID_TKTDM.comentar}:${guildId}:${f.numero}`, 'Deixar um comentário', { emoji: icone('chat') })));
-	return { components: [container(itens, corDoTema())], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
+	return { components: [container(itens)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }
 
 /** O registro do ticket fechado, para a equipe (canal de logs). */
@@ -380,7 +377,7 @@ export function registroDoFechamento(f: TicketFechado, info: InfoDoFechamento) {
 	];
 	const itens: ItemDoContainer[] = [texto(linhas.join('\n'))];
 	if (info.arquivo) itens.push(new FileBuilder().setURL(`attachment://${info.arquivo}`));
-	return { components: [container(itens, corDoTema())], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
+	return { components: [container(itens)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }
 
 /** O registro de um ticket aberto (uma linha, no canal de logs). */
@@ -401,7 +398,7 @@ export function avaliacaoNoCanal(f: TicketFechado, opcao: string) {
 		`${icone('suporte')} **Atendente:** ${f.assumidoPor ? `<@${f.assumidoPor}>` : 'ninguém assumiu'}`,
 	];
 	if (f.comentario) linhas.push(`> ${trecho(f.comentario, 900)}`);
-	return { components: [container([texto(linhas.join('\n'))], corDoTema())], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
+	return { components: [container([texto(linhas.join('\n'))])], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }
 
 /** A DM com o produto entregue. O conteúdo vai só aqui: não é guardado nem registrado. */
@@ -418,5 +415,5 @@ export function dmDoProduto(servidor: string, numero: number, produto: string, c
 	];
 	if (observacao) linhas.push(`**Observação:** ${observacao}`);
 	linhas.push(`-# Entregue por ${escapeMarkdown(quem)}. Guarde estas informações num lugar seguro e não mostre para ninguém.`);
-	return { components: [container([texto(linhas.join('\n').slice(0, 3990))], corDoTema())], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
+	return { components: [container([texto(linhas.join('\n').slice(0, 3990))])], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }

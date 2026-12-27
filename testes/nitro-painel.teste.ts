@@ -134,7 +134,7 @@ conferir('fila de Nitro: painel', async () => {
 	// ---------- Textos e cor ----------
 	x = await cl(g, 'botao', 'nitro:textos', gerente, { efemera: true });
 	checarModal('Textos e cor', x.modal);
-	igual([campoDoModal(x.modal, 'topo'), campoDoModal(x.modal, 'cor')], [TEXTOS.topo, '#FFFFFF'], 'começa com os textos do padrão');
+	igual([campoDoModal(x.modal, 'topo'), campoDoModal(x.modal, 'cor') || ''], [TEXTOS.topo, ''], 'começa com os textos do padrão, e sem cor');
 	const textosNovos = { topo: 'Oi {cliente}! {pedido} · {produto} @everyone', titulo: 'Compra aprovada', entrega: 'Já vamos.\n\nObrigado!', fim: TEXTOS.fim, cor: '#8b5cf6' };
 	x = await cl(g, 'modal', 'nitro:textos', gerente, { efemera: true, campos: { ...textosNovos, cor: 'roxo' } });
 	ok(/a cor vai em hexadecimal/.test(x.texto) && !Object.keys(lerConfig(g.id).textos).length, 'uma cor errada não salva nada');
@@ -148,7 +148,13 @@ conferir('fila de Nitro: painel', async () => {
 	ok(!!botaoDe((await abrir(gerente)).ultimo, 'nitro:padrao'), 'aparece o botão de voltar ao padrão');
 	x = await cl(g, 'botao', 'nitro:padrao', gerente, { efemera: true });
 	await relogio();
-	ok(textos(m0.p).includes(TEXTOS.topo.replace('{cliente}', `<@${cliente.id}>`)) && !botaoDe(x.ultimo, 'nitro:padrao') && lerConfig(g.id).cor === null, 'que volta tudo');
+	ok(textos(m0.p).includes(TEXTOS.topo.replace('{cliente}', `<@${cliente.id}>`)) && !botaoDe(x.ultimo, 'nitro:padrao') && lerConfig(g.id).cor === null && m0.p.components[1].toJSON().accent_color === undefined, 'que volta tudo, e a linha do lado some');
+	await cl(g, 'modal', 'nitro:textos', gerente, { efemera: true, campos: { ...textosNovos, cor: '#8b5cf6' } });
+	await cl(g, 'modal', 'nitro:textos', gerente, { efemera: true, campos: { ...textosNovos, cor: '  ' } });
+	await relogio();
+	igual([lerConfig(g.id).cor, m0.p.components[1].toJSON().accent_color], [null, undefined], 'apagar a cor também tira a linha');
+	await cl(g, 'botao', 'nitro:padrao', gerente, { efemera: true });
+	await relogio();
 
 	// ---------- A fila em páginas ----------
 	mudar(g, p0, 'entregue', entregador);

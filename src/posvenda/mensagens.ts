@@ -1,5 +1,5 @@
 import { AttachmentBuilder, ButtonStyle, FileBuilder, MessageFlags, escapeMarkdown, type MessageCreateOptions, type User } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { segundos } from '../util/texto';
 import { botao, botaoLink, container, emCodigo, encurtar, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { linkValido, nomeSeguro, type DadosDaLoja } from '../vendas/catalogo';
@@ -25,7 +25,7 @@ function preencher(t: string, v: Valores, max: number, titulo = false): string {
 	return t.replace(/\{[A-Z]+\}/g, (x) => valores[x] ?? x).slice(0, max);
 }
 
-const pronta = (itens: ItemDoContainer[], files: AttachmentBuilder[] = []) => ({ components: [container(itens, corDoTema())], files, flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } }) satisfies MessageCreateOptions;
+const pronta = (itens: ItemDoContainer[], files: AttachmentBuilder[] = []) => ({ components: [container(itens)], files, flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } }) satisfies MessageCreateOptions;
 
 /** O texto que só esta DM tem (um pedido pode ter mais de uma): é por ele que acho a mensagem se o bot cair no meio do envio. */
 const curto = (id: string) => id.replace(/^[a-z]+_/, '').slice(0, 12);

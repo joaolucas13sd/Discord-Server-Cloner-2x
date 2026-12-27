@@ -1,5 +1,5 @@
 import { MessageFlags, type ButtonInteraction } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { nomeDoPagamento, situacaoDaEntrega } from '../identificacao/pedido';
 import { buscarCompraDetalhada, formatarPreco } from '../loja/ereemby';
 import { servidorPronto } from '../util/discord';
@@ -16,7 +16,7 @@ import { abrirAtendimento } from './ticket';
 
 /** Os botões das DMs do cliente. Só valem para quem o pedido pertence, e nunca mostram o que foi entregue. */
 
-const so = (t: string): Painel => painel(container([texto(t)], corDoTema()));
+const so = (t: string): Painel => painel(container([texto(t)]));
 
 async function meuPedido(id: string): Promise<Painel> {
 	const c = await buscarCompraDetalhada(id);
@@ -28,14 +28,11 @@ async function meuPedido(id: string): Promise<Painel> {
 	const loja = await dadosDaLojaJa();
 	const link = linkDoPedido(loja.site, id);
 	return painel(
-		container(
-			[
-				texto(`## 📦 Meu pedido\n🧾 **Pedido:** \`${c.id}\`\n📅 **Data:** <t:${segundos(c.criadaEm)}:f>\n${icone('dinheiro')} **Total:** ${formatarPreco(c.total, 'BRL')}\n${icone('info')} **Pagamento:** ${nomeDoPagamento(c.pagamento)}`),
-				texto(caber(itens, 2500).join('\n')),
-				...(link ? [linha(botaoLink('Ver no site', link))] : []),
-			],
-			corDoTema(),
-		),
+		container([
+			texto(`## 📦 Meu pedido\n🧾 **Pedido:** \`${c.id}\`\n📅 **Data:** <t:${segundos(c.criadaEm)}:f>\n${icone('dinheiro')} **Total:** ${formatarPreco(c.total, 'BRL')}\n${icone('info')} **Pagamento:** ${nomeDoPagamento(c.pagamento)}`),
+			texto(caber(itens, 2500).join('\n')),
+			...(link ? [linha(botaoLink('Ver no site', link))] : []),
+		]),
 	);
 }
 
@@ -62,7 +59,7 @@ export async function tratarDm(i: ButtonInteraction): Promise<void> {
 			const membro = guild && (await buscarMembro(guild, i.user.id));
 			if (!membro) return void (await responder(so(ruim(guild ? 'você precisa estar no nosso servidor para abrir um atendimento' : 'o atendimento não está disponível agora'))));
 			const r = await abrirAtendimento(membro, { id: entrega!.pedidoId ?? entrega!.numero, nome: entrega!.produto });
-			return void (await responder('erro' in r ? so(ruim(r.erro)) : painel(container([texto(`## 🎫 Atendimento aberto\nNossa equipe já recebeu o seu pedido \`${entrega!.numero}\`.`), linha(botaoLink('Ir para o atendimento', r.link))], corDoTema()))));
+			return void (await responder('erro' in r ? so(ruim(r.erro)) : painel(container([texto(`## 🎫 Atendimento aberto\nNossa equipe já recebeu o seu pedido \`${entrega!.numero}\`.`), linha(botaoLink('Ir para o atendimento', r.link))]))));
 		}
 		case ID_PVDM.parar:
 			if (ciclo!.status === 'pendente') {

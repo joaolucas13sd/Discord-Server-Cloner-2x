@@ -84,7 +84,7 @@ O bot confere o reserva todo dia e avisa se algo mudar. A conferência olha cate
 
 ## A autorização do cliente
 
-Com o reserva escolhido, o painel de verificação ganha o botão **Servidor reserva**, e `/verificar` também mostra. Ele explica o que a pessoa autoriza e o que não acontece. Dizer não não muda mais nada para ela.
+Com o reserva escolhido, quem termina de se verificar vê o botão **Servidor reserva** na resposta que só ela vê. Ele também está em `/verificar` e aparece para quem já é verificado e toca no botão do painel. Ele explica o que a pessoa autoriza e o que não acontece. Dizer não não muda mais nada para ela.
 
 Quem autoriza recebe um comprovante na DM, com a data e dois botões: **Preciso do convite** e **Revogar autorização**. O painel mostra quem autorizou, quem não quis, quem revogou e quem ainda não respondeu.
 

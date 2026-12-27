@@ -43,7 +43,7 @@ conferir('fila de Nitro', async () => {
 	const partes = m1.p.components.map((x: any) => x.toJSON());
 	igual(partes.map((x: any) => x.type), [10, 17, 1], 'o texto solto em cima, o cartão e os botões embaixo dele');
 	igual(partes[0].content, `<@${cliente.id}> Aguarde a entrega, ela será realizada neste mesmo canal.`, 'o texto do pedido');
-	igual(partes[1].accent_color, 0xffffff, 'a barra branca');
+	igual(partes[1].accent_color, undefined, 'sem linha do lado enquanto o pedido espera');
 	igual(
 		textos({ components: [partes[1]] }),
 		[`### 📦 Pagamento confirmado`, '-# Pedido:', `-# **#${p1.replace('_', '\\_')}**`, '**Detalhes:**', '`1x DISCORD NITRO - 1 MÊS`', '', '**Total:** `R$ 8,99`', '**Status:** 🟡 `Pagamento confirmado, aguardando entrega`', '### 🚚 Entrega manual', '-# A equipe da Rei Dos Nitros finalizará a entrega neste mesmo canal.', '-# Aguarde o atendimento de um entregador.'].join('\n'),

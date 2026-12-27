@@ -408,9 +408,6 @@ export function lerTemaDosIcones(): TemaDosIcones {
 
 const salvarTema = (t: TemaDosIcones) => salvarModulo(GLOBAL, MODULO_TEMA, t);
 
-/** A cor do tema como número (para o destaque de banners e quadros). */
-export const corDoTema = (): number => parseInt(CORES_DO_TEMA[lerTemaDosIcones().cor].hex.slice(1), 16);
-
 const emRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
 /** Ícones que ficam com a própria cor: as bolinhas que mostram uma cor (cores do anúncio, status e as do tema). */

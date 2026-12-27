@@ -9,7 +9,7 @@ import {
 	type Guild,
 } from 'discord.js';
 import { caminhoImagem, imagemExiste } from '../armazenamento';
-import { corDoTema, icone, trocarAtalhos } from '../emojis';
+import { icone, trocarAtalhos } from '../emojis';
 import { segundos, plural } from '../util/texto';
 import { botao, container, linha, painel, separador, texto, trecho, type ItemDoContainer, type Painel } from '../util/ui';
 import {
@@ -32,8 +32,8 @@ import { ID_LEILAO } from './ids';
 
 const COR_CANCELADO = 0x80848e;
 
-/** A cor do leilão acompanha o Tema da loja (cancelado fica cinza). */
-export const corDoLeilao = (l: Leilao) => (l.status === 'cancelado' ? COR_CANCELADO : corDoTema());
+/** Só o cancelado tem cor (cinza). */
+export const corDoLeilao = (l: Leilao) => (l.status === 'cancelado' ? COR_CANCELADO : null);
 
 // ---------- Imagem ----------
 

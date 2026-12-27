@@ -145,7 +145,8 @@ export function painelConfirmar(o: {
 	emoji: string;
 	/** O ícone do botão de voltar. */
 	emojiVoltar?: string;
-	cor?: number;
+	/** Vermelho, se não vier nada (null = sem cor). */
+	cor?: number | null;
 }): Painel {
 	return painel(
 		container(
@@ -156,7 +157,7 @@ export function painelConfirmar(o: {
 					botao(o.nao.id, o.nao.rotulo ?? 'Não, voltar', { emoji: o.emojiVoltar }),
 				),
 			],
-			o.cor ?? COR_PERIGO,
+			o.cor === undefined ? COR_PERIGO : o.cor,
 		),
 	);
 }

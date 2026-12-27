@@ -3,7 +3,7 @@ import { icone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { segundos } from '../util/texto';
 import { botao, container, emCodigo, linha, separador, texto, trecho } from '../util/ui';
-import { COR_PADRAO, TEXTOS, lerConfig, type Textos } from './dados';
+import { TEXTOS, lerConfig, type Textos } from './dados';
 import { cargosDosEntregadores } from './equipe';
 import { ID_NTR } from './ids';
 import { SITUACOES, idCurto, linhasDosItens, naFila, valorDe, type PedidoNitro, type Situacao } from './pedidos';
@@ -56,7 +56,7 @@ export function cartaoDoPedido(guildId: string, p: PedidoNitro) {
 					texto(fim(guildId, p)),
 					...(p.teste ? [texto(`-# ${icone('teste')} Pedido de teste: não veio do site, não conta nos números e nada disso vai para lá.`)] : []),
 				],
-				COR[p.situacao] ?? lerConfig(guildId).cor ?? COR_PADRAO,
+				COR[p.situacao] ?? lerConfig(guildId).cor,
 			),
 			linha(
 				...(naFila(p.situacao) ? [botao(`${ID_NTR.entregue}:${p.id}`, 'Já foi Entregue', { estilo: ButtonStyle.Success, emoji: icone('reestoque') })] : []),

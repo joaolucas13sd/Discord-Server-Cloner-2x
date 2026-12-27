@@ -2,13 +2,13 @@ import { MessageFlags, type Client, type Guild, type GuildMember, type Message, 
 import { GLOBAL, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { cargoDaCompra } from '../clientes/cargo';
 import { ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, lojaConfigurada, pedidosDoDiscord, type Compra } from '../loja/ereemby';
 import { temEstoque } from '../loja/itens';
 import { problemaDoCanalDosPosts } from '../loja/produtos';
 import { problemaDoCargoDeMembro, type ProblemaDoCargo } from '../membros/cargo';
-import { codigoDe, falhaPassageira, mandar, sumiu, umaVezSo, servidorPronto } from '../util/discord';
+import { assinaturaDe, codigoDe, falhaPassageira, mandar, sumiu, umaVezSo, servidorPronto } from '../util/discord';
 import { buscarMembro, buscarUsuario, naoRecebeDm } from '../util/membros';
 import { hojeNoFuso, instanteLocal } from '../util/tempo';
 import { comTrava } from '../util/trava';
@@ -29,7 +29,7 @@ import {
 	type PostDeProduto,
 } from './dados';
 import { MODULO_AVISOS_DE_ESTOQUE, MODULO_VENDAS } from './ids';
-import { RODAPE_DAS_VENDAS, assinaturaDe, corDasVendas, dmDaCompra, dmDeReestoque, mensagemDaVitrine, mensagemDoPost } from './mensagens';
+import { RODAPE_DAS_VENDAS, dmDaCompra, dmDeReestoque, mensagemDaVitrine, mensagemDoPost } from './mensagens';
 import { repetir } from '../util/acompanhar';
 
 /**
@@ -71,7 +71,7 @@ export function pendenciasDaVitrine(guild: Guild, cfg: Pick<ConfigVendas, 'canal
 export async function montarAVitrine(guild: Guild, cfg = lerVendas(guild.id)) {
 	const cat = await buscarCatalogo();
 	const vitrine = vitrineDasVendas(cat, cfg);
-	return { vitrine, mensagem: mensagemDaVitrine(vitrine, await dadosDaLoja(), cfg, corDoTema()) };
+	return { vitrine, mensagem: mensagemDaVitrine(vitrine, await dadosDaLoja(), cfg) };
 }
 
 export type ResultadoDaVitrine = { ok: true; url: string; editada: boolean; qtd: number } | { erro: string };
@@ -160,7 +160,7 @@ export function postarProduto(guild: Guild, produtoId: string, canalId: string):
 			const cat = await buscarCatalogo();
 			const p = produtoAVenda(vitrineDasVendas(cat, cfg), produtoId);
 			if (!p) return { erro: 'esse produto não está à venda no Discord (saiu da loja, foi tirado das vendas ou as regras do Discord barram)' };
-			post = mensagemDoPost(p, (await opcoesDeAgora(cat, p.item.produto)).itens, cfg, corDoTema());
+			post = mensagemDoPost(p, (await opcoesDeAgora(cat, p.item.produto)).itens, cfg);
 			nome = p.nomeNaLoja;
 		} catch (e) {
 			return { erro: `não consegui ler a loja (${explicarErro(e)})` };
@@ -190,12 +190,12 @@ export function apagarPost(guild: Guild, mensagemId: string): Promise<PostDeProd
 }
 
 /** O post de um produto que saiu das vendas. */
-function postEncerrado(nome: string, cfg: ConfigVendas, tema: number) {
+function postEncerrado(nome: string, cfg: ConfigVendas) {
 	return {
 		components: [
 			container(
 				[texto(`## ${trecho(nome, 120)}\n${icone('info')} Este produto não está mais à venda por aqui.`), separador(), texto(`-# ${icone('relogio')} ${RODAPE_DAS_VENDAS}`)],
-				corDasVendas(cfg, tema),
+				cfg.cor,
 			),
 		],
 		flags: MessageFlags.IsComponentsV2 as const,
@@ -227,9 +227,8 @@ export function atualizarServidor(guild: Guild): Promise<void> {
 		if (!cfg.vitrine && !cfg.posts.length) return;
 		const cat = await buscarCatalogo();
 		const v = vitrineDasVendas(cat, cfg);
-		const tema = corDoTema();
 		if (cfg.vitrine) {
-			const m = mensagemDaVitrine(v, await dadosDaLoja(), cfg, tema);
+			const m = mensagemDaVitrine(v, await dadosDaLoja(), cfg);
 			const assinatura = assinaturaDe(m);
 			if (assinatura !== cfg.vitrine.assinatura) {
 				const id = cfg.vitrine.mensagemId;
@@ -245,7 +244,7 @@ export function atualizarServidor(guild: Guild): Promise<void> {
 		}
 		for (const post of cfg.posts) {
 			const p = produtoAVenda(v, post.produtoId);
-			const m = p ? mensagemDoPost(p, (await opcoesDeAgora(cat, p.item.produto)).itens, cfg, tema) : postEncerrado(post.nome, cfg, tema);
+			const m = p ? mensagemDoPost(p, (await opcoesDeAgora(cat, p.item.produto)).itens, cfg) : postEncerrado(post.nome, cfg);
 			const assinatura = assinaturaDe(m);
 			if (assinatura === post.assinatura) continue;
 			const r = await editar(guild, post, m);
@@ -326,7 +325,7 @@ export async function verificarAvisos(client: Client): Promise<number> {
 				try {
 					const usuario = await buscarUsuario(client, a.u);
 					if (usuario) {
-						const aviso = dmDeReestoque(guild, item, nome, a.em, d, corDasVendas(cfg, corDoTema()), cfg.textos.botao || PADRAO_TEXTOS_VENDAS.botao);
+						const aviso = dmDeReestoque(guild, item, nome, a.em, d, cfg.cor, cfg.textos.botao || PADRAO_TEXTOS_VENDAS.botao);
 						await usuario.send({ ...aviso, ...umaVezSo(codigoDe('reestoque', guildId, a.u, a.p, a.v, a.em)) });
 						foi = true;
 					}
@@ -429,7 +428,7 @@ export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> 
 		if (erro) mudarVendas(guild.id, (x) => (x.ultimoErro = { em: Date.now(), motivo: erro }));
 		if (cfg.dm && !jaTeveDm(c.id)) {
 			try {
-				const dm = dmDaCompra(c, guild, await dadosDaLoja(), corDasVendas(cfg, corDoTema()), dados);
+				const dm = dmDaCompra(c, guild, await dadosDaLoja(), cfg.cor, dados);
 				await membro.user.send({ ...dm, ...umaVezSo(codigoDe('dm-da-compra', guild.id, c.id)) });
 				mudarVendas(guild.id, (x) => x.contagem.dms++, { logo: false });
 			} catch (e) {

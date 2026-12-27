@@ -9,7 +9,7 @@ import {
 	type Guild,
 	type GuildMember,
 } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { escrito, registrarEvento } from '../logs/registrar';
 import { ErroDaLoja, lojaConfigurada } from '../loja/ereemby';
 import { textoSeguro } from '../loja/regras-do-discord';
@@ -115,7 +115,7 @@ export function problemaParaResgatar(guildId: string, member: GuildMember, recom
 export function cartaoDaRecompensa(guild: Guild, member: GuildMember, recompensaId: string): Painel {
 	const loja = lojaDe(guild.id);
 	const r = loja.recompensas.find((x) => x.id === recompensaId);
-	const cor = loja.cor ?? corDoTema();
+	const { cor } = loja;
 	if (!r) return painel(container([texto(`${icone('aviso')} Essa recompensa não existe mais.`), linha(voltarALoja())], cor));
 	const saldo = carteiraDe(member.id).saldo;
 	const estoque = estoqueDe(r);
@@ -159,7 +159,7 @@ export async function lojaSoSua(guild: Guild, member: GuildMember): Promise<Pain
 	const loja = lojaDe(guild.id);
 	const cfg = configDosPontos();
 	const d = await dadosDaLojaJa();
-	const cor = loja.cor ?? corDoTema();
+	const { cor } = loja;
 	const rs = recompensasNaLoja(loja);
 	const titulo = trecho(preencher(loja.textos.titulo, PADRAO_TEXTOS_DA_LOJA.titulo, d.loja, cfg.pontosPorCompra), 150);
 	const topo = `## ${icone('moedas')} ${titulo}\n${icone('moedas')} **Seu saldo:** ${formatarPontos(carteiraDe(member.id).saldo)}`;
@@ -200,7 +200,7 @@ export async function cartaoDoSaldo(guild: Guild, userId: string): Promise<Paine
 	const c = carteiraDe(userId);
 	const cfg = configDosPontos();
 	const d = await dadosDaLojaJa();
-	const cor = lojaDe(guild.id).cor ?? corDoTema();
+	const { cor } = lojaDe(guild.id);
 	const linhas = [`## ${icone('moedas')} Seus Kiro Points`, `**Saldo:** ${formatarPontos(c.saldo)}`, `-# Ganhos: ${c.ganhos.toLocaleString('pt-BR')} · Gastos: ${c.gastos.toLocaleString('pt-BR')}`];
 	if (c.devendo > 0) linhas.push(`${icone('aviso')} Faltam **${formatarPontos(c.devendo)}** de uma compra reembolsada: os próximos pontos pagam isso primeiro.`);
 	linhas.push(
@@ -223,7 +223,7 @@ export async function cartaoDoSaldo(guild: Guild, userId: string): Promise<Paine
 }
 
 export function cartaoDoExtrato(guild: Guild, userId: string, pagina: number): Painel {
-	const cor = lojaDe(guild.id).cor ?? corDoTema();
+	const { cor } = lojaDe(guild.id);
 	const { itens: movimentos, total } = extratoDe(userId, { pagina, porPagina: POR_PAGINA_EXTRATO });
 	const paginas = Math.max(1, Math.ceil(total / POR_PAGINA_EXTRATO));
 	const p = Math.min(Math.max(0, pagina), paginas - 1);
@@ -253,7 +253,7 @@ function linhaDoResgate(x: Resgate): string {
 }
 
 export function cartaoDosResgates(guild: Guild, userId: string, pagina: number): Painel {
-	const cor = lojaDe(guild.id).cor ?? corDoTema();
+	const { cor } = lojaDe(guild.id);
 	const meus = resgatesDe(userId, guild.id);
 	const paginas = Math.max(1, Math.ceil(meus.length / POR_PAGINA_RESGATES));
 	const p = Math.min(Math.max(0, pagina), paginas - 1);
@@ -292,7 +292,7 @@ export async function topDoServidor(guild: Guild, max = 10): Promise<[string, nu
 }
 
 export async function cartaoDoRanking(guild: Guild, userId: string): Promise<Painel> {
-	const cor = lojaDe(guild.id).cor ?? corDoTema();
+	const { cor } = lojaDe(guild.id);
 	const top = await topDoServidor(guild);
 	const medalhas = ['coroa', 'medalha', 'medalha'] as const;
 	const linhas = top.map(([id, saldo], n) => `${n < 3 ? icone(medalhas[n]) : `**${n + 1}.**`} <@${id}> — ${formatarPontos(saldo)}`);
@@ -311,7 +311,7 @@ export async function cartaoDoRanking(guild: Guild, userId: string): Promise<Pai
 
 async function confirmar(i: Componente, recompensaId: string, nonce: string) {
 	const guild = i.guild;
-	const cor = lojaDe(guild.id).cor ?? corDoTema();
+	const { cor } = lojaDe(guild.id);
 	await i.deferUpdate();
 	let principal: Resgate;
 	let seguir: Resgate[];
@@ -342,7 +342,7 @@ async function confirmar(i: Componente, recompensaId: string, nonce: string) {
 const ultimaAtualizacao = new Map<string, number>();
 
 async function atualizarMeusPontos(i: Componente) {
-	const cor = lojaDe(i.guild.id).cor ?? corDoTema();
+	const { cor } = lojaDe(i.guild.id);
 	const quando = ultimaAtualizacao.get(i.user.id) ?? 0;
 	if (Date.now() - quando < ESPERA_ATUALIZAR) {
 		await responder(i, painel(container([texto(`${icone('relogio')} Você acabou de atualizar. Tente de novo <t:${s(quando + ESPERA_ATUALIZAR)}:R>.`), linha(botao(ID_KP.saldo, 'Meu saldo', { emoji: icone('moedas') }))], cor)));
@@ -378,7 +378,7 @@ async function atualizarMeusPontos(i: Componente) {
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (i.customId.startsWith(`${KPR}:`)) {
-		if (i.isButton() || i.isModalSubmit()) await tratarBotaoDaEquipe(i, lojaDe(i.guild.id).cor ?? corDoTema());
+		if (i.isButton() || i.isModalSubmit()) await tratarBotaoDaEquipe(i, lojaDe(i.guild.id).cor);
 		return true;
 	}
 	if (!i.customId.startsWith(`${KP}:`)) return false;

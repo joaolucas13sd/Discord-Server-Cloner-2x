@@ -49,7 +49,7 @@ export interface ConfigVendas {
 	posts: PostDeProduto[];
 	/** Vendas pausadas: a vitrine e os posts avisam e não abrem os produtos. */
 	pausado: boolean;
-	/** Cor da faixa (null = a cor do tema da loja). */
+	/** Cor da faixa (null = sem cor). */
 	cor: number | null;
 	textos: TextosDasVendas;
 	/** Produtos que quem cuida da loja tirou das vendas. */

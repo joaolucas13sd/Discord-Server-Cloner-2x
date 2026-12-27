@@ -271,7 +271,7 @@ Cada pedido do formulário **Sob encomenda** do site chega sozinho no canal da e
 
 - **Canal:** em **Configurações → Encomendas** ou em **Canais → Logs de encomendas**. O bot não posta em canal que @everyone ou os cargos de membro conseguem ver.
 - **Enviar teste** e **Ligar/Desligar avisos** ficam na mesma tela, com a situação da integração com o site. Desligado, os pedidos esperam.
-- **Atendimento:** os botões **Atender**, **Concluir**, **Cancelar** e **Abrir WhatsApp** ficam no próprio aviso. A cor mostra a situação: amarelo (aguardando), cor do tema (em atendimento), verde (concluída) e vermelho (cancelada). **Abrir WhatsApp** já traz uma saudação escrita, para conferir e enviar. **Encomendas** mostra todas, por situação.
+- **Atendimento:** os botões **Atender**, **Concluir**, **Cancelar** e **Abrir WhatsApp** ficam no próprio aviso. A cor mostra a situação: amarelo (aguardando), sem cor (em atendimento), verde (concluída) e vermelho (cancelada). **Abrir WhatsApp** já traz uma saudação escrita, para conferir e enviar. **Encomendas** mostra todas, por situação.
 - **Falhas:** se o Discord ou o site ficar fora do ar, o pedido fica guardado e o bot tenta de novo, sem repetir o aviso.
 - **Privacidade:** o nome, o WhatsApp e a descrição ficam cifrados no disco, não aparecem nos registros e são apagados (também do canal) depois do prazo que você escolher, de 1 a 365 dias (padrão: 90).
 
@@ -290,7 +290,8 @@ A cor de todos os ícones do bot. Na primeira vez que o dono abre o `/painel`, a
 
 - Todos os ícones mudam para a cor escolhida: nos painéis, nos botões e nas mensagens novas. Só as bolinhas que mostram uma cor (as cores do anúncio e as do próprio tema) ficam como são, senão elas deixariam de mostrar a cor delas.
 - O bot pinta os ícones e os envia ao Discord em segundo plano. Enquanto isso, os painéis continuam com a cor anterior; quando todos ficam prontos, trocam juntos. **Atualizar** mostra quantos já foram.
-- A divulgação, as mensagens do Pedir estoque e os sorteios em andamento são atualizados sozinhos com a cor nova. As outras mensagens já enviadas continuam com a cor de antes (os ícones antigos ficam no Discord para elas não quebrarem).
+- A cor vale para os ícones e para o desenho do comprovante das compras: as mensagens não têm linha colorida do lado. Só aparece uma linha quando a cor diz algo (verde deu certo, amarelo pede atenção, vermelho deu errado) ou quando a equipe escolhe uma cor para aquela mensagem.
+- A divulgação, as mensagens do Pedir estoque, os painéis dos tickets e da verificação e os sorteios e leilões em andamento são atualizados sozinhos com a cor nova. As outras mensagens já enviadas continuam com a cor de antes (os ícones antigos ficam no Discord para elas não quebrarem).
 - Cada cor usada fica guardada no Discord, então voltar para ela é na hora. Se o aplicativo chegar perto do limite de 2.000 emojis, o bot apaga primeiro a cor usada há mais tempo (nunca a que está em uso nem os emojis que você enviou).
 - Só o dono do servidor e o dono do bot trocam o tema, porque ele vale para o bot inteiro. Quem tem acesso às Configurações vê a tela, mas não muda a cor.
 - Para trocar depois: **Configurações → Tema da loja**.
@@ -411,7 +412,7 @@ No painel, **Tickets** mostra quantos estão abertos, quantos já abriram e fech
 Dá para ter até 10 painéis (por exemplo, um de atendimento e outro de financeiro), cada um com até 25 opções.
 
 1. **Criar painel** já cria um painel com uma opção de exemplo.
-2. **Textos e cor**: o título, a descrição e a cor da barra (vazia = a cor do [Tema da loja](#tema-da-loja)). **Imagem**: um banner, por link ou arquivo.
+2. **Textos e cor**: o título, a descrição e a cor da barra (vazia = sem barra). **Imagem**: um banner, por link ou arquivo.
 3. **Estilo**: um botão para cada opção ou um menu para escolher o assunto. Com mais de 5 opções, o painel usa o menu.
 4. **Canal** e **Enviar painel**. Depois de enviado, **Atualizar no canal** troca a mensagem com o que mudou.
 
@@ -704,7 +705,7 @@ No painel (**/painel → Produtos → Vendas no Discord**):
   - Se o serviço ainda é o antigo (sem as rotas `/v1/bot/clientes/...`), o painel avisa, e o cargo continua saindo pelas compras que a loja mostra; nesse caso ele não é tirado.
   - **`/cargo_cliente`** (só administradores): a situação de uma pessoa, se ela tem direito, **Sincronizar cargo**, o histórico e **Conferir todos**.
   - Os registros são **Cargo de cliente dado ou tirado** e **Cargo de cliente pendente**: nome, Discord ID, compra, data da aprovação, cargo e motivo. O e-mail não aparece: está em `/cliente`.
-- **Aparência**: o título e a frase de abertura da vitrine (com `{loja}` e `{qtd}`), o texto do botão do site e a cor (vazio = a cor do [Tema da loja](#tema-da-loja)).
+- **Aparência**: o título e a frase de abertura da vitrine (com `{loja}` e `{qtd}`), o texto do botão do site e a cor (vazio = sem cor).
 - **Prévia** (só você vê), **Estatísticas** (as compras aprovadas no site hoje, em 7 e em 30 dias, o ticket médio, os mais vendidos e quantas compras tinham o Discord ligado) e **Pausar** (a vitrine e os posts avisam e não abrem os produtos; **Minhas compras** e **Meus avisos** continuam, e o site vende normalmente).
 - **Produtos novos**: os posts automáticos de cada produto novo na loja (o antigo "Produtos").
 

@@ -1,5 +1,5 @@
 import { ButtonStyle, MessageFlags, ModalBuilder, type ButtonBuilder, type Guild, type ModalSubmitInteraction } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { iconeDaCategoria } from '../loja/divulgacao';
 import { CODIGO_DE_CUPOM, ErroDaLoja, buscarCatalogo, buscarComprasDoCliente, buscarCupom, formatarPreco, lojaConfigurada, type Catalogo, type Compra, lojaNaoRespondeu, nomeDoMetodo } from '../loja/ereemby';
 import { temEstoque, type ItemDaLoja } from '../loja/itens';
@@ -46,7 +46,7 @@ import {
 import { conferirCupom, descreverCupom, tentarCupom } from './cupom';
 import { MAX_AVISOS_POR_PESSOA, PADRAO_TEXTOS_VENDAS, alternarAviso, avisosDe, cancelarAvisos, lerVendas, temAviso, type ConfigVendas } from './dados';
 import { ID_VNDC, MODAL_VNDC } from './ids';
-import { MAIS_CATEGORIAS, SEM_CATEGORIA, botaoDoSite, comImagem, corDasVendas, descricaoDoProduto, idDaCategoria, opcoesNoMenu, resumoDaCategoria } from './mensagens';
+import { MAIS_CATEGORIAS, SEM_CATEGORIA, botaoDoSite, comImagem, descricaoDoProduto, idDaCategoria, opcoesNoMenu, resumoDaCategoria } from './mensagens';
 
 /**
  * O lado do cliente ("vndc:"): a vitrine e os posts ficam no canal, e cada toque abre uma resposta
@@ -68,23 +68,23 @@ interface Contexto {
 	cfg: ConfigVendas;
 	cat: Catalogo;
 	v: Vitrine;
-	cor: number;
+	cor: number | null;
 }
 
 async function contexto(i: Interacao): Promise<Contexto> {
 	const cfg = lerVendas(i.guildId);
 	const cat = await buscarCatalogo();
-	return { guild: i.guild, userId: i.user.id, cfg, cat, v: vitrineDasVendas(cat, cfg), cor: corDasVendas(cfg, corDoTema()) };
+	return { guild: i.guild, userId: i.user.id, cfg, cat, v: vitrineDasVendas(cat, cfg), cor: cfg.cor };
 }
 
-const corDoServidor = (guildId: string) => corDasVendas(lerVendas(guildId), corDoTema());
+const corDoServidor = (guildId: string) => lerVendas(guildId).cor;
 
 /** Uma resposta simples, com botões embaixo (opcional). */
-function simples(conteudo: string, cor: number, botoes: ButtonBuilder[] = []): Painel {
+function simples(conteudo: string, cor: number | null, botoes: ButtonBuilder[] = []): Painel {
 	return botoes.length ? painel(container([texto(conteudo)], cor), linha(...botoes)) : painel(container([texto(conteudo)], cor));
 }
 
-function falhou(e: unknown, cor: number): Painel {
+function falhou(e: unknown, cor: number | null): Painel {
 	if (!(e instanceof ErroDaLoja)) console.error('Vendas: erro ao montar a resposta:', e);
 	const motivo = lojaNaoRespondeu(e) ? 'a loja não respondeu agora' : 'não consegui ler a loja';
 	return simples(`${icone('aviso')} Não deu para abrir: ${motivo}. Tente de novo em instantes.`, cor);

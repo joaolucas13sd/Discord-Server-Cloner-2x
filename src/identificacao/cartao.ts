@@ -1,5 +1,5 @@
 import { ButtonStyle, MessageFlags } from 'discord.js';
-import { corDoTema, icone, type NomeIcone } from '../emojis';
+import { icone, type NomeIcone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { escreverData } from '../util/tempo';
 import { segundos } from '../util/texto';
@@ -73,9 +73,9 @@ export const NOME_DA_SITUACAO: Record<Situacao, string> = { entregue: 'Entregue'
 export const ICONE_DA_SITUACAO: Record<Situacao, NomeIcone> = { entregue: 'sucesso', pendente: 'ampulheta', cancelado: 'proibido' };
 const linhaDaCompra = (p: Readonly<CompraNaLista>) => `${icone(ICONE_DA_SITUACAO[p.situacao ?? 'pendente'])} ${p.numero ? `**#${trecho(p.numero, 30)}** · ` : ''}${trecho(p.nome, 80)}\n-# ${escreverData(p.em)} · ${preco(p.valor)} · ${NOME_DA_SITUACAO[p.situacao ?? 'pendente']}`;
 
-function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: ParaOCartao): { itens: ItemDoContainer[]; cor: number } {
+function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: ParaOCartao): { itens: ItemDoContainer[]; cor: number | null } {
 	const aviso = x.aviso ? [texto(`${icone('aviso')} ${maiuscula(x.aviso)}${/[.!?]$/.test(x.aviso) ? '' : '.'}`)] : [];
-	const cor = x.aviso ? COR_ATENCAO : corDoTema();
+	const cor = x.aviso ? COR_ATENCAO : null;
 	switch (a.etapa) {
 		case 'conectar':
 			return {

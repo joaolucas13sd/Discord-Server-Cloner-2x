@@ -13,7 +13,7 @@ import {
 	type Guild,
 } from 'discord.js';
 import { integracaoAqui } from '../clientes/dados';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { estado } from '../estado';
 import { MODELOS, modeloDaIa, type ModeloDaIa } from '../ia/claude';
 import { descricaoDoModeloDoGroq, limitesDoGroq, modeloDoGroq, modeloQueVeImagens, modelosDoGroq, nomeDoModeloDoGroq } from '../ia/groq';
@@ -76,7 +76,6 @@ import { faltaNoCanal } from './paineis';
 
 /** As telas de configuração dos tickets e da IA (/painel → Tickets) e os formulários delas. */
 
-const cor = () => corDoTema();
 const dados = (guildId: string): Readonly<DadosTickets> => verTickets(guildId) ?? padraoTickets();
 
 /** "o canal foi apagado" → "⚠️ O canal foi apagado." */
@@ -159,7 +158,7 @@ export function painelTickets(guild: Guild, avisoNoTopo?: string): Painel {
 	}
 	if (d.paineis.length >= MAX_PAINEIS) itens.push(texto(`-# ${icone('info')} Dá para ter até ${MAX_PAINEIS} painéis: apague um para criar outro.`));
 	return painel(
-		container(itens, cor()),
+		container(itens),
 		linha(
 			botao(ID_TKC.criar, 'Criar painel', { estilo: ButtonStyle.Success, emoji: icone('mais'), desativado: d.paineis.length >= MAX_PAINEIS }),
 			botao(ID_TKC.config, 'Configurações', { emoji: icone('configuracoes') }),
@@ -215,7 +214,7 @@ export function telaDoPainel(guild: Guild, id: string, avisoNoTopo?: string): Pa
 		texto(topo.join('\n')),
 		separador(),
 		secao(
-			`${icone('aparencia')} **Textos e cor**\n-# “${trecho(p.titulo, 50)}” · cor ${p.cor === null ? 'do Tema da loja' : corHex(p.cor)}`,
+			`${icone('aparencia')} **Textos e cor**\n-# “${trecho(p.titulo, 50)}” · ${p.cor === null ? 'sem cor' : `cor ${corHex(p.cor)}`}`,
 			botao(idP('aparencia', id), 'Editar', { emoji: icone('editar') }),
 		),
 		secao(`${icone('imagem')} **Imagem**\n-# ${descreverImagem(p)}`, botao(idP('imagem', id), 'Imagem', { emoji: icone('imagem') })),
@@ -249,7 +248,7 @@ export function telaDoPainel(guild: Guild, id: string, avisoNoTopo?: string): Pa
 	const falta = faltaNoCanal(guild, p.canalId, p);
 	if (falta) itens.push(texto(`-# ${aviso(falta)}`));
 	return painel(
-		container(itens, cor()),
+		container(itens),
 		linha(
 			botao(ID_TKC.inicio, 'Voltar', { emoji: icone('voltar') }),
 			botao(idP('apagar', id), 'Apagar painel', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
@@ -261,17 +260,14 @@ export function telaApagarPainel(guild: Guild, id: string): Painel {
 	const p = acharPainel(dados(guild.id) as DadosTickets, id);
 	if (!p) return painelTickets(guild, SUMIU());
 	return painel(
-		container(
-			[
-				texto(
-					[
-						`## ${icone('lixeira')} Apagar o painel “${trecho(p.nome, 50)}”?`,
-						'A mensagem do painel some do canal e as opções dele são apagadas. Os tickets que já estão abertos continuam até alguém fechar.',
-					].join('\n'),
-				),
-			],
-			cor(),
-		),
+		container([
+			texto(
+				[
+					`## ${icone('lixeira')} Apagar o painel “${trecho(p.nome, 50)}”?`,
+					'A mensagem do painel some do canal e as opções dele são apagadas. Os tickets que já estão abertos continuam até alguém fechar.',
+				].join('\n'),
+			),
+		]),
 		linha(
 			botao(idP('ver', id), 'Cancelar', { emoji: icone('voltar') }),
 			botao(idP('apagarsim', id), 'Apagar painel', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
@@ -290,7 +286,7 @@ export function modalAparencia(p: PainelDeTicket) {
 			rotulo('Título', 'O título grande da mensagem.').setTextInputComponent(campo('titulo', { max: 100, obrigatorio: true, valor: p.titulo })),
 			rotulo('Texto', 'Aceita negrito, listas, links e ícones (:loja:).').setTextInputComponent(campo('descricao', { longo: true, max: 2000, obrigatorio: true, valor: p.descricao })),
 			rotulo('Texto do menu', 'O que aparece no menu fechado (quando o painel usa menu).').setTextInputComponent(campo('menu', { max: 100, valor: p.textoDoMenu })),
-			rotulo('Cor', 'Um código como #895CF5. Vazio = a cor do Tema da loja.').setTextInputComponent(campo('cor', { max: 7, dica: '#895CF5', valor: p.cor === null ? '' : corHex(p.cor) })),
+			rotulo('Cor', 'Um código como #895CF5. Vazio = sem cor.').setTextInputComponent(campo('cor', { max: 7, dica: '#895CF5', valor: p.cor === null ? '' : corHex(p.cor) })),
 		);
 }
 
@@ -395,7 +391,7 @@ export function telaDaOpcao(guild: Guild, painelId: string, opcaoId: string, avi
 		),
 	);
 	return painel(
-		container(itens, cor()),
+		container(itens),
 		linha(
 			botao(idP('ver', painelId), 'Voltar', { emoji: icone('voltar') }),
 			botao(idO('subir', painelId, opcaoId), 'Subir', { emoji: icone('seta'), desativado: k === 0 }),
@@ -545,7 +541,7 @@ export function telaConfig(guild: Guild, avisoNoTopo?: string): Painel {
 			botao(`${ID_TKC.cfg}:bloqueados`, 'Bloqueados', { emoji: icone('proibido') }),
 		),
 	];
-	return painel(container(itens, cor()), linha(botao(ID_TKC.inicio, 'Voltar', { emoji: icone('voltar') })));
+	return painel(container(itens), linha(botao(ID_TKC.inicio, 'Voltar', { emoji: icone('voltar') })));
 }
 
 export function modalCanalDaConfig(guild: Guild, tipo: 'logs' | 'avaliacoes') {
@@ -639,16 +635,13 @@ export function telaEquipe(guild: Guild, avisoNoTopo?: string): Painel {
 	});
 	if (abertos.length > 10) fila.push(`-# … e mais ${abertos.length - 10}`);
 	return painel(
-		container(
-			[
-				texto(topo.join('\n')),
-				separador(),
-				texto(`${icone('trofeu')} **Ranking**\n${linhasDoRanking.length ? linhasDoRanking.join('\n') : '-# Ninguém atendeu ainda.'}`),
-				separador(),
-				texto(`${icone('ticket')} **Abertos agora** (${abertos.length})\n${fila.length ? fila.join('\n') : '-# Nenhum ticket aberto.'}`),
-			],
-			cor(),
-		),
+		container([
+			texto(topo.join('\n')),
+			separador(),
+			texto(`${icone('trofeu')} **Ranking**\n${linhasDoRanking.length ? linhasDoRanking.join('\n') : '-# Ninguém atendeu ainda.'}`),
+			separador(),
+			texto(`${icone('ticket')} **Abertos agora** (${abertos.length})\n${fila.length ? fila.join('\n') : '-# Nenhum ticket aberto.'}`),
+		]),
 		linha(
 			botao(ID_TKC.inicio, 'Voltar', { emoji: icone('voltar') }),
 			botao(ID_TKC.zerar, 'Zerar ranking', { estilo: ButtonStyle.Danger, emoji: icone('lixeira'), desativado: !ranking.length }),
@@ -658,7 +651,7 @@ export function telaEquipe(guild: Guild, avisoNoTopo?: string): Painel {
 
 export function telaZerar(): Painel {
 	return painel(
-		container([texto(`## ${icone('lixeira')} Zerar o ranking da equipe?\nOs atendimentos e as notas de cada pessoa voltam a zero. As estatísticas gerais (total de tickets e a nota média) continuam.`)], cor()),
+		container([texto(`## ${icone('lixeira')} Zerar o ranking da equipe?\nOs atendimentos e as notas de cada pessoa voltam a zero. As estatísticas gerais (total de tickets e a nota média) continuam.`)]),
 		linha(
 			botao(ID_TKC.equipe, 'Cancelar', { emoji: icone('voltar') }),
 			botao(ID_TKC.zerarSim, 'Zerar ranking', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),
@@ -745,7 +738,7 @@ export function telaIa(guild: Guild, avisoNoTopo?: string): Painel {
 			botao(ID_IAC.modelo, 'Modelo', { emoji: icone('cerebro'), desativado: !iaConfigurada() }),
 		),
 	];
-	return painel(container(itens, cor()), linha(botao(ID_TKC.inicio, 'Voltar', { emoji: icone('voltar') })));
+	return painel(container(itens), linha(botao(ID_TKC.inicio, 'Voltar', { emoji: icone('voltar') })));
 }
 
 // ---------- Memória permanente ----------
@@ -794,7 +787,7 @@ export function telaMemoria(guild: Guild, avisoNoTopo?: string): Painel {
 			texto(`-# Ficam guardadas as ${MAX_VERSOES} últimas versões.`),
 		);
 	}
-	return painel(container(itens, cor()), linha(botao(ID_IAC.inicio, 'Voltar', { emoji: icone('voltar') })));
+	return painel(container(itens), linha(botao(ID_IAC.inicio, 'Voltar', { emoji: icone('voltar') })));
 }
 
 
@@ -803,14 +796,11 @@ export function telaRestaurarMemoria(guild: Guild, id: string): Painel {
 	if (!v) return telaMemoria(guild, aviso('essa versão não existe mais'));
 	const campos = CAMPOS_DA_MEMORIA.map((f) => `**${f.titulo}**\n-# ${v.instrucoes[f.id]?.trim() ? escapeMarkdown(trecho(v.instrucoes[f.id].replace(/\s+/g, ' '), 200)) : 'vazio'}`);
 	return painel(
-		container(
-			[
-				texto(`## ${icone('relogio')} Voltar para esta versão?\nComo estava até ${escreverData(v.em, 'comSegundos')}. A de agora também fica guardada, para você poder desfazer.`),
-				separador(),
-				texto(`**Nome:** ${escapeMarkdown(v.nome)} · **Regras da equipe:** ${v.licoes.length} · **Ensinar a IA:** ${Object.values(v.informacoes).filter((t) => t.trim()).length}/4\n${campos.join('\n')}`),
-			],
-			cor(),
-		),
+		container([
+			texto(`## ${icone('relogio')} Voltar para esta versão?\nComo estava até ${escreverData(v.em, 'comSegundos')}. A de agora também fica guardada, para você poder desfazer.`),
+			separador(),
+			texto(`**Nome:** ${escapeMarkdown(v.nome)} · **Regras da equipe:** ${v.licoes.length} · **Ensinar a IA:** ${Object.values(v.informacoes).filter((t) => t.trim()).length}/4\n${campos.join('\n')}`),
+		]),
 		linha(botao(ID_IAC.memoria, 'Cancelar', { emoji: icone('voltar') }), botao(`${ID_IAC.memRestaurar}:${id}`, 'Restaurar', { estilo: ButtonStyle.Success, emoji: icone('sucesso') })),
 	);
 }
@@ -981,7 +971,7 @@ export function telaLicoes(guild: Guild, pagina: number, avisoNoTopo?: string): 
 	}
 	if (paginas > 1) itens.push(texto(`-# Página ${p + 1} de ${paginas}`));
 	return painel(
-		container(itens, cor()),
+		container(itens),
 		linha(
 			botao(`${ID_IAC.licoes}:${p - 1}`, 'Anterior', { emoji: icone('voltar'), desativado: p === 0 }),
 			botao(`${ID_IAC.licoes}:${p + 1}`, 'Próxima', { emoji: icone('seta_direita'), desativado: p >= paginas - 1 }),
@@ -1001,7 +991,7 @@ export function telaLicao(guild: Guild, id: string, pagina: number, avisoNoTopo?
 	const linhas = [`## ${ORIGEM[l.origem].icone()} Lição`, `-# ${ORIGEM[l.origem].nome} <t:${segundos(l.em)}:R>.`];
 	if (avisoNoTopo) linhas.push(avisoNoTopo);
 	return painel(
-		container([texto(linhas.join('\n')), separador(), texto(`**Problema**\n${l.problema}\n\n**Como resolver**\n${l.solucao}`)], cor()),
+		container([texto(linhas.join('\n')), separador(), texto(`**Problema**\n${l.problema}\n\n**Como resolver**\n${l.solucao}`)]),
 		linha(
 			botao(`${ID_IAC.licoes}:${pagina}`, 'Voltar', { emoji: icone('voltar') }),
 			botao(`${ID_IAC.editar}:${l.id}:${pagina}`, 'Editar', { emoji: icone('editar') }),
@@ -1053,14 +1043,11 @@ export function modalEstilo(guildId: string) {
 
 export function telaLimpar(): Painel {
 	return painel(
-		container(
-			[
-				texto(
-					`## ${icone('lixeira')} Apagar o que a IA aprendeu?\nAs lições que ela aprendeu sozinha, o jeito de escrever e os exemplos são apagados. As lições escritas pela equipe, o **Ensinar a IA** e a **Memória permanente** continuam.`,
-				),
-			],
-			cor(),
-		),
+		container([
+			texto(
+				`## ${icone('lixeira')} Apagar o que a IA aprendeu?\nAs lições que ela aprendeu sozinha, o jeito de escrever e os exemplos são apagados. As lições escritas pela equipe, o **Ensinar a IA** e a **Memória permanente** continuam.`,
+			),
+		]),
 		linha(
 			botao(`${ID_IAC.licoes}:0`, 'Cancelar', { emoji: icone('voltar') }),
 			botao(ID_IAC.limparSim, 'Apagar o aprendido', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') }),

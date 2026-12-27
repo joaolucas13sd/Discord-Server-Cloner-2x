@@ -30,7 +30,6 @@ import {
 import { explicarErro } from '../../util/validacao';
 import { problemaDoBanco } from '../banco';
 import { ID_AUTH } from '../ids';
-import { atualizarPaineis } from '../paineis';
 import { paginaDeContingencia, problemaFixoDoWorker } from '../site';
 import { donoDe, nivelDe, responsaveisDe, type Nivel } from './acesso';
 import { decidirBanidas } from './banidos';
@@ -75,11 +74,6 @@ function mudar(o: Quem, oQue: string, f: (c: ConfigDaReserva) => void) {
 	mudarReserva(o.principal, f);
 	registrar(o.client, o.principal, 'config', { por: o.pessoa, detalhe: `migração: ${oQue}` });
 }
-/** O botão "Servidor reserva" do painel de verificação aparece ou some (só com o principal no ar). */
-const atualizarNosCanais = async (o: Quem): Promise<void> => {
-	const guild = servidorPronto(o.client, o.principal);
-	if (guild) await atualizarPaineis(guild).catch(() => []);
-};
 
 // ---------- O começo ----------
 
@@ -143,7 +137,7 @@ function telaInicial(o: Quem, aviso?: string): Painel {
 			: !reserva.pronto
 				? 'abra **Servidor reserva**: eu copio os canais e os cargos que faltam e confiro se está pronto'
 				: !a.aceita
-					? `peça a autorização dos clientes: eles respondem no botão **Servidor reserva** do painel de verificação ou em \`/verificar\`${c.pedir ? '' : ' (ligue em **Ajustes**)'}`
+					? `peça a autorização dos clientes: eles respondem no botão **Servidor reserva**, que aparece para cada um depois de verificar a conta e em \`/verificar\`${c.pedir ? '' : ' (ligue em **Ajustes**)'}`
 					: null;
 	return painel(
 		container([
@@ -351,7 +345,7 @@ const telaDeEscolha = (o: Quem, g: Guild): Painel =>
 		titulo: `Usar ${escrito(g.name, 60)} como reserva?`,
 		linhas: [
 			`${icone('escudo')} É para lá que os clientes vão se o principal se perder. Confira se é mesmo o seu servidor: \`${g.id}\`, com ${plural(g.memberCount, 'membro', 'membros')}.`,
-			`${icone('usuarios')} O painel de verificação ganha o botão **Servidor reserva**, onde cada cliente decide se autoriza receber o convite. Dá para desligar em **Ajustes**.`,
+			`${icone('usuarios')} Depois de verificar a conta, e em \`/verificar\`, cada cliente vê o botão **Servidor reserva** e decide se autoriza receber o convite. Dá para desligar em **Ajustes**.`,
 			`${icone('sino')} Quem comanda recebe um aviso na DM, com um botão que abre este painel mesmo sem o servidor principal.`,
 			'-# Nada é enviado aos clientes agora.',
 		],
@@ -373,7 +367,6 @@ async function escolher(o: Quem, id: string): Promise<string> {
 		if (principal) c.visto ??= { nome: principal.name, donoId: principal.ownerId, desde: 0, antes: null };
 	});
 	const fechadas = await avisarResponsaveis(o.client, o.principal, 'Servidor reserva escolhido', [`<@${o.pessoa}> escolheu **${escrito(g.name, 80)}** para receber os clientes de **${escrito(nomeDoPrincipal(o.client, o.principal), 80)}** numa emergência.`, '**Guarde esta mensagem:** se o servidor principal sumir, é por este botão que você comanda a migração.'], 0x5865f2);
-	await atualizarNosCanais(o);
 	return `${bom('Servidor reserva escolhido. Agora toque em **Completar o servidor** para eu copiar o que falta.')}${avisoDeDm(fechadas)}`;
 }
 const avisoDeDm = (fechadas: string[]) => (fechadas.length ? `\n${ruim(`não consegui mandar DM para ${fechadas.map((id) => `<@${id}>`).join(' ')}: sem a DM aberta, os avisos de emergência não chegam`)}` : '');
@@ -404,7 +397,6 @@ async function deixar(o: Quem): Promise<string> {
 	pararDeVigiar(o.principal);
 	esquecerBanidas(o.principal);
 	await avisarResponsaveis(o.client, o.principal, 'Sem servidor reserva', [`<@${o.pessoa}> tirou **${escrito(nome, 80)}** da migração de emergência de **${escrito(nomeDoPrincipal(o.client, o.principal), 80)}**.`], COR_ATENCAO);
-	await atualizarNosCanais(o);
 	return bom('Pronto. Este servidor não é mais o reserva.');
 }
 
@@ -524,7 +516,7 @@ function telaAjustes(o: Quem, naDm: boolean, aviso?: string): Painel {
 			separador(),
 			texto(
 				[
-					`${icone(c.pedir ? 'ligar' : 'pausar')} **Pedir a autorização** · ${c.pedir ? 'ligado: o botão aparece no painel de verificação e em `/verificar`' : 'desligado: ninguém novo autoriza'}`,
+					`${icone(c.pedir ? 'ligar' : 'pausar')} **Pedir a autorização** · ${c.pedir ? 'ligado: o botão aparece para quem acabou de se verificar e em `/verificar`' : 'desligado: ninguém novo autoriza'}`,
 					`${icone('info')} **O que vocês dizem ao pedir** · ${c.nota ? escrito(c.nota, 200) : 'só a explicação padrão'}`,
 					`${icone('globo')} **Página de contingência** · ${c.pagina ? `abre durante a migração${link ? `, em ${link}` : ''}` : 'desligada'}${c.pagina && semPagina ? `\n-# ${icone('aviso')} Ainda não funciona: ${escrito(semPagina, 200)}` : ''}`,
 				].join('\n'),
@@ -808,12 +800,10 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 		case ID_MIG.ajustes:
 			return mostrar(i, telaAjustes(o, naDm));
 		case ID_MIG.pedir: {
-			await adiar();
 			const { pedir, servidorId } = lerReserva(o.principal);
 			if (!pedir && !servidorId) return mostrar(i, telaAjustes(o, naDm, ruim('escolha primeiro o servidor reserva: a pessoa precisa saber o que está autorizando')));
 			mudar(o, pedir ? 'parou de pedir a autorização' : 'começou a pedir a autorização', (x) => (x.pedir = !pedir));
-			await atualizarNosCanais(o);
-			return mostrar(i, telaAjustes(o, naDm, bom(pedir ? 'Parei de pedir. Quem já autorizou continua autorizado, e pode revogar quando quiser.' : 'O botão **Servidor reserva** já aparece no painel de verificação e em `/verificar`.')));
+			return mostrar(i, telaAjustes(o, naDm, bom(pedir ? 'Parei de pedir. Quem já autorizou continua autorizado, e pode revogar quando quiser.' : 'O botão **Servidor reserva** já aparece para quem acabar de se verificar e em `/verificar`.')));
 		}
 		case ID_MIG.pagina: {
 			const { pagina } = lerReserva(o.principal);

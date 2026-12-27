@@ -10,7 +10,7 @@ import {
 	type User,
 } from 'discord.js';
 import { GLOBAL, lerModulo, salvarModulo, servidoresComModulo, verModulo } from '../armazenamento';
-import { corDoTema, icone, lerTemaDosIcones, type CorDoTema } from '../emojis';
+import { icone, lerTemaDosIcones, type CorDoTema } from '../emojis';
 import { baixarImagem, lerPixels } from '../loja/cor-da-capa';
 import { lerDivulgacao } from '../loja/divulgacao';
 import { ErroDaLoja, buscarCatalogo, buscarComprasPagas, buscarLoja, chaveDaLoja, formatarPreco, lojaConfigurada, type Catalogo, type Compra, type Loja, type TipoDeErro } from '../loja/ereemby';
@@ -254,7 +254,7 @@ export function mensagemDaCompra(c: Compra, m: CompraMontada, ctx: ContextoDasCo
 	if (site) links.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(site).setLabel('Ir para a loja').setEmoji(icone('loja')));
 	if (links.length) itens.push(linha(...links));
 	return {
-		components: [container(itens, corDoTema())],
+		components: [container(itens)],
 		files: [{ attachment: m.banner, name: NOME_DO_COMPROVANTE }],
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { parse: [] as [] },

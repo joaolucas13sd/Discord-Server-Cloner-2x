@@ -1,6 +1,5 @@
 import type { Guild } from 'discord.js';
 import { trocarIds } from '../backup/dados';
-import { corDoTema } from '../emojis';
 import { buscarCanal } from '../util/discord';
 import { lojaDe, pontos, transacao } from './banco';
 import { publicarLoja } from './loja';
@@ -55,7 +54,7 @@ export async function levarLojaDePontos(guild: Guild, de: string, mapa: Readonly
 			y.mensagemId = null;
 			y.privado = null;
 		});
-		await abrirAtendimento(guild, x.id, lojaDe(guild.id).cor ?? corDoTema()).catch(() => null);
+		await abrirAtendimento(guild, x.id, lojaDe(guild.id).cor).catch(() => null);
 	}
 	const publicou = mudou && publicada ? (await publicarLoja(guild).catch(() => ({ ok: false }))).ok : false;
 	return { levou: mudou, publicou };

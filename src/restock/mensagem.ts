@@ -1,5 +1,5 @@
 import { ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MessageFlags, escapeMarkdown, type User } from 'discord.js';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { linkValido, nomeSeguro, type DadosDaLoja } from '../vendas/catalogo';
 import { comImagem } from '../vendas/mensagens';
 import { saudacao } from '../util/tempo';
@@ -42,7 +42,7 @@ export function dmDeRestock(cfg: Pick<ConfigRestock, 'titulo' | 'texto' | 'botao
 			linha(rico ? comprar : new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(cfg.botao).setURL(p.link)),
 			texto(id ? `-# ${trecho(loja.loja, 60)} · Você pediu este aviso no nosso site. Ele vale uma vez: para ser avisado de novo, peça outra vez. · ${marcaDoAviso(id)}` : '-# Isto é só um teste do painel: nenhum cliente recebeu.'),
 		);
-		return { components: [container(itens, corDoTema())], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
+		return { components: [container(itens)], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as never[] } };
 	};
 	return { completa: montar(true), simples: () => montar(false) };
 }

@@ -28,8 +28,6 @@ export const TEXTOS = {
 } as const;
 export type Textos = Record<keyof typeof TEXTOS, string>;
 export const MAX_TEXTO: Record<keyof Textos, number> = { topo: 300, titulo: 100, entrega: 600, fim: 600 };
-/** A barra do cartão, como na referência. */
-export const COR_PADRAO = 0xffffff;
 
 export const LIMITES = { espera: [0, 10_080], apagarDepois: [0, 365], entregadores: 10 } as const;
 
@@ -53,6 +51,7 @@ export interface ConfigNitro {
 	apagarDepois: number;
 	/** Os textos que a equipe trocou. */
 	textos: Partial<Textos>;
+	/** Cor da barra do cartão enquanto o pedido espera (null = sem cor). */
 	cor: number | null;
 }
 const padrao = (): ConfigNitro => ({ ativo: false, desde: null, entregadores: [], marcar: false, assumirAoEscrever: true, categoriaId: null, arquivoId: null, depois: 'arquivar', espera: 0, apagarDepois: 0, textos: {}, cor: null });

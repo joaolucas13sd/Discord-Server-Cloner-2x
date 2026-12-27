@@ -55,6 +55,12 @@ export async function mensagemExiste(canal: { messages: Pick<MessageManager, 'fe
 	}
 }
 
+/** A marca do que uma mensagem mostra: a que está no canal só é editada quando ela muda. */
+export const assinaturaDe = (m: { components?: readonly unknown[] }): string =>
+	createHash('sha1')
+		.update(JSON.stringify(m.components ?? []))
+		.digest('hex');
+
 /** Procura nas últimas mensagens do canal uma minha com este texto: a que comecei a mandar e não sei se chegou. */
 export async function acharNoCanal(canal: GuildTextBasedChannel, marca: string): Promise<string | null> {
 	const ultimas = await canal.messages.fetch({ limit: 100, cache: false });

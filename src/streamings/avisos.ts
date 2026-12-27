@@ -1,6 +1,6 @@
 import { MessageFlags, type ButtonInteraction, type Client, type Guild, type MessageCreateOptions } from 'discord.js';
 import { problemaAoSalvar } from '../armazenamento';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { abrirComRespostas, escolherAssunto } from '../posvenda/ticket';
 import { codigoDe, esperaDaTentativa, servidorPronto } from '../util/discord';
@@ -37,7 +37,7 @@ export function dmDoAviso(guild: Guild, a: Pick<Assinatura, 'n' | 'produto' | 'v
 	const fim = `-# ${escrito(guild.name, 60)} • ${marcaDo(a, a.venc, dias)}`;
 	const id = `${ID_STDM}:${guild.id}:${a.n}`;
 	return {
-		completa: { ...base, components: [container([texto(corpo), linha(botao(id, 'SOLICITAR RENOVAÇÃO', { emoji: '🔄' })), texto(fim)], corDoTema())] },
+		completa: { ...base, components: [container([texto(corpo), linha(botao(id, 'SOLICITAR RENOVAÇÃO', { emoji: '🔄' })), texto(fim)])] },
 		simples: () => ({ ...base, components: [container([texto(corpo), linha(botao(id, 'SOLICITAR RENOVAÇÃO')), texto(fim)])] }),
 	};
 }
@@ -114,7 +114,7 @@ export async function mandarAvisos(client: Client<true>, guild: Guild): Promise<
 
 // ---------- O botão da DM ----------
 
-const so = (t: string): Painel => painel(container([texto(t)], corDoTema()));
+const so = (t: string): Painel => painel(container([texto(t)]));
 const RENOVAR = /renova|assinatura|streaming/i;
 export const assuntoDaRenovacao = (guild: Guild) => escolherAssunto(guild, lerConfig(guild.id).ticket, RENOVAR);
 
@@ -138,5 +138,5 @@ export async function tratarDmDeStreaming(i: ButtonInteraction): Promise<void> {
 	const erro = 'erro' in r ? r.erro : null;
 	if (s !== 'cancelada') pediuRenovacao(guildId, a.n, 'link' in r ? r.link : null, erro ? `não abri outro ticket: ${erro}` : null);
 	if ('erro' in r) return void (await responder(so(ruim(r.erro))));
-	await responder(painel(container([texto(`## 🎫 Pedido de renovação aberto\nNossa equipe já sabe que você quer renovar **${escrito(a.produto, 100)}**.`), linha(botaoLink('Ir para o atendimento', r.link))], corDoTema())));
+	await responder(painel(container([texto(`## 🎫 Pedido de renovação aberto\nNossa equipe já sabe que você quer renovar **${escrito(a.produto, 100)}**.`), linha(botaoLink('Ir para o atendimento', r.link))])));
 }

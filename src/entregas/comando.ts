@@ -19,7 +19,7 @@ import {
 	type User,
 } from 'discord.js';
 import { lerModulo, salvarModulo } from '../armazenamento';
-import { corDoTema, icone } from '../emojis';
+import { icone } from '../emojis';
 import { escrito, registrarEvento } from '../logs/registrar';
 import { corDaCapa } from '../loja/cor-da-capa';
 import { ID_CFG } from '../painel/ids';
@@ -332,7 +332,7 @@ const FLAGS_DM = MessageFlags.IsComponentsV2 as const;
 
 /** O começo da DM: o banner, o produto e a loja. */
 async function base(p: Pedido) {
-	const cor = (p.banner ? await corDaCapa(p.banner) : null) ?? corDoTema();
+	const cor = p.banner ? await corDaCapa(p.banner) : null;
 	const loja = lojaConfigurada() ? await buscarLoja().catch(() => undefined) : undefined;
 	const montar = (linhas: string[], resto: ItemDoContainer[] = [], comBanner = true) =>
 		container(
