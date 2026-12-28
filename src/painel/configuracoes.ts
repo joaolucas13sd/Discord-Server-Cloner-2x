@@ -26,6 +26,8 @@ import { ID_PRS } from '../presentes/ids';
 import { resumoDosPresentes } from '../presentes/painel';
 import { ID_ENT } from '../entregues/ids';
 import { resumoDosEntregues } from '../entregues/painel';
+import { ID_AFL } from '../afiliados/ids';
+import { resumoDosAfiliados } from '../afiliados/painel';
 import { ID_RBX } from '../robux/ids';
 import { resumoDoRobux } from '../robux/painel';
 import { ID_STM } from '../streamings/ids';
@@ -146,6 +148,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 				{ id: ID_STM.inicio, emoji: 'calendario', nome: 'Streamings', rotulo: 'Administração de streamings', situacao: () => resumoDosStreamings(guild.id), ajuda: 'O prazo de cada assinatura e a DM nos últimos 7 dias.', pode: libera('streamings') },
 				{ id: ID_PRS.inicio, emoji: 'presente', nome: 'Presentes', rotulo: 'Logs de presentes', situacao: () => resumoDosPresentes(guild.id), ajuda: 'Cada presente criado ou resgatado no site, no canal privado.', pode: libera('presentes') },
 				{ id: ID_RBX.inicio, emoji: 'moedas', nome: 'Compras de Robux', situacao: () => resumoDoRobux(guild), ajuda: 'Cada compra aprovada no site, com a skin do cliente no Roblox.', pode: libera('robux') },
+				{ id: ID_AFL.inicio, emoji: 'trofeu', nome: 'Afiliados', situacao: () => resumoDosAfiliados(guild), ajuda: 'A DM de cada venda, o perfil em imagem e os cargos.', pode: libera('afiliados') },
 				{ id: `${ID_PAINEL.ir}:automacoes`, emoji: 'automacao', nome: 'Automações', situacao: () => 'mensagens automáticas, Lock-Unlock, feedbacks, convites e DM', pode: libera('automacoes') || libera('automaticas') },
 				{ id: `${ID_PAINEL.ir}:protecao`, emoji: 'escudo', nome: 'Proteção', situacao: () => 'moderação, Anti-Raid e backup', pode: libera('protecao') },
 			],
@@ -164,7 +167,6 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 		if (!daPessoa.length) continue;
 		// O título vai junto do primeiro grupo, pelo mesmo motivo
 		itens.push(
-			...(itens.length ? [separador()] : []),
 			texto([...(itens.length ? [] : topo), `### ${g.nome}`, ...daPessoa.map((x) => `${icone(x.emoji)} **${x.rotulo ?? x.nome}** · ${x.situacao()}${x.ajuda ? `\n-# ${x.ajuda}` : ''}`)].join('\n')),
 			...[daPessoa.slice(0, 5), daPessoa.slice(5)].filter((dela) => dela.length).map((dela) => linha(...dela.map((x) => botao(x.id, x.nome, { emoji: icone(x.emoji), desativado: !x.pode })))),
 		);
@@ -180,7 +182,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
  * escolhe qual. Devolve quantos são.
  */
 export const areasDaPessoa = (member: GuildMember, permissoes: Permissoes): number =>
-	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'robux', 'entregues', 'olho', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
+	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'robux', 'afiliados', 'entregues', 'olho', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
 	(podeUsar(member, 'premios', permissoes) || podeUsar(member, 'premios_pagamentos', permissoes) ? 1 : 0);
 
 // ---------- Diagnóstico ----------

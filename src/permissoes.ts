@@ -32,6 +32,7 @@ export type Funcao =
 	| 'entregues'
 	| 'presentes'
 	| 'robux'
+	| 'afiliados'
 	| 'olho'
 	| 'kiro'
 	| 'auth'
@@ -70,6 +71,8 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	presentes: { nome: 'os logs de presentes', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra quem comprou, a conta do Roblox e quanto pagou
 	robux: { nome: 'as compras de Robux', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
+	// Mostra quanto cada afiliado fatura e ganha
+	afiliados: { nome: 'os Afiliados', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra as falhas por dentro e autoriza correções
 	olho: { nome: 'o Olho de Deus', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Liga e desliga o que a IA pode fazer e mostra o que cada pessoa pediu a ela
@@ -91,7 +94,7 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	protecao: { nome: 'a proteção do servidor', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador', soAdministrador: true },
 };
 
-type Permissoes = Readonly<PermissionsBitField>;
+export type Permissoes = Readonly<PermissionsBitField>;
 
 /**
  * A pessoa tem essa permissão no servidor inteiro? Num clique, o Discord manda as permissões dela NAQUELE canal:

@@ -1,3 +1,4 @@
+import { codificarPng } from './escrever-png';
 import type { Contorno, Fonte } from './fonte';
 import { codificarJpeg } from './jpeg';
 
@@ -483,6 +484,11 @@ export class Tela {
 	/** A imagem em JPG. */
 	jpeg(qualidade = 88): Buffer {
 		return codificarJpeg(this.dados, this.largura, this.altura, qualidade);
+	}
+
+	/** A imagem em PNG: maior que o JPG, e sem borrar nada. */
+	png(): Buffer {
+		return codificarPng(this.dados, this.largura, this.altura);
 	}
 }
 

@@ -72,6 +72,8 @@ import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
 import * as presentes from './presentes/painel';
+import * as afiliados from './afiliados/painel';
+import { tratarDmDeAfiliado } from './afiliados/perfil';
 import * as robux from './robux/painel';
 import { tratarDmDeStreaming } from './streamings/avisos';
 import * as streaming from './streamings/comando';
@@ -141,6 +143,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	streamingsPainel,
 	presentes,
 	robux,
+	afiliados,
 	entregues,
 	filas,
 	filasJuntas,
@@ -213,6 +216,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	stm: ['streamings'],
 	prs: ['presentes'],
 	rbx: ['robux'],
+	afl: ['afiliados'],
 	nitro: ['nitro'],
 	decoracoes: ['decoracoes'],
 	odd: ['olho'],
@@ -329,7 +333,7 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 const MODULO_DO_PREFIXO: Record<string, string> = {
 	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
-	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', afdm: 'afiliados', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
 const MODULO_DO_COMANDO: Record<string, string> = { entregas: 'entregues', auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', decoracoes: 'decoracoes', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
@@ -375,6 +379,11 @@ async function tratar(i: Interaction): Promise<{ erro?: unknown; demorou?: strin
 		// O botão do aviso de vencimento também fica na DM
 		if (i.isButton() && i.customId.startsWith('stdm:')) {
 			await tratarDmDeStreaming(i);
+			return;
+		}
+		// O VER PERFIL do afiliado: mostra só os números de quem clicou
+		if (i.isButton() && i.customId.startsWith('afdm:')) {
+			await tratarDmDeAfiliado(i);
 			return;
 		}
 		// O convite do servidor reserva: funciona mesmo que a pessoa não tenha mais nenhum servidor em comum comigo

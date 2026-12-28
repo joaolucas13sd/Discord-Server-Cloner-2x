@@ -27,6 +27,7 @@ const ICONE_DA_FUNCAO: Record<Funcao, NomeIcone> = {
 	decoracoes: 'aparencia',
 	presentes: 'presente',
 	robux: 'moedas',
+	afiliados: 'trofeu',
 	olho: 'olho',
 	kiro: 'cerebro',
 	auth: 'verificado',

@@ -111,8 +111,8 @@ export async function autorizar(f: FerramentaDeclarada, quem: Pick<QuemPede, 'gu
 
 // ---------- Onde o resultado aparece ----------
 
-/** O nível de quem pode menos entre todos os que veem o canal. */
-export function audienciaDe(canal: GuildBasedChannel): Nivel {
+/** O nível de quem pode menos entre todos os que veem o canal. `menos` = cargos que não contam (os liberados para aquilo). */
+export function audienciaDe(canal: GuildBasedChannel, menos: readonly string[] = []): Nivel {
 	const base = canal.isThread() ? canal.parent : canal;
 	if (!base) return 5;
 	const { guild } = base;
@@ -120,7 +120,7 @@ export function audienciaDe(canal: GuildBasedChannel): Nivel {
 	let audiencia: Nivel = 1;
 	for (const cargo of guild.roles.cache.values()) {
 		// O cargo de um bot é só dele
-		if (cargo.tags?.botId || !base.permissionsFor(cargo)?.has(PermissionFlagsBits.ViewChannel)) continue;
+		if (cargo.tags?.botId || menos.includes(cargo.id) || !base.permissionsFor(cargo)?.has(PermissionFlagsBits.ViewChannel)) continue;
 		audiencia = Math.max(audiencia, nivelDoCargo(cargo)) as Nivel;
 	}
 	// Alguém que entrou pelo nome, e não por um cargo

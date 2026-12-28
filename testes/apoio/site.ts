@@ -62,11 +62,17 @@ export const site = {
 	semDecoracoes: false,
 	/** A fila de entrega ('nitro' ou 'decoracoes') que quebra o site: toda chamada que fala dela dá erro 500 */
 	quebraCom: '',
-	avisosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [] } as Record<string, Reg[]>,
+	avisosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [], afiliados: [] } as Record<string, Reg[]>,
 	/** olho/saude: a última auditoria que o site fez */
 	auditadoEm: null as string | null,
-	recusadosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [] } as Record<string, Reg[]>,
-	/** As respostas das filas de entrega saem assinadas. 'sem', 'errada', 'velha' e 'outra' (a de outro pedido) imitam quem finge ser o site */
+	recusadosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [], afiliados: [] } as Record<string, Reg[]>,
+	/** Quem é afiliado, com as vendas que valem. Os números e os rankings saem daqui */
+	afiliados: new Map<string, { discord_id: string | null; nome: string | null; vendas: { id: string; valor: number; comissao: number; em: number }[]; nivel_id?: string }>(),
+	/** A lista de cargos que o site manda; null = não manda */
+	niveisDeAfiliado: null as Reg[] | null,
+	/** Troca campos da resposta de afiliados/perfil */
+	forcarPerfil: null as Reg | null,
+	/** As respostas das filas de entrega e dos afiliados saem assinadas. 'sem', 'errada', 'velha' e 'outra' (a de outro pedido) imitam quem finge ser o site */
 	assinarResposta: 'certa' as 'certa' | 'sem' | 'errada' | 'velha' | 'outra',
 	/** O que o bot contou dos pedidos de cada fila de entrega, na ordem em que chegou */
 	mudancasDe: { nitro: [], decoracoes: [] } as Record<string, Reg[]>,
@@ -173,6 +179,49 @@ const filaDeAvisos = (fila: string): Record<string, (d: any) => any> => ({
 	[`${fila}/eventos/confirmar`]: (d) => confirmar([fila], d),
 	[`${fila}/saude`]: () => saudeDa(fila),
 });
+
+// ---------- Os afiliados (docs/afiliados-site.md) ----------
+const somaDe = (id: string, desde = 0) => site.afiliados.get(id)!.vendas.filter((v) => v.em >= desde).reduce((s, v) => s + v.valor, 0);
+/** O primeiro instante do mês, em Brasília. */
+const comecoDoMes = () => {
+	const [ano, mes] = new Date(Date.now() - 3 * HORA).toISOString().split('-').map(Number);
+	return Date.UTC(ano, mes - 1, 1, 3);
+};
+function perfilDeAfiliado(pessoa?: string, afiliado?: string) {
+	const id = afiliado ?? [...site.afiliados].find(([, a]) => a.discord_id === pessoa)?.[0];
+	const a = id ? site.afiliados.get(id) : undefined;
+	if (!id || !a) return null;
+	const posicao = (desde?: number) => (somaDe(id, desde) ? [...site.afiliados.keys()].filter((x) => somaDe(x, desde) > somaDe(id, desde)).length + 1 : null);
+	const mes = comecoDoMes();
+	return {
+		afiliado_id: id, discord_id: a.discord_id, nome: a.nome, moeda: 'BRL', faturamento_total_centavos: somaDe(id), vendas_total: a.vendas.length, maior_comissao_centavos: a.vendas.length ? Math.max(...a.vendas.map((v) => v.comissao)) : null,
+		posicao_geral: posicao(), posicao_mensal: posicao(mes), faturamento_mes_centavos: somaDe(id, mes), mes: iso(mes).slice(0, 7), ...(a.nivel_id && { nivel_id: a.nivel_id }), atualizado_em: iso(), ...site.forcarPerfil,
+	};
+}
+let nVenda = 0;
+const avisoDeVenda = (tipo: 'approved' | 'reversed', afiliado: string, v: Reg) => {
+	const a = site.afiliados.get(afiliado)!;
+	return {
+		id: `afe_${hex()}`, tipo: `affiliate.sale.${tipo}`, criado_em: iso(), afiliado: { id: afiliado, discord_id: a.discord_id, nome: a.nome },
+		venda: { id: v.id, valor_centavos: v.valor, comissao_centavos: v.comissao, moeda: 'BRL', produto: 'Nitro Gaming', aprovada_em: iso(v.em), ...(tipo === 'reversed' && { estornada_em: iso() }) },
+	};
+};
+/** Uma venda aprovada pelo link do afiliado: entra nas contas do site e na fila do bot. */
+export function vender(afiliado: string, valor: number, comissao: number, mais: { em?: number; semAviso?: boolean; id?: string } = {}) {
+	const v = { id: mais.id ?? `ord_af${++nVenda}`, valor, comissao, em: mais.em ?? Date.now() };
+	site.afiliados.get(afiliado)!.vendas.push(v);
+	const aviso = avisoDeVenda('approved', afiliado, v);
+	if (!mais.semAviso) site.avisosDe.afiliados.push(aviso);
+	return aviso;
+}
+export function estornar(afiliado: string, venda: string) {
+	const a = site.afiliados.get(afiliado)!;
+	const v = a.vendas.find((x) => x.id === venda)!;
+	a.vendas = a.vendas.filter((x) => x !== v);
+	const aviso = avisoDeVenda('reversed', afiliado, v);
+	site.avisosDe.afiliados.push(aviso);
+	return aviso;
+}
 
 /** As filas de entrega, pelo nome no site. As rotas são as da de Nitro, e cada chamada diz de qual fala (docs/fila-de-nitro-site.md e docs/fila-de-decoracoes-site.md). */
 const DE_ENTREGA = new Map([['discord_nitro', 'nitro'], ['profile_decoration', 'decoracoes']]);
@@ -352,6 +401,8 @@ export const rotas: Record<string, (d: any) => any> = {
 	...filaDeAvisos('streamings'),
 	...filaDeAvisos('presentes'),
 	...filaDeAvisos('olho'),
+	...filaDeAvisos('afiliados'),
+	'afiliados/perfil': ({ discord_id, afiliado_id }) => ({ perfil: perfilDeAfiliado(discord_id, afiliado_id), ...(site.niveisDeAfiliado && { niveis: site.niveisDeAfiliado }) }),
 	...filasDeEntrega,
 	'olho/saude': () => ({ pendentes: site.avisosDe.olho.length, recusados: site.recusadosDe.olho.length, ultima_auditoria_em: site.auditadoEm, vivo_em: iso() }),
 	'restock/saude'() {
@@ -395,7 +446,7 @@ async function noSite(url: URL, init: any) {
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta
-	const responder = (r: any) => (rota.startsWith('nitro/') ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
+	const responder = (r: any) => (/^(?:nitro|afiliados)\//.test(rota) ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
 	if (vistos.has(h['webhook-id'])) return responder(vistos.get(h['webhook-id']));
 	const dados = metodo === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(init.body);
 	site.pedidas.push({ rota, dados });

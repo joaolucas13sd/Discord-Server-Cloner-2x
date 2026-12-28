@@ -28,6 +28,7 @@ import { painelDosAjustes } from '../filas/painel';
 import { painelOlho } from '../olho/painel';
 import { painelPresentes } from '../presentes/painel';
 import { painelEntregues } from '../entregues/painel';
+import { painelAfiliados } from '../afiliados/painel';
 import { painelRobux } from '../robux/painel';
 import { painelProtecao } from '../protecao/hub';
 import { painelLeiloes } from '../leilao/comando';
@@ -131,6 +132,7 @@ async function tratarPainel(i: Componente) {
 			if (podeUsar(i.member, 'streamings', i.memberPermissions)) return trocar(painelStreamings(i.member));
 			if (podeUsar(i.member, 'presentes', i.memberPermissions)) return trocar(painelPresentes(i.member));
 			if (podeUsar(i.member, 'robux', i.memberPermissions)) return trocar(painelRobux(i.member));
+			if (podeUsar(i.member, 'afiliados', i.memberPermissions)) return trocar(painelAfiliados(i.member));
 			if (podeUsar(i.member, 'entregues', i.memberPermissions)) return trocar(await painelEntregues(i.member));
 			if (podeUsar(i.member, 'olho', i.memberPermissions)) return trocar(painelOlho(i.member));
 			return trocar(podeUsar(i.member, 'solicitacoes', i.memberPermissions) ? painelSolicitacoes(i.member) : painelDeEntrada(i.member));

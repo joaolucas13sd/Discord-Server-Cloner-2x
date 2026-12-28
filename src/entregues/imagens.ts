@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AttachmentBuilder } from 'discord.js';
 import { skinDa } from '../robux/skin';
-import { lerAte } from '../util/baixar';
+import { baixarAvatar } from '../util/avatar';
 import { naFilaDeImagens } from '../util/fila-de-imagens';
 import { Fonte } from '../util/fonte';
 import { lerPngReduzido } from '../util/png';
@@ -146,18 +146,6 @@ export async function registroDoPix(d: DadosDoPix): Promise<Imagem | null> {
 
 // ---------- O banner do Nitro ----------
 
-const MAX_AVATAR = 2 * 1024 * 1024;
-async function baixarAvatar(url: string | null): Promise<Pixels | null> {
-	if (!url || !url.startsWith('https://cdn.discordapp.com/')) return null;
-	try {
-		const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-		const bytes = r.ok ? await lerAte(r, MAX_AVATAR) : null;
-		return bytes && (await lerPngReduzido(bytes, 192, 192, true));
-	} catch {
-		return null;
-	}
-}
-
 /** Só o que a fonte sabe desenhar: um emoji no nome viraria um quadrado. */
 const desenhavel = (f: Fonte, t: string) => [...t.normalize('NFC')].filter((c) => c === ' ' || f.letrasQueTem(c)).join('').trim();
 
@@ -189,7 +177,7 @@ async function desenharNitro(nome: string | null, avatar: Pixels | null): Promis
 
 /** Sem Discord conectado (ou sem o avatar), o banner sai só com o nome, ou como ele é. */
 export async function bannerDoNitro(cliente: { nome: string | null; avatar: string | null }): Promise<Imagem | null> {
-	const avatar = await baixarAvatar(cliente.avatar);
+	const avatar = await baixarAvatar(cliente.avatar, 192);
 	const bytes = await naFilaDeImagens(`nitro:${cliente.nome}:${cliente.avatar}:${!!avatar}`, () => desenharNitro(cliente.nome, avatar), falhou('o banner do Nitro'));
 	return bytes && { nome: 'nitro.jpg', bytes, certa: !cliente.avatar || !!avatar };
 }
