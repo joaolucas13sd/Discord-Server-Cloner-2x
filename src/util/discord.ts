@@ -61,10 +61,18 @@ export const assinaturaDe = (m: { components?: readonly unknown[] }): string =>
 		.update(JSON.stringify(m.components ?? []))
 		.digest('hex');
 
-/** Procura nas últimas mensagens do canal uma minha com este texto: a que comecei a mandar e não sei se chegou. */
-export async function acharNoCanal(canal: GuildTextBasedChannel, marca: string): Promise<string | null> {
-	const ultimas = await canal.messages.fetch({ limit: 100, cache: false });
-	return ultimas.find((m) => m.author.id === canal.client.user.id && JSON.stringify(m.components.map((c) => c.toJSON())).includes(marca))?.id ?? null;
+/** Procura no canal uma mensagem minha com este texto: a que comecei a mandar e não sei se chegou. Só nas últimas 100, ou em todas até a hora `desde`. */
+export async function acharNoCanal(canal: GuildTextBasedChannel, marca: string, desde = Infinity): Promise<string | null> {
+	let before: string | undefined;
+	for (let n = 0; n < 20; n++) {
+		const lidas = await canal.messages.fetch({ limit: 100, cache: false, before });
+		const achada = lidas.find((m) => m.author.id === canal.client.user.id && JSON.stringify(m.components.map((c) => c.toJSON())).includes(marca));
+		if (achada) return achada.id;
+		const ultima = lidas.last();
+		if (lidas.size < 100 || !ultima || ultima.createdTimestamp < desde) return null;
+		before = ultima.id;
+	}
+	return null;
 }
 
 /**

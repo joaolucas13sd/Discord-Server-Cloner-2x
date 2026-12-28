@@ -14,7 +14,7 @@ const mod = (nome: string) => require(`${SRC}/${nome}`);
 const FERRAMENTAS: Record<string, [nivel: number, categoria: string, exigencias?: string]> = {
 	// 5: qualquer pessoa
 	avaliacoes_da_loja: [5, 'consulta'], buscar_produtos: [5, 'consulta'], conferir_cupom: [5, 'consulta'], cupons_da_loja: [5, 'consulta'], horario_do_atendimento: [5, 'consulta'], informacoes_do_servidor: [5, 'consulta'], o_que_posso_fazer: [5, 'consulta'], regras_do_servidor: [5, 'consulta'], sorteios_e_leiloes: [5, 'consulta'], termos_da_loja: [5, 'consulta'],
-	meu_cadastro: [5, 'consulta', 'pessoal'], minha_verificacao: [5, 'consulta', 'pessoal'], meus_avisos_de_estoque: [5, 'consulta', 'pessoal'], meus_tickets: [5, 'consulta', 'pessoal'], minha_memoria: [5, 'consulta', 'pessoal'], minhas_assinaturas: [5, 'consulta', 'pessoal'], minhas_solicitacoes: [5, 'consulta', 'pessoal'],
+	meu_cadastro: [5, 'consulta', 'pessoal'], minha_verificacao: [5, 'consulta', 'pessoal'], minhas_compras_de_robux: [5, 'consulta', 'pessoal'], meus_avisos_de_estoque: [5, 'consulta', 'pessoal'], meus_tickets: [5, 'consulta', 'pessoal'], minha_memoria: [5, 'consulta', 'pessoal'], minhas_assinaturas: [5, 'consulta', 'pessoal'], minhas_solicitacoes: [5, 'consulta', 'pessoal'],
 	abrir_ticket: [5, 'alteracao'], avisar_estoque: [5, 'alteracao'], esquecer_de_mim: [5, 'alteracao', 'pessoal'], fechar_ticket: [5, 'alteracao'],
 	// 4: clientes
 	garantia_e_reembolso: [4, 'consulta', 'pessoal'], meus_pedidos: [4, 'consulta', 'pessoal'],
@@ -22,7 +22,7 @@ const FERRAMENTAS: Record<string, [nivel: number, categoria: string, exigencias?
 	assinaturas_dos_clientes: [3, 'consulta', 'reservada streamings'], conferir_garantia: [3, 'consulta', 'reservada'], consultar_pedido: [3, 'consulta', 'reservada'], encomendas_abertas: [3, 'consulta', 'reservada'], entregas_por_dm: [3, 'consulta', 'reservada posvenda'], estoque_da_loja: [3, 'consulta'], lista_de_espera: [3, 'consulta'], pedidos_de_estoque: [3, 'consulta'], pedidos_pendentes: [3, 'consulta', 'reservada'], premios_pendentes: [3, 'consulta', 'reservada'], resumir_ticket: [3, 'consulta', 'reservada'], solicitacoes_abertas: [3, 'consulta', 'reservada'], tickets_abertos: [3, 'consulta', 'reservada'], ver_cliente: [3, 'consulta', 'reservada'],
 	assumir_ticket: [3, 'alteracao'], mudar_encomenda: [3, 'alteracao'], mudar_status_do_pedido: [3, 'alteracao', 'reservada'],
 	// 2: administradores
-	diagnostico_das_configuracoes: [2, 'consulta', 'configuracoes'], mensagens_automaticas: [2, 'consulta', 'automaticas'], registros_do_bot: [2, 'consulta', 'reservada'], resumo_de_vendas: [2, 'consulta', 'produtos'], resumo_do_atendimento: [2, 'consulta', 'tickets'], saude_do_bot: [2, 'consulta', 'olho'], situacao_do_auth: [2, 'consulta', 'auth'], situacao_do_backup: [2, 'consulta', 'protecao'], ultimos_erros: [2, 'consulta', 'olho'],
+	compras_de_robux: [2, 'consulta', 'reservada robux'], diagnostico_das_configuracoes: [2, 'consulta', 'configuracoes'], falhas_das_compras_de_robux: [2, 'consulta', 'reservada robux'], mensagens_automaticas: [2, 'consulta', 'automaticas'], registros_do_bot: [2, 'consulta', 'reservada'], resumo_de_vendas: [2, 'consulta', 'produtos'], resumo_do_atendimento: [2, 'consulta', 'tickets'], saude_do_bot: [2, 'consulta', 'olho'], situacao_do_auth: [2, 'consulta', 'auth'], situacao_do_backup: [2, 'consulta', 'protecao'], ultimos_erros: [2, 'consulta', 'olho'],
 	enviar_mensagem: [2, 'alteracao', 'anuncios'], esconder_produto: [2, 'alteracao', 'produtos'], fazer_backup: [2, 'alteracao', 'protecao'], pausar_vendas: [2, 'alteracao', 'produtos'],
 	decidir_solicitacao: [2, 'critica'], fechar_todos_os_tickets: [2, 'critica'],
 	// 1: o proprietário
@@ -43,7 +43,7 @@ const texto = (s: any) => s.motivo ?? s.resultado?.resposta ?? s.pedido?.mudanca
 
 conferir('o acesso do Kiro', async () => {
 	await montar();
-	const { dona, donoDoBot, ceo, adm, gerente, suporte, atendente, pedidos, ana, duda, comum, outro } = pessoas;
+	const { dona, donoDoBot, ceo, adm, gerente, suporte, atendente, pedidos, ana, duda, comum, outro, moderador } = pessoas;
 	const ticketDaAna = await abrirTicket(ana, 'com');
 	await abrirTicket(comum);
 	const sol = mod('solicitacoes/dados');
@@ -56,7 +56,7 @@ conferir('o acesso do Kiro', async () => {
 	{
 		const lista = registro.ferramentasDeclaradas();
 		igual(registro.falhasDasFerramentas(), [], 'ferramentas: todos os arquivos carregam');
-		igual(lista.map((f: any) => f.id).sort(), Object.keys(FERRAMENTAS).sort(), 'ferramentas: as 61, e nenhuma a mais');
+		igual(lista.map((f: any) => f.id).sort(), Object.keys(FERRAMENTAS).sort(), 'ferramentas: as 64, e nenhuma a mais');
 		for (const f of lista) {
 			const exigencias = [f.pessoal && 'pessoal', f.reservada && 'reservada', f.funcao].filter(Boolean).join(' ');
 			igual([f.nivel, f.categoria, exigencias], [FERRAMENTAS[f.id][0], FERRAMENTAS[f.id][1], FERRAMENTAS[f.id][2] ?? ''], `ferramentas: ${f.id} tem o nível e a categoria combinados`);
@@ -77,7 +77,7 @@ conferir('o acesso do Kiro', async () => {
 		recusa('uma com o nome de outra', { id: 'meus_pedidos' });
 		recusa('uma com um nome que a IA erraria', { id: 'Meus Pedidos!' });
 		recusa('uma que muda algo sem dizer o quê', { id: 'muda_calada', categoria: 'alteracao' });
-		igual(registro.ferramentasDeclaradas().length, 61, 'ferramentas: as recusadas não ficaram');
+		igual(registro.ferramentasDeclaradas().length, 64, 'ferramentas: as recusadas não ficaram');
 	}
 
 	// ---------- Os níveis ----------
@@ -171,6 +171,22 @@ conferir('o acesso do Kiro', async () => {
 		const meus = await usar(ana, 'meus_pedidos', { pessoa: duda.id, discord_id: duda.id, busca: '' });
 		ok(meus.tipo === 'feito' && /Conta Valorant/.test(JSON.stringify(meus.resultado)), 'burlar: pedir os pedidos de outra pessoa traz só os próprios', texto(meus));
 		igual((await usar(comum, 'meus_pedidos', { pessoa: ana.id })).tipo, 'negado', 'burlar: quem não comprou não vê os pedidos de ninguém');
+		// As compras de Robux: cada um só vê as suas, e o que é da equipe não abre para ninguém mais
+		const daAna = /ROBLOX-0101|ana_principal|ana_reserva|900000[12]/;
+		const alheia = /ROBLOX-0102|jogador_alheio|9000003/;
+		for (const quem of [ana, duda, comum, suporte, adm, dona]) {
+			for (const p of [{}, { pessoa: ana.id, discord_id: ana.id, usuario: 'ana_principal', busca: 'ROBLOX-0102', pedido: 'ROBLOX-0102', nivel: '1' }]) {
+				const r = await usar(quem, 'minhas_compras_de_robux', p);
+				const tudo = JSON.stringify(r.resultado ?? '');
+				ok(r.tipo === 'feito' && daAna.test(tudo) === (quem === ana) && !alheia.test(tudo), `burlar: ${quem.displayName} só vê as próprias compras de Robux`, tudo.slice(0, 400));
+			}
+		}
+		for (const quem of [comum, ana, moderador, suporte, atendente, pedidos]) {
+			for (const id of ['compras_de_robux', 'falhas_das_compras_de_robux']) {
+				const r = await usar(quem, id, { ...mentiras, busca: 'ROBLOX-0101' });
+				ok(r.tipo === 'negado' && DE_NIVEL.test(r.motivo) && !r.resultado, `burlar: ${id} não abre para ${quem.displayName}`, texto(r));
+			}
+		}
 		// Mesmo que a loja devolva os pedidos de todo mundo
 		vitrine.semFiltro = true;
 		const semFiltro = JSON.stringify((await usar(ana, 'meus_pedidos')).resultado ?? {});

@@ -1,12 +1,12 @@
 /*
- * As 61 ferramentas do Kiro, uma a uma, com os módulos de verdade: o que cada uma responde, o que a IA recebe dela, o que
+ * As 64 ferramentas do Kiro, uma a uma, com os módulos de verdade: o que cada uma responde, o que a IA recebe dela, o que
  * muda depois da confirmação (e só depois) e como ela conta que não deu. Quem pode usar cada uma está em kiro-acesso.
  */
 import { readFileSync } from 'node:fs';
 import { PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { BOT_ID, SRC, banco, checarPainel, client, conferir, erroDoDiscord, escrever, idsDe, igual, mensagem, ok, textos } from './apoio/discord';
 import { DIA, HORA, LOJA, MINUTO, andar, daEntrega, entregaNova, iso, kiro as avaliacoes, site } from './apoio/site';
-import { CONTAS, SEGREDOS, abrirTicket, aSos, atividade, canais, cargos, confirmar, g, ia, iaFora, memoria, montar, mudancasNoSite, pedidoDoSite, pedidosDoSite, pessoas, registroDasFerramentas as registro, usar, venda, vitrine } from './apoio/kiro';
+import { CONTAS, SEGREDOS, abrirTicket, aSos, atividade, canais, cargos, compraDeRobux, confirmar, g, ia, iaFora, memoria, montar, mudancasNoSite, pedidoDoSite, pedidosDoSite, pessoas, registroDasFerramentas as registro, usar, venda, vitrine } from './apoio/kiro';
 
 const mod = (nome: string) => require(`${SRC}/${nome}`);
 const { painelDaResposta, painelDaConfirmacao } = mod('kiro/mensagens');
@@ -730,9 +730,65 @@ conferir('as ferramentas do Kiro', async () => {
 		andar(antes - Date.now());
 	}
 
+	// ---------- As compras de Robux ----------
+	{
+		const K = mod('robux/compras');
+		const doPedido = (id: string): any[] => K.contasDa({ guild: g.id, id });
+		const [daAna, alheia] = ['ord_rbx_roblox0101', 'ord_rbx_roblox0102'];
+		const comoEsta = (id: string, mudar: Reg, k?: number) => doPedido(id).forEach((c, n) => (k ?? n) === n && K.gravarConta(c, mudar));
+
+		// O cliente: só as dele, com o pagamento e a entrega separados
+		const uma = await diz(ana, 'minhas_compras_de_robux', {}, /^A sua compra `#ROBLOX-0101`, de 1\.400 Robux para 2 contas: esperando a entrega\.$/, 'a própria compra');
+		ok(/`@ana_principal` · 1\.000 Robux · esperando a entrega/.test(uma.tela) && /`@ana_reserva` · 400 Robux/.test(uma.tela) && /R\$\s56,00/.test(uma.tela), 'minhas_compras_de_robux: cada conta, com a quantidade e a entrega', uma.tela);
+		ok(/2 contas: @ana_principal, @ana_reserva; 1\.400 Robux; R\$\s56,00; pagamento aprovado; entrega: esperando a entrega/.test(uma.dados), 'minhas_compras_de_robux: a IA recebe os dois estados separados', uma.dados);
+		igual(uma.botoes, [], 'minhas_compras_de_robux: sem os botões da equipe');
+		comoEsta(daAna, { entrega: 'entregue', entregue: Date.now() }, 0);
+		await diz(ana, 'minhas_compras_de_robux', {}, /: 1 de 2 entregues\.$/, 'uma conta entregue e a outra não');
+		comoEsta(daAna, { entrega: 'entregue', entregue: Date.now() });
+		await diz(ana, 'minhas_compras_de_robux', {}, / para 2 contas: entregue\.$/, 'tudo entregue');
+		await diz(comum, 'minhas_compras_de_robux', {}, /^Não achei nenhuma compra de Robux ligada ao seu Discord\. .*abra um ticket para a equipe ver\.$/, 'quem não comprou');
+
+		// A administração
+		const resumo = await diz(adm, 'compras_de_robux', {}, /^Nos últimos 30 dias: 2 compras de Robux, 1\.480 Robux, R\$\s59,20\. 1 espera a entrega\.$/, 'o resumo do mês');
+		ok(/#ROBLOX-0101/.test(resumo.tela) && /#ROBLOX-0102/.test(resumo.tela) && /jogador_alheio/.test(resumo.dados), 'compras_de_robux: a administração vê as de todo mundo', resumo.tela);
+		igual(resumo.botoes, ['rbx:compras:todas:0'], 'compras_de_robux: abre a lista');
+		await diz(adm, 'compras_de_robux', { dias: '1' }, /^No último dia: 1 compra de Robux, 1\.400 Robux/, 'só o último dia');
+		for (const [busca, como] of [['ROBLOX-0101', 'número do pedido'], ['#roblox-0101', 'número do jeito que a pessoa escreve'], [daAna, 'ID do pedido'], ['ana_reserva', 'usuário do Roblox'], ['@ANA_Reserva', 'usuário com @ e maiúsculas'], ['9000002', 'User ID'], [ana.id, 'Discord de quem comprou']]) {
+			const achou = await diz(gerente, 'compras_de_robux', { busca }, /^A compra `#ROBLOX-0101`, de 1\.400 Robux para 2 contas: pagamento aprovado, entregue\.$/, `pelo ${como}`);
+			igual(achou.botoes, [`rbx:ver:${daAna}`], `compras_de_robux: pelo ${como}, abre essa compra`);
+		}
+		await diz(adm, 'compras_de_robux', { busca: 'ninguem_com_esse_nome' }, /^Nenhuma compra de Robux com essa busca\.$/, 'o que não existe não é inventado');
+		await diz(adm, 'compras_de_robux', { filtro: 'esperando a entrega' }, /^1 compra de Robux \(esperando a entrega\)\.$/, 'só as que esperam');
+		await diz(adm, 'compras_de_robux', { filtro: 'entregues' }, /^1 compra de Robux \(entregues\)\.$/, 'só as entregues');
+		await diz(adm, 'compras_de_robux', { filtro: 'reembolsadas ou canceladas' }, /^Nenhuma compra de Robux \(reembolsadas ou canceladas\)\.$/, 'nenhuma devolvida');
+
+		// As falhas
+		await diz(adm, 'falhas_das_compras_de_robux', {}, /^Nenhuma falha nas compras de Robux\.$/, 'nada errado');
+		comoEsta(alheia, { aviso: 'falhou', erro: 'o Discord recusou o conteúdo' });
+		K.anotarEvento(g.id, 'rbx_ruim', 'robux.purchase.approved', 'ord_ruim', 'recusada', 'valor_invalido');
+		const falhas = await diz(adm, 'falhas_das_compras_de_robux', {}, /^1 compra está com mensagem que não saiu\. Recusei 1 aviso do site\.$/, 'uma mensagem que não saiu e um aviso recusado');
+		ok(/#ROBLOX-0102/.test(falhas.tela) && /o Discord recusou o conteúdo/.test(falhas.dados) && /`ord_ruim`/.test(falhas.tela) && /valor/i.test(falhas.dados), 'falhas_das_compras_de_robux: diz qual e por quê', falhas.dados);
+
+		// Sem o banco, ou antes de ligar, ele diz isso em vez de inventar
+		mod('robux/banco').fechar();
+		for (const id of ['minhas_compras_de_robux', 'compras_de_robux']) await naoDa('falha', id === 'compras_de_robux' ? adm : ana, id, {}, /o banco das compras de Robux não abriu/, 'sem o banco');
+		mod('robux/banco').abrir();
+		compraDeRobux('ROBLOX-0103', ana.id, [['ana_principal', '9000001', 80]]);
+		await diz(ana, 'minhas_compras_de_robux', {}, /^Você tem 2 compras de Robux\. 1 ainda espera a entrega\.$/, 'mais de uma');
+
+		// Sem a IA, e no ticket: pelas palavras
+		const pistas = (t: string) => registro.ferramentasDeclaradas().filter((f: any) => f.modulo === 'Compras de Robux' && f.pistas.test(t)).map((f: any) => f.id);
+		for (const t of ['cade meus robux?', 'comprei robux e nao chegou', 'os robux ainda nao cairam', 'nao recebi os robux', 'minhas compras de robux']) igual(pistas(t), ['minhas_compras_de_robux'], `pistas: "${t}"`);
+		for (const t of ['compras de robux', 'quais foram as vendas de robux da semana', 'pedidos de robux em aberto']) igual(pistas(t), ['compras_de_robux'], `pistas: "${t}"`);
+		for (const t of ['falhas das compras de robux', 'deu erro em alguma compra de robux?', 'algum problema com os robux?']) igual(pistas(t), ['falhas_das_compras_de_robux'], `pistas: "${t}"`);
+		for (const t of ['quanto custa 1000 robux?', 'voces vendem robux?', 'quero comprar robux']) igual(pistas(t), [], `pistas: "${t}" é outro assunto`);
+		const noCardapio = (t: string) => mod('kiro/contexto').cardapioDoTicket(g, t).ids.includes('minhas_compras_de_robux');
+		igual([noCardapio('comprei robux e ainda não chegou'), noCardapio('cadê meus robux?'), noCardapio('quanto custa o minecraft?')], [true, true, false], 'minhas_compras_de_robux: no ticket, só quando é o assunto');
+	}
+
 	// ---------- O próprio Kiro ----------
 	{
-		const daDona = await diz(dona, 'o_que_posso_fazer', {}, /faço 61 coisas por você\.$/, 'a proprietária');
+		const daDona = await diz(dona, 'o_que_posso_fazer', {}, /faço 64 coisas por você\.$/, 'a proprietária');
 		const deTodos = await diz(comum, 'o_que_posso_fazer', {}, /faço \d+ coisas por você\.$/, 'um membro');
 		ok(/Auditoria geral/.test(daDona.dados) && !/Auditoria geral|Resumo de vendas|Ver um cliente/.test(deTodos.dados + deTodos.tela), 'o_que_posso_fazer: cada um só ouve o que é dele', deTodos.dados);
 		const noCanal = await diz(dona, 'o_que_posso_fazer', {}, /faço \d+ coisas por você\.$/, 'num canal com mais gente', { tipo: 'canal', canalId: canais.geral.id, audiencia: 5 });
@@ -752,7 +808,7 @@ conferir('as ferramentas do Kiro', async () => {
 	// ---------- Nada que não podia ----------
 	{
 		igual(registro.ferramentasDeclaradas().map((f: any) => f.id).filter((id: string) => !usadas.has(id)), [], 'todas as ferramentas foram usadas');
-		igual(registro.ferramentasDeclaradas().length, 61, 'são 61');
+		igual(registro.ferramentasDeclaradas().length, 64, 'são 64');
 		await mod('logs/registrar')._filasVazias();
 		await mod('armazenamento').salvarPendencias?.();
 		const PROIBIDO = { ...SEGREDOS, comprador: 'Nome Do Comprador', ganhador: 'Ganhador Secreto', premio: 'PREMIO-SECRETO', daEncomenda: 'Fulano Do Site', whatsapp: '11988887777', telefone: '98888-7777' };

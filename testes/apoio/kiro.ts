@@ -14,7 +14,7 @@ const json = (o: unknown, status = 200, cabecalhos: Record<string, string> = {})
 const copia = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
 /** Nada disto pode aparecer para a IA, nos registros nem no disco. */
-export const SEGREDOS = { entregue: 'login: CONTEUDO-ENTREGUE-9911', email: 'ana.cliente@exemplo.com', pix: '529.982.247-25', codigoPix: '00020126PIXCOPIAECOLA' };
+export const SEGREDOS = { entregue: 'login: CONTEUDO-ENTREGUE-9911', email: 'ana.cliente@exemplo.com', pix: '529.982.247-25', codigoPix: '00020126PIXCOPIAECOLA', compradorDeRobux: 'Comprador De Robux' };
 
 // ---------- A loja ----------
 
@@ -116,6 +116,13 @@ export function pedidoDoSite(numero: string, categoria: 'robux' | 'gamepass' | '
 		roleta: categoria === 'roleta' ? { premio: '500 Robux' } : null, raspadinha: categoria === 'raspadinha' ? { premio_centavos: 5000, premio_texto: 'R$ 50,00' } : null, pix: categoria === 'raspadinha' ? { mascarada: '***.982.247-**', tipo: 'cpf' } : null,
 		atendimento: { ticket_id: null, atendente_id: null, atendente_nome: null, comprovante: null }, ...mais,
 	});
+}
+/** Uma compra de Robux já guardada, como se o aviso do site tivesse chegado. Devolve o ID do pedido na loja. */
+export function compraDeRobux(numero: string, discord: string | null, contas: [usuario: string, userId: string, robux: number][], mais: Reg = {}): string {
+	const id = `ord_rbx_${numero.toLowerCase().replace(/\W/g, '')}`;
+	const lidas = contas.map(([usuario, userId, robux]) => ({ numero: null, usuario, userId, exibicao: null, avatar: null, rosto: null, robux, valor: robux * 4, produto: null }));
+	mod('robux/compras').guardarDoSite(G, { id, numero, cliente: SEGREDOS.compradorDeRobux, pessoa: discord, total: null, moeda: 'BRL', metodo: 'pix', via: 'Via Plus', aprovado: Date.now() - HORA, teste: false, contas: lidas, ...mais }, 'sem_aviso');
+	return id;
 }
 const recusar = (status: number, erro: string, texto: string) => Object.assign(new Error(texto), { status, erro });
 /** O que o bot mandou mudar nos pedidos do site. */
@@ -337,6 +344,12 @@ export async function montar() {
 	mod('auth/banco').abrirBanco();
 	mod('auth/dados').mudarConfig(G, (c: any) => void (c.ativo = true));
 	for (const f of mod('filas/todas').FILAS) mod('filas/banco').bancoDa(f).abrir();
+
+	// Compras de Robux: uma da Ana para duas contas, e a de outra pessoa
+	mod('robux/banco').abrir();
+	mod('robux/dados').mudarConfig(G, (c: any) => Object.assign(c, { ativo: true, desde: Date.now() - 2 * DIA, canalId: canais.registros.id }));
+	compraDeRobux('ROBLOX-0101', ana.id, [['ana_principal', '9000001', 1000], ['ana_reserva', '9000002', 400]]);
+	compraDeRobux('ROBLOX-0102', '699999999999999999', [['jogador_alheio', '9000003', 80]], { aprovado: Date.now() - DIA });
 
 	// Agendamentos, sorteios e leilões (os dos canais fechados não são de todo mundo)
 	const texto = (titulo: string) => ({ formato: 'container', titulo, descricao: 'x', imagem: null, cor: null, rodape: '', mostrarData: false, botoes: [], canalId: canais.avisos.id, mencao: 'nenhuma', cargoId: null, publicar: false });

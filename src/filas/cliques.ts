@@ -1,8 +1,8 @@
-import { MessageFlags, ModalBuilder, type Message } from 'discord.js';
+import { ModalBuilder, type Message } from 'discord.js';
 import { registrarNegado } from '../logs/negado';
 import { FUNCOES } from '../permissoes';
 import { bom, ruim } from '../util/texto';
-import { FLAGS_PAINEL_NOVO, campo, container, mostrar, painel, rotulo, texto, valorDoCampo, type Interacao, type Painel } from '../util/ui';
+import { FLAGS_PAINEL_NOVO, campo, container, painel, responder, rotulo, segurar, texto, valorDoCampo, type Interacao, type Painel } from '../util/ui';
 import { mudar, notificar, recriarCanal } from './acoes';
 import { bancoDa } from './banco';
 import { apagarTeste } from './canais';
@@ -18,17 +18,6 @@ import { FILAS } from './todas';
 const MAX = { mensagem: 1500, motivo: 500 };
 const so = (t: string): Painel => painel(container([texto(t)]));
 export const semBanco = (f: Fila) => so(ruim(`a fila está parada: não consegui abrir o banco dos pedidos (${bancoDa(f).problema()})`));
-
-/** No canal, respondo numa mensagem só de quem clicou; dentro dela, troco a tela. */
-const responder = (i: Interacao, p: Painel) => {
-	const mensagem = i.isModalSubmit() ? (i.isFromMessage() ? i.message : null) : i.message;
-	return i.deferred || i.replied || mensagem?.flags.has(MessageFlags.Ephemeral) ? mostrar(i, p) : i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
-};
-/** O mesmo, para o que demora mais do que os 3 segundos do Discord. */
-const segurar = (i: Interacao) => {
-	const mensagem = i.isModalSubmit() ? (i.isFromMessage() ? i.message : null) : i.message;
-	return mensagem?.flags.has(MessageFlags.Ephemeral) ? i.deferUpdate() : i.deferReply({ flags: MessageFlags.Ephemeral });
-};
 
 const modalDaMensagem = (f: Fila, id: string) =>
 	new ModalBuilder()

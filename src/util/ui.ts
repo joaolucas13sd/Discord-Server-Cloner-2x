@@ -127,6 +127,13 @@ export async function mostrar(i: Interacao, p: Painel) {
 	return i.update({ ...p, flags: FLAGS_PAINEL });
 }
 
+const mensagemDoClique = (i: Interacao) => (i.isModalSubmit() ? (i.isFromMessage() ? i.message : null) : i.message);
+const naMinhaTela = (i: Interacao) => !!mensagemDoClique(i)?.flags.has(MessageFlags.Ephemeral);
+/** O clique pode vir de uma mensagem do canal: respondo numa mensagem só de quem clicou e, dentro dela, troco a tela. */
+export const responder = (i: Interacao, p: Painel) => (i.deferred || i.replied || naMinhaTela(i) ? mostrar(i, p) : i.reply({ ...p, flags: FLAGS_PAINEL_NOVO }));
+/** O mesmo, para o que demora mais do que os 3 segundos do Discord. */
+export const segurar = (i: Interacao) => (naMinhaTela(i) ? i.deferUpdate() : i.deferReply({ flags: MessageFlags.Ephemeral }));
+
 /** Vermelho dos avisos e das ações sem volta. */
 export const COR_PERIGO = 0xed4245;
 /** Amarelo do que pede atenção, mas não apaga nada. */

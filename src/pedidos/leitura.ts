@@ -7,6 +7,7 @@ import { _zerarAvisos, postarAvisos } from './canal';
 import { conexaoDosPedidos, estaLigado, guardarEventos, premiosCuidam, receberNesteServidor, servidorDosPedidos } from './dados';
 import { canalDo, lerEvento, type Evento } from './evento';
 import { cuidarDosTickets } from './ticket';
+import { receberDaLoja } from '../robux/loja';
 import { repetir } from '../util/acompanhar';
 
 /**
@@ -59,6 +60,7 @@ async function lerPaginas(guild: Guild) {
 			const canal = canalDo(e);
 			return canal && estaLigado(guild.id, canal) && !premiosCuidam(e.pedido.categoria) ? canal : null;
 		});
+		receberDaLoja(guild.id, eventos);
 		const ids = brutos.flatMap((b) => idDe(b) ?? []);
 		if (ids.length) {
 			salvarPendencias();

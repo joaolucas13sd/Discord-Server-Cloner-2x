@@ -959,6 +959,9 @@ async function pedidoCru(id: string): Promise<unknown> {
 	}
 }
 
+/** Como este pedido foi pago: "pix", "card"... Só isso sai daqui. */
+export const buscarMetodoDoPedido = async (id: string): Promise<string | null> => texto(((await pedidoCru(id)) as { payment_method?: unknown } | null)?.payment_method);
+
 // ---------- Prêmios (Roleta Robux e Raspadinha Pix) ----------
 
 /** Um pedido com algum dos produtos de prêmio. O que foi entregue e preenchido só vem deles, nunca dos outros itens. */

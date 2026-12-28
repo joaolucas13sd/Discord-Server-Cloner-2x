@@ -31,6 +31,7 @@ import { declararInventario } from './olho/inventario';
 import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
 import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { iniciarPresentes, pararPresentes } from './presentes/canal';
+import { iniciarRobux, pararRobux } from './robux/canal';
 import { iniciarPremios, pararPremios } from './premios/loja';
 import { iniciarPosVenda, pararPosVenda } from './posvenda/rodada';
 import { iniciarRestock, pararRestock } from './restock/envio';
@@ -99,6 +100,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Entregas por DM e pedidos de avaliação', modulo: 'entregas_dm', iniciar: iniciarPosVenda, parar: pararPosVenda },
 	{ nome: 'Administração de streamings', modulo: 'streamings', iniciar: iniciarStreamings, parar: pararStreamings },
 	{ nome: 'Logs de presentes', modulo: 'presentes', iniciar: iniciarPresentes, parar: pararPresentes },
+	{ nome: 'Compras de Robux', modulo: 'robux', iniciar: iniciarRobux, parar: pararRobux },
 	// Fila de Nitro e Fila de Decorações de Perfil: cada uma liga, falha e para sozinha
 	...FILAS.map((f): Servico => ({ nome: f.nome, modulo: f.id, iniciar: (c) => iniciarFilaDeEntrega(f, c), parar: () => pararFilaDeEntrega(f) })),
 	// Depois de quem recebe: busca no Worker o que o site mandou

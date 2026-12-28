@@ -28,10 +28,15 @@ export interface Pedido {
 	pagamento: string | null;
 	criadoEm: number | null;
 	pagoEm: number | null;
+	entregueEm: number | null;
 	cliente: { nome: string | null; email: string | null; discordId: string | null };
 	roblox: { usuario: string | null; id: string | null };
-	produto: { nome: string | null; quantidade: number };
+	/** `metodo` = como a loja entrega: "plus", "manual". */
+	produto: { nome: string | null; quantidade: number; metodo: string | null };
 	valor: string | null;
+	/** O mesmo valor em números. */
+	centavos: number | null;
+	moeda: string | null;
 	gamepass: { jogo: string | null; nome: string | null; link: string | null; observacoes: string | null } | null;
 	/** Roleta e raspadinha: o código usado e o prêmio (Robux ou centavos). */
 	premio: { codigoFinal: string | null; codigoId: string | null; valor: number | null; texto: string | null } | null;
@@ -56,7 +61,8 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 // eslint-disable-next-line no-control-regex
 const limpo = (v: string) => v.replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
-const txt = (v: unknown, max = 200): string | null => (typeof v === 'string' && limpo(v) ? limpo(v).slice(0, max) : null);
+/** Um texto do site, sem os caracteres que não aparecem. null = não veio, ou não é texto. */
+export const txt = (v: unknown, max = 200): string | null => (typeof v === 'string' && limpo(v) ? limpo(v).slice(0, max) : null);
 const data = (v: unknown): number | null => {
 	const n = typeof v === 'string' ? Date.parse(v) : NaN;
 	return Number.isFinite(n) && n > 0 ? n : null;
@@ -76,6 +82,7 @@ export function lerPedido(bruto: unknown): Pedido | null {
 	const cliente = obj(o.cliente);
 	const roblox = obj(o.roblox);
 	const produto = obj(o.produto);
+	const valor = obj(o.valor);
 	const g = obj(o.gamepass);
 	const premio = obj(categoria === 'roleta' ? o.roleta : o.raspadinha);
 	const pix = obj(o.pix);
@@ -90,10 +97,13 @@ export function lerPedido(bruto: unknown): Pedido | null {
 		pagamento: txt(p.pagamento, 30),
 		criadoEm: data(p.criado_em),
 		pagoEm: data(p.pago_em),
+		entregueEm: data(p.entregue_em),
 		cliente: { nome: txt(cliente.nome, 80), email: emailEscondido(txt(cliente.email_mascarado, 80)), discordId: idDoDiscord(cliente.discord_id) },
 		roblox: { usuario: txt(roblox.usuario, 40), id: typeof roblox.id === 'string' && /^\d{1,20}$/.test(roblox.id) ? roblox.id : null },
-		produto: { nome: txt(produto.nome), quantidade: inteiro(produto.quantidade) || 1 },
-		valor: txt(obj(o.valor).texto, 30),
+		produto: { nome: txt(produto.nome), quantidade: inteiro(produto.quantidade) || 1, metodo: txt(produto.metodo_entrega, 40) },
+		valor: txt(valor.texto, 30),
+		centavos: inteiro(valor.centavos),
+		moeda: typeof valor.moeda === 'string' && /^[A-Z]{3}$/.test(valor.moeda) ? valor.moeda : null,
 		gamepass: categoria === 'gamepass' ? { jogo: txt(g.jogo), nome: txt(g.nome), link: txt(g.link, 300), observacoes: txt(g.observacoes, 500) } : null,
 		premio:
 			categoria === 'roleta' || categoria === 'raspadinha'

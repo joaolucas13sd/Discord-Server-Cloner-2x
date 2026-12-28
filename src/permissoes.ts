@@ -30,6 +30,7 @@ export type Funcao =
 	| 'nitro'
 	| 'decoracoes'
 	| 'presentes'
+	| 'robux'
 	| 'olho'
 	| 'kiro'
 	| 'auth'
@@ -64,6 +65,8 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	decoracoes: { nome: 'a fila de entregas das Decorações de Perfil', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra o link que resgata o presente e o e-mail do cliente
 	presentes: { nome: 'os logs de presentes', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
+	// Mostra quem comprou, a conta do Roblox e quanto pagou
+	robux: { nome: 'as compras de Robux', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra as falhas por dentro e autoriza correções
 	olho: { nome: 'o Olho de Deus', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Liga e desliga o que a IA pode fazer e mostra o que cada pessoa pediu a ela

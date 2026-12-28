@@ -12,7 +12,7 @@ export interface Integracao {
 	essencial?: true;
 }
 
-const DO_SITE = ['pedidos', 'restock', 'entregas_dm', 'feedback_dm', 'streamings', 'presentes', 'nitro', 'decoracoes', 'vendas'] as const;
+const DO_SITE = ['pedidos', 'restock', 'entregas_dm', 'feedback_dm', 'streamings', 'presentes', 'robux', 'nitro', 'decoracoes', 'vendas'] as const;
 const CONHECIDAS: Record<string, Integracao> = {
 	'discord.com': { nome: 'API do Discord', modulos: [], essencial: true },
 	'api.ereemby.app': { nome: 'Ereemby (loja)', modulos: ['posts', 'divulgacao', 'compras', 'avaliacoes', 'vendas', 'premios', 'pontos', 'entregas', 'identificacao'] },
@@ -29,6 +29,8 @@ const CONHECIDAS: Record<string, Integracao> = {
 	'fortnite-api.com': { nome: 'Fortnite', modulos: [] },
 	'api.mojang.com': { nome: 'Minecraft', modulos: [] },
 	'sessionserver.mojang.com': { nome: 'Minecraft (skins)', modulos: [] },
+	'users.roblox.com': { nome: 'Roblox (contas)', modulos: [] },
+	'thumbnails.roblox.com': { nome: 'Roblox (skins)', modulos: [] },
 };
 
 /** As conhecidas e as que o dono do bot conectou (o endereço delas muda de loja para loja). */

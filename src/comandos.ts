@@ -70,6 +70,7 @@ import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
 import * as presentes from './presentes/painel';
+import * as robux from './robux/painel';
 import { tratarDmDeStreaming } from './streamings/avisos';
 import * as streaming from './streamings/comando';
 import * as streamingsPainel from './streamings/painel';
@@ -137,6 +138,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	posVendaPainel,
 	streamingsPainel,
 	presentes,
+	robux,
 	filas,
 	filasJuntas,
 	olho,
@@ -207,6 +209,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	pvf: ['posvenda'],
 	stm: ['streamings'],
 	prs: ['presentes'],
+	rbx: ['robux'],
 	nitro: ['nitro'],
 	decoracoes: ['decoracoes'],
 	odd: ['olho'],
