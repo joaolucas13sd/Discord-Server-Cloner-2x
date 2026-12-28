@@ -52,7 +52,6 @@ export async function skinDoCliente(conta: ContaDoRoblox | null | undefined, lim
 	}
 	return imagem;
 }
-export const _esquecerSkins = () => guardadas.clear();
 
 // ---------- O registro do Pix ----------
 
@@ -77,17 +76,22 @@ export interface DadosDoPix {
 }
 const ESCONDIDO = 'CENSURADO';
 
-/** Os dados pessoais nunca chegam aqui: não há chave, documento nem nome civil para vazar na imagem. */
-async function desenharPix(d: DadosDoPix): Promise<Buffer> {
-	const [normal, meia] = [fonte(400), fonte(600)];
-	const [W, M] = [900, 56];
+type Secao = [string, [string, string, abaixo?: true][]];
+/** Tudo o que está escrito nas seções. Os dados pessoais nunca chegam aqui: não há chave, documento nem nome civil para vazar. */
+export function secoesDoPix(d: DadosDoPix): Secao[] {
 	const { ano, mes, dia, hora, minuto } = partesNoFuso(d.em, FUSO_BRASILIA);
 	const quando = d.daTransacao ? 'da transação' : 'da entrega';
-	const secoes: [string, [string, string, abaixo?: true][]][] = [
+	return [
 		['Sobre a transação', [[`Data ${quando}`, `${DIAS[new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay()]}, ${doisDigitos(dia)}/${doisDigitos(mes)}/${ano}`], ['Horário', `${doisDigitos(hora)}h${doisDigitos(minuto)}`], d.idDaTransacao ? ['ID da transação', d.idDaTransacao, true] : ['ID da transação', 'Não informado']]],
 		['Quem recebeu', [['Nome', d.cliente ? `@${d.cliente}` : 'Discord não conectado'], ['CPF/CNPJ', ESCONDIDO], ['Instituição', 'CENSURADA'], ['Chave Pix', 'CENSURADA']]],
 		['Quem pagou', [['Nome', ESCONDIDO], ['CPF/CNPJ', ESCONDIDO], ['Instituição', 'CENSURADA']]],
 	];
+}
+
+async function desenharPix(d: DadosDoPix): Promise<Buffer> {
+	const [normal, meia] = [fonte(400), fonte(600)];
+	const [W, M] = [900, 56];
+	const secoes = secoesDoPix(d);
 	const [LINHA, TITULO, ENTRE] = [72, 84, 70];
 	const alturaDas = secoes.reduce((s, [, linhas]) => s + TITULO + linhas.reduce((t, l) => t + LINHA + (l[2] ? 44 : 0), 0), 0);
 	const H = 640 + alturaDas + ENTRE * 2 * (secoes.length - 1) + 130;
@@ -111,7 +115,7 @@ async function desenharPix(d: DadosDoPix): Promise<Buffer> {
 		t.preencher([[x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny]], BRANCO);
 	}
 	for (const [x, y] of pontos) t.preencher([elipse(x, y, g)], BRANCO);
-	t.texto(meia, 'Pix enviado', W / 2, 440, 56, PRETO, { alinhar: 'centro' });
+	t.texto(meia, 'PIX ENVIADO', W / 2, 440, 56, PRETO, { alinhar: 'centro' });
 	const valor = encaixarTexto(meia, d.valor, W - M * 2, 56, 30);
 	t.texto(meia, valor.texto, W / 2, 508, valor.tamanho, PRETO, { alinhar: 'centro' });
 

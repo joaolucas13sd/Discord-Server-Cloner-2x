@@ -60,7 +60,7 @@ export function painelLista(member: GuildMember, { minhas, filtro = 'todas', pag
 	const ir = (p: number) => (minhas ? `${ID_ENT.minhas}:${p}` : `${ID_ENT.lista}:${filtro}:${p}`);
 	return painel(
 		container([
-			texto([`## ${icone('historico')} ${minhas ? 'Minhas entregas' : 'Entregas'}`, `-# ${achados ? plural(total, 'entrega encontrada', 'entregas encontradas') : `${FILTROS[filtro].nome} · ${plural(total, 'entrega', 'entregas')}${paginas > 1 ? ` · página ${n + 1} de ${paginas}` : ''}`}`, ...(aviso ? [aviso] : [])].join('\n')),
+			texto([`## ${icone('historico')} ${minhas ? 'Minhas entregas' : 'Entregas'}`, `-# ${achados ? total >= NA_PAGINA ? `As ${NA_PAGINA} mais recentes com essa busca` : plural(total, 'entrega encontrada', 'entregas encontradas') : `${FILTROS[filtro].nome} · ${plural(total, 'entrega', 'entregas')}${paginas > 1 ? ` · página ${n + 1} de ${paginas}` : ''}`}`, ...(aviso ? [aviso] : [])].join('\n')),
 			separador(),
 			texto(linhas.length ? caber(linhas, 3200).join('\n') : `${icone('info')} Nenhuma entrega aqui.`),
 		]),

@@ -66,7 +66,7 @@ O bot confere o cargo em cada clique. Os cargos escolhidos aqui entregam todos o
 
 Cada entrega guarda o pedido, o produto, a origem (site, entrega manual ou Roleta), o Discord ID e o usuário do cliente, quem entregou, a data, o status, o canal e o ID da mensagem, o comprovante, a captura e o histórico. **Ver as entregas** filtra e busca pelo pedido, pelo cliente ou pela conta do Roblox.
 
-Fica em `data/entregues.db`, com uma cópia por dia, e as capturas ao lado. O que falha é tentado de novo sozinho, com espera cada vez maior, e aparece no filtro **Com falha** e no canal de registros.
+Fica em `data/entregues.db`, com uma cópia por dia, e as capturas ao lado. O que falha é tentado de novo sozinho, com espera cada vez maior, e aparece no filtro **Com falha** e no canal de registros. As DMs que não chegaram têm o filtro delas.
 
 No Kiro, cada cliente consulta só as entregas dele, e os administradores consultam todas. O Kiro não confirma uma entrega que precise de captura.
 

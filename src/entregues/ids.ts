@@ -4,7 +4,6 @@ export const ID_ENT = {
 	ligar: 'ent:ligar',
 	sozinho: 'ent:sozinho',
 	principal: 'ent:principal',
-	topicos: 'ent:topicos',
 	/** O menu que abre uma categoria. */
 	categoria: 'ent:categoria',
 	/** ent:ver:<categoria> */
@@ -38,6 +37,4 @@ export const ID_ENT = {
 	prova: 'ent:prova',
 	/** ent:desfazer:<chave> (botão e formulário) */
 	desfazer: 'ent:desfazer',
-	/** ent:historia:<chave> */
-	historia: 'ent:historia',
 } as const;

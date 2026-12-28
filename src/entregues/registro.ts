@@ -258,7 +258,8 @@ export const limparCartoes = () => rodar('DELETE FROM cartoes WHERE em < ?', Dat
 export const NA_PAGINA = 8;
 export const FILTROS = {
 	todas: { nome: 'Todas', onde: '1 = 1' },
-	falhas: { nome: 'Com falha', onde: "(publicacao IN ('falta', 'falhou') AND erro IS NOT NULL OR dm = 'falhou' OR site = 'recusado' OR (site = 'falta' AND siteErro IS NOT NULL))" },
+	falhas: { nome: 'Com falha', onde: "(publicacao IN ('falta', 'falhou') AND erro IS NOT NULL OR site = 'recusado' OR (site = 'falta' AND siteErro IS NOT NULL))" },
+	semDm: { nome: 'DM que não chegou', onde: "dm = 'falhou'" },
 	naoPublicadas: { nome: 'Sem publicação', onde: "publicacao IN ('nao', 'apagada')" },
 	robux: { nome: 'Robux', onde: "categoria = 'robux'" },
 	gamepass: { nome: 'Gamepass', onde: "categoria = 'gamepass'" },

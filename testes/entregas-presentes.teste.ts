@@ -210,6 +210,10 @@ conferir('presentes de terceiros', async () => {
 
 	// ---------- O que não abre canal ----------
 	{
+		const { filaDoPresente } = mod('filas/presentes');
+		igual(['Discord Nitro 1 mês', 'NITRO', 'Decoração-de Perfil', 'Nitroglicerina', 'Desnitro', 'Hades'].map((x) => filaDoPresente(g.id, x)?.id ?? null), ['nitro', 'nitro', 'decoracoes', null, null, null], 'só vale a palavra inteira');
+		igual(filaDoPresente('770000000000000099', 'Discord Nitro'), null, 'e só com a fila ligada');
+		ok(/só quem comprou/.test(mod('filas/pedidos').transferir(nit.NITRO, g.id, id, { id: joao.id, nome: 'joao' }, { id: outroCliente.id, cuida: false }).erro), 'um estranho não transfere, nem por outro caminho');
 		const antes = () => [nit.canaisDosPedidos(g).length, dec.canaisDosPedidos(g).length];
 		const eram = antes();
 		await chega(criado('Hades', cliente, { produto_id: 'prod_hades' }));

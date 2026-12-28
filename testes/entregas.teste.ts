@@ -169,6 +169,16 @@ conferir('entregas dos pedidos do site', async () => {
 		const sem = pedido('roleta', { premio: 0 });
 		ok(/não teve prêmio/.test(textos((await toque(`plp:entregar:${numero(sem)}`)).ultimo)), 'sem prêmio não há entrega');
 		ok(/não teve prêmio/.test(textos((await confirmar(sem)).ultimo)) && s.publicadas('roleta').length === 1, 'nem pelo formulário');
+		const perdido = pedido('robux', { pagamento: 'nao_localizado', discord: maria.id });
+		ok(/não localizou o pagamento/.test(textos((await toque(`plp:entregar:${numero(perdido)}`)).ultimo)) && /não localizou o pagamento/.test(textos((await confirmar(perdido)).ultimo)) && !s.entrega('robux', numero(perdido)), 'nem com um pagamento que o site não localizou');
+	}
+
+	// ---------- O que está escrito no registro do Pix ----------
+	{
+		const [sobre, recebeu, pagou] = mod('entregues/imagens').secoesDoPix({ valor: 'R$ 700,00', em: Date.UTC(2026, 11, 29, 0, 40), daTransacao: true, idDaTransacao: 'E123', cliente: 'maria' });
+		igual(sobre, ['Sobre a transação', [['Data da transação', 'Segunda-feira, 28/12/2026'], ['Horário', '21h40'], ['ID da transação', 'E123', true]]], 'a data, o horário de Brasília e o ID');
+		igual([recebeu, pagou], [['Quem recebeu', [['Nome', '@maria'], ['CPF/CNPJ', 'CENSURADO'], ['Instituição', 'CENSURADA'], ['Chave Pix', 'CENSURADA']]], ['Quem pagou', [['Nome', 'CENSURADO'], ['CPF/CNPJ', 'CENSURADO'], ['Instituição', 'CENSURADA']]]], 'os dados pessoais saem censurados');
+		igual(mod('entregues/imagens').secoesDoPix({ valor: 'R$ 1,00', em: 0, daTransacao: false, idDaTransacao: null, cliente: null })[0][1].map((l: any) => l.slice(0, 2)).filter((l: any) => l[0] !== 'Horário'), [['Data da entrega', 'Quarta-feira, 31/12/1969'], ['ID da transação', 'Não informado']], 'sem a data do Pix, diz que é a da entrega; sem ID, não inventa');
 	}
 
 	// ---------- Raspadinha ----------

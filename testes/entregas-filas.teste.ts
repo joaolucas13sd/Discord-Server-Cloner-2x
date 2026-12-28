@@ -54,6 +54,7 @@ conferir('entregas das filas', async () => {
 		x = await enviar(d1, entregador, 'certa.png');
 		tela('Prévia da captura', x.ultimo);
 		const velha = confirmarProva(x);
+		ok(/captura de tela/.test(mod('filas/acoes').mudar(dec.DECORACOES, g, d1, 'entregue', admin)), 'enviada e ainda não confirmada: não vale');
 		ok(!!velha && Buffer.compare(x.ultimo.files[0].attachment, PRINT) === 0 && dec.ver(g, d1).situacao !== 'entregue', 'mostra a imagem enviada, e ainda não entrega');
 		ok(!!(await toque(`dcr:prova:${d1}`, entregador)).modal, 'Trocar imagem abre o envio de novo');
 		x = await enviar(d1, entregador, 'outra.png');
@@ -109,6 +110,12 @@ conferir('entregas das filas', async () => {
 		igual(dms.length, 1, 'uma DM');
 		tela('DM da entrega', dms[0].p);
 		ok(dms[0].para === outroCliente.id && /Seu pedido foi entregue!/.test(textos(dms[0].p)) && textos(dms[0].p).includes(`Olá, <@${outroCliente.id}>!`) && /Obrigado por escolher a \*\*Rei dos Nitros\*\*/.test(textos(dms[0].p)), 'para quem comprou, com o texto combinado', textos(dms[0].p));
+		igual((await registros()).filter((r) => r.includes(d2) && /Entrega confirmada/i.test(r)).length, 1, 'um registro só de quem entregou: o da fila');
+		// A captura sumiu do disco antes de publicar: não sai uma entrega sem a imagem
+		const R = mod('entregues/registro');
+		const sem = R.registrarEntrega({ guild: g.id, categoria: 'decoracoes', pedido: 'sem-captura', origem: 'manual', produto: 'Decoração', prova: 'sumiu.png' }).entrega;
+		const quantas = saiu('decoracoes').length;
+		ok(!(await mod('entregues/motor').publicar(g, sem.chave)).ok && E('decoracoes', 'sem-captura').publicacao === 'falhou' && saiu('decoracoes').length === quantas, 'sem a captura, a decoração não é publicada');
 		// De novo
 		await toque(`dcr:entregue:${d2}`, outroEntregador);
 		await toque(confirmarProva(x) ?? `dcr:prova-sim:${d2}:x`, outroEntregador);
