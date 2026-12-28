@@ -243,6 +243,8 @@ conferir('fila de Nitro: depois da entrega', async () => {
 		const finalizados = [...g.channels.cache.values()].find((x: any) => x.name === '📁 PEDIDOS FINALIZADOS');
 		const cheios = Array.from({ length: 49 - finalizados.children.cache.size }, () => canal(g, novoId(), 'x', ChannelType.GuildText, { parentId: finalizados.id }));
 		await Promise.all([entregar(um.id), entregar(dois.id)]);
+		// Com a máquina ocupada, criar a segunda categoria demora mais que a pausa
+		for (let k = 0; k < 60 && !(ver(g, um.id).arquivado && ver(g, dois.id).arquivado); k++) await calma();
 		igual([um.c.parent.name, dois.c.parent.name].sort(), ['📁 PEDIDOS FINALIZADOS', '📁 PEDIDOS FINALIZADOS 2'], 'um fica com ela, e o outro abre a segunda categoria');
 		igual([ver(g, um.id).erro, ver(g, dois.id).erro], [null, null], 'sem o Discord recusar nada');
 		for (const x of cheios) await x.delete();

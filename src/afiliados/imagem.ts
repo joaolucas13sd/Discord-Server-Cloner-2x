@@ -16,7 +16,7 @@ import { quemE, type Perfil } from './vendas';
  */
 
 /** Aumente quando o desenho mudar: as guardadas deixam de valer. */
-const VERSAO_DA_ARTE = 1;
+const VERSAO_DA_ARTE = 2;
 const MAX_GUARDADAS = 20;
 const LADO_DO_AVATAR = 224;
 const pasta = (...p: string[]) => naPastaDeDados('afiliados-imagens', ...p);

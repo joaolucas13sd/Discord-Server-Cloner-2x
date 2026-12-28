@@ -99,8 +99,8 @@ conferir('afiliados', async () => {
 	r = await verPerfil(lorena);
 	checarPainel('Perfil', r.ultimo, { emojiDoUsuario: true });
 	const img = imagemDe(r)!;
-	igual([img?.subarray(1, 4).toString('latin1'), img?.readUInt32BE(16), img?.readUInt32BE(20), quantas('afiliados/perfil') - antes, r.adiado], ['PNG', 1600, 1000, 1, {}], 'o VER PERFIL pergunta ao site na hora e manda um PNG na DM');
-	ok((await lerPngReduzido(img, 160, 100, false))?.width === 160, 'e o PNG abre');
+	igual([img?.subarray(1, 4).toString('latin1'), img?.readUInt32BE(16), img?.readUInt32BE(20), quantas('afiliados/perfil') - antes, r.adiado], ['PNG', 1600, 1096, 1, {}], 'o VER PERFIL pergunta ao site na hora e manda um PNG na DM');
+	ok((await lerPngReduzido(img, 160, 200, false))?.width === 160, 'e o PNG abre');
 	igual(site.pedidas.at(-1)!.dados, { discord_id: lorena.id }, 'com o Discord de quem clicou');
 	const guardadas = () => (fs.existsSync(path.join(process.env.DATA_DIR!, 'afiliados-imagens')) ? fs.readdirSync(path.join(process.env.DATA_DIR!, 'afiliados-imagens')).sort() : []);
 	igual(guardadas().length, 1, 'a imagem fica guardada');
@@ -292,6 +292,32 @@ conferir('afiliados', async () => {
 	// ---------- As metas ----------
 	igual([0, 249_999, 250_000, 999_999_999, 1_000_000_000].map(T.desbloqueadas), [0, 0, 1, 7, 8], 'as oito recompensas');
 	igual([T.progressoDe(162_500), T.progressoDe(249_999), T.progressoDe(1_625_000)].map((a: any) => [a.porcento, a.proxima]), [[65, 250_000], [99, 250_000], [32, 5_000_000]], 'o percentual até a próxima, sem chegar a 100 antes da hora');
+	// ---------- O desenho ----------
+	{
+		const { desenharPerfil } = mod('afiliados/arte');
+		const base = { nome: 'Lorena', avatar: null, cargo: 'Afiliado Ouro', moeda: 'BRL', vendas: 1, maior: 1, rank: 1, rankMes: 1, totalMes: 1 };
+		const ver = async (total: number, altura: number, nome = 'Lorena') => (await lerPngReduzido(await desenharPerfil({ ...base, nome, total, altura }), 1600, 1096))!;
+		/** Quanta cor (e não cinza) há no quadro da placa `k`, da esquerda para a direita. */
+		const cor = (img: any, k: number) => {
+			let soma = 0;
+			for (let y = 720; y < 860; y += 2) for (let x = 85 + 190 * k; x < 185 + 190 * k; x += 2) soma += Math.max(...img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 3)) - Math.min(...img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 3));
+			return soma / 3500;
+		};
+		const vazia = await ver(0, 0);
+		const todas = [0, 1, 2, 3, 4, 5, 6, 7];
+		ok(todas.every((k) => cor(vazia, k) < 15), 'bloqueada, a placa é só a silhueta: sem cor e sem o certificado', todas.map((k) => cor(vazia, k)));
+		const cheia = await ver(1e12, 6);
+		ok(todas.filter((k) => k !== 1).every((k) => cor(cheia, k) > 25), 'desbloqueadas, as oito aparecem, cada uma com a sua cor', todas.map((k) => cor(cheia, k)));
+		const tres = await ver(1_625_000, 2);
+		ok(cor(tres, 2) > 25 && [3, 4, 5, 6, 7].every((k) => cor(tres, k) < 15), 'com três abertas, as outras cinco continuam escondidas', todas.map((k) => cor(tres, k)));
+		const difere = (a: any, b: any, [x0, y0, x1, y1]: number[]) => {
+			let n = 0;
+			for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) n += Math.abs(a.data[(y * a.width + x) * 4] - b.data[(y * a.width + x) * 4]) > 24 ? 1 : 0;
+			return n;
+		};
+		ok(difere(tres, await ver(1_625_000, 2, 'Breno'), [90, 850, 170, 876]) > 8, 'o nome de quem ganhou vai escrito no certificado');
+		for (const altura of [1, 3, 4, 5, 11]) ok(!!(await ver(0, altura)), `o cargo ${altura + 1} tem a sua cor e a sua coroa`);
+	}
 	igual([T.progressoDe(0).linha, T.progressoDe(1e12)], [0, { feitas: 8, proxima: null, porcento: 100, linha: 8 }], 'a linha começa vazia e termina cheia');
 
 	// ---------- Um reinício ----------
