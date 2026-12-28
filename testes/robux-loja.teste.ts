@@ -1,5 +1,5 @@
 /* Compras de Robux, um pedido do site por conta: contas que chegam uma a uma, conta trocada ou completada pela equipe, avisos fora de ordem ou do formato antigo, e a entrega, que só um aviso de entrega muda. */
-import { DIA, HORA, MINUTO, iso, loja as ereemby, site } from './apoio/site';
+import { DIA, HORA, MINUTO, iso, loja as ereemby, quantas, site } from './apoio/site';
 import { comoJson, conferir, foraDoAr, igual, novoId, ok } from './apoio/discord';
 import { abrirATodos, chegam, compra, conta, daLoja, deAntes, evento, lida, lojaDeRobux, mod, naCdn, roblox, semConta, skinDe } from './apoio/robux';
 
@@ -89,10 +89,17 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		igual(doPedido(c.numero).map((m) => /Conta (\d\/\d)/.exec(m.texto)?.[1]), ['1/3', '3/3', '2/3'], 'cada conta tem o número dela, chegue na ordem que chegar');
 		igual([contasDe('ord_tres').map((x) => [x.n, x.usuario]), primeira.editada ?? 0], [contas.map((x, k) => [k + 1, x.usuario]), 0], 'numa compra só, sem mexer no que já saiu');
 		// A entrega e o dinheiro são de cada conta
+		const vendido = () => Q.totais(g.id, 0).find((t: any) => t.moeda === 'BRL').valor;
+		const antesDoReembolso = vendido();
 		await depois(c.eventos[1], 'DELIVERY_UPDATED', { status: 'entregue', entregue_em: iso() });
 		await depois(c.eventos[2], 'DELIVERY_UPDATED', { status: 'reembolsado', pagamento: 'reembolsado' });
+		igual(antesDoReembolso - vendido(), 830, 'e só o valor dela sai do total vendido');
+		const nosFiltros = () => ['entregar', 'entregues'].map((f) => Q.listar(g.id, f, 0, 100).itens.some((x: any) => x.id === 'ord_tres'));
+		igual(nosFiltros(), [true, false], 'com uma conta esperando, a compra ainda não está entre as entregues');
 		igual(contasDe('ord_tres').map((x) => [x.pagamento, x.entrega]), [['aprovado', 'aguardando'], ['aprovado', 'entregue'], ['reembolsado', 'cancelada']], 'a entrega e o reembolso valem para uma conta só');
 		igual(doPedido(c.numero).map((m) => /o pedido desta conta foi reembolsado depois/.test(m.texto)), [false, true, false], 'e só a mensagem dela avisa');
+		await depois(c.eventos[0], 'DELIVERY_UPDATED', { status: 'entregue', entregue_em: iso() });
+		igual(nosFiltros(), [false, true], 'entregue a última, ela passa para as entregues');
 	}
 	{
 		// O site conta mais uma conta do que tinha dito
@@ -150,6 +157,14 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		const m = ms.at(-1);
 		await chega(evento({ ...c, contas: [{ ...x, usuario: x.usuario.toUpperCase(), avatar_url: null, rosto_url: null }] }, 0, 'ROBUX_PAYMENT_APPROVED', { pedido: { sequencia: 2 } }));
 		igual([m.editada ?? 0, contasDe('ord_mesma')[0].avatar], [0, x.avatar_url], 'a mesma conta com outras maiúsculas e sem as imagens: nada muda, e a skin fica');
+		// O mesmo nome com outro User ID é outra conta: a pessoa pode ter trocado de nome, e alguém pegou o antigo
+		const outra = conta();
+		roblox.contas.get(outra.id)!.nome = x.usuario;
+		await chega(evento({ ...c, contas: [{ ...outra, usuario: x.usuario }] }, 0, 'ROBUX_PAYMENT_APPROVED', { pedido: { sequencia: 3 } }));
+		ok(lida(m).texto.includes(`**User ID:** \`${outra.id}\``) && lida(m).arquivo!.equals(await skinDe(outra.avatar_url)), 'o mesmo nome com outro User ID: a mensagem mostra a conta certa', lida(m).texto);
+		// E o mesmo User ID sem o nome é a mesma conta
+		await chega(evento({ ...c, contas: [{ ...outra, usuario: null, avatar_url: null, rosto_url: null }] }, 0, 'ROBUX_PAYMENT_APPROVED', { pedido: { sequencia: 4 } }));
+		igual([contasDe('ord_mesma')[0].usuario, contasDe('ord_mesma')[0].avatar], [x.usuario, outra.avatar_url], 'só o User ID, sem o nome: continua a mesma conta');
 	}
 
 	// ---------- Fora de ordem ----------
@@ -162,6 +177,15 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		await chega(c.eventos[0]);
 		ok(ms.at(-1) === m && /Método de pagamento:\*\* `Saldo`/.test(lida(m).texto) && contasDe('ord_ordem')[0].entrega === 'em_entrega', 'o do pagamento chega depois: só completa o que faltava', lida(m).texto);
 		igual(Q.eventosRecebidos(g.id, 0)[0].resultado, 'completou', 'e fica anotado assim');
+		const { editada } = m;
+		await chega(evento(c, 0, 'ROBUX_PAYMENT_APPROVED', { compra: { payment_method: 'PIX' } }));
+		ok(/Método de pagamento:\*\* `Saldo`/.test(lida(m).texto) && m.editada === editada, 'outro atrasado, com um dado diferente, não troca o que já se sabe', lida(m).texto);
+		// Duas contas, e só uma chegou: o total ainda não dá para saber
+		const d = compra([conta({ robux: 700, centavos: 2900 }), conta({ robux: 300, centavos: 1200 })], { id: 'ord_metade' });
+		await depois(d.eventos[0], 'DELIVERY_UPDATED', { status: 'em_entrega', sequencia: 2 }, { compra: undefined });
+		ok(/Total do pedido:\*\* não informado/.test(lida(ms.at(-1)).texto), 'uma conta de duas, sem o resumo da compra: o total não é o valor de uma só', lida(ms.at(-1)).texto);
+		const [cd, contasDela] = [K.verCompra(g.id, 'ord_metade'), contasDe('ord_metade')];
+		igual([Q.totalDe(cd, contasDela), Q.robuxDaCompra(cd, contasDela)], [null, null], 'nem os Robux da compra');
 	}
 
 	// ---------- O que o site mandava antes ----------
@@ -173,6 +197,8 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		const falta = [`Compra realizada — \`@${dele.usuario}\``, `cliente <@${lorena.id}>`, `**User ID:** \`${dele.id}\``, '**Robux comprados:** `1.000 Robux`', '**Entrega:** `Via Plus`', '**Método de pagamento:** `Pix`', `**Pedido:** \`#${e.pedido.numero}\``].filter((t) => !m.texto.includes(t));
 		igual(falta, [], 'um aviso sem os campos novos: a mensagem sai com os dados do pedido, e o jeito de pagar que está na loja');
 		ok(m.arquivo!.equals(await skinDe(naCdn(dele.id, 'Avatar', 'api'))) && m.botoes[0][1] === `https://www.roblox.com/users/${dele.id}/profile`, 'com a skin da API do Roblox e o perfil');
+		const dobro = await chega(deAntes(compra([conta()], { produto: { quantidade: 2 } }).eventos[0]));
+		ok(/Robux comprados:\*\* `2\.000 Robux`/.test(doPedido(dobro.pedido.numero)[0].texto), 'duas unidades de "1.000 Robux" são 2.000 Robux', doPedido(dobro.pedido.numero)[0].texto);
 	}
 	{
 		// O nome do produto não diz quantos Robux são
@@ -215,6 +241,10 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		igual([contasDe('ord_sembanco')[0]?.pagamento, doPedido(c.numero).length], ['aprovado', 1], 'com o banco de volta, a lista de pedidos do site traz a compra, e a mensagem sai');
 		await rodar(2 * HORA);
 		igual(doPedido(c.numero).length, 1, 'conferir a lista de novo não repete nada');
+		const pedidas = quantas('pedidos');
+		await rodar();
+		await rodar(10 * MINUTO);
+		igual(quantas('pedidos'), pedidas, 'depois de conferir, só daqui a uma hora');
 	}
 	{
 		// Uma compra que nunca chegou como aviso, e uma entrega que se perdeu
@@ -222,11 +252,12 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		Object.assign(daLoja.pedidos[0].pedido, { status: 'entregue', entregue_em: iso(), sequencia: 9 });
 		const [antiga] = compra([conta()], { id: 'ord_antiga', pedido: { pago_em: iso(D.lerConfig(g.id).desde - DIA) } }).eventos;
 		const naoPaga = evento(compra([conta()], { id: 'ord_naopaga' }), 0, 'ROBUX_PURCHASE_CREATED');
-		daLoja.pedidos.push(perdida, antiga, naoPaga);
+		const [semData] = compra([conta()], { id: 'ord_semdata', pedido: { pago_em: null } }).eventos;
+		daLoja.pedidos.push(perdida, antiga, naoPaga, semData);
 		await rodar(HORA + MINUTO);
 		igual([contasDe('ord_perdida')[0]?.entrega, doPedido(perdida.pedido.numero).length], ['em_entrega', 1], 'de hora em hora, a lista do site acha a compra que faltou, já com a entrega, e a mensagem sai');
 		igual(contasDe('ord_sembanco')[0].entrega, 'entregue', 'e a entrega que se perdeu');
-		igual(['ord_antiga', 'ord_naopaga'].map((id) => K.verCompra(g.id, id)), [null, null], 'as de antes de ligar e as não pagas continuam de fora');
+		igual(['ord_antiga', 'ord_naopaga', 'ord_semdata'].map((id) => K.verCompra(g.id, id)), [null, null, null], 'as de antes de ligar, as não pagas e as pagas não se sabe quando continuam de fora');
 	}
 	{
 		// O banco voltou de uma cópia antiga e o bot já reiniciou: a compra some daqui, mas a mensagem dela está no canal
@@ -235,6 +266,14 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		daLoja.pedidos.push(...c.eventos);
 		await rodar(HORA + MINUTO);
 		igual([contasDe('ord_sumida').map((x) => x.aviso), doPedido(c.numero).length], [['enviado'], 1], 'a lista do site traz a compra de volta, e eu acho a mensagem em vez de repetir');
+		// Ela tinha chegado sem o ID da loja, e volta com ele
+		const d = compra([conta()], { id: 'ord_semid' });
+		await chega({ ...d.eventos[0], pedido: { ...d.eventos[0].pedido, id_loja: null } });
+		igual([contasDe(d.numero).length, doPedido(d.numero).length], [1, 1], 'sem o ID da loja, vale o número da compra');
+		B.rodar('DELETE FROM compras WHERE id = ?', d.numero);
+		daLoja.pedidos.push(...d.eventos);
+		await rodar(HORA + MINUTO);
+		igual([contasDe('ord_semid').map((x) => x.aviso), doPedido(d.numero).length], [['enviado'], 1], 'e de volta com o ID, a mensagem dela também é achada');
 	}
 	{
 		// O site fora do ar na hora de conferir

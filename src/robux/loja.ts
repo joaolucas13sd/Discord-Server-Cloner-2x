@@ -52,13 +52,13 @@ export const conferirPedidosJa = () => void (conferirEm = 0);
 /** Os eventos que os Pedidos do site acabaram de ler. Um erro daqui nunca segura os outros pedidos: a lista do site acha depois o que faltou. */
 export function receberDaLoja(guildId: string, eventos: readonly Evento[]) {
 	const dela = eventos.filter((e) => e.pedido.categoria === 'robux' && !e.teste);
-	if (!dela.length || lerConfig(guildId).desde === null) return;
+	if (!dela.length) return;
 	try {
 		if (problema()) return conferirPedidosJa();
 		transacao(() => {
 			for (const e of dela) {
 				const p = lerPedidoDeRobux(e.pedido, e.em, e.tipo.endsWith('_DELIVERY_UPDATED'));
-				const r = guardarDaLoja(guildId, p, e.tipo.endsWith('_PURCHASE_CREATED') ? null : novaDe(guildId, p));
+				const r = guardarDaLoja(guildId, p, novaDe(guildId, p));
 				if (r) anotarEvento(guildId, e.id, e.tipo, r.compra, r.resultado);
 			}
 		});
@@ -78,6 +78,7 @@ export async function conferirPedidos(guildId: string) {
 	if (!lista) return;
 	transacao(() => {
 		for (const x of lista) {
+			// Sem a data do pagamento não sei se é de antes de ligar: essa espera o aviso
 			if (x.categoria !== 'robux' || !x.pagoEm) continue;
 			const p = lerPedidoDeRobux(x, Date.now(), true);
 			const r = guardarDaLoja(guildId, p, novaDe(guildId, p));

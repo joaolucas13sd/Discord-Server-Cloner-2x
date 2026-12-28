@@ -1,9 +1,9 @@
 /* A Loja de Robux nos Pedidos do site: a conta no cartão do pedido, com o rosto e a forma de pagamento, a busca pela compra inteira, e o pedido que a equipe corrige no site. */
-import { ChannelType, HORA, MINUTO, andar, cl, iso, site } from './apoio/site';
+import { ChannelType, HORA, MINUTO, andar, cl, iso, quantas, site } from './apoio/site';
 import { botaoDe, botoesDe, camposDoModal, canal, checarPainel, comoJson, conferir, erroDoDiscord, idsDe, igual, menusDe, novoId, ok, privado, textos } from './apoio/discord';
 import { chegam, compra, conta, daLoja, deAntes, evento, lojaDeRobux, mod, naCdn, png, roblox, semConta, semPermissao } from './apoio/robux';
 
-const P = mod('pedidos/dados'), F = mod('pedidos/festas'), { lerEvento } = mod('pedidos/evento');
+const P = mod('pedidos/dados'), F = mod('pedidos/festas'), { lerEvento, numeroDaCompra } = mod('pedidos/evento');
 
 /** Um cartão do canal: o que se lê, a imagem e os botões. */
 const cartao = (m: any) => {
@@ -124,6 +124,11 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		ok(ms.length === antes + 1 && /PEDIDO ATUALIZADO: ROBUX/.test(m.texto) && /Vale esta mensagem, e não a anterior/.test(m.texto) && m.texto.includes(dele.usuario) && m.arquivo?.equals(png(dele.rosto_url)), 'a equipe completa: outro cartão, dizendo que vale este', m.texto);
 		ok(!/Substitui o pedido provisório/.test(m.texto), 'e não é um pedido provisório');
 		igual([guardada(c.numero)?.sequencia, P.verPedidos().avisos.length], [2, 0], 'o pedido guardado é o novo');
+		// A equipe manda o aviso de novo depois de já ter começado a entrega, e ele chega atrasado e sem o resumo da compra
+		await chega(evento({ ...c, contas: [dele] }, 0, 'ROBUX_DELIVERY_UPDATED', { pedido: { sequencia: 4, status: 'em_entrega' } }));
+		await chega(evento({ ...c, contas: [dele] }, 0, 'ROBUX_PAYMENT_APPROVED', { substitui: c.numero, pedido: { sequencia: 3 }, compra: { order_id: 'ROBLOX-7777' } }));
+		igual([guardada(c.numero)?.sequencia, guardada(c.numero)?.status, guardada(c.numero)?.pagoCom], [4, 'em_entrega', 'PIX'], 'um aviso repetido e atrasado não volta o status nem apaga a forma de pagamento');
+		igual(['ROBLOX-0012-1', 'ROBLOX-0012', 'GAMEPASS-0012-1', 'ROLETA-0012'].map(numeroDaCompra), ['ROBLOX-0012', 'ROBLOX-0012', 'GAMEPASS-0012-1', 'ROLETA-0012'], 'só o número de um pedido de Robux tem a conta no fim');
 		// O pedido provisório de uma gamepass continua como era
 		const g2 = lerEvento({ ...compra().eventos[0], substitui: 'ROBLOX-7001' });
 		ok(/Substitui o pedido provisório #ROBLOX-7001/.test(textos(mod('pedidos/canal').mensagemDoEvento(g2))), 'um que substitui OUTRO número continua dizendo qual');
@@ -176,6 +181,9 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		t = textos((await buscar('ord_uma')).ultimo);
 		ok(/Robux · #ROBLOX-0600/.test(t), 'pelo ID da loja também');
 		for (const busca of ['ROBLOX-0999', 'ord_naoexiste', 'x', '???', 'ROBLOX-0500-9']) ok(/não achei esse pedido/i.test(textos((await buscar(busca)).ultimo)), `"${busca}": não achei`);
+		let perguntas = quantas('pedido');
+		for (const busca of ['x', '???', 'a b c d']) await buscar(busca);
+		igual(quantas('pedido'), perguntas, 'o que não pode ser um número nem um ID nem chega ao site');
 
 		// Da compra para a conta, e de volta
 		const compraToda = await toque('plp:abrir:ROBLOX-0500');
@@ -195,11 +203,13 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		ok(/não tem o cargo/i.test(x.texto + textos(x.ultimo ?? {})), 'só com o cargo dos pedidos se conclui', x.texto);
 
 		// Quem não cuida dos pedidos
+		perguntas = quantas('pedido');
 		for (const quem of [comum, lorena, cuida]) for (const id of ['plp:abrir:ROBLOX-0500', 'plp:abrir:ord_tres', 'plp:ver:ROBLOX-0500', 'plp:ver:ord_tres', 'plp:buscar']) {
 			const y = await toque(id, quem);
 			ok(!y.modal && /não tem o cargo/i.test(y.texto) && !contas.some((c) => y.texto.includes(c.usuario)), `${quem.displayName} não abre ${id}`, y.texto.slice(0, 200));
 		}
 		ok(/não tem o cargo/i.test((await buscar('ROBLOX-0500', comum)).texto), 'nem pela busca');
+		igual(quantas('pedido'), perguntas, 'e o site nem é perguntado');
 	}
 	{
 		// O site responde só um dos pedidos pelo ID da loja, ou uma lista vazia no lugar do erro
@@ -210,10 +220,15 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 			const t = textos((await buscar(busca)).ultimo);
 			ok(contas.every((c) => t.includes(c.usuario)), `o site manda uma conta só: "${busca}" procura as outras pelo número`, t);
 		}
+		// Perguntado por uma conta, o site manda a compra inteira
+		api.pedido = async (c: any, n: string) => rota(c, n.startsWith('ROBLOX-0500-') ? 'ord_tres' : n);
+		const so = textos((await buscar('ROBLOX-0500-2')).ultimo);
+		ok(/Robux · #ROBLOX-0500-2/.test(so) && !/Compra #/.test(so), 'pedi uma conta, e o site mandou a compra inteira: abre só a que pedi', so);
 		api.pedido = rota;
 		// O site fora do ar não vira "não achei"
 		site.fora = true;
-		ok(/não respondeu/i.test(textos((await buscar('ROBLOX-0500')).ultimo)), 'o site fora do ar: diz isso, e não que o pedido não existe');
+		const fora = textos((await buscar('ROBLOX-0500')).ultimo);
+		ok(/não respondeu/i.test(fora) && !/não achei/i.test(fora), 'o site fora do ar: diz isso, e não que o pedido não existe', fora);
 		site.fora = false;
 		andar(HORA);
 	}

@@ -263,6 +263,12 @@ conferir('as ferramentas do Kiro', async () => {
 		igual(['ROBLOX-0012-1', 'ROBLOX-0012-2'].map((n) => pedidosDoSite.get(n)!.pedido.status), ['aguardando_entrega', 'entregue'], 'mudar_status_do_pedido: a outra conta continua esperando');
 		// Paga sem a conta do Roblox
 		pedidoDoSite('ROBLOX-0013', 'robux', ana.id, 'aguardando_entrega', { roblox: { usuario: null, id: null, verificado: false } });
+		// Pelo ID da loja, só o site sabe o que é: quem não cuida de prêmios não vê o de uma Roleta
+		pedidoDoSite('ROLETA-0077', 'roleta', ana.id, 'premio_pendente', { roleta: { resultado_robux: 400 } });
+		pedidosDoSite.get('ROLETA-0077')!.pedido.id_loja = 'ord_daroleta';
+		await naoDa('negado', suporte, 'consultar_pedido', { numero: 'ord_daroleta' }, /não tem o cargo/, 'o ID de um prêmio, por quem não cuida deles');
+		await naoDa('negado', suporte, 'mudar_status_do_pedido', { numero: 'ord_daroleta', status: 'entregue', comprovante: 'x' }, /não tem o cargo/, 'nem para mudar');
+		pedidosDoSite.delete('ROLETA-0077');
 		ok(/falta a conta do Roblox/i.test((await diz(suporte, 'consultar_pedido', { numero: 'ROBLOX-0013' }, /#ROBLOX-0013/, 'sem a conta')).dados), 'consultar_pedido: a compra paga sem a conta diz o que falta');
 		for (const n of ['ROBLOX-0012-1', 'ROBLOX-0012-2', 'ROBLOX-0013']) pedidosDoSite.delete(n);
 		// Os prêmios têm o módulo deles, que é quem paga
