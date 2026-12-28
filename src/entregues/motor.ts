@@ -1,6 +1,6 @@
 import type { Client, Guild } from 'discord.js';
 import { icone } from '../emojis';
-import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
+import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { repetir } from '../util/acompanhar';
 import { acharNoCanal, apagarMensagem, buscarCanal, codigoDe, comVersaoSimples, esperaDaTentativa, falhaPassageira, mandar, recusado, servidorPronto, sumiu } from '../util/discord';
 import { mandarDm } from '../util/dm';
@@ -13,7 +13,7 @@ import { lerConfig, servidoresDaCentral } from './dados';
 import { acordar, destinoDe, type Destino } from './destinos';
 import { ID_ENT } from './ids';
 import { bannerDoNitro, comoArquivo, imagemPadrao, registroDoPix, registroDosRobux, skinDoCliente, type Imagem } from './imagens';
-import { clienteDe, contaDe, dinheiro, dmDaEntrega, marcaDaDm, mensagemDaEntrega, robuxEnviados, type ParaMostrar } from './mensagens';
+import { clienteDe, comprovanteDe, contaDe, dinheiro, dmDaEntrega, marcaDaDm, mensagemDaEntrega, robuxEnviados, type ParaMostrar } from './mensagens';
 import { PRODUTOS, type Categoria } from './produtos';
 import { lerProva, limparProvas } from './provas';
 import { anotarPasso, gravar, limparCartoes, paraAvisar, paraCompletar, paraPublicar, verEntrega, type Entrega, type NovaEntrega } from './registro';
@@ -52,13 +52,21 @@ async function imagemDa(client: Client<true>, e: Publicavel, prazo?: number): Pr
 	}
 }
 
+/** A imagem dos Robux enviados: o print de quem entregou ou, sem ele, o cartão da loja com a quantidade. */
+async function envioDos(e: Publicavel): Promise<(Imagem & { legenda: string }) | null> {
+	const robux = robuxEnviados(e);
+	const print = PRODUTOS[e.categoria].print ? lerProva(e.prova) : null;
+	if (print) return { nome: `print-do-envio.${e.prova!.split('.').pop()}`, bytes: print, certa: true, legenda: `Print do envio${robux ? ` de ${robux}` : ''}` };
+	const cartao = robux && (await registroDosRobux({ robux, conta: contaDe(e.dados.roblox) }));
+	return cartao ? { ...cartao, legenda: `${robux} enviados` } : null;
+}
+
 /** A mensagem como ela sai no canal, com a imagem. Também é a prévia de quem confirma. */
 export async function preparar(guild: Guild, e: Publicavel, prazo?: number) {
-	const robux = robuxEnviados(e);
-	const [imagem, envio] = await Promise.all([imagemDa(guild.client, e, prazo), robux && registroDosRobux({ robux, conta: contaDe(e.dados.roblox) })]);
+	const [imagem, envio] = await Promise.all([imagemDa(guild.client, e, prazo), envioDos(e)]);
 	// A menção de quem não está no servidor aparece quebrada: vai o nome de usuário
 	const aqui = !e.pessoa || !!(await buscarMembro(guild, e.pessoa).catch(() => true));
-	const m = mensagemDaEntrega(aqui ? e : { ...e, pessoa: null }, imagem && { url: `attachment://${imagem.nome}`, certa: imagem.certa, envio: envio && `attachment://${envio.nome}` });
+	const m = mensagemDaEntrega(aqui ? e : { ...e, pessoa: null }, imagem && { url: `attachment://${imagem.nome}`, certa: imagem.certa, envio: envio && { url: `attachment://${envio.nome}`, legenda: envio.legenda } });
 	return { imagem, completa: { ...m.completa, files: [imagem, envio].flatMap((x) => (x ? [comoArquivo(x)] : [])) }, simples: m.simples };
 }
 /** Uma entrega que ainda não foi registrada, para a prévia. */
@@ -147,7 +155,7 @@ function naoSaiu(guild: Guild, e: Entrega, motivo: string, desisto: boolean): Pu
 export function registrada(guild: Guild, e: Entrega): void {
 	anotarPasso(e.guild, e.pedido, 'entrega confirmada', { por: e.quem });
 	// Num pedido manual, a fila dele já registrou quem entregou
-	if (e.origem !== 'manual') void registrarEvento(guild, 'entregues.confirmada', { por: e.quem, linhas: [...linhasDo(e).filter(([nome]) => nome !== 'Entregador'), ['Comprovante', e.prova ? 'captura de tela' : e.comprovante && escrito(e.comprovante, 300)]], botoes: [botao(`${ID_ENT.entrega}:${e.chave}`, 'Ver a entrega', { emoji: icone('olho') })] });
+	if (e.origem !== 'manual') void registrarEvento(guild, 'entregues.confirmada', { por: e.quem, linhas: [...linhasDo(e).filter(([nome]) => nome !== 'Entregador'), ['Comprovante', comprovanteDe(e)]], botoes: [botao(`${ID_ENT.entrega}:${e.chave}`, 'Ver a entrega', { emoji: icone('olho') })] });
 	cuidarJa(guild.client as Client<true>);
 }
 

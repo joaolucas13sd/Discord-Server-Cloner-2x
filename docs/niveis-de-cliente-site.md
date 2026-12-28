@@ -60,4 +60,4 @@ Quando o Discord não está ligado a nenhuma conta, responda `200` com `{ "perfi
 - **`primeira_carga`:** um aviso para cada conta vinculada que já tem nível. Essas pessoas recebem o cargo sem DM, e as compras novas passam na frente delas.
 - **Reembolso parcial:** a loja não informa o valor devolvido. A compra conta inteira até a equipe corrigir no painel do site.
 - **Campos extras do perfil** (`conta_id`, `usuario`, `avatar`, `cargo_atual`, `proximo_cargo`, `progresso_percentual`, `cargos_desbloqueados` e `atualizado_em`): o bot não usa.
-- **Ícones dos sete níveis** em `/api/vip/icones/1/`: ainda não estão no `/perfil`. No endereço do serviço de pedidos eles respondem 404.
+- **Ícones dos sete níveis** em `/api/vip/icones/1/`: o bot não baixa nada de lá, porque o `/perfil` já leva a mesma arte em `assets/clientes/`.

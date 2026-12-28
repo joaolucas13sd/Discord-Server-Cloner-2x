@@ -1,12 +1,15 @@
-import { ButtonStyle, MessageFlags, ModalBuilder, type Guild, type ModalSubmitInteraction } from 'discord.js';
+import { ButtonStyle, FileUploadBuilder, MessageFlags, ModalBuilder, type Guild, type ModalSubmitInteraction } from 'discord.js';
 import { problema } from '../entregues/banco';
 import { lerConfig } from '../entregues/dados';
 import { destinoDe } from '../entregues/destinos';
 import { apagarPublicacao, linhasDo, linkDaMensagem, nomeNoDiscord, preparar, publicar, rascunho, registrada } from '../entregues/motor';
+import { PRODUTOS } from '../entregues/produtos';
+import { LIMITE_DA_PROVA, apagarProvas, confirmarProva, receberProva } from '../entregues/provas';
 import { anotarPasso, entregaSalva, gravar, paraALoja, registrarEntrega, verEntrega, type Entrega } from '../entregues/registro';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { esperaDaTentativa } from '../util/discord';
+import { explicarErro } from '../util/validacao';
 import { FUSO_BRASILIA, dataValida, escreverData, instanteLocal, lerHorario, partesNoFuso } from '../util/tempo';
 import { bom, ruim, segundos } from '../util/texto';
 import { FLAGS_PAINEL, botao, campo, container, linha, maiuscula, mostrar, painel, rotulo, segurar, texto, type Interacao, type Painel } from '../util/ui';
@@ -14,7 +17,7 @@ import { ErroDosPedidos, type ConexaoDaLoja } from './api';
 import { NOME_DO_CANAL } from './canal';
 import { faltaNoPedido, novaEntregaDe } from './central';
 import { conexaoDosPedidos, premiosCuidam } from './dados';
-import { ehConclusao, proximosStatus, type Pedido } from './evento';
+import { ehConclusao, proximosStatus, type Categoria, type Pedido } from './evento';
 import { ID_PLP } from './ids';
 import { OCUPADO, SEM_O_CARGO, daLoja, mudarNaLoja, podeMexer, type Conclusao } from './status';
 import { textoDoErro } from './ticket';
@@ -75,7 +78,7 @@ export async function pedirEntrega(i: Interacao, c: ConexaoDaLoja, numero: strin
 				voltarAoPedido(numero),
 			),
 		]),
-		texto('-# Prévia da mensagem'),
+		texto(`-# Prévia da mensagem.${PRODUTOS[p.categoria].print ? ' Se você anexar o print do envio ao confirmar, ele entra no lugar do cartão “Robux enviados”.' : ''}`),
 		...(completa.components as Painel['components']),
 	);
 	return i.editReply({ ...tela, files: completa.files, attachments: [], flags: FLAGS_PAINEL });
@@ -83,14 +86,17 @@ export async function pedirEntrega(i: Interacao, c: ConexaoDaLoja, numero: strin
 
 // ---------- O formulário ----------
 
-export const modalDaEntrega = (numero: string, modo: string, raspadinha: boolean) => {
+export const modalDaEntrega = (numero: string, modo: string, categoria: Categoria) => {
+	const raspadinha = categoria === 'raspadinha';
+	const print = !!PRODUTOS[categoria].print;
 	const agora = partesNoFuso(Date.now(), FUSO_BRASILIA);
 	const dois = (n: number) => String(n).padStart(2, '0');
 	return new ModalBuilder()
 		.setCustomId(`${ID_PLP.modal}:entregar:${numero}:${modo}`)
 		.setTitle(raspadinha ? 'Confirmar o Pix enviado' : 'Confirmar a entrega')
 		.addLabelComponents(
-			rotulo('Comprovante', 'Link ou número. Fica no registro da equipe: não aparece na mensagem.').setTextInputComponent(campo('comprovante', { obrigatorio: true, max: 300, dica: 'Ex: link do print, ID da transação' })),
+			...(print ? [rotulo('Print do envio', `Aparece na publicação: confira se não mostra dados seus. PNG, JPG ou WEBP, até ${LIMITE_DA_PROVA / 1024 / 1024} MB.`).setFileUploadComponent(new FileUploadBuilder().setCustomId('print').setRequired(false).setMaxValues(1))] : []),
+			rotulo('Comprovante', print ? 'Link ou número, só para a equipe. Com o print anexado, pode ficar vazio.' : 'Link ou número. Fica no registro da equipe: não aparece na mensagem.').setTextInputComponent(campo('comprovante', { obrigatorio: !print, max: 300, dica: 'Ex: link do print, ID da transação' })),
 			...(raspadinha
 				? [
 						rotulo('Data e hora do Pix', 'No horário de Brasília. É o que aparece no registro publicado.').setTextInputComponent(campo('quando', { obrigatorio: true, max: 20, valor: `${dois(agora.dia)}/${dois(agora.mes)}/${agora.ano} ${dois(agora.hora)}:${dois(agora.minuto)}` })),
@@ -132,8 +138,16 @@ const conclusaoDa = (e: Entrega) => (e.categoria === 'roleta' || e.categoria ===
 /** A loja entendeu e disse não. Fora do ar, ou com a conexão errada, vale tentar de novo. */
 const lojaRecusou = (e: unknown) => e instanceof ErroDosPedidos && [400, 404, 409, 422].includes(e.status ?? 0);
 
+/** A entrega não valeu: o print dela não fica guardado. */
+function largarPrint(e: Entrega) {
+	if (!e.prova) return;
+	gravar(e, { prova: null });
+	apagarProvas(e.guild, e.categoria, e.pedido);
+}
+
 async function desfazer(guild: Guild, e: Entrega, motivo: string): Promise<Fim> {
 	await apagarPublicacao(guild, e.chave, null, motivo);
+	largarPrint(e);
 	void registrarEvento(guild, 'entregues.falha', { titulo: 'Uma entrega não foi concluída', cor: COR_DO_LOG.ruim, linhas: [...linhasDo(e), ['Motivo', motivo]] });
 	return { ok: false, motivo };
 }
@@ -147,7 +161,7 @@ async function marcarNaLoja(guild: Guild, c: ConexaoDaLoja, e: Entrega): Promise
 		if (e.siteErro !== motivo) void registrarEvento(guild, 'entregues.falha', { titulo: 'O site ainda não sabe desta entrega', cor: COR_DO_LOG.atencao, linhas: [...linhasDo(e), ['Motivo', motivo], ['Agora', 'tento de novo sozinho']] });
 		return { ok: true, aviso: `o site não respondeu (${motivo}). A entrega está registrada, e eu marco o pedido por lá assim que ele voltar` };
 	};
-	const o: Conclusao = { comprovante: e.comprovante ?? undefined, nota: e.nota ?? undefined };
+	const o: Conclusao = { comprovante: e.comprovante ?? (e.prova ? 'Print do envio guardado no Discord' : undefined), nota: e.nota ?? undefined };
 	try {
 		const r = await mudarNaLoja(guild, c, e.pedido, conclusaoDa(e), { id: e.quem!, nome: e.quemNome ?? 'Equipe' }, o, () => null);
 		if ('motivo' in r) return r.motivo === OCUPADO ? depois(r.motivo, 15_000) : await desfazer(guild, e, r.motivo);
@@ -169,8 +183,10 @@ async function levar(guild: Guild, c: ConexaoDaLoja, chave: number, antes: boole
 		// Ficou sem resposta no meio: a segunda tentativa procura a mensagem antes de mandar outra
 		if (!r.ok && !r.desisto && verEntrega(chave)?.comecou) r = await publicar(guild, chave);
 		if (!r.ok) {
-			gravar({ chave }, { situacao: 'desfeita', site: 'nao', publicacao: 'nao' });
-			anotarPasso(guild.id, verEntrega(chave)!.pedido, `a publicação falhou, e a entrega não foi confirmada: ${r.motivo}`);
+			const e = verEntrega(chave)!;
+			gravar(e, { situacao: 'desfeita', site: 'nao', publicacao: 'nao' });
+			largarPrint(e);
+			anotarPasso(guild.id, e.pedido, `a publicação falhou, e a entrega não foi confirmada: ${r.motivo}`);
 			return { ok: false, motivo: `não consegui publicar: ${r.motivo}. O pedido continua como estava` };
 		}
 	}
@@ -181,10 +197,11 @@ async function levar(guild: Guild, c: ConexaoDaLoja, chave: number, antes: boole
 export async function confirmarEntrega(i: ModalSubmitInteraction<'cached'>, c: ConexaoDaLoja, numero: string, modo: string): Promise<unknown> {
 	const { guild } = i;
 	const comprovante = i.fields.getTextInputValue('comprovante').trim();
+	const print = i.fields.fields.has('print') ? i.fields.getUploadedFiles('print')?.first() : undefined;
 	await segurar(i);
 	const deNovo = botao(`${ID_PLP.entregar}:${numero}`, 'Tentar de novo', { emoji: icone('repetir') });
 	const nao = (motivo: string) => mostrarLimpo(i, simples(ruim(motivo), numero, deNovo));
-	if (!comprovante) return nao('sem o comprovante não dá para concluir');
+	if (!comprovante && !print) return nao(`sem o comprovante não dá para concluir${i.fields.fields.has('print') ? ': anexe o print do envio ou escreva o link ou o número' : ''}`);
 	const chave = `${guild.id}:${numero}`;
 	if (andando.has(chave)) return mostrarLimpo(i, simples(`${icone('ampulheta')} Esta entrega já está sendo confirmada agora mesmo.`, numero));
 	andando.add(chave);
@@ -194,11 +211,24 @@ export async function confirmarEntrega(i: ModalSubmitInteraction<'cached'>, c: C
 		const pix = p.categoria === 'raspadinha' ? lerPix(i, p) : null;
 		if (typeof pix === 'string') return await nao(pix);
 		if (problema()) return await nao(`o registro das entregas não abriu (${problema()}): tente de novo em instantes`);
+		let prova: string | null = null;
+		if (print && PRODUTOS[p.categoria].print) {
+			try {
+				prova = (await receberProva(guild.id, p.categoria, numero, print, i.user.id)).arquivo;
+			} catch (e) {
+				return await nao(`${explicarErro(e)}. Nada foi publicado`);
+			}
+		}
 		const quem = { id: i.user.id, nome: i.member.displayName };
-		const nova = novaEntregaDe(guild.id, p, { quem, comprovante, nota: i.fields.getTextInputValue('nota').trim() || null, pix });
+		const nova = novaEntregaDe(guild.id, p, { quem, comprovante: comprovante || null, nota: i.fields.getTextInputValue('nota').trim() || null, pix });
 		const antes = modo === 'antes';
 		// Sem dizer nada, vale o que a Central faz com este produto: ligada, publica; desligada, só registra
-		const { entrega } = registrarEntrega({ ...nova, usuario: await nomeNoDiscord(guild.client, nova.pessoa) }, { confirmando: true, ...(antes ? { publicar: true } : {}) });
+		const { entrega } = registrarEntrega({ ...nova, prova, usuario: await nomeNoDiscord(guild.client, nova.pessoa) }, { confirmando: true, ...(antes ? { publicar: true } : {}) });
+		if (prova) {
+			// Uma confirmação anterior ficou no meio, ainda sem publicar: vale o print de agora
+			if (entrega.prova !== prova && entrega.publicacao !== 'publicada') gravar(entrega, { prova });
+			confirmarProva(guild.id, p.categoria, numero, prova);
+		}
 		const r = await levar(guild, c, entrega.chave, antes);
 		if (!r.ok) return await nao(r.motivo);
 		const e = verEntrega(entrega.chave)!;

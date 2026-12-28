@@ -1,9 +1,9 @@
 import { MessageFlags, type MessageCreateOptions } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
-import { COR_DO_LOG } from '../logs/registrar';
+import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { formatarPreco, nomeDoMetodo } from '../loja/ereemby';
 import { emRobux, linkDoPerfil } from '../robux/campos';
-import { montarCartao, type Cartao } from '../util/cartao';
+import { montarCartao, type Cartao, type ImagemDoCartao } from '../util/cartao';
 import { segundos } from '../util/texto';
 import { botaoLink, container, emCodigo, maiuscula, painel, texto, trecho } from '../util/ui';
 import { linkDe } from './dados';
@@ -22,6 +22,9 @@ export interface Montada {
 const valor = (v: string | null | undefined, max = 80) => (v ? emCodigo(v, max) : 'não informado');
 export const dinheiro = (e: Pick<Entrega, 'valor' | 'moeda'>) => (e.valor === null ? null : formatarPreco(e.valor, e.moeda ?? 'BRL'));
 export const contaDe = (r: ContaDoRoblox | null | undefined) => (r?.usuario ? `@${r.usuario}` : r?.id ? `ID ${r.id}` : null);
+
+/** O que comprova a entrega, para a equipe (null = nada). */
+export const comprovanteDe = (e: Pick<Entrega, 'prova' | 'comprovante'>) => [e.prova && 'captura de tela', e.comprovante && escrito(e.comprovante, 300)].filter(Boolean).join(' · ') || null;
 
 /** Quem recebeu: a menção, se ele tem Discord. Nunca o nome civil nem o e-mail. */
 export const clienteDe = (e: Pick<Entrega, 'pessoa' | 'usuario' | 'dados'>): string => {
@@ -110,8 +113,8 @@ const LEGENDA = { skin: 'Skin do cliente no Roblox', comprovante: 'Registro da e
 export interface ImagemDaEntrega {
 	url: string;
 	certa: boolean;
-	/** O endereço da imagem dos Robux enviados. */
-	envio?: string | null;
+	/** Os Robux enviados: o print de quem entregou ou o cartão desenhado. */
+	envio?: ImagemDoCartao | null;
 }
 
 function montar(e: ParaMostrar, imagem: ImagemDaEntrega | null, simples: boolean): MessageCreateOptions {
@@ -122,7 +125,7 @@ function montar(e: ParaMostrar, imagem: ImagemDaEntrega | null, simples: boolean
 	const foto = imagem && !simples ? { url: imagem.url, legenda: lado && !imagem.certa ? 'Rei dos Nitros' : LEGENDA[produto.imagem] } : null;
 	const cartao = montarCartao({
 		...partes,
-		...(lado ? { imagem: foto, grande: imagem?.envio && !simples ? { url: imagem.envio, legenda: `${robuxEnviados(e)} enviados` } : null } : { grande: foto }),
+		...(lado ? { imagem: foto, grande: simples ? null : imagem?.envio } : { grande: foto }),
 		botoes: [
 			...(perfil ? [[botaoLink('Ver Perfil', perfil, simples ? undefined : icone('usuario'))]] : []),
 			[botaoLink(produto.comprar.rotulo, linkDe(e.guild, e.categoria), simples ? undefined : icone('carrinho'))],

@@ -157,7 +157,7 @@ As compras de **Robux**, **Gamepass**, **Roleta Robux** e **Raspadinha Pix** do 
 
 - **Cinco canais** (Robux, Gamepass, Roleta, Raspadinha e Entregas), cada um com escolher, ligar, desligar e **Enviar teste**.
 - **As mensagens** seguem um padrão só, com os dados do pedido, a skin do cliente e o status. O status muda na própria mensagem conforme o pedido anda. Com **Usar frases variadas**, no painel, cada mensagem ganha um título e uma frase diferentes.
-- **Produto Entregue**, na mensagem ou em **Abrir pedido**, mostra a prévia, pede a confirmação e o comprovante, publica na [Central de entregas](#central-de-entregas) e só então marca o pedido como entregue. Nada se conclui sozinho.
+- **Produto Entregue**, na mensagem ou em **Abrir pedido**, mostra a prévia, pede a confirmação e o comprovante (no Robux e na Roleta, pode ser o **Print do envio**, que aparece na publicação), publica na [Central de entregas](#central-de-entregas) e só então marca o pedido como entregue. Nada se conclui sozinho.
 - **Robux para várias contas:** cada conta do Roblox é um pedido, com a skin dela, **1 de 2**, quantos Robux recebe e a forma de pagamento. Se a equipe trocar a conta no site, chega outro aviso dizendo que vale ele.
 - **Buscar pelo número** aceita o número de um pedido, o da compra (`ROBLOX-0012`, que mostra todas as contas) ou o ID da loja.
 - **Chave Pix:** sai inteira só no canal da Raspadinha, para copiar com um toque: deixe esse canal só para quem paga. No canal das entregas e em **Abrir pedido** ela sai escondida, e **Ver chave Pix** mostra só para quem cuida dos pagamentos.
@@ -269,7 +269,7 @@ Cancelar um pedido no Discord não devolve o dinheiro: o reembolso continua send
 ### Central de entregas
 **/entregas** (ou **Configurações → Central de entregas**) junta as entregas de Robux, Gamepass, Roleta Robux, Raspadinha Pix, Discord Nitro e Decorações de Perfil: um registro só, uma publicação no tópico de cada produto e o histórico de tudo. Vem desligada; **Configurar sozinho** usa o canal `pedidos-entregues`, cria os tópicos, acha o cargo Entregador e liga.
 
-- **Cada produto com a imagem dele:** a skin no Robux, na Gamepass e na Roleta; no Robux e na Roleta, também um cartão da loja com quantos Robux foram enviados e para qual conta; o registro do Pix na Raspadinha, com os dados pessoais censurados; o banner com o avatar no Nitro; e a captura de tela nas decorações.
+- **Cada produto com a imagem dele:** a skin no Robux, na Gamepass e na Roleta; no Robux e na Roleta, também um cartão da loja com quantos Robux foram enviados e para qual conta ou, no lugar dele, o print que o entregador anexar; o registro do Pix na Raspadinha, com os dados pessoais censurados; o banner com o avatar no Nitro; e a captura de tela nas decorações.
 - **Publicação primeiro:** se a mensagem não sai, o pedido do site não é marcado como entregue.
 - **Sem repetir:** um pedido tem uma entrega só, mesmo com dois cliques, um aviso repetido ou um reinício no meio.
 - **Pedidos manuais** (Nitro e Decorações): o cliente também recebe uma DM. Com a DM fechada, a entrega continua valendo, e a equipe fica sabendo pelos registros.

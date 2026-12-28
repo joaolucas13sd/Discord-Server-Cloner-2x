@@ -254,7 +254,7 @@ async function tratarBotao(i: Componente) {
 		case 'entregar':
 		case 'confirmar':
 			if (!categoria || !podeMexer(member, categoria, i.channelId)) return sussurro(i, SEM_CARGO());
-			return acao === 'entregar' ? pedirEntrega(i, c, a) : i.showModal(modalDaEntrega(a, para, categoria === 'raspadinha'));
+			return acao === 'entregar' ? pedirEntrega(i, c, a) : i.showModal(modalDaEntrega(a, para, categoria));
 		case 'pix':
 		case 'corrigir':
 			if (!categoria || !(acao === 'pix' ? podeVerPix(member) : podePagar(member))) return sussurro(i, SEM_CARGO());

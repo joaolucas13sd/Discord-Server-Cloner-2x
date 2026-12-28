@@ -1,4 +1,6 @@
 /* O "Produto Entregue" dos pedidos do site: prévia, confirmação, publicação no tópico, a loja avisada só depois, e nada repetido. */
+import fs from 'node:fs';
+import { png } from './apoio/imagem';
 import { ChannelType, HORA, MINUTO, andar } from './apoio/site';
 import { ate, botaoDe, botoesDe, camposDoModal, canal, checarModal, comoJson, conferir, dms, erroDoDiscord, foraDoAr, idsDe, igual, novoId, ok, privado, textos } from './apoio/discord';
 import { atualizado, calma, cl, contaDoRoblox, daLoja, loja, mod, pedido, roblox, servidor, site, tela } from './apoio/entregas';
@@ -106,7 +108,7 @@ conferir('entregas dos pedidos do site', async () => {
 		igual(x.ultimo.files?.[0]?.name, 'skin.jpg', 'e já mostra a skin');
 		x = await toque(`plp:confirmar:${n1}:antes`, entregador);
 		checarModal('Confirmar a entrega', x.modal);
-		igual(camposDoModal(x.modal), ['comprovante', 'nota'], 'o formulário pede o comprovante');
+		igual(camposDoModal(x.modal), ['print', 'comprovante', 'nota'], 'o formulário aceita o print do envio ou o comprovante');
 		ok(/sem o comprovante/i.test(textos((await confirmar(e1, entregador, 'antes', { comprovante: '  ' })).ultimo)) && !loja.marcadas.length, 'sem comprovante não confirma');
 		const antesDeMarcar: number[] = [];
 		loja.aoMarcar = () => void antesDeMarcar.push(s.publicadas('robux').length);
@@ -207,14 +209,73 @@ conferir('entregas dos pedidos do site', async () => {
 		const m = s.publicadas('raspadinha')[0];
 		tela('Publicação da Raspadinha', m.p);
 		const t = comoJson(m.p);
-		ok(t.includes(`<@${maria.id}>`) && !/529|Maria da Silva|exemplo\.com|ma\*\*\*/.test(t), 'marca o cliente e não mostra nenhum dado pessoal', t);
+		ok(t.includes(`<@${maria.id}>`) && !/529\.?982|Maria da Silva|exemplo\.com|ma\*\*\*/.test(t), 'marca o cliente e não mostra nenhum dado pessoal', t);
 		ok(arquivo(m)?.attachment.length > 10_000 && /\.(png|jpe?g)$/.test(arquivo(m).name), 'com a imagem do registro do Pix');
 		igual(botoesDe(m.p).map((b) => [b.label, b.url]), [['Comprar também', 'https://www.reidosnitros.com.br/product/17869388132751565144210621030489']], 'e o botão da raspadinha');
 		const r = s.entrega('raspadinha', numero(e));
 		igual([r.valor, r.dados.pix.id, r.dados.pix.daEquipe], [2500, 'E00000000202601011200abcDEF12345', true], 'o valor é o do prêmio');
-		ok(!/529/.test(JSON.stringify(r)), 'a chave Pix não vai para o registro');
+		ok(!/529\.?982/.test(JSON.stringify(r)), 'a chave Pix não vai para o registro');
 		await confirmar(pedido('raspadinha', { premio: 500 }), chefe, 'antes', { quando: agoraEscrito() });
 		tela('Raspadinha sem Discord nem ID', s.publicadas('raspadinha')[1].p);
+	}
+
+	// ---------- O print do envio ----------
+	{
+		const provas = mod('entregues/provas');
+		const guardados = () => (fs.existsSync(mod('armazenamento').naPastaDeDados('entregues-provas')) ? fs.readdirSync(mod('armazenamento').naPastaDeDados('entregues-provas')) : []).filter((f: string) => /^(robux|roleta)-/.test(f));
+		const prints: Record<string, Buffer> = { 'envio.png': png('print-1'), 'outro.png': png('print-2'), 'texto.png': Buffer.from('x'.repeat(500)) };
+		const buscar = globalThis.fetch;
+		globalThis.fetch = (async (u: any, init: any) => {
+			const url = new URL(String(u));
+			const bytes = url.hostname === 'cdn.discordapp.com' && prints[url.pathname.split('/').at(-1)!];
+			return bytes ? new Response(new Uint8Array(bytes)) : buscar(u, init);
+		}) as any;
+		const anexo = (nome: string, size = 500) => ({ print: [{ id: novoId(), name: nome, url: `https://cdn.discordapp.com/ephemeral-attachments/${nome}`, size, contentType: 'image/png' }] });
+		const e = pedido('robux', { discord: maria.id, robux: 800, conta });
+		ok(/entra no lugar do cartão/.test(textos((await toque(`plp:entregar:${numero(e)}`)).ultimo)), 'a prévia explica o que o print faz');
+		let antes = s.publicadas('robux').length;
+		for (const [nome, campos, motivo] of [['um arquivo que não é imagem', anexo('texto.png'), /não é uma imagem/], ['uma imagem grande demais', anexo('envio.png', 9 * 1024 * 1024), /passa de 8 MB/], ['nada', { print: [] }, /anexe o print/]] as const) {
+			const x = await confirmar(e, entregador, 'antes', { comprovante: '', ...campos });
+			ok(motivo.test(textos(x.ultimo)), `${nome}: explica e não publica`, textos(x.ultimo));
+		}
+		igual([s.publicadas('robux').length - antes, guardados().length, s.entrega('robux', numero(e))], [0, 0, null], 'e nada fica guardado');
+		const x = await confirmar(e, entregador, 'antes', { comprovante: '', ...anexo('envio.png') });
+		ok(/Entrega confirmada!/.test(textos(x.ultimo)), 'só com o print já dá para confirmar', textos(x.ultimo));
+		const m = s.publicadas('robux').at(-1);
+		tela('Publicação com o print', m.p);
+		const galeria = m.p.components[0].toJSON().components.find((c: any) => c.type === 12).items;
+		igual([s.publicadas('robux').length - antes, m.p.files.map((f: any) => f.name), Buffer.compare(m.p.files[1].attachment, prints['envio.png']), galeria.map((y: any) => [y.media.url, y.description.replace(/\u00a0/g, ' ')])], [1, ['skin.jpg', 'print-do-envio.png'], 0, [['attachment://print-do-envio.png', 'Print do envio de 800 Robux']]], 'o print sai na publicação, no lugar do cartão');
+		const r = s.entrega('robux', numero(e));
+		igual([r.prova, provas.provaDo(g.id, 'robux', numero(e)).confirmada, r.comprovante, loja.marcadas.at(-1)!.comprovante], [guardados()[0], 1, null, 'Print do envio guardado no Discord'], 'fica guardado com a entrega, e o site sabe que há comprovante');
+		const deNovo = await cl(g, 'botao', `ent:prova:${r.chave}`, chefe, { efemera: true });
+		igual(Buffer.compare(deNovo.ultimo.files[0].attachment, prints['envio.png']), 0, 'a equipe vê o print depois');
+
+		// O site recusou, ou o canal: o print não fica
+		const recusado = pedido('robux', { discord: maria.id, conta });
+		loja.recusar = 409;
+		await confirmar(recusado, chefe, 'antes', anexo('outro.png'));
+		loja.recusar = null;
+		igual([s.entrega('robux', numero(recusado)).situacao, s.entrega('robux', numero(recusado)).prova, guardados().length], ['desfeita', null, 1], 'o site recusou: a publicação e o print saem');
+		s.topico('robux').falharEnvio = erroDoDiscord(50013, 403);
+		await confirmar(recusado, chefe, 'antes', anexo('outro.png'));
+		s.topico('robux').falharEnvio = null;
+		igual(guardados().length, 1, 'não publicou: o print também não fica');
+		await confirmar(recusado, chefe, 'antes', anexo('outro.png'));
+		igual([s.entrega('robux', numero(recusado)).situacao, guardados().length, s.publicadas('robux').at(-1).p.files.map((f: any) => f.name)], ['entregue', 2, ['skin.jpg', 'print-do-envio.png']], 'e dá para tentar de novo');
+
+		// O bot caiu com a entrega no meio: vale o print de agora
+		const meio = pedido('robux', { discord: maria.id, conta });
+		mod('entregues/registro').registrarEntrega(mod('pedidos/central').novaEntregaDe(g.id, (await mod('pedidos/status').daLoja(P.conexaoDosPedidos(), numero(meio))), { quem: { id: chefe.id, nome: 'x' }, comprovante: 'x' }), { confirmando: true, publicar: true });
+		await confirmar(meio, chefe, 'antes', anexo('envio.png'));
+		igual([s.entrega('robux', numero(meio)).situacao, Buffer.compare(s.publicadas('robux').at(-1).p.files[1].attachment, prints['envio.png'])], ['entregue', 0], 'uma confirmação que tinha ficado no meio leva o print');
+
+		antes = s.publicadas('roleta').length;
+		const premio = pedido('roleta', { discord: maria.id, premio: 700, conta });
+		await confirmar(premio, chefe, 'antes', anexo('outro.png'));
+		igual([s.publicadas('roleta').length - antes, s.publicadas('roleta').at(-1).p.files[1].name], [1, 'print-do-envio.png'], 'a Roleta Robux também aceita o print');
+		const gp = pedido('gamepass', { discord: maria.id, conta });
+		igual(camposDoModal((await toque(`plp:confirmar:${numero(gp)}:antes`)).modal), ['comprovante', 'nota'], 'o Gamepass continua só com o comprovante');
+		globalThis.fetch = buscar;
 	}
 
 	// ---------- Gamepass ----------

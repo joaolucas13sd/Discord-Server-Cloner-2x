@@ -681,6 +681,7 @@ export type Tipo = 'botao' | 'lista' | 'modal' | 'comando' | 'canais' | 'cargos'
 export function campos(valores: Record<string, any>) {
 	const colecao = (lista: any[] | undefined) => (lista ? new Collection(lista.map((x: any) => [x.id, x])) : null);
 	return {
+		fields: new Map(Object.entries(valores)),
 		getTextInputValue: (id: string) => valores[id] ?? '',
 		getStringSelectValues: (id: string) => valores[id] ?? [],
 		getSelectedChannels: (id: string) => colecao(valores[id]),

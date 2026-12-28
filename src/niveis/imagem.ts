@@ -6,7 +6,7 @@ import { posicoesDe, quemE, type Cliente } from './clientes';
 import { alturaDo, lerConfig, nivelDe } from './dados';
 import { mesDe } from './site';
 
-const perfis = criarPerfis({ pasta: 'niveis-imagens', titulo: '💎 Níveis de clientes', versao: 1, desenhar: desenharPerfil });
+const perfis = criarPerfis({ pasta: 'niveis-imagens', titulo: '💎 Níveis de clientes', versao: 2, desenhar: desenharPerfil });
 
 export type NumerosDaImagem = Pick<Cliente, 'guild' | 'pessoa' | 'nome' | 'moeda' | 'total' | 'compras' | 'maior' | 'rank' | 'rankMes' | 'totalMes' | 'mes' | 'origem'>;
 

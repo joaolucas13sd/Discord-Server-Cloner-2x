@@ -22,15 +22,17 @@ export interface Produto {
 	comprar: { rotulo: string; link: string };
 	/** O que vai na publicação: a skin do Roblox, o comprovante, o banner do Nitro ou a captura de tela. */
 	imagem: 'skin' | 'comprovante' | 'nitro' | 'prova';
+	/** Quem entrega pode anexar o print do envio: ele sai na publicação, no lugar do cartão desenhado. */
+	print?: true;
 	/** A DM ao cliente já vem ligada: o site não avisa a entrega destes. */
 	dm: boolean;
 }
 
 const ROBUX = 'https://www.reidosnitros.com.br/robux';
 export const PRODUTOS: Record<Categoria, Produto> = {
-	robux: { nome: 'Robux', icone: 'moedas', origem: 'site', topico: { emoji: '💰', nome: 'entregas-robux' }, comprar: { rotulo: 'Adquirir também', link: ROBUX }, imagem: 'skin', dm: false },
+	robux: { nome: 'Robux', icone: 'moedas', origem: 'site', topico: { emoji: '💰', nome: 'entregas-robux' }, comprar: { rotulo: 'Adquirir também', link: ROBUX }, imagem: 'skin', print: true, dm: false },
 	gamepass: { nome: 'Gamepass', icone: 'jogo', origem: 'site', topico: { emoji: '🎮', nome: 'entregas-gamepass' }, comprar: { rotulo: 'Adquirir também', link: 'https://www.reidosnitros.com.br' }, imagem: 'skin', dm: false },
-	roleta: { nome: 'Roleta Robux', icone: 'dado', origem: 'roleta', topico: { emoji: '💸', nome: 'entregas-roleta-robux' }, comprar: { rotulo: 'Adquirir também', link: ROBUX }, imagem: 'skin', dm: false },
+	roleta: { nome: 'Roleta Robux', icone: 'dado', origem: 'roleta', topico: { emoji: '💸', nome: 'entregas-roleta-robux' }, comprar: { rotulo: 'Adquirir também', link: ROBUX }, imagem: 'skin', print: true, dm: false },
 	raspadinha: {
 		nome: 'Raspadinha Pix',
 		icone: 'ticket',

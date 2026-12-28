@@ -8,7 +8,7 @@ import { botao, botaoLink, container, emCodigo, encurtar, linha, lista, opcao, p
 import { problema } from './banco';
 import { podeAdministrar } from './equipe';
 import { ID_ENT } from './ids';
-import { clienteDe, contaDe, dinheiro } from './mensagens';
+import { comprovanteDe, clienteDe, contaDe, dinheiro } from './mensagens';
 import { linkDaMensagem } from './motor';
 import { NOME_DA_ORIGEM, PRODUTOS } from './produtos';
 import { FILTROS, NA_PAGINA, contar, listar, passosDo, type Entrega, type Filtro } from './registro';
@@ -94,7 +94,7 @@ export function painelEntrega(member: GuildMember, e: Entrega, aviso?: string): 
 		['Origem', NOME_DA_ORIGEM[e.origem]],
 		['Quem entregou', e.quem ? `<@${e.quem}>` : e.quemNome ? escrito(e.quemNome, 80) : 'não informado'],
 		['Entregue em', `<t:${segundos(e.em)}:f>`],
-		['Comprovante', e.prova ? 'captura de tela' : e.comprovante && escrito(e.comprovante, 300)],
+		['Comprovante', comprovanteDe(e)],
 		['Observação', e.nota && escrito(e.nota, 200)],
 		['Publicação', `${publicacaoDe(e)}`],
 		['DM ao cliente', `${DM[e.dm]}${e.dmErro ? `: ${escrito(e.dmErro, 150)}` : ''}`],
