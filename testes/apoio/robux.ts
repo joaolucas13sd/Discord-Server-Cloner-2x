@@ -109,7 +109,7 @@ export function daLojaNovo(tipo: string, { pedido, cliente: quem, roblox: dele, 
 	const k = ++n;
 	const pago = !tipo.endsWith('_CREATED');
 	return {
-		id: `rdn_${k}`, versao: 1, tipo, categoria: 'robux', criado_em: iso(), teste: false,
+		id: `rdn_${novoId()}`, versao: 1, tipo, categoria: 'robux', criado_em: iso(), teste: false,
 		pedido: { numero: `ROBLOX-${String(k).padStart(4, '0')}`, id_loja: `ord_L${k}`, sequencia: 1, status: pago ? 'aguardando_entrega' : 'aguardando_pagamento', status_texto: 'x', pagamento: pago ? 'pago' : 'pendente', criado_em: iso(), pago_em: pago ? iso() : null, entregue_em: null, ...pedido },
 		cliente: { nome: 'Lorena', email_mascarado: 'lo***@exemplo.com', discord_id: null, ...quem },
 		roblox: { usuario: 'lorena_rbx', id: null, verificado: true, ...dele },
