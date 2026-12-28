@@ -1,4 +1,4 @@
-import { InteractionContextType, SlashCommandBuilder, type ChatInputCommandInteraction, type GuildMember } from 'discord.js';
+import type { ChatInputCommandInteraction, GuildMember } from 'discord.js';
 import { icone } from '../emojis';
 import { ICONE_DA_SITUACAO, NOME_DA_SITUACAO } from '../identificacao/cartao';
 import { emailCadastrado, lerConfig, podeConsultar, verAndamento } from '../identificacao/dados';
@@ -6,7 +6,13 @@ import { ID_IDT } from '../identificacao/ids';
 import { nomeDoPagamento, preco } from '../identificacao/pedido';
 import { mascararEmail } from '../identificacao/verificacao';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
-import { ehAdminDoBot, painelSemPermissao, podeUsar, type Funcao } from '../permissoes';
+import { problema as semBancoDeNiveis } from '../niveis/banco';
+import { reais, verCliente } from '../niveis/clientes';
+import { lerConfig as lerNiveis, nivelDe } from '../niveis/dados';
+import { ID_NIV } from '../niveis/ids';
+import { painelDoCliente as painelDoNivel } from '../niveis/painel';
+import { faltaParaConsultar } from '../niveis/site';
+import { ehAdminDoBot, painelSemPermissao, podeUsar } from '../permissoes';
 import { acharOpcao, acharPainel, ticketDoCanal, verTickets, type DadosTickets } from '../tickets/dados';
 import { escreverData } from '../util/tempo';
 import { caber, listaCurta, plural, ruim, segundos } from '../util/texto';
@@ -39,6 +45,13 @@ const linhaDoPedido = (p: PedidoDoSite) => {
 	return `${icone(ICONE_DA_SITUACAO[s])} **${p.numero ? `#${trecho(p.numero, 30)}` : `\`${p.id}\``}** · ${nomes}\n-# ${escreverData(p.criadoEm)} · ${preco(p.total)} · ${trecho(nomeDoPagamento(p.pagamento), 40)} · ${NOME_DA_SITUACAO[s]}${s === 'entregue' && p.entregueEm ? ` em ${escreverData(p.entregueEm)}` : ''}${p.numero ? ` · \`${p.id}\`` : ''}`;
 };
 
+/** O nível de cliente, com o que li por último no site. */
+function linhaDoNivel(m: GuildMember, discordId: string): string[] {
+	const c = semBancoDeNiveis() ? undefined : verCliente(m.guild.id, discordId);
+	if (!c?.lido || !c.vinculado) return [];
+	return [`${icone('diamante')} **Nível:** ${trecho(nivelDe(lerNiveis(m.guild.id).niveis, c.total)?.nome ?? 'nenhum ainda', 60)} · ${reais(c.total, c.moeda)} gastos${c.problema ? ` · ${icone('aviso')} ${trecho(c.problema, 120)}` : ''}`];
+}
+
 function resumo(m: GuildMember, f: Ficha, discordId: string): string[] {
 	const c = f.cliente!;
 	const quantos = (s: Situacao) => f.pedidos.filter((p) => situacaoDoPedido(p) === s).length;
@@ -50,6 +63,7 @@ function resumo(m: GuildMember, f: Ficha, discordId: string): string[] {
 		`${icone('email')} **E-mail:** ${email}`,
 		...(c.conectadoEm ? [`${icone('link')} **Conta conectada em:** <t:${segundos(c.conectadoEm)}:d>`] : []),
 		`${icone('pedido')} **Pedidos:** ${f.pedidos.length} · ${quantos('pendente')} sem entrega · ${plural(quantos('entregue'), 'entregue', 'entregues')} · ${quantos('cancelado')} cancelados ou reembolsados`,
+		...linhaDoNivel(m, discordId),
 		...(produtos.length ? [`${icone('pacote')} **Produtos:** ${encurtar(listaCurta(produtos, 6), 400)}`] : []),
 	];
 }
@@ -100,31 +114,25 @@ export async function painelDoCliente(m: GuildMember, discordId: string, o: { ca
 				: []),
 			deNovo,
 			...porId,
+			...(podeUsar(m, 'niveis') && !semBancoDeNiveis() ? [botao(`${ID_NIV.cliente}:${discordId}`, 'Nível e cargo', { emoji: icone('diamante') })] : []),
 		),
 	);
 }
 
-// ---------- /cliente ----------
+// ---------- /cliente consultar (src/niveis/comandos.ts) ----------
 
-export const data = new SlashCommandBuilder()
-	.setName('cliente')
-	.setDescription('Mostra o cadastro e as compras de um cliente no site (só a equipe)')
-	.setContexts(InteractionContextType.Guild)
-	.addUserOption((o) => o.setName('pessoa').setDescription('O cliente, neste servidor'))
-	.addStringOption((o) => o.setName('id').setDescription('Ou o Discord ID dele').setMinLength(17).setMaxLength(20));
-
-/** Quem pode usar é conferido aqui dentro: além da função, valem os cargos do Sistema de Compras. */
-export const funcao: Funcao | null = null;
-
-export async function executar(i: ChatInputCommandInteraction<'cached'>) {
+/** Além da função, valem os cargos do Sistema de Compras. */
+export async function consultar(i: ChatInputCommandInteraction<'cached'>) {
 	const dizer = (t: string) => i.reply({ ...painel(container([texto(t)])), flags: FLAGS_PAINEL_NOVO });
 	if (!consultaQualquer(i.member)) return i.reply({ ...painelSemPermissao('identificacao'), flags: FLAGS_PAINEL_NOVO });
-	if (!integracaoAqui(i.guildId)) return dizer(ruim('a integração com o site está desligada neste servidor. Ligue em **/painel → Configurações → Rei dos Nitros**'));
+	const comNiveis = podeUsar(i.member, 'niveis') && !semBancoDeNiveis() && !faltaParaConsultar(i.guildId);
+	if (!integracaoAqui(i.guildId) && !comNiveis) return dizer(ruim('a integração com o site está desligada neste servidor. Ligue em **/painel → Configurações → Rei dos Nitros**'));
 	const discordId = i.options.getUser('pessoa')?.id ?? i.options.getString('id')?.trim() ?? '';
 	if (!discordId) return dizer(ruim('escolha a pessoa ou escreva o Discord ID dela'));
 	if (!ID_VALIDO.test(discordId)) return dizer(ruim('esse Discord ID não parece certo: são só números, de 17 a 20'));
 	await i.deferReply({ flags: FLAGS_PAINEL_NOVO });
-	return i.editReply({ ...(await painelDoCliente(i.member, discordId, { canalId: i.channelId })), flags: FLAGS_PAINEL });
+	// Sem a API de clientes, ainda dá para mostrar o nível
+	return i.editReply({ ...(integracaoAqui(i.guildId) ? await painelDoCliente(i.member, discordId, { canalId: i.channelId }) : await painelDoNivel(i.guild, discordId)), flags: FLAGS_PAINEL });
 }
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {

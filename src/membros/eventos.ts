@@ -9,6 +9,7 @@ import { registraEvento } from '../logs/registrar';
 import type { Fila } from '../filas/fila';
 import { aoEntrarNaFila, aoSairDaFila } from '../filas/rodada';
 import { FILAS } from '../filas/todas';
+import { aoEntrarNoNivel } from '../niveis/motor';
 import { darCargoDeMembro } from './cargo';
 import { registrarEntrada, registrarSaida } from './registros';
 
@@ -53,13 +54,14 @@ async function fazerTudo(tarefas: Record<string, () => unknown>) {
 /** Uma tarefa para cada fila de entrega: "o canal dos pedidos de Nitro"… */
 const nasFilas = (fazer: (f: Fila) => unknown) => Object.fromEntries(FILAS.map((f) => [`o canal dos ${f.pedidos}`, () => fazer(f)]));
 
-/** Alguém entrou: boas-vindas, Cargo de Membro, cargo de cliente, cargos da verificação, o canal dos pedidos dela nas filas de entrega, registro de entradas, Invite Tracker e a DM do Enviar DM, tudo junto. */
+/** Alguém entrou: boas-vindas, Cargo de Membro, cargo e nível de cliente, cargos da verificação, o canal dos pedidos dela nas filas de entrega, registro de entradas, Invite Tracker e a DM do Enviar DM, tudo junto. */
 export async function aoEntrar(member: GuildMember) {
 	await fazerTudo({
 		'a fila do Enviar DM': () => aoEntrarEnviarDm(member),
 		'as boas-vindas': () => aoEntrarMembro(member),
 		'o Cargo de Membro': () => darCargoDeMembro(member),
 		'o cargo de cliente': () => aoEntrarCliente(member),
+		'o nível de cliente': () => aoEntrarNoNivel(member),
 		'os cargos da verificação': () => aoEntrarNoAuth(member),
 		...nasFilas((f) => aoEntrarNaFila(f, member)),
 		'o registro de entradas': () => registrarEntrada(member),
@@ -69,7 +71,7 @@ export async function aoEntrar(member: GuildMember) {
 
 export async function aoAtualizar(antigo: GuildMember | PartialGuildMember, novo: GuildMember) {
 	// Quem acabou de aceitar as regras do servidor ganha os cargos agora
-	if (antigo.pending && !novo.pending) await fazerTudo({ 'o Cargo de Membro': () => darCargoDeMembro(novo), 'o cargo de cliente': () => aoEntrarCliente(novo), 'os cargos da verificação': () => aoEntrarNoAuth(novo) });
+	if (antigo.pending && !novo.pending) await fazerTudo({ 'o Cargo de Membro': () => darCargoDeMembro(novo), 'o cargo de cliente': () => aoEntrarCliente(novo), 'o nível de cliente': () => aoEntrarNoNivel(novo), 'os cargos da verificação': () => aoEntrarNoAuth(novo) });
 }
 
 export async function aoSair(member: GuildMember | PartialGuildMember) {

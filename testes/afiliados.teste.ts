@@ -6,7 +6,7 @@ import { BOT_ID, DONO, SRC, banco, botoesDe, canal, cargo, checarPainel, client,
 import { png } from './apoio/imagem';
 
 const mod = (x: string) => require(`${SRC}/${x}`);
-const D = mod('afiliados/dados'), B = mod('afiliados/banco'), M = mod('afiliados/motor'), V = mod('afiliados/vendas'), N = mod('afiliados/numeros'), T = mod('afiliados/metas'), MS = mod('afiliados/mensagem'), PF = mod('afiliados/perfil'), S = mod('afiliados/site');
+const D = mod('afiliados/dados'), B = mod('afiliados/banco'), M = mod('afiliados/motor'), V = mod('afiliados/vendas'), N = mod('afiliados/numeros'), T = mod('afiliados/metas'), PG = mod('util/progresso'), MS = mod('afiliados/mensagem'), PF = mod('afiliados/perfil'), S = mod('afiliados/site');
 const { _filasVazias } = mod('logs/registrar');
 const { lerPngReduzido } = mod('util/png');
 
@@ -181,7 +181,7 @@ conferir('afiliados', async () => {
 	const d = dmsDe(lorena).length;
 	estornar('afi_lorena', grande.id);
 	await rodar();
-	igual([dmsDe(lorena).length, p().total, m.roles.cache.has(cOuro.id), T.desbloqueadas(p().total)], [d, 250_000, false, 1], 'um estorno: os números e o cargo voltam, sem DM');
+	igual([dmsDe(lorena).length, p().total, m.roles.cache.has(cOuro.id), PG.desbloqueadas(p().total, T.METAS)], [d, 250_000, false, 1], 'um estorno: os números e o cargo voltam, sem DM');
 	ok(/estornada/i.test(await registrado()), 'e fica nos registros');
 	vender('afi_lorena', 7500 * REAIS, REAIS);
 	await rodar();
@@ -312,8 +312,8 @@ conferir('afiliados', async () => {
 	ok(!comoJson(x).includes('**x** <@1>'), 'o nome não vira formatação nem menção', comoJson(x));
 
 	// ---------- As metas ----------
-	igual([0, 249_999, 250_000, 999_999_999, 1_000_000_000].map((x) => T.desbloqueadas(x)), [0, 0, 1, 7, 8], 'as oito recompensas');
-	igual([T.progressoDe(162_500), T.progressoDe(249_999), T.progressoDe(1_625_000)].map((a: any) => [a.porcento, a.proxima]), [[65, 250_000], [99, 250_000], [32, 5_000_000]], 'o percentual até a próxima, sem chegar a 100 antes da hora');
+	igual([0, 249_999, 250_000, 999_999_999, 1_000_000_000].map((x) => PG.desbloqueadas(x, T.METAS)), [0, 0, 1, 7, 8], 'as oito recompensas');
+	igual([162_500, 249_999, 1_625_000].map((x) => PG.progressoDe(x, T.METAS)).map((a: any) => [a.porcento, a.proxima]), [[65, 250_000], [99, 250_000], [32, 5_000_000]], 'o percentual até a próxima, sem chegar a 100 antes da hora');
 	// ---------- O desenho ----------
 	{
 		const { desenharPerfil } = mod('afiliados/arte');
@@ -348,8 +348,8 @@ conferir('afiliados', async () => {
 	}
 	const { curto } = mod('afiliados/arte');
 	igual([250_000, 750_000, 1_234_500, 150_000_000, 99_900, 725_000].map(curto), ['2,5K', '7,5K', '12.345', '1,5M', '999', '7.250'], 'o número curto nunca arredonda');
-	igual([T.progressoDe(300, [200, 400]), T.desbloqueadas(300, [200, 400])], [{ feitas: 1, proxima: 400, porcento: 75, linha: 1.5 }, 1], 'o progresso segue a lista que valer');
-	igual([T.progressoDe(0).linha, T.progressoDe(1e12)], [0, { feitas: 8, proxima: null, porcento: 100, linha: 8 }], 'a linha começa vazia e termina cheia');
+	igual([PG.progressoDe(300, [200, 400]), PG.desbloqueadas(300, [200, 400])], [{ feitas: 1, proxima: 400, porcento: 75, linha: 1.5 }, 1], 'o progresso segue a lista que valer');
+	igual([PG.progressoDe(0, T.METAS).linha, PG.progressoDe(1e12, T.METAS)], [0, { feitas: 8, proxima: null, porcento: 100, linha: 8 }], 'a linha começa vazia e termina cheia');
 
 	// ---------- Um reinício ----------
 	M.pararAfiliados();

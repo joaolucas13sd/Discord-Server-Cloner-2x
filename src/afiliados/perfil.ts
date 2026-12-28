@@ -1,22 +1,20 @@
-import { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, type ButtonInteraction, type Guild } from 'discord.js';
+import { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, type ButtonInteraction, type ChatInputCommandInteraction, type Guild } from 'discord.js';
 import { servidorPronto } from '../util/discord';
+import { criarEspera } from '../util/espera';
+import { progressoDe } from '../util/progresso';
 import { ruim, segundos } from '../util/texto';
 import { FLAGS_PAINEL, botaoLink, container, linha, painel, texto, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { problema } from './banco';
 import { PAGINA_DO_AFILIADO, lerConfig, metasDe, nivelPorId } from './dados';
 import { imagemDoPerfil, type NumerosDaImagem } from './imagem';
-import { progressoDe } from './metas';
 import { guardarNumeros } from './numeros';
 import { consultarPerfil } from './site';
 import { dinheiro, perfilDaPessoa, type Perfil } from './vendas';
 
-/** O botão VER PERFIL: pergunta ao site os números de quem clicou, na hora, e manda a imagem na DM. */
+/** O perfil do afiliado: pergunta ao site os números de quem pediu, na hora, e manda a imagem. */
 
-const ESPERA = 10_000;
-/** Quem clicou há pouco: a imagem ainda está saindo, ou acabou de sair. */
-const cliques = new Map<string, number>();
-export const _esquecerCliques = () => cliques.clear();
+const espera = criarEspera(10_000);
 
 const conferir = () => linha(botaoLink('CONFERIR', PAGINA_DO_AFILIADO, '📊'));
 const so = (t: string, comLink = false): Painel => painel(container([texto(t), ...(comLink ? [conferir()] : [])]));
@@ -43,33 +41,31 @@ const ARQUIVO = 'perfil-de-afiliado.png';
 export async function telaDoPerfil(guild: Guild, p: NumerosDaImagem, usuario: ButtonInteraction['user'], nota?: string): Promise<Painel & { files: AttachmentBuilder[] }> {
 	const bytes = await imagemDoPerfil(guild, p, usuario);
 	const fim = nota ? [texto(`-# ${nota}`)] : [];
-	if (!bytes) return { ...painel(container([texto(`## 👤 Seu perfil de afiliado\n${escritos(guild.id, p)}`), ...fim, texto('-# A imagem não saiu agora. Toque em VER PERFIL de novo daqui a pouco.'), conferir()])), files: [] };
+	if (!bytes) return { ...painel(container([texto(`## 👤 Seu perfil de afiliado\n${escritos(guild.id, p)}`), ...fim, texto('-# A imagem não saiu agora. Tente de novo daqui a pouco.'), conferir()])), files: [] };
 	const galeria = new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${ARQUIVO}`).setDescription('Seu perfil de afiliado, com os indicadores e as recompensas'));
 	return { ...painel(container([galeria, ...fim, conferir()])), files: [new AttachmentBuilder(bytes, { name: ARQUIVO })] };
 }
 
-export async function tratarDmDeAfiliado(i: ButtonInteraction): Promise<void> {
-	const agora = Date.now();
-	for (const [quem, em] of cliques) if (agora - em > ESPERA) cliques.delete(quem);
-	if (cliques.has(i.user.id)) return void (await i.reply({ content: 'Seu perfil acabou de ser pedido. Espere alguns segundos e toque de novo.', flags: MessageFlags.Ephemeral }));
-	cliques.set(i.user.id, agora);
-	await i.deferReply();
-	const responder = (p: Painel & { files?: AttachmentBuilder[] }) => i.editReply({ ...p, flags: FLAGS_PAINEL });
-	const guild = servidorPronto(i.client, i.customId.split(':')[2]);
-	if (!guild || !lerConfig(guild.id).ativo || problema()) return void (await responder(so(ruim('o perfil de afiliado não está disponível agora. Tente de novo mais tarde'), true)));
-
-	let p: Perfil | null = null;
-	let nota: string | undefined;
+type Pedido = { recusa: Painel } | { perfil: Perfil; nota?: string };
+async function perfilDe(guild: Guild | null, pessoa: string): Promise<Pedido> {
+	const nao = (t: string): Pedido => ({ recusa: so(ruim(t), true) });
+	if (!guild || !lerConfig(guild.id).ativo || problema()) return nao('o perfil de afiliado não está disponível agora. Tente de novo mais tarde');
 	try {
-		// Sempre o ID de quem clicou, nunca algo que estava na mensagem: cada um só vê o próprio perfil
-		const r = await consultarPerfil({ pessoa: i.user.id });
-		if (!r.perfil) return void (await responder(so(ruim('não achei um afiliado ativo com esta conta do Discord. Confira no site se ela é a que está conectada e se o seu cadastro está aprovado'), true)));
-		p = await guardarNumeros(guild, { ...r, perfil: r.perfil });
+		const r = await consultarPerfil({ pessoa });
+		if (!r.perfil) return nao('não achei um afiliado ativo com esta conta do Discord. Confira no site se ela é a que está conectada e se o seu cadastro está aprovado');
+		return { perfil: await guardarNumeros(guild, { ...r, perfil: r.perfil }) };
 	} catch (e) {
 		console.warn(`🤝 Afiliados: não consultei o perfil: ${explicarErro(e)}`);
-		p = perfilDaPessoa(guild.id, i.user.id);
-		if (!p) return void (await responder(so(ruim('o site não respondeu agora. Tente de novo daqui a pouco'), true)));
-		nota = `O site não respondeu agora: estes números são de <t:${segundos(p.lido!)}:f>.`;
+		const perfil = perfilDaPessoa(guild.id, pessoa);
+		return perfil ? { perfil, nota: `O site não respondeu agora: estes números são de <t:${segundos(perfil.lido!)}:f>.` } : nao('o site não respondeu agora. Tente de novo daqui a pouco');
 	}
-	await responder(await telaDoPerfil(guild, p, i.user, nota));
 }
+
+/** O botão VER PERFIL (na DM) e o /perfil_afiliado. Sempre o ID de quem pediu, nunca algo que veio na mensagem: cada um só vê o próprio perfil. */
+export async function responderPerfil(i: ButtonInteraction | ChatInputCommandInteraction, guild: Guild | null, paraTodos: boolean): Promise<void> {
+	if (espera.falta(i.user.id)) return void (await i.reply({ content: 'Seu perfil acabou de ser pedido. Espere alguns segundos e tente de novo.', flags: MessageFlags.Ephemeral }));
+	await i.deferReply(paraTodos ? {} : { flags: MessageFlags.Ephemeral });
+	const r = await perfilDe(guild, i.user.id);
+	await i.editReply({ ...('recusa' in r ? r.recusa : await telaDoPerfil(guild!, r.perfil, i.user, r.nota)), flags: FLAGS_PAINEL });
+}
+export const tratarDmDeAfiliado = (i: ButtonInteraction): Promise<void> => responderPerfil(i, servidorPronto(i.client, i.customId.split(':')[2]) ?? null, true);

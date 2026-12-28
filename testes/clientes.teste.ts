@@ -282,7 +282,7 @@ conferir('integração com a Rei dos Nitros', async () => {
 	conta(duda.id, 'Duda', [ped(1010, ['Spotify'])]);
 	await no(t, 'botao', 'idt:conectei', duda);
 	ok(etapa(t) === 'escolher' && /Spotify/.test(txt(t)), 'conectou: as compras aparecem na hora, sem esperar o cache');
-	ok(/não está ligado/.test((await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { id: eva.id } })).texto), '/cliente de quem não conectou');
+	ok(/não está ligado/.test((await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { sub: 'consultar', id: eva.id } })).texto), '/cliente consultar de quem não conectou');
 	conta(eva.id, 'Eva', []);
 	api.esquecerClientes();
 	t = await abrir(eva);
@@ -366,14 +366,14 @@ conferir('integração com a Rei dos Nitros', async () => {
 
 	// ---------- /cliente ----------
 	idf.mudarConfig(G.id, (c: any) => void (c.cargos = [cCons.id]));
-	x = await cl(G, 'comando', 'cliente', consulta, { commandName: 'cliente', opcoes: { id: beto.id } });
+	x = await cl(G, 'comando', 'cliente', consulta, { commandName: 'cliente', opcoes: { sub: 'consultar', id: beto.id } });
 	checarPainel('/cliente', x.ultimo, { emojiDoUsuario: true });
 	ok(/Histórico/.test(x.texto) && !/idt:usar/.test(x.texto), 'cargo escolhido consulta pelo ID');
-	for (const m of [sup, ana]) ok(!/Histórico/.test((await cl(G, 'comando', 'cliente', m, { commandName: 'cliente', opcoes: { id: beto.id } })).texto), 'os outros não');
-	ok(/não parece certo/.test((await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { id: '12345678901234567x' } })).texto) && /escolha a pessoa/i.test((await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: {} })).texto), 'ID torto e vazio');
+	for (const m of [sup, ana]) ok(!/Histórico/.test((await cl(G, 'comando', 'cliente', m, { commandName: 'cliente', opcoes: { sub: 'consultar', id: beto.id } })).texto), 'os outros não');
+	ok(/não parece certo/.test((await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { sub: 'consultar', id: '12345678901234567x' } })).texto) && /escolha a pessoa/i.test((await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { sub: 'consultar' } })).texto), 'ID torto e vazio');
 	conta(caio.id, 'Caio', Array.from({ length: 14 }, (_, n) => ped(1001 + n, [`P${n}`])));
 	api.esquecerClientes();
-	x = await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { id: caio.id } });
+	x = await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { sub: 'consultar', id: caio.id } });
 	ok(/1 de 3/.test(x.texto) && x.texto.includes(`cli:pag:${caio.id}:1`), 'histórico em páginas');
 	x = await cl(G, 'botao', `cli:pag:${caio.id}:2`, dono);
 	ok(/3 de 3/.test(x.texto) && /#1014/.test(x.texto), 'última página');
@@ -390,5 +390,5 @@ conferir('integração com a Rei dos Nitros', async () => {
 	// ---------- Desligar ----------
 	await cl(G, 'botao', 'rdn:desconectarsim', dono);
 	ok(!dados.conexao() && !dados.integracaoAqui(G.id) && painelRdn.resumoDaIntegracao(G.id) === 'não conectada', 'desconecta');
-	ok(/desligada/.test((await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { id: beto.id } })).texto), '/cliente avisa que está desligada');
+	ok(/desligada/.test((await cl(G, 'comando', 'cliente', dono, { commandName: 'cliente', opcoes: { sub: 'consultar', id: beto.id } })).texto), '/cliente avisa que está desligada');
 }, { errosEsperados: /./ });

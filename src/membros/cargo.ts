@@ -1,6 +1,8 @@
 import { PermissionFlagsBits, type Guild, type GuildMember, type Role } from 'discord.js';
 import { cargosDeMembro, permissoesPerigosas } from '../permissoes';
 import { insistir } from '../util/discord';
+import { buscarMembro } from '../util/membros';
+import { explicarErro } from '../util/validacao';
 
 export type ProblemaDoCargo =
 	| { tipo: 'apagado' }
@@ -34,6 +36,40 @@ export function explicarProblemaDoCargo(p: ProblemaDoCargo, nome: string, aQuem 
 			return `meu cargo precisa ficar acima de ${nome}: em Configurações do servidor → Cargos, arraste o meu cargo para cima dele`;
 		case 'perigoso':
 			return `${nome} tem permissões de moderação (${p.permissoes.join(', ')}), então não vou dar esse cargo ${aQuem}`;
+	}
+}
+
+export type AcertoDoCargo = { ok: true; dado: string | null; tirados: string[] } | { ok: false; fora: boolean; motivo: string };
+const FORA_DO_SERVIDOR: AcertoDoCargo = { ok: false, fora: true, motivo: 'não está no servidor' };
+
+/**
+ * Deixa a pessoa com um só dos cargos de uma escada (os de afiliado, os de cliente): dá o que ela tem de ter e só depois tira
+ * os outros. Nunca mexo em um cargo que não esteja em `escada`. `quer` null = nenhum deles.
+ */
+export async function deixarUmCargo(guild: Guild, pessoa: string, o: { escada: Iterable<string>; quer: string | null; aQuem: string; aoDar: string; aoTirar: string }): Promise<AcertoDoCargo> {
+	const falhou = (motivo: string): AcertoDoCargo => ({ ok: false, fora: false, motivo });
+	let membro: GuildMember | null;
+	try {
+		membro = await buscarMembro(guild, pessoa);
+	} catch (e) {
+		return falhou(`o Discord não respondeu: ${explicarErro(e)}`);
+	}
+	if (!membro || membro.pending || membro.user.bot) return FORA_DO_SERVIDOR;
+	const { quer } = o;
+	const tirar = [...new Set(o.escada)].filter((id) => id !== quer && membro.roles.cache.has(id));
+	const dar = quer && !membro.roles.cache.has(quer) ? quer : null;
+	for (const id of [...(dar ? [dar] : []), ...tirar]) {
+		const cargo = guild.roles.cache.get(id);
+		// Um cargo com poderes de moderação eu não dou, mas tirar posso
+		const problema = problemaDoCargoDeMembro(guild, cargo);
+		if (problema && (id === dar || problema.tipo !== 'perigoso')) return falhou(explicarProblemaDoCargo(problema, cargo ? `@${cargo.name}` : 'o cargo', o.aQuem).replaceAll('**', ''));
+	}
+	try {
+		if (dar) await membro.roles.add(dar, o.aoDar);
+		for (const id of tirar) await membro.roles.remove(id, o.aoTirar);
+		return { ok: true, dado: dar, tirados: tirar };
+	} catch (e) {
+		return falhou(`o Discord não deixou mudar o cargo: ${explicarErro(e)}`);
 	}
 }
 

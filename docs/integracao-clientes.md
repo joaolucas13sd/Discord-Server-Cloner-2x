@@ -98,7 +98,7 @@ Accept: application/json
 | `delivery_status` | `pending`, `partially_delivered`, `delivered`. Qualquer outro valor conta como **não entregue** |
 | Valores | Em centavos, números inteiros |
 | Datas | ISO 8601 |
-| `next_cursor` | Se houver mais pedidos, o bot repete a chamada com `?cursor=…` (até 4 páginas) |
+| `next_cursor` | Se houver mais pedidos, o bot repete a chamada com `?cursor=…` (até 20 páginas) |
 
 Os pedidos precisam ser só daquele cliente. Se cada um trouxer `discord_id`, o bot confere.
 

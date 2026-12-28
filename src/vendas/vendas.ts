@@ -1,6 +1,7 @@
 import { MessageFlags, type Client, type Guild, type GuildMember, type Message, type Role } from 'discord.js';
 import { GLOBAL, mudarModulo, servidoresComModulo, verModulo } from '../armazenamento';
 import { cargoDaCompra } from '../clientes/cargo';
+import { contarNovidade } from '../clientes/ouvintes';
 import { ouvirCompras, type OuvinteDasCompras } from '../compras/canal';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
@@ -413,6 +414,7 @@ async function darCargoVip(guild: Guild, membro: GuildMember, vip: ConfigVendas[
  */
 export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> {
 	const cfg = lerVendas(guild.id);
+	if (c.cliente.discordId) contarNovidade(guild, { pessoa: c.cliente.discordId, compra: { id: c.id, valor: c.total, aprovada: c.pagoEm } });
 	if (!posCompraLigado(cfg) || !c.cliente.discordId) return true;
 	try {
 		// Também vale para quem não está no servidor: a pendência fica guardada

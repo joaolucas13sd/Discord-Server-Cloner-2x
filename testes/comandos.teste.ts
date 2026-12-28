@@ -26,7 +26,10 @@ const COMANDOS: [string, any, Nome[], RegExp, string | null][] = [
 	['mensagens_automáticas', {}, [...ADMINS, 'moderador'], /Mensagens automáticas/, 'automaticas'],
 	['dm', { user: ana }, [...ADMINS, 'moderador'], /Mensagem na DM/, 'dm'],
 	['entregar', { produto: 'Minecraft Java', categoria: 'Única', para: ana, quantidade: 1 }, ['donoDoBot'], /entrega manual/, null],
-	['cliente', { pessoa: ana }, ADMINS, /Cliente no site/, 'identificacao'],
+	['perfil', {}, TODOS, /^\[imagem\]$|não está conectado a nenhuma conta/, null],
+	['perfil_afiliado', {}, TODOS, /perfil de afiliado não está disponível/, null],
+	['cliente', { sub: 'perfil' }, TODOS, /^\[imagem\]$|não está conectado a nenhuma conta/, null],
+	['cliente', { sub: 'consultar', pessoa: ana }, ADMINS, /Cliente no site/, 'identificacao'],
 	['cargo_cliente', {}, ADMINS, /Cargo de cliente/, null],
 	['cargo_cliente', { pessoa: ana }, ADMINS, /Cargo de cliente/, null],
 	['streaming', { sub: 'listar' }, ADMINS, /Em andamento/, 'streamings'],
@@ -42,9 +45,15 @@ const COMANDOS: [string, any, Nome[], RegExp, string | null][] = [
 	['ranking', {}, TODOS, /Ranking/, null],
 ];
 
+const relogio = Date.now;
+let depois = 0;
+Date.now = () => relogio() + depois;
+
 /** Usa o comando e confere o que vale para todos: uma resposta só, que só a pessoa vê e que o Discord aceita. */
 async function usar(guild: any, commandName: string, opcoes: any, quem: any) {
 	const onde = `/${[commandName, opcoes.sub].filter(Boolean).join(' ')} (${quem.displayName})`;
+	// Um perfil só pode ser pedido de novo depois de alguns segundos
+	if (/perfil/.test(onde)) depois += 11_000;
 	const r = await clicar(guild, 'comando', '', quem, { commandName, opcoes, channelId: canais.geral.id });
 	if (r.modal) {
 		checarModal(onde, r.modal);
@@ -54,8 +63,10 @@ async function usar(guild: any, commandName: string, opcoes: any, quem: any) {
 	igual(r.respostas.length + r.edicoes.length, 1, `${onde}: uma resposta`);
 	igual(r.followUps.length, 0, `${onde}: e nada depois dela`);
 	ok(new MessageFlagsBitField(Number((r.adiado ?? r.respostas[0]).flags ?? 0)).has(MessageFlags.Ephemeral), `${onde}: só a pessoa vê`);
-	// O 📺 das streamings e os 🟡 das filas de entrega vieram do modelo do dono da loja
-	checarPainel(onde, r.ultimo, { emojiDoUsuario: ['streaming', 'nitro', 'decoracoes'].includes(commandName) });
+	// O perfil de cliente é uma imagem sozinha, sem painel
+	if (r.ultimo.files?.length && !r.ultimo.components?.length) return { r, t: '[imagem]' };
+	// O 📺 das streamings, os 🟡 das filas de entrega e o perfil de afiliado vieram do modelo do dono da loja
+	checarPainel(onde, r.ultimo, { emojiDoUsuario: ['streaming', 'nitro', 'decoracoes', 'perfil_afiliado'].includes(commandName) });
 	const t = textos(r.ultimo);
 	ok(t.trim() && !/Algo deu errado|undefined|\[object|NaN/.test(t), `${onde}: o texto está inteiro`, t);
 	return { r, t };
@@ -64,6 +75,7 @@ async function usar(guild: any, commandName: string, opcoes: any, quem: any) {
 conferir('todos os comandos', async () => {
 	await montar();
 	mod('emojis').marcarTemaEscolhido();
+	mod('niveis/banco').abrir();
 	// Os usuários do discord.js sabem quem é o bot
 	for (const p of Object.values(pessoas)) (p as any).user.client = { user: { id: BOT_ID } };
 	const registrados: any[] = comandosJSON();
@@ -137,6 +149,10 @@ conferir('todos os comandos', async () => {
 				['vencimento', { assinatura: 'ST-0003', data: '31/02/2027' }, /não entendi a data/i],
 				['cancelar', { assinatura: 'ST-0003' }, /Cancelei a assinatura/],
 			],
+			cliente: [
+				['perfil', {}, /^\[imagem\]$|não está conectado a nenhuma conta/],
+				['consultar', { id: 'torto' }, /Discord ID não parece certo/],
+			],
 		};
 		for (const c of registrados) {
 			const subs = (c.options ?? []).filter((o: any) => o.type === 1).map((o: any) => o.name);
@@ -144,7 +160,7 @@ conferir('todos os comandos', async () => {
 		}
 		for (const [nome, lista] of Object.entries(SUBS)) {
 			for (const [sub, opcoes, mostra] of lista) {
-				ok(NEGADO.test((await usar(g, nome, { sub, ...opcoes }, pessoas.suporte)).t), `/${nome} ${sub}: o suporte não usa`);
+				if (`${nome} ${sub}` !== 'cliente perfil') ok(NEGADO.test((await usar(g, nome, { sub, ...opcoes }, pessoas.suporte)).t), `/${nome} ${sub}: o suporte não usa`);
 				const { t } = await usar(g, nome, { sub, ...opcoes }, pessoas.adm);
 				ok(mostra.test(t), `/${nome} ${sub}: responde o que foi pedido`, t);
 			}

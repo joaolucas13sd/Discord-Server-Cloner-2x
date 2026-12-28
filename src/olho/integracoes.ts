@@ -12,7 +12,7 @@ export interface Integracao {
 	essencial?: true;
 }
 
-const DO_SITE = ['pedidos', 'restock', 'entregas_dm', 'feedback_dm', 'streamings', 'presentes', 'robux', 'afiliados', 'nitro', 'decoracoes', 'vendas'] as const;
+const DO_SITE = ['pedidos', 'restock', 'entregas_dm', 'feedback_dm', 'streamings', 'presentes', 'robux', 'afiliados', 'niveis', 'nitro', 'decoracoes', 'vendas'] as const;
 const CONHECIDAS: Record<string, Integracao> = {
 	'discord.com': { nome: 'API do Discord', modulos: [], essencial: true },
 	'api.ereemby.app': { nome: 'Ereemby (loja)', modulos: ['posts', 'divulgacao', 'compras', 'avaliacoes', 'vendas', 'premios', 'pontos', 'entregas', 'identificacao'] },
@@ -37,7 +37,7 @@ const CONHECIDAS: Record<string, Integracao> = {
 export function integracoes(): Map<string, Integracao> {
 	const todas = new Map(Object.entries(CONHECIDAS));
 	const conectadas: [string | undefined, Integracao][] = [
-		[conexaoDosClientes()?.url, { nome: 'Site: cadastro dos clientes', modulos: ['clientes'] }],
+		[conexaoDosClientes()?.url, { nome: 'Site: cadastro dos clientes', modulos: ['clientes', 'niveis'] }],
 		[apiDoSite()?.url, { nome: 'Site: Kiro Points', modulos: ['pontos'] }],
 		[conexaoDoSite()?.url, { nome: 'Site: fila das encomendas e login do Auth', modulos: ['encomendas', 'auth'] }],
 		[conexaoDosPedidos()?.url, { nome: 'Site: pedidos e avisos', modulos: DO_SITE }],

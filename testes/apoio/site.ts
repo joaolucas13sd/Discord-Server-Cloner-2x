@@ -53,6 +53,10 @@ export const site = {
 	/** Quem vinculou o Discord e as compras de cada um */
 	clientes: new Map<string, { vinculado: boolean; sequencia: number; compras: Reg[] }>(),
 	avisosDeCliente: [] as Reg[],
+	/** O site já tem a rota clientes/perfil (docs/niveis-de-cliente-site.md) */
+	comPerfil: false,
+	/** Troca campos da resposta de clientes/perfil */
+	forcarCliente: null as Reg | null,
 	/** clientes/elegiveis: quantos por página, e em que página quebra */
 	porPagina: 500,
 	quebraNaPagina: 0,
@@ -397,6 +401,10 @@ export const rotas: Record<string, (d: any) => any> = {
 		if (site.quebraNaPagina && de / site.porPagina + 1 >= site.quebraNaPagina) throw falha(500, 'interno', 'x');
 		return { elegiveis: todos.slice(de, ate).map((id) => ({ discord_id: id, elegibilidade: elegibilidade(id) })), proximo: ate < todos.length ? String(ate) : null };
 	},
+	'clientes/perfil'({ discord_id }) {
+		if (!site.comPerfil) throw falha(404, 'rota', 'Não encontrado.');
+		return { perfil: perfilDeCliente(discord_id) };
+	},
 	'clientes/saude': () => ({ elegiveis: [...site.clientes.keys()].filter((id) => elegibilidade(id).elegivel).length, avisos_pendentes: site.avisosDeCliente.length, falhas: 0 }),
 	...filaDeAvisos('streamings'),
 	...filaDeAvisos('presentes'),
@@ -420,6 +428,17 @@ function elegibilidade(id: string) {
 function clienteDoSite(id: string) {
 	const v = !!site.clientes.get(id)?.vinculado;
 	return { id_site: v ? 'cus_1' : null, discord_id: id, email: v ? 'cliente.do.site@exemplo.com' : null, vinculado: v };
+}
+
+function perfilDeCliente(id: string) {
+	if (!site.clientes.get(id)?.vinculado) return null;
+	const mes = comecoDoMes();
+	const soma = (x: string, desde = 0) => aprovadas(x).filter((c) => Date.parse(c.aprovada_em) >= desde).reduce((s, c) => s + c.valor_centavos, 0);
+	const posicao = (desde?: number) => (soma(id, desde) ? [...site.clientes.keys()].filter((x) => soma(x, desde) > soma(id, desde)).length + 1 : null);
+	return {
+		discord_id: id, nome: `Cliente ${id.slice(-3)}`, moeda: 'BRL', total_gasto_centavos: soma(id), compras_total: aprovadas(id).length, maior_compra_centavos: aprovadas(id).length ? Math.max(...aprovadas(id).map((c) => c.valor_centavos)) : null,
+		posicao_geral: posicao(), posicao_mensal: posicao(mes), total_mes_centavos: soma(id, mes), mes: iso(mes).slice(0, 7), atualizado_em: iso(), ...site.forcarCliente,
+	};
 }
 
 /** A resposta com a assinatura do site: HMAC do ID do pedido, do momento e do corpo. */
@@ -446,7 +465,7 @@ async function noSite(url: URL, init: any) {
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta
-	const responder = (r: any) => (/^(?:nitro|afiliados)\//.test(rota) ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
+	const responder = (r: any) => (/^(?:nitro\/|afiliados\/|clientes\/perfil$)/.test(rota) ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
 	if (vistos.has(h['webhook-id'])) return responder(vistos.get(h['webhook-id']));
 	const dados = metodo === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(init.body);
 	site.pedidas.push({ rota, dados });

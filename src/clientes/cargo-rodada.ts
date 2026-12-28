@@ -1,13 +1,14 @@
 import type { Client, Guild, GuildMember } from 'discord.js';
 import { problemaAoSalvar, salvarPendencias, servidoresComModulo } from '../armazenamento';
 import { ErroDosPedidos } from '../pedidos/api';
-import { chamarRota, escrita, faltaDoSite, idDoSite, lerTotais, objeto, objetos, pessoaDe, total } from '../pedidos/site';
+import { chamarRota, dataDe, escrita, faltaDoSite, idDoSite, lerTotais, objeto, objetos, pessoaDe, total } from '../pedidos/site';
 import { esperaDaTentativa, servidorPronto } from '../util/discord';
 import { explicarErro } from '../util/validacao';
 import { lerVendas } from '../vendas/dados';
 import { MODULO_VENDAS } from '../vendas/ids';
 import { aplicarDecisao, conferirCargo, lerDecisao, siteDecide } from './cargo';
 import { arrumarDadosAntigos, mudarCargo, verCargo, verPessoa } from './cargo-dados';
+import { contarNovidade, temOuvinte, type NovidadeDoCliente } from './ouvintes';
 import { repetir } from '../util/acompanhar';
 
 /**
@@ -54,6 +55,19 @@ export function situacaoDoSite(guildId: string): { bom: boolean; texto: string }
 
 // ---------- Avisos ----------
 
+/** O cargo de cliente está escolhido, e quem decide é o site. */
+const daOCargo = (guildId: string) => !!lerVendas(guildId).cargoId && siteDecide(guildId);
+/** Leio os avisos para o cargo de cliente e para quem mais quer saber das compras (os níveis). */
+const querAvisos = (guildId: string) => daOCargo(guildId) || (!faltaDoSite(guildId).length && temOuvinte(guildId));
+
+const APROVADAS = new Set(['pago', 'reembolso_parcial']);
+function compraDoAviso(v: unknown): NovidadeDoCliente['compra'] {
+	const c = objeto(v);
+	const id = idDoSite(c.id);
+	const valor = Number.isInteger(c.valor_centavos) ? (c.valor_centavos as number) : 0;
+	return id ? { id, valor, aprovada: APROVADAS.has(String(c.pagamento)) ? (dataDe(c.aprovada_em) ?? Date.now()) : null } : null;
+}
+
 async function lerAvisos(guild: Guild) {
 	estado.tortos = 0;
 	for (let n = 0; n < MAX_VEZES; n++) {
@@ -61,7 +75,7 @@ async function lerAvisos(guild: Guild) {
 		const tratados: string[] = [];
 		let falhas = 0;
 		for (const e of eventos) {
-			if (falhas >= 3 || !siteDecide(guild.id)) break;
+			if (falhas >= 3 || !querAvisos(guild.id)) break;
 			const id = idDoSite(e.id);
 			const quem = objeto(e.cliente).discord_id;
 			const pessoa = pessoaDe(quem);
@@ -71,8 +85,9 @@ async function lerAvisos(guild: Guild) {
 				estado.tortos++;
 				continue;
 			}
+			if (pessoa) contarNovidade(guild, { pessoa, compra: compraDoAviso(e.compra) });
 			// Sem Discord não há a quem dar
-			if (pessoa && (await aplicarDecisao(guild, pessoa, decisao!)).incerto) falhas++;
+			if (pessoa && daOCargo(guild.id) && (await aplicarDecisao(guild, pessoa, decisao!)).incerto) falhas++;
 			else tratados.push(id);
 		}
 		if (tratados.length) {
@@ -102,7 +117,7 @@ const filaDe = (guildId: string): Set<string> => {
 const MAX_NA_FILA = 20_000;
 
 /** Todos os que têm direito, segundo o site. Lança se alguma página falhar: uma lista pela metade não serve para nada. */
-async function todosOsElegiveis(): Promise<Set<string>> {
+export async function todosOsElegiveis(): Promise<Set<string>> {
 	const ids = new Set<string>();
 	let depois: string | null = null;
 	for (let n = 0; n < MAX_PAGINAS; n++) {
@@ -173,7 +188,7 @@ async function falarComOSite(guild: Guild) {
 			await lerSaude();
 			quando.saude = agora + ritmo.saude;
 		}
-		if (agora >= quando.lista && agora - (verCargo(guild.id).varridoEm ?? 0) >= ritmo.lista) {
+		if (daOCargo(guild.id) && agora >= quando.lista && agora - (verCargo(guild.id).varridoEm ?? 0) >= ritmo.lista) {
 			// Se falhar, não repito a lista inteira a cada minuto
 			quando.lista = agora + 30 * 60_000;
 			await varrer(guild);
@@ -223,11 +238,11 @@ export function rodadaDoCargo(c = cliente): Promise<void> {
 	if (!c) return Promise.resolve();
 	return (andando ??= (async () => {
 		const vez = geracao;
-		for (const guildId of servidoresComModulo(MODULO_VENDAS)) {
-			const guild = servidorPronto(c, guildId);
-			if (!guild || !lerVendas(guildId).cargoId || !siteDecide(guildId)) continue;
+		for (const guild of c.guilds.cache.values()) {
+			const guildId = guild.id;
+			if (!servidorPronto(c, guildId) || !querAvisos(guildId)) continue;
 			await falarComOSite(guild);
-			if (!estado.semRota && !estado.motivo) await conferirPendentes(guild, () => vez === geracao && siteDecide(guildId));
+			if (daOCargo(guildId) && !estado.semRota && !estado.motivo) await conferirPendentes(guild, () => vez === geracao && siteDecide(guildId));
 		}
 	})()
 		.catch((e) => console.error('Cargo de cliente:', explicarErro(e)))

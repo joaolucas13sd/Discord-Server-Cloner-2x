@@ -11,7 +11,9 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência 
 | `/boas_vindas` | Mensagem automática para quem entra |
 | `/dm user:@pessoa` | Envia uma mensagem no privado de alguém do servidor |
 | `/entregar` | Entrega um produto da loja na DM de alguém, tirando do estoque |
-| `/cliente` | Mostra à equipe o cadastro e as compras de um cliente no site, pela pessoa ou pelo Discord ID |
+| `/perfil`, `/cliente perfil` | O seu perfil de cliente em imagem: total gasto, posição no ranking e cargos |
+| `/perfil_afiliado` | O seu perfil de afiliado em imagem |
+| `/cliente consultar` | Mostra à equipe o cadastro, as compras e o nível de um cliente, pela pessoa ou pelo Discord ID |
 | `/cargo_cliente` | Mostra se um cliente tem direito ao cargo de cliente, sincroniza e mostra o histórico. Só administradores |
 | `/nitro` | A fila de entregas do Discord Nitro, ou um pedido dela: `/nitro pedido:ID`. Só os entregadores e quem cuida da fila |
 | `/decoracoes` | A fila de entregas das Decorações de Perfil, ou um pedido dela. Só os entregadores dela e quem cuida dela |
@@ -183,7 +185,7 @@ Quem conectou o Discord à conta do site é reconhecido ao abrir o ticket e já 
 - **Cache e espera:** por quanto tempo reaproveitar uma consulta, quanto esperar e quantas vezes tentar.
 - **Com a API fora do ar:** usar a última consulta ou o e-mail da compra, ou seguir direto com a equipe. O ticket abre de qualquer jeito.
 
-A equipe vê o cadastro e o histórico em **Consultar (equipe)**, no ticket, ou com `/cliente`. O formato que a API do site precisa seguir está em [`docs/integracao-clientes.md`](docs/integracao-clientes.md).
+A equipe vê o cadastro e o histórico em **Consultar (equipe)**, no ticket, ou com `/cliente consultar`. O formato que a API do site precisa seguir está em [`docs/integracao-clientes.md`](docs/integracao-clientes.md).
 
 ### Reembolsos e garantias
 No ticket, a IA acha a compra do cliente, conta os prazos e confere os **termos oficiais do site**. Em **Configurações → Reembolsos e garantias**:
@@ -314,6 +316,31 @@ As mensagens com **Abrir pedido**, dos [Pedidos do site](#pedidos-do-site), cont
 - **Testar:** **Testar a DM** manda uma marcada como teste, com R$ 0,00. **Ver a imagem** desenha o seu perfil com tudo em zero.
 
 Os números e as posições são sempre os do site. O que ele precisa mandar está em [`docs/afiliados-site.md`](docs/afiliados-site.md): enquanto ele não tiver essas rotas, nenhuma DM sai, e o painel avisa.
+
+### Níveis de clientes
+**Configurações → Níveis de clientes** dá um cargo ao cliente conforme o total que ele já gastou no site, e desenha o perfil dele. Vem desligado; ao ligar, o bot cria o canal privado `🏆・logs-clientes`.
+
+| Nível | A partir de |
+|---|---|
+| Cliente Bronze | R$ 100 |
+| Cliente Platina | R$ 250 |
+| Cliente Ouro | R$ 500 |
+| Cliente Esmeralda | R$ 750 |
+| Cliente Safira | R$ 1.000 |
+| Cliente Rubi | R$ 1.500 |
+| Cliente Diamante | R$ 2.000 |
+
+- **Cargos:** em **Cargos** você escolhe o cargo do Discord, o nome e o valor de cada nível. **Criar os que faltam** cria os cargos sem nenhuma permissão e aproveita os que já têm o mesmo nome. O cargo do bot precisa ficar acima deles.
+- **Um só por vez:** quem muda de nível ganha o cargo novo e perde o anterior. Os cargos que não são destes sete (VIP, afiliado, equipe, 👑 Cliente) nunca mudam aqui.
+- **Quando confere:** a cada compra aprovada, estorno ou vínculo que o site avisa, quando a pessoa entra no servidor, e uma vez por dia com a lista inteira de clientes. O nível sai sempre dos números do site: nada que a pessoa escreve conta.
+- **DM:** quem sobe recebe os parabéns, uma vez por nível, depois que o cargo foi dado. Os clientes de antes ganham o cargo sem DM. Um estorno desce o nível em silêncio.
+- **`/perfil` e `/cliente perfil`:** uma imagem PNG com o avatar, o cargo, o total, as compras, a maior transação, as posições, o total do mês e os sete cargos: os abertos acesos, os que faltam escuros e com cadeado. Só quem pediu vê; com **mostrar**, todos no canal veem. Não dá para pedir o de outra pessoa.
+- **`/perfil_afiliado`:** a mesma coisa, com o perfil de afiliado.
+- **`/cliente consultar`:** só da equipe. Mostra o cadastro, as compras e o nível de qualquer cliente. **Nível e cargo** abre a progressão, o cargo que ele tem e **Reprocessar**.
+- **Conferir todos** acerta cargos errados de todo mundo, cerca de 24 clientes por minuto.
+- **Registros:** novo nível, alteração, cargo dado ou tirado, falhas com o motivo, DMs que não chegaram e reprocessamentos.
+
+Os números vêm da rota descrita em [`docs/niveis-de-cliente-site.md`](docs/niveis-de-cliente-site.md). Enquanto o site não tiver essa rota, o bot soma as compras aprovadas pela API de clientes, e a posição no ranking é contada entre os clientes com o Discord vinculado.
 
 ### Olho de Deus
 **Configurações → Olho de Deus** vigia o bot o dia inteiro, recebe os avisos do site e mostra tudo em canais privados. Vem desligado; ao ligar, o bot cria os canais que faltam e já faz a primeira auditoria.
@@ -775,7 +802,7 @@ No painel (**/painel → Produtos → Vendas no Discord**):
   - Um aviso só é confirmado depois que o Discord aceitou. Se o cargo está acima do bot ou falta permissão, a equipe é avisada uma vez e ele tenta de novo sozinho.
   - Se o serviço ainda é o antigo (sem as rotas `/v1/bot/clientes/...`), o painel avisa, e o cargo continua saindo pelas compras que a loja mostra; nesse caso ele não é tirado.
   - **`/cargo_cliente`** (só administradores): a situação de uma pessoa, se ela tem direito, **Sincronizar cargo**, o histórico e **Conferir todos**.
-  - Os registros são **Cargo de cliente dado ou tirado** e **Cargo de cliente pendente**: nome, Discord ID, compra, data da aprovação, cargo e motivo. O e-mail não aparece: está em `/cliente`.
+  - Os registros são **Cargo de cliente dado ou tirado** e **Cargo de cliente pendente**: nome, Discord ID, compra, data da aprovação, cargo e motivo. O e-mail não aparece: está em `/cliente consultar`.
 - **Aparência**: o título e a frase de abertura da vitrine (com `{loja}` e `{qtd}`), o texto do botão do site e a cor (vazio = sem cor).
 - **Prévia** (só você vê), **Estatísticas** (as compras aprovadas no site hoje, em 7 e em 30 dias, o ticket médio, os mais vendidos e quantas compras tinham o Discord ligado) e **Pausar** (a vitrine e os posts avisam e não abrem os produtos; **Minhas compras** e **Meus avisos** continuam, e o site vende normalmente).
 - **Produtos novos**: os posts automáticos de cada produto novo na loja (o antigo "Produtos").
@@ -1106,6 +1133,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Entregar os pedidos de uma fila (`/nitro`, `/decoracoes` e os botões do canal) | Os mesmos, e os cargos de entregador escolhidos no painel dela |
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
 | Compras de Robux (painel, lista e mandar uma mensagem de novo) | **Administrador**, ou os cargos com a função **compras de Robux**. No Kiro, só os administradores consultam as compras de todos |
+| Níveis de clientes (painel, cargos, reprocessar e histórico) | **Administrador**, ou os cargos com a função **níveis de clientes**. Escolher e criar os cargos pede também **Gerenciar cargos** |
 | Central de entregas (ajustes, todas as entregas e correções) | **Administrador**, ou os cargos com a função **central de entregas** |
 | Confirmar entregas e ver as próprias em `/entregas` | Os mesmos, os cargos de entregador escolhidos na Central e os das filas |
 | Olho de Deus (painel, canais, autorizar uma correção) | **Administrador**, ou os cargos com a função **Olho de Deus** |
@@ -1113,7 +1141,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
 | `/backup` | **Administrador** e dono do servidor |
 | `/cargo_cliente` (situação, sincronização e histórico do cargo de cliente) | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
-| `/cliente` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |
+| `/cliente consultar` (cadastro e compras de qualquer cliente) | Quem configura o Sistema de Compras e os cargos escolhidos em **Sistema de Compras → Cargos**; no ticket, quem atende consulta só o dono dele. E-mail inteiro, só para administradores |
 | Atender as encomendas pelos botões do aviso | O **Cargo de Suporte** e quem tem **Gerenciar servidor** |
 | Aprovar, recusar e entregar os resgates manuais dos Kiro Points | Quem pode usar a Loja de Pontos e, se a opção estiver ligada, o **Cargo de Suporte** |
 | `/entregar` | O **dono do bot** e quem ele liberar em cada servidor (administradores, ou administradores e suporte) |
@@ -1140,7 +1168,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As compras de Robux ficam em `data/robux.db`, com cópias em `data/backups-robux/`. As vendas e os números dos afiliados ficam em `data/afiliados.db`, com cópias em `data/backups-afiliados/`, e as últimas imagens do perfil em `data/afiliados-imagens/`. As entregas confirmadas ficam em `data/entregues.db`, com cópias em `data/backups-entregues/`, e as capturas em `data/entregues-provas/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As compras de Robux ficam em `data/robux.db`, com cópias em `data/backups-robux/`. As vendas e os números dos afiliados ficam em `data/afiliados.db`, com cópias em `data/backups-afiliados/`, e as últimas imagens do perfil em `data/afiliados-imagens/`. Os níveis de clientes e a progressão de cada um ficam em `data/niveis.db`, e as últimas imagens do perfil em `data/niveis-imagens/`. As entregas confirmadas ficam em `data/entregues.db`, com cópias em `data/backups-entregues/`, e as capturas em `data/entregues-provas/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/` e tira de lá o que não existe mais em `src/`

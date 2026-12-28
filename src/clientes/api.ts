@@ -11,7 +11,7 @@ import { conexao, integracaoAqui, lerIntegracao, type ConexaoDoSite } from './da
 
 const ROTA = '/api/integrations/discord/customers';
 const MAX_RESPOSTA = 2 * 1024 * 1024;
-const MAX_PAGINAS = 4;
+const MAX_PAGINAS = 20;
 const MAX_NA_MEMORIA = 300;
 /** Quem não ligou o Discord pode ligar a qualquer momento: guardo por pouco tempo. */
 const CACHE_SEM_CONTA = 60_000;
@@ -65,6 +65,8 @@ export interface Ficha {
 	cliente: ClienteDoSite | null;
 	pedidos: PedidoDoSite[];
 	em: number;
+	/** Há mais pedidos do que eu leio: estes são só os mais novos. */
+	cortada?: boolean;
 	/** A API não respondeu: isto é o que eu sabia antes. */
 	velha: boolean;
 }
@@ -229,6 +231,7 @@ async function buscar(guild: Guild, discordId: string): Promise<Ficha> {
 	const pedidos = new Map<string, PedidoDoSite>();
 	let ruins = 0;
 	let cursor: string | null = null;
+	let cortada = true;
 	for (let n = 0; n < MAX_PAGINAS; n++) {
 		const pagina = objeto(await pedir(guild, `${ROTA}/${discordId}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`));
 		// Desligou a conta entre uma consulta e a outra
@@ -241,11 +244,14 @@ async function buscar(guild: Guild, discordId: string): Promise<Ficha> {
 			else ruins++;
 		}
 		const proximo = texto(pagina.next_cursor, 300);
-		if (!proximo || proximo === cursor) break;
+		if (!proximo || proximo === cursor) {
+			cortada = false;
+			break;
+		}
 		cursor = proximo;
 	}
 	if (ruins) avisarFalha(guild, new ErroDoSite(`${ruins} pedido(s) de um cliente vieram incompletos e não aparecem`, 'resposta'));
-	return { cliente, pedidos: [...pedidos.values()].sort((a, b) => b.criadoEm - a.criadoEm), em: Date.now(), velha: false };
+	return { cliente, pedidos: [...pedidos.values()].sort((a, b) => b.criadoEm - a.criadoEm), ...((cortada || ruins > 0) && { cortada: true }), em: Date.now(), velha: false };
 }
 
 // ---------- Falhas ----------

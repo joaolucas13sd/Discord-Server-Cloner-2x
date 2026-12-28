@@ -48,6 +48,8 @@ conferir('afiliados: painel', async () => {
 	t = tela('ligado', x);
 	const doCanal = g.channels.cache.find((c: any) => c.name === '🏆・logs-afiliados')!;
 	ok(config().ativo && doCanal && /Liguei\./.test(t) && t.includes(`<#${doCanal.id}>`) && /Notificações\*\* · ligadas/.test(t), 'ligar cria o 🏆・logs-afiliados', t);
+	const vale = (id: string, o: 'allow' | 'deny') => !!doCanal.permissionOverwrites.cache.get(id)?.[o].has(P.ViewChannel);
+	igual([vale(g.id, 'deny'), vale(cCuida.id, 'allow')], [true, true], 'fechado para todos, e aberto para quem cuida');
 	privado(doCanal);
 	igual(C.canalDosRegistros(g)?.id, doCanal.id, 'e os registros vão para ele');
 	x = await toque('afl:criarcanal');

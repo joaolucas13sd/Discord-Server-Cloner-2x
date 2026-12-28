@@ -74,6 +74,9 @@ import * as sorteioDiario from './sorteios/diario-painel';
 import * as presentes from './presentes/painel';
 import * as afiliados from './afiliados/painel';
 import { tratarDmDeAfiliado } from './afiliados/perfil';
+import * as niveisComandos from './niveis/comandos';
+import * as niveis from './niveis/painel';
+import { tratarDmDoNivel } from './niveis/perfil';
 import * as robux from './robux/painel';
 import { tratarDmDeStreaming } from './streamings/avisos';
 import * as streaming from './streamings/comando';
@@ -92,7 +95,7 @@ import { explicarErro } from './util/validacao';
 /** /nitro e /decoracoes. */
 const comandosDasFilas = FILAS.map(comandoDaFila);
 /** Todos os comandos de barra do bot. */
-const comandos = [painel, authPublico, authComando, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, entreguesComando, clientesConsulta, clientesCargo, streaming, ...comandosDasFilas, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
+const comandos = [painel, authPublico, authComando, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, entreguesComando, niveisComandos.perfil, niveisComandos.perfilDeAfiliado, niveisComandos.cliente, clientesCargo, streaming, ...comandosDasFilas, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
 
 /** Quem trata os botões, menus e formulários (cada um olha o começo do customId). */
 const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
@@ -144,6 +147,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	presentes,
 	robux,
 	afiliados,
+	niveis,
 	entregues,
 	filas,
 	filasJuntas,
@@ -217,6 +221,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	prs: ['presentes'],
 	rbx: ['robux'],
 	afl: ['afiliados'],
+	niv: ['niveis'],
 	nitro: ['nitro'],
 	decoracoes: ['decoracoes'],
 	odd: ['olho'],
@@ -325,17 +330,17 @@ export async function registrarComandos(token: string, guildId = process.env.GUI
 }
 
 function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
-	const dosClientes = [kiroComando, authPublico, ...pontosCliente.comandosDosPontos].some((c) => c.data.name === i.commandName);
-	void registrarEvento(i.guild, dosClientes ? 'comandos.clientes' : 'comandos.equipe', { pessoa: i.user, linhas: [['Comando', `\`/${i.commandName}\``], ['Canal', i.channelId && `<#${i.channelId}>`]] });
+	const dosClientes = [kiroComando, authPublico, niveisComandos.perfil, niveisComandos.perfilDeAfiliado, ...pontosCliente.comandosDosPontos].some((c) => c.data.name === i.commandName) || (i.commandName === 'cliente' && i.options.getSubcommand() === 'perfil');
+	void registrarEvento(i.guild, dosClientes ? 'comandos.clientes' : 'comandos.equipe', { pessoa: i.user, linhas: [['Comando', `\`/${[i.commandName, i.options.getSubcommand(false)].filter(Boolean).join(' ')}\``], ['Canal', i.channelId && `<#${i.channelId}>`]] });
 }
 
 /** O módulo dos botões que ficam nos canais e na DM. Os dos painéis saem do `abrir` de cada módulo. */
 const MODULO_DO_PREFIXO: Record<string, string> = {
 	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
-	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', afdm: 'afiliados', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', afdm: 'afiliados', nvdm: 'niveis', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
-const MODULO_DO_COMANDO: Record<string, string> = { entregas: 'entregues', auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', decoracoes: 'decoracoes', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
+const MODULO_DO_COMANDO: Record<string, string> = { entregas: 'entregues', auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', perfil: 'niveis', perfil_afiliado: 'afiliados', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', decoracoes: 'decoracoes', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
 /** O que a pessoa usou, sem nenhum ID: "/painel" ou "tkt:fechar". */
 function usoDaInteracao(i: Interaction): { chave: string; contexto: Contexto } {
@@ -384,6 +389,11 @@ async function tratar(i: Interaction): Promise<{ erro?: unknown; demorou?: strin
 		// O VER PERFIL do afiliado: mostra só os números de quem clicou
 		if (i.isButton() && i.customId.startsWith('afdm:')) {
 			await tratarDmDeAfiliado(i);
+			return;
+		}
+		// O VER MEU PERFIL do novo nível: o mesmo, para o cliente
+		if (i.isButton() && i.customId.startsWith('nvdm:')) {
+			await tratarDmDoNivel(i);
 			return;
 		}
 		// O convite do servidor reserva: funciona mesmo que a pessoa não tenha mais nenhum servidor em comum comigo

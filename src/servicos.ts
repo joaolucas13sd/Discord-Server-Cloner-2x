@@ -33,6 +33,7 @@ import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { iniciarPresentes, pararPresentes } from './presentes/canal';
 import { iniciarEntregues, pararEntregues } from './entregues/motor';
 import { iniciarAfiliados, pararAfiliados } from './afiliados/motor';
+import { iniciarNiveis, pararNiveis } from './niveis/motor';
 import { iniciarRobux, pararRobux } from './robux/canal';
 import { iniciarPremios, pararPremios } from './premios/loja';
 import { iniciarPosVenda, pararPosVenda } from './posvenda/rodada';
@@ -106,6 +107,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Logs de presentes', modulo: 'presentes', iniciar: iniciarPresentes, parar: pararPresentes },
 	{ nome: 'Compras de Robux', modulo: 'robux', iniciar: iniciarRobux, parar: pararRobux },
 	{ nome: 'Afiliados', modulo: 'afiliados', iniciar: iniciarAfiliados, parar: pararAfiliados },
+	{ nome: 'Níveis de clientes', modulo: 'niveis', iniciar: iniciarNiveis, parar: pararNiveis },
 	// Fila de Nitro e Fila de Decorações de Perfil: cada uma liga, falha e para sozinha
 	...FILAS.map((f): Servico => ({ nome: f.nome, modulo: f.id, iniciar: (c) => iniciarFilaDeEntrega(f, c), parar: () => pararFilaDeEntrega(f) })),
 	// Depois de quem recebe: busca no Worker o que o site mandou

@@ -33,6 +33,7 @@ export type Funcao =
 	| 'presentes'
 	| 'robux'
 	| 'afiliados'
+	| 'niveis'
 	| 'olho'
 	| 'kiro'
 	| 'auth'
@@ -73,6 +74,8 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	robux: { nome: 'as compras de Robux', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra quanto cada afiliado fatura e ganha
 	afiliados: { nome: 'os Afiliados', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
+	// Mostra quanto cada cliente gastou e escolhe os cargos que ele ganha
+	niveis: { nome: 'os Níveis de clientes', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra as falhas por dentro e autoriza correções
 	olho: { nome: 'o Olho de Deus', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Liga e desliga o que a IA pode fazer e mostra o que cada pessoa pediu a ela

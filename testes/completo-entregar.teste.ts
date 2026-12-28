@@ -120,7 +120,7 @@ console.warn = (...a: any[]) => void avisosW.push(a.map(String).join(' '));
 		await tratar({
 			isAutocomplete: () => false, isButton: () => false, isStringSelectMenu: () => false, isModalSubmit: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false, isUserSelectMenu: () => false,
 			isChatInputCommand: () => true, isRepliable: () => true, inCachedGuild: () => true, commandName: 'entregar', guild: g, guildId: g.id, member: quem, memberPermissions: quem.permissions, user: quem.user, client,
-			options: { getString: (n: string) => (n === 'produto' ? produto : categoria), getUser: () => para, getInteger: () => quantidade },
+			options: { getSubcommand: () => null, getString: (n: string) => (n === 'produto' ? produto : categoria), getUser: () => para, getInteger: () => quantidade },
 			deferReply: async (o: any) => (r.adiado = o), editReply: async (p: any) => r.edicoes.push(p), followUp: async (p: any) => r.edicoes.push(p),
 		});
 		r.p = r.edicoes.at(-1);
