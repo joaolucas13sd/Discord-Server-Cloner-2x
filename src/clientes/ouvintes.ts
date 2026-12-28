@@ -9,6 +9,8 @@ export interface NovidadeDoCliente {
 	pessoa: string;
 	/** A compra de que o aviso fala; null = ele fala da conta (ligou ou desligou o Discord). */
 	compra: { id: string; valor: number; /** null = não está aprovada agora. */ aprovada: number | null } | null;
+	/** false = o site está contando todos os clientes de uma vez: quem comprou agora passa na frente. */
+	pressa: boolean;
 }
 interface Ouvinte {
 	/** Este servidor quer os avisos agora? */

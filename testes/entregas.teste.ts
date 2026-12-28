@@ -120,6 +120,13 @@ conferir('entregas dos pedidos do site', async () => {
 		tela('Publicação do Robux', m.p);
 		const t = passaPorDia(textos(m.p));
 		for (const parte of ['Compra realizada — `@maria_rbx`', 'Compra aprovada', `realizada com êxito pelo cliente <@${maria.id}>!`, 'Compra realizada em DATA às DATA.', 'Informações da compra', '1.700 Robux', conta.id, 'Via Plus', 'R$ 69,00', `#${n1}`, `<@${entregador.id}>`, 'Entregue']) ok(t.replace(/\u00a0/g, ' ').includes(parte), `a publicação tem: ${parte}`, t);
+		const galeria = m.p.components[0].toJSON().components.find((c: any) => c.type === 12)?.items;
+		igual([m.p.files.map((f: any) => f.name), galeria?.map((x: any) => [x.media.url, x.description.replace(/\u00a0/g, ' ')])], [['skin.jpg', 'robux-enviados.png'], [['attachment://robux-enviados.png', '1.700 Robux enviados']]], 'a imagem dos Robux enviados vai junto, com a quantidade desta compra');
+		const { robuxEnviados } = mod('entregues/mensagens');
+		igual([['nitro', {}], ['decoracoes', {}], ['gamepass', {}], ['robux', { gamepass: { nome: 'x' } }], ['robux', {}]].map(([categoria, dados]) => robuxEnviados({ categoria, dados, quantidade: 2 })?.replace(/\u00a0/g, ' ') ?? null), [null, null, null, null, '2 Robux'], 'só as entregas de Robux levam essa imagem');
+		const { registroDosRobux } = mod('entregues/imagens');
+		const bytes = m.p.files[1].attachment;
+		igual([Buffer.compare(bytes, (await registroDosRobux({ robux: '1.700 Robux', conta: '@maria_rbx' })).bytes), Buffer.compare(bytes, (await registroDosRobux({ robux: '100 Robux', conta: '@maria_rbx' })).bytes) !== 0], [0, true], 'e o desenho muda com a quantidade');
 		ok(!/Maria da Silva|exemplo\.com|prova\.exemplo/.test(comoJson(m.p)), 'sem o nome civil, o e-mail nem o comprovante');
 		igual(botoesDe(m.p).map((b) => [b.label, b.url, b.style]), [['Ver Perfil', `https://www.roblox.com/users/${conta.id}/profile`, 5], ['Adquirir também', 'https://www.reidosnitros.com.br/robux', 5]], 'os dois botões são links');
 		igual(m.p.allowedMentions, { parse: [], users: [maria.id] }, 'só o cliente é avisado');
@@ -164,6 +171,7 @@ conferir('entregas dos pedidos do site', async () => {
 		const t = textos(m.p).replace(/\u00a0/g, ' ');
 		for (const parte of ['10.000 Robux', '`@maria_rbx`', conta.id, 'R$ 5,99', `#${numero(e)}`, `#${e.pedido.id_loja}`, `<@${chefe.id}>`]) ok(t.includes(parte), `o prêmio da Roleta tem: ${parte}`, t);
 		igual(botoesDe(m.p).map((b) => b.label), ['Ver Perfil', 'Adquirir também'], 'com os mesmos botões do Robux');
+		igual(m.p.files.map((f: any) => f.name), ['skin.jpg', 'robux-enviados.png'], 'o prêmio da Roleta leva a imagem dos Robux');
 		const r = s.entrega('roleta', numero(e));
 		igual([r.origem, r.quantidade, loja.marcadas.at(-1)!.status], ['roleta', 10000, 'premio_entregue'], 'a origem é a Roleta, e a quantidade é a do prêmio');
 		const sem = pedido('roleta', { premio: 0 });
@@ -214,6 +222,7 @@ conferir('entregas dos pedidos do site', async () => {
 		const e = pedido('gamepass', { discord: maria.id, conta });
 		await confirmar(e);
 		tela('Publicação do Gamepass', s.publicadas('gamepass')[0].p);
+		igual(s.publicadas('gamepass')[0].p.files.map((f: any) => f.name), ['skin.jpg'], 'e não leva a imagem dos Robux');
 		ok(/2x Dinheiro/.test(textos(s.publicadas('gamepass')[0].p)) && /Blox Fruits/.test(textos(s.publicadas('gamepass')[0].p)), 'o Gamepass mostra o jogo e o item');
 	}
 

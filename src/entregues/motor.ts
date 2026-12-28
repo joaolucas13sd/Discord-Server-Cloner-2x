@@ -12,8 +12,8 @@ import { abrir, copiarDoDia, fechar, problema } from './banco';
 import { lerConfig, servidoresDaCentral } from './dados';
 import { acordar, destinoDe, type Destino } from './destinos';
 import { ID_ENT } from './ids';
-import { bannerDoNitro, comoArquivo, imagemPadrao, registroDoPix, skinDoCliente, type Imagem } from './imagens';
-import { clienteDe, dinheiro, dmDaEntrega, marcaDaDm, mensagemDaEntrega, type ParaMostrar } from './mensagens';
+import { bannerDoNitro, comoArquivo, imagemPadrao, registroDoPix, registroDosRobux, skinDoCliente, type Imagem } from './imagens';
+import { clienteDe, contaDe, dinheiro, dmDaEntrega, marcaDaDm, mensagemDaEntrega, robuxEnviados, type ParaMostrar } from './mensagens';
 import { PRODUTOS, type Categoria } from './produtos';
 import { lerProva, limparProvas } from './provas';
 import { anotarPasso, gravar, limparCartoes, paraAvisar, paraCompletar, paraPublicar, verEntrega, type Entrega, type NovaEntrega } from './registro';
@@ -54,11 +54,12 @@ async function imagemDa(client: Client<true>, e: Publicavel, prazo?: number): Pr
 
 /** A mensagem como ela sai no canal, com a imagem. Também é a prévia de quem confirma. */
 export async function preparar(guild: Guild, e: Publicavel, prazo?: number) {
-	const imagem = await imagemDa(guild.client, e, prazo);
+	const robux = robuxEnviados(e);
+	const [imagem, envio] = await Promise.all([imagemDa(guild.client, e, prazo), robux && registroDosRobux({ robux, conta: contaDe(e.dados.roblox) })]);
 	// A menção de quem não está no servidor aparece quebrada: vai o nome de usuário
 	const aqui = !e.pessoa || !!(await buscarMembro(guild, e.pessoa).catch(() => true));
-	const m = mensagemDaEntrega(aqui ? e : { ...e, pessoa: null }, imagem && { url: `attachment://${imagem.nome}`, certa: imagem.certa });
-	return { imagem, completa: { ...m.completa, files: imagem ? [comoArquivo(imagem)] : [] }, simples: m.simples };
+	const m = mensagemDaEntrega(aqui ? e : { ...e, pessoa: null }, imagem && { url: `attachment://${imagem.nome}`, certa: imagem.certa, envio: envio && `attachment://${envio.nome}` });
+	return { imagem, completa: { ...m.completa, files: [imagem, envio].flatMap((x) => (x ? [comoArquivo(x)] : [])) }, simples: m.simples };
 }
 /** Uma entrega que ainda não foi registrada, para a prévia. */
 export const rascunho = (n: NovaEntrega): Publicavel => ({

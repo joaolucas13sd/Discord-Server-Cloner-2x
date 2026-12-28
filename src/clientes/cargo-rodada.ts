@@ -68,6 +68,9 @@ function compraDoAviso(v: unknown): NovidadeDoCliente['compra'] {
 	return id ? { id, valor, aprovada: APROVADAS.has(String(c.pagamento)) ? (dataDe(c.aprovada_em) ?? Date.now()) : null } : null;
 }
 
+/** O site avisa que o nível de um cliente mudou. Não fala de compra nenhuma: pode vir sem a `elegibilidade`. */
+const MUDOU_DE_NIVEL = 'CLIENTE_CARGO_ALTERADO';
+
 async function lerAvisos(guild: Guild) {
 	estado.tortos = 0;
 	for (let n = 0; n < MAX_VEZES; n++) {
@@ -77,17 +80,17 @@ async function lerAvisos(guild: Guild) {
 		for (const e of eventos) {
 			if (falhas >= 3 || !querAvisos(guild.id)) break;
 			const id = idDoSite(e.id);
-			const quem = objeto(e.cliente).discord_id;
+			const quem = objeto(e.cliente).discord_id ?? e.discord_id;
 			const pessoa = pessoaDe(quem);
 			// O tipo do aviso não decide nada: um reembolso com outra compra aprovada continua dando direito
 			const decisao = lerDecisao(e.elegibilidade, e.compra, true, e.motivo);
-			if (!id || (quem && !pessoa) || (pessoa && !decisao)) {
+			if (!id || (quem && !pessoa) || (pessoa && !decisao && e.tipo !== MUDOU_DE_NIVEL)) {
 				estado.tortos++;
 				continue;
 			}
-			if (pessoa) contarNovidade(guild, { pessoa, compra: compraDoAviso(e.compra) });
+			if (pessoa) contarNovidade(guild, { pessoa, compra: compraDoAviso(e.compra), pressa: objeto(e.cargo).motivo !== 'primeira_carga' });
 			// Sem Discord não há a quem dar
-			if (pessoa && daOCargo(guild.id) && (await aplicarDecisao(guild, pessoa, decisao!)).incerto) falhas++;
+			if (pessoa && decisao && daOCargo(guild.id) && (await aplicarDecisao(guild, pessoa, decisao)).incerto) falhas++;
 			else tratados.push(id);
 		}
 		if (tratados.length) {

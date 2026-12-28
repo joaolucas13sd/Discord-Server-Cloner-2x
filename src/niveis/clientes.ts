@@ -77,12 +77,12 @@ export const marcar = (guild: string, pessoa: string, pressa = true) =>
 export const marcarTodos = (guild: string) => rodar('UPDATE clientes SET conferir = ?, vezes = 0 WHERE guild = ? AND conferir IS NULL', Date.now(), guild) + rodar('UPDATE clientes SET conferir = ?, vezes = 0 WHERE guild = ? AND vezes > 0', Date.now(), guild);
 
 /** Uma novidade do site ou da loja: guardo a compra (a mesma não conta duas vezes) e peço os números. */
-export function guardarNovidade(guild: string, { pessoa, compra }: NovidadeDoCliente): void {
+export function guardarNovidade(guild: string, { pessoa, compra, pressa }: NovidadeDoCliente): void {
 	transacao(() => {
 		if (compra?.aprovada && compra.valor > 0)
 			rodar('INSERT INTO compras (guild, id, pessoa, valor, aprovada, recebida) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', guild, compra.id, pessoa, compra.valor, compra.aprovada, Date.now());
 		else if (compra) rodar('UPDATE compras SET desfeita = COALESCE(desfeita, ?) WHERE guild = ? AND id = ? AND pessoa = ?', Date.now(), guild, compra.id, pessoa);
-		marcar(guild, pessoa);
+		marcar(guild, pessoa, pressa);
 	});
 }
 /** Quanto desta pessoa já chegou por aviso: numa primeira leitura, só o que passou do resto é novidade. */

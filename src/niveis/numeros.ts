@@ -63,10 +63,12 @@ async function conferir(guild: Guild, pessoa: string): Promise<Resultado> {
 	if (!n && !antes) return { cliente: null, cargo: null };
 
 	const jaLido = !!antes?.lido && !!antes.vinculado;
+	// Do outro jeito de contar o total pode ser outro sem a pessoa ter comprado nada
+	const mesmaConta = jaLido && antes.origem === n?.origem;
 	const nivel = n ? nivelDe(niveis, n.total) : null;
 	const de = antes?.lido ? nivelPorId(guild.id, antes.nivel) : null;
 	// O que ele já valia antes desta compra: mexer nos valores do painel, ou ler um cliente antigo pela primeira vez, não anuncia nada
-	const jaValia = n && (jaLido ? antes.total : n.total - somaAvisada(guild.id, pessoa));
+	const jaValia = n && (mesmaConta ? antes.total : n.total - somaAvisada(guild.id, pessoa));
 	const doQueValia = jaValia === null ? null : nivelDe(niveis, jaValia);
 	const novidade = !!nivel && nivel.minimo > Math.max(doQueValia?.minimo ?? -1, de?.minimo ?? -1);
 	const eraDe = jaLido ? de : novidade ? doQueValia : de;
@@ -98,7 +100,7 @@ async function conferir(guild: Guild, pessoa: string): Promise<Resultado> {
 				['Cargo anterior', `${comoCargo(eraDe)}${tirados ? ' (removido)' : ''}`],
 				['Novo cargo', comoCargo(nivel)],
 				['Total gasto', reais(agora.total, agora.moeda)],
-				['Motivo', !n ? 'o Discord foi desligado da conta do site' : motivo === 'desceu' ? 'o total do site diminuiu (estorno ou cancelamento), ou os valores dos níveis mudaram' : null],
+				['Motivo', !n ? 'o Discord foi desligado da conta do site' : motivo === 'desceu' ? 'o total do site diminuiu (estorno, cancelamento ou correção da equipe), ou os valores dos níveis mudaram' : null],
 				['Status', situacaoDoCargo(r, nivel)],
 			],
 		});

@@ -239,6 +239,43 @@ conferir('níveis de clientes', async () => {
 	await rodar();
 	igual([tem(joao), dms(joao).length], [['bronze'], 1], 'e quem decide continua sendo o site');
 
+	// ---------- O site avisa que o nível mudou (CLIENTE_CARGO_ALTERADO) ----------
+	const niveis = (u: any, motivo: string, mais: any = {}) =>
+		site.avisosDeCliente.push({ id: `cli_${++n}_0`, versao: 1, tipo: 'CLIENTE_CARGO_ALTERADO', categoria: 'cliente', criado_em: iso(), discord_id: u.id, cargo: { anterior: null, novo: 'x', sentido: 'subiu', motivo }, forcar: { elegibilidade: undefined, ...mais } });
+	const mel = pessoa('mel');
+	comprar(mel, 260, { semAviso: true });
+	niveis(mel, 'corrigido_pela_equipe');
+	await rodar();
+	igual([tem(mel), dms(mel).length, site.avisosDeCliente.length], [['platina'], 0, 0], 'o aviso de nível chega sem a elegibilidade: confiro com o site, confirmo e não travo a fila');
+	comprar(mel, 300, { semAviso: true });
+	niveis(mel, 'compras_vinculadas', { cliente: undefined });
+	await rodar();
+	igual([tem(mel), dms(mel).length], [['ouro'], 1], 'e quem sobe por ele recebe a DM');
+	niveis(mel, 'compra_aprovada', { cargo: { anterior: null, novo: 'diamante', sentido: 'subiu', motivo: 'compra_aprovada' } });
+	await rodar();
+	igual([tem(mel), dms(mel).length], [['ouro'], 1], 'o nível que o aviso diz não vale: vale o total do perfil');
+	D.mudarConfig(G.id, (c: any) => void (c.ativo = false));
+	const nina = pessoa('nina');
+	comprar(nina, 900, { semAviso: true });
+	niveis(nina, 'primeira_carga');
+	mod('vendas/dados').mudarVendas(G.id, (d: any) => void (d.cargoId = vip.id));
+	await rodar();
+	igual([site.avisosDeCliente.length, ver(nina) ?? null, de(nina).roles.cache.has(vip.id)], [0, null, false], 'com os níveis desligados, o aviso não trava o cargo de Cliente');
+	mod('vendas/dados').mudarVendas(G.id, (d: any) => void (d.cargoId = null));
+	D.mudarConfig(G.id, (c: any) => void (c.ativo = true));
+	// O site conta todos de uma vez, e uma compra chega no meio
+	const muitos = Array.from({ length: 14 }, (_, k) => pessoa(`carga${k}`));
+	for (const u of muitos) comprar(u, 120, { semAviso: true }), niveis(u, 'primeira_carga');
+	const olga = pessoa('olga');
+	comprar(olga, 130);
+	andar(MINUTO);
+	await rodada.rodadaDoCargo(client);
+	await M.rodadaDosNiveis(client);
+	igual([tem(olga), muitos.filter((u) => tem(u).length).length], [['bronze'], 5], 'quem comprou agora passa na frente da primeira contagem');
+	for (let k = 0; k < 3; k++) await rodar();
+	igual([muitos.every((u) => tem(u)[0] === 'bronze'), muitos.some((u) => dms(u).length), dms(olga).length], [true, false, 1], 'e todos recebem o cargo, sem DM');
+	await registrado();
+
 	// ---------- O site fora, e respostas que não servem ----------
 	await registrado();
 	comprar(joao, 200);
@@ -258,6 +295,10 @@ conferir('níveis de clientes', async () => {
 		ok(typeof erro === 'string', `números ${nome}: não uso`, erro);
 	}
 	site.forcarCliente = null;
+	site.contando = true;
+	ok(/ainda está lendo as compras antigas/.test(await S.consultarNumeros(G, joao.id).catch((e: any) => e.message)), 'o site ainda está contando: espero, em vez de achar que a rota não existe');
+	site.contando = false;
+	igual((await S.consultarNumeros(G, joao.id)).origem, 'site', 'e pergunto a ele de novo assim que der');
 	for (const como of ['sem', 'errada', 'velha', 'outra'] as const) {
 		site.assinarResposta = como;
 		ok(typeof (await S.consultarNumeros(G, joao.id).catch((e: any) => e.message)) === 'string', `resposta com assinatura "${como}": não uso`);
@@ -354,6 +395,22 @@ conferir('níveis de clientes', async () => {
 	mod('clientes/api').esquecerClientes();
 	r = await comando('perfil', lorena);
 	ok(!!imagem(r) && ver(lorena).origem === 'pedidos', 'e o /perfil sai do mesmo jeito', r.texto.slice(0, 400));
+
+	// Voltou a rota do site, com um total maior que o da soma: a pessoa não comprou nada, e não recebe parabéns
+	{
+		const antes = dms(lorena).length;
+		api.pedidos.set(lorena.id, [ped('a', 120)]);
+		mod('clientes/api').esquecerClientes();
+		await mod('niveis/numeros').conferirCliente(G, lorena.id);
+		site.comPerfil = true;
+		S.esquecerQueNaoTinhaRota();
+		comprar(lorena, 3000, { semAviso: true, em: Date.now() - 90 * DIA });
+		await mod('niveis/numeros').conferirCliente(G, lorena.id);
+		await rodar();
+		igual([ver(lorena).origem, tem(lorena), dms(lorena).length - antes], ['site', ['diamante'], 0], 'trocar de onde vem o total acerta o cargo sem DM');
+		site.comPerfil = false;
+		S.esquecerQueNaoTinhaRota();
+	}
 
 	// ---------- As posições contadas aqui ----------
 	const semSite = { ...ver(lorena), origem: 'pedidos', rank: null, rankMes: null };

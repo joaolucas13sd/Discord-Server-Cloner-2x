@@ -55,6 +55,8 @@ export const site = {
 	avisosDeCliente: [] as Reg[],
 	/** O site já tem a rota clientes/perfil (docs/niveis-de-cliente-site.md) */
 	comPerfil: false,
+	/** O site ainda está contando as compras antigas: clientes/perfil responde 404 `carga` */
+	contando: false,
 	/** Troca campos da resposta de clientes/perfil */
 	forcarCliente: null as Reg | null,
 	/** clientes/elegiveis: quantos por página, e em que página quebra */
@@ -403,6 +405,7 @@ export const rotas: Record<string, (d: any) => any> = {
 	},
 	'clientes/perfil'({ discord_id }) {
 		if (!site.comPerfil) throw falha(404, 'rota', 'Não encontrado.');
+		if (site.contando) throw falha(404, 'carga', 'O site ainda está lendo as compras antigas.');
 		return { perfil: perfilDeCliente(discord_id) };
 	},
 	'clientes/saude': () => ({ elegiveis: [...site.clientes.keys()].filter((id) => elegibilidade(id).elegivel).length, avisos_pendentes: site.avisosDeCliente.length, falhas: 0 }),

@@ -269,7 +269,7 @@ Cancelar um pedido no Discord não devolve o dinheiro: o reembolso continua send
 ### Central de entregas
 **/entregas** (ou **Configurações → Central de entregas**) junta as entregas de Robux, Gamepass, Roleta Robux, Raspadinha Pix, Discord Nitro e Decorações de Perfil: um registro só, uma publicação no tópico de cada produto e o histórico de tudo. Vem desligada; **Configurar sozinho** usa o canal `pedidos-entregues`, cria os tópicos, acha o cargo Entregador e liga.
 
-- **Cada produto com a imagem dele:** a skin no Robux, na Gamepass e na Roleta; o registro do Pix na Raspadinha, com os dados pessoais censurados; o banner com o avatar no Nitro; e a captura de tela nas decorações.
+- **Cada produto com a imagem dele:** a skin no Robux, na Gamepass e na Roleta; no Robux e na Roleta, também um cartão da loja com quantos Robux foram enviados e para qual conta; o registro do Pix na Raspadinha, com os dados pessoais censurados; o banner com o avatar no Nitro; e a captura de tela nas decorações.
 - **Publicação primeiro:** se a mensagem não sai, o pedido do site não é marcado como entregue.
 - **Sem repetir:** um pedido tem uma entrega só, mesmo com dois cliques, um aviso repetido ou um reinício no meio.
 - **Pedidos manuais** (Nitro e Decorações): o cliente também recebe uma DM. Com a DM fechada, a entrega continua valendo, e a equipe fica sabendo pelos registros.
@@ -340,7 +340,7 @@ Os números e as posições são sempre os do site. O que ele precisa mandar est
 - **Conferir todos** acerta cargos errados de todo mundo, cerca de 24 clientes por minuto.
 - **Registros:** novo nível, alteração, cargo dado ou tirado, falhas com o motivo, DMs que não chegaram e reprocessamentos.
 
-Os números vêm da rota descrita em [`docs/niveis-de-cliente-site.md`](docs/niveis-de-cliente-site.md). Enquanto o site não tiver essa rota, o bot soma as compras aprovadas pela API de clientes, e a posição no ranking é contada entre os clientes com o Discord vinculado.
+Os números vêm da rota descrita em [`docs/niveis-de-cliente-site.md`](docs/niveis-de-cliente-site.md). O aviso `CLIENTE_CARGO_ALTERADO`, que o site manda quando o nível de alguém muda, só pede a conferência: quem decide é o total do perfil. Se a rota não existir, o bot soma as compras aprovadas pela API de clientes, e a posição no ranking é contada entre os clientes com o Discord vinculado.
 
 ### Olho de Deus
 **Configurações → Olho de Deus** vigia o bot o dia inteiro, recebe os avisos do site e mostra tudo em canais privados. Vem desligado; ao ligar, o bot cria os canais que faltam e já faz a primeira auditoria.

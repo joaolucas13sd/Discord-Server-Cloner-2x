@@ -100,6 +100,8 @@ export async function consultarNumeros(guild: Guild, pessoa: string): Promise<Nu
 		try {
 			return await doServico(pessoa);
 		} catch (e) {
+			// A rota existe, mas o site ainda não contou as compras antigas: somar por outro caminho daria dois totais
+			if (e instanceof ErroDosPedidos && e.codigo === 'carga') throw new ErroDosPedidos('o site ainda está lendo as compras antigas. Tento de novo sozinho', 'carga', e.status);
 			if (!(e instanceof ErroDosPedidos && (e.status === 404 || e.status === 405))) throw e;
 			if (!estado.semRotaAte) console.log('💎 Níveis de clientes: o site ainda não tem a rota dos números. Somo as compras aprovadas de cada cliente.');
 			estado.semRotaAte = Date.now() + SEM_ROTA;

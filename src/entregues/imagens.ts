@@ -6,12 +6,12 @@ import { baixarAvatar } from '../util/avatar';
 import { naFilaDeImagens } from '../util/fila-de-imagens';
 import { Fonte } from '../util/fonte';
 import { lerPngReduzido } from '../util/png';
-import { Tela, elipse, encaixarTexto, type Cor, type Pixels } from '../util/tela';
+import { Tela, elipse, encaixarTexto, retanguloRedondo, type Cor, type Pixels } from '../util/tela';
 import { FUSO_BRASILIA, partesNoFuso } from '../util/tempo';
 import { explicarErro } from '../util/validacao';
 import type { ContaDoRoblox } from './registro';
 
-/** As imagens das entregas: a skin do Roblox, o registro do Pix da Raspadinha e o banner do Nitro com o cliente. */
+/** As imagens das entregas: a skin do Roblox, o registro do Pix da Raspadinha, o dos Robux enviados e o banner do Nitro com o cliente. */
 
 export interface Imagem {
 	nome: string;
@@ -88,6 +88,18 @@ export function secoesDoPix(d: DadosDoPix): Secao[] {
 	];
 }
 
+/** Um ✓ com as pontas e o canto redondos. `g`: metade da grossura. */
+function visto(t: Tela, pontos: readonly (readonly [number, number])[], g: number, cor: Cor) {
+	for (let k = 0; k + 1 < pontos.length; k++) {
+		const [[x0, y0], [x1, y1]] = [pontos[k], pontos[k + 1]];
+		const n = Math.hypot(x1 - x0, y1 - y0);
+		const [nx, ny] = [(-(y1 - y0) / n) * g, ((x1 - x0) / n) * g];
+		t.preencher([[x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny]], cor);
+	}
+	for (const [x, y] of pontos) t.preencher([elipse(x, y, g)], cor);
+}
+const logoDaLoja = () => lerPngReduzido(fs.readFileSync(daPasta('entregas', 'logo.png')), 720, 240);
+
 async function desenharPix(d: DadosDoPix): Promise<Buffer> {
 	const [normal, meia] = [fonte(400), fonte(600)];
 	const [W, M] = [900, 56];
@@ -97,7 +109,7 @@ async function desenharPix(d: DadosDoPix): Promise<Buffer> {
 	const H = 640 + alturaDas + ENTRE * 2 * (secoes.length - 1) + 130;
 	const t = new Tela(W, H, BRANCO);
 
-	const logo = await lerPngReduzido(fs.readFileSync(daPasta('entregas', 'logo.png')), 720, 240);
+	const logo = await logoDaLoja();
 	if (logo) {
 		const largura = 380;
 		const altura = (largura * logo.height) / logo.width;
@@ -106,15 +118,7 @@ async function desenharPix(d: DadosDoPix): Promise<Buffer> {
 	// O círculo verde e o ✓, com as pontas e o canto redondos
 	const [cx, cy, r] = [W / 2, 290, 74];
 	t.preencher([elipse(cx, cy, r)], VERDE);
-	const pontos = [[cx - 30, cy + 4], [cx - 9, cy + 25], [cx + 31, cy - 20]] as const;
-	const g = 3.4;
-	for (let k = 0; k < 2; k++) {
-		const [[x0, y0], [x1, y1]] = [pontos[k], pontos[k + 1]];
-		const n = Math.hypot(x1 - x0, y1 - y0);
-		const [nx, ny] = [(-(y1 - y0) / n) * g, ((x1 - x0) / n) * g];
-		t.preencher([[x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny]], BRANCO);
-	}
-	for (const [x, y] of pontos) t.preencher([elipse(x, y, g)], BRANCO);
+	visto(t, [[cx - 30, cy + 4], [cx - 9, cy + 25], [cx + 31, cy - 20]], 3.4, BRANCO);
 	t.texto(meia, 'PIX ENVIADO', W / 2, 440, 56, PRETO, { alinhar: 'centro' });
 	const valor = encaixarTexto(meia, d.valor, W - M * 2, 56, 30);
 	t.texto(meia, valor.texto, W / 2, 508, valor.tamanho, PRETO, { alinhar: 'centro' });
@@ -142,6 +146,44 @@ async function desenharPix(d: DadosDoPix): Promise<Buffer> {
 export async function registroDoPix(d: DadosDoPix): Promise<Imagem | null> {
 	const bytes = await naFilaDeImagens(`pix:${JSON.stringify(d)}`, () => desenharPix(d), falhou('o registro do Pix'));
 	return bytes && { nome: 'registro-do-pix.jpg', bytes, certa: true };
+}
+
+// ---------- Os Robux enviados ----------
+
+export interface DadosDoEnvio {
+	/** Como aparece: "1.000 Robux". */
+	robux: string;
+	/** "@usuario" no Roblox. */
+	conta: string | null;
+}
+const AZUL: Cor = [51, 95, 255];
+
+/** O cartão é da loja, com a logo e o nome dela: não imita uma tela do Roblox. */
+async function desenharEnvio(d: DadosDoEnvio): Promise<Buffer> {
+	const [normal, meia] = [fonte(400), fonte(600)];
+	const [W, H, M] = [1000, 620, 44];
+	const t = new Tela(W, H, BRANCO);
+	t.texto(meia, 'Robux enviados', M, 82, 38, PRETO);
+	const logo = await logoDaLoja();
+	if (logo) t.imagem(logo, W - M - 200, 30, 200, (200 * logo.height) / logo.width);
+
+	const [cx, cy, r] = [W / 2, 218, 54];
+	t.preencher([elipse(cx, cy, r)], PRETO);
+	t.preencher([elipse(cx, cy, r - 6)], BRANCO);
+	visto(t, [[cx - 20, cy + 2], [cx - 6, cy + 16], [cx + 21, cy - 14]], 3.6, PRETO);
+	const valor = encaixarTexto(meia, `${d.robux} enviados`, W - M * 2, 52, 30);
+	t.texto(meia, valor.texto, cx, 354, valor.tamanho, PRETO, { alinhar: 'centro' });
+	const para = d.conta && encaixarTexto(normal, `para ${desenhavel(normal, d.conta)}`, W - M * 2, 32, 20);
+	if (para) t.texto(normal, para.texto, cx, 406, para.tamanho, CINZA, { alinhar: 'centro' });
+
+	t.preencher([retanguloRedondo(M, 450, W - M * 2, 88, 20)], AZUL);
+	t.texto(meia, 'Entregue', cx, 506, 36, BRANCO, { alinhar: 'centro' });
+	t.texto(normal, 'Registro de entrega — Rei dos Nitros', cx, H - 32, 23, CINZA, { alinhar: 'centro' });
+	return t.png();
+}
+export async function registroDosRobux(d: DadosDoEnvio): Promise<Imagem | null> {
+	const bytes = await naFilaDeImagens(`robux:${JSON.stringify(d)}`, () => desenharEnvio(d), falhou('os Robux enviados'));
+	return bytes && { nome: 'robux-enviados.png', bytes, certa: true };
 }
 
 // ---------- O banner do Nitro ----------

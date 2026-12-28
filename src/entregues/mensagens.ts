@@ -44,6 +44,9 @@ const daEntrega = (e: ParaMostrar, i: Icone): Linhas => [
 ];
 const dePresente = (e: ParaMostrar): Linhas => (e.presenteador ? [['Presente de', `<@${e.presenteador}>`]] : []);
 
+/** Quantos Robux foram enviados: é o que vai escrito na imagem. null = não é uma entrega de Robux, ou a quantidade não veio. */
+export const robuxEnviados = (e: Pick<Entrega, 'categoria' | 'quantidade' | 'dados'>) => ((e.categoria === 'robux' || e.categoria === 'roleta') && !e.dados.gamepass && e.quantidade ? emRobux(e.quantidade) : null);
+
 /** Robux, Roleta e Gamepass: o mesmo modelo. Só mudam o título e a origem. */
 function doRoblox(e: ParaMostrar, i: Icone): Partes {
 	const { roblox, gamepass, participacao, via, metodo, compradoEm } = e.dados;
@@ -107,6 +110,8 @@ const LEGENDA = { skin: 'Skin do cliente no Roblox', comprovante: 'Registro da e
 export interface ImagemDaEntrega {
 	url: string;
 	certa: boolean;
+	/** O endereço da imagem dos Robux enviados. */
+	envio?: string | null;
 }
 
 function montar(e: ParaMostrar, imagem: ImagemDaEntrega | null, simples: boolean): MessageCreateOptions {
@@ -117,7 +122,7 @@ function montar(e: ParaMostrar, imagem: ImagemDaEntrega | null, simples: boolean
 	const foto = imagem && !simples ? { url: imagem.url, legenda: lado && !imagem.certa ? 'Rei dos Nitros' : LEGENDA[produto.imagem] } : null;
 	const cartao = montarCartao({
 		...partes,
-		...(lado ? { imagem: foto } : { grande: foto }),
+		...(lado ? { imagem: foto, grande: imagem?.envio && !simples ? { url: imagem.envio, legenda: `${robuxEnviados(e)} enviados` } : null } : { grande: foto }),
 		botoes: [
 			...(perfil ? [[botaoLink('Ver Perfil', perfil, simples ? undefined : icone('usuario'))]] : []),
 			[botaoLink(produto.comprar.rotulo, linkDe(e.guild, e.categoria), simples ? undefined : icone('carrinho'))],

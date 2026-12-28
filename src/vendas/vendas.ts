@@ -414,7 +414,7 @@ async function darCargoVip(guild: Guild, membro: GuildMember, vip: ConfigVendas[
  */
 export async function depoisDaCompra(guild: Guild, c: Compra): Promise<boolean> {
 	const cfg = lerVendas(guild.id);
-	if (c.cliente.discordId) contarNovidade(guild, { pessoa: c.cliente.discordId, compra: { id: c.id, valor: c.total, aprovada: c.pagoEm } });
+	if (c.cliente.discordId) contarNovidade(guild, { pessoa: c.cliente.discordId, compra: { id: c.id, valor: c.total, aprovada: c.pagoEm }, pressa: true });
 	if (!posCompraLigado(cfg) || !c.cliente.discordId) return true;
 	try {
 		// Também vale para quem não está no servidor: a pendência fica guardada
