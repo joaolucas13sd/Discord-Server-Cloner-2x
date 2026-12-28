@@ -2,10 +2,10 @@ import { criarLeitorDeAvisos } from '../pedidos/avisos-do-site';
 import { servidorDosPedidos } from '../pedidos/dados';
 import { numeroValido, txt } from '../pedidos/evento';
 import { dataDe, idDoSite, objeto, objetos, pessoaDe, type Objeto } from '../pedidos/site';
-import { problema, transacao } from './banco';
+import { transacao } from './banco';
 import { MAX_ROBUX, centavosDe, imagemDe, userIdDe, viaDe } from './campos';
 import { anotarEvento, guardarDoSite, type CompraLida, type ContaLida } from './compras';
-import { DIA, avisoInicial, lerConfig } from './dados';
+import { DIA, avisoInicial } from './dados';
 
 /**
  * O aviso robux.purchase.approved do site, com todas as contas do Roblox da compra, pela conexão assinada dos Pedidos do site.
@@ -63,8 +63,6 @@ const leitor = criarLeitorDeAvisos<Recebida>({
 	nome: '💎 Compras de Robux',
 	respostaAssinada: true,
 	ritmo: { avisos: 10_000 },
-	// Antes de ligar, ou sem o banco, os avisos esperam no site
-	pronta: (guildId) => lerConfig(guildId).desde !== null && !problema(),
 	ler(e) {
 		const lido = lerAviso(e);
 		// A recusa também fica anotada, para a equipe achar o pedido

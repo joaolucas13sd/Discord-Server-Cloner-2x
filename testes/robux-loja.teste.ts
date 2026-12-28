@@ -1,7 +1,7 @@
 /* Compras de Robux pelos Pedidos do site, que já mandam uma conta por pedido: a mensagem sai sem o aviso completo, os dois avisos nunca viram duas mensagens, e só um aviso de entrega muda a entrega. */
 import { DIA, HORA, MINUTO, andar, iso, loja as ereemby, site } from './apoio/site';
 import { client, comoJson, conferir, foraDoAr, igual, novoId, ok } from './apoio/discord';
-import { aviso, conta, daLoja, daLojaNovo, fila, lida, lojaDeRobux, mod, roblox } from './apoio/robux';
+import { abrirATodos, aviso, conta, daLoja, daLojaNovo, fila, lida, lojaDeRobux, mod, roblox } from './apoio/robux';
 
 const K = mod('robux/compras'), Q = mod('robux/consultas'), B = mod('robux/banco'), D = mod('robux/dados'), P = mod('pedidos/dados');
 const { rodadaDosPedidos } = mod('pedidos/leitura');
@@ -86,6 +86,15 @@ conferir('compras de Robux pelos Pedidos do site', async () => {
 		igual([[ms.length, Q.contar(g.id).compras], daLoja.eventos.length], [antes, 0], 'gamepass, o teste do outro painel e uma compra de antes de ligar ficam de fora');
 	}
 
+	{
+		// Um pedido que eu não conheço e que não está pago não abre uma compra
+		const antes = [ms.length, Q.contar(g.id).compras];
+		await chega('ROBUX_DELIVERY_UPDATED', { roblox: naLoja(), pedido: { status: 'cancelado', pagamento: 'cancelado' } });
+		await chega('ROBUX_PAYMENT_APPROVED', { roblox: naLoja(), pedido: { pagamento: 'nao_localizado' } });
+		await chega('ROBUX_PAYMENT_APPROVED', { roblox: naLoja(), pedido: { pagamento: 'pendente' } });
+		igual([ms.length, Q.contar(g.id).compras], antes, 'sem o pagamento aprovado, nenhum aviso abre uma compra');
+	}
+
 	// ---------- Dois pedidos da mesma compra ----------
 	{
 		const [a, b] = [naLoja(), naLoja()];
@@ -128,6 +137,19 @@ conferir('compras de Robux pelos Pedidos do site', async () => {
 		const dela = doPedido(e.pedido.numero);
 		igual(dela.map((m) => /Conta (\d\/\d)/.exec(m.texto)?.[1]), ['1/2', '2/2'], 'o aviso completo chega: a mensagem é acertada, e a outra conta ganha a dela');
 		ok(dela.every((m) => m.arquivo), 'as duas com a skin');
+	}
+	{
+		// A mensagem já está pronta, com a skin, quando o aviso completo chega: sem o número do pedido, e com as contas em outra ordem
+		const [a, b] = [conta(), conta()];
+		const e = await chega('ROBUX_PAYMENT_APPROVED', { roblox: { usuario: 'nome_antigo', id: null }, pedido: { id_loja: 'ord_juntos5' } });
+		const numero = e.pedido.numero;
+		await rodar(10 * MINUTO);
+		const primeira = ms.at(-1);
+		fila().push(aviso([a, { ...b, numero }], { pedido: { id: 'ord_juntos5', numero: null } }));
+		await rodar();
+		igual(contasDe('ord_juntos5').map((c) => [c.usuario, c.numero, c.mensagem === primeira.id]), [[a.usuario, null, false], [b.usuario, numero, true]], 'a conta que já tinha mensagem é achada pelo número, mesmo com outro nome e em outra posição');
+		igual(compra('ord_juntos5').numero, numero, 'e a compra não perde o número que tinha');
+		ok(/Conta 2\/2/.test(lida(primeira).texto) && lida(primeira).texto.includes(`@${b.usuario}`) && doPedido('ord_juntos5').length + doPedido(numero).length >= 2, 'a mensagem pronta é acertada na hora', lida(primeira).texto);
 	}
 	{
 		// O aviso completo primeiro; os pedidos depois, um por conta
@@ -176,6 +198,16 @@ conferir('compras de Robux pelos Pedidos do site', async () => {
 		igual([compra('ord_antiga'), compra('ord_naopaga')], [null, null], 'as de antes de ligar e as não pagas continuam de fora');
 	}
 	{
+		// O banco voltou de uma cópia antiga e o bot já reiniciou: a compra some daqui, mas a mensagem dela está no canal
+		const e = await chega('ROBUX_PAYMENT_APPROVED', { roblox: naLoja(), pedido: { id_loja: 'ord_sumida' } });
+		await rodar(10 * MINUTO);
+		B.rodar('DELETE FROM compras WHERE id = ?', 'ord_sumida');
+		daLoja.pedidos.push(e);
+		await rodar(HORA + MINUTO);
+		await rodar(10 * MINUTO);
+		igual([contasDe('ord_sumida').map((c) => c.aviso), doPedido(e.pedido.numero).length], [['enviado'], 1], 'a lista do site traz a compra de volta, e eu acho a mensagem em vez de repetir');
+	}
+	{
 		// O site fora do ar na hora de conferir
 		site.quebradas.add('pedidos');
 		const antes = ms.length;
@@ -192,6 +224,87 @@ conferir('compras de Robux pelos Pedidos do site', async () => {
 		const antes = outro.compras.mensagens.length;
 		await chega('ROBUX_PAYMENT_APPROVED', { roblox: naLoja() });
 		igual([outro.compras.mensagens.length - antes, Q.contar(outro.g.id).compras], [0, 0], 'o servidor que não recebe os pedidos do site não vê nenhuma compra');
+	}
+
+	// ---------- Os dados mudam enquanto eu preparo a mensagem ----------
+	{
+		const c = conta();
+		const e = await chega('ROBUX_PAYMENT_APPROVED', { roblox: { usuario: c.usuario, id: String(c.user_id) }, pedido: { id_loja: 'ord_nomeio' } });
+		const completo = mod('robux/site').lerAviso(aviso([{ ...c, robux: 2500 }], { pedido: { id: 'ord_nomeio', numero: e.pedido.numero } }));
+		roblox.aoPedir = () => {
+			roblox.aoPedir = null;
+			K.guardarDoSite(g.id, completo, 'esperando');
+		};
+		await rodar(10 * MINUTO);
+		igual(doPedido(e.pedido.numero).length, 0, 'o aviso completo chega enquanto eu procuro a skin: não mando com os dados velhos');
+		await rodar();
+		igual(doPedido(e.pedido.numero).map((m) => /`([\d.]+ Robux)`/.exec(m.texto)?.[1]), ['2.500 Robux'], 'e na volta seguinte sai com os novos');
+		// E enquanto o Discord recebe a mensagem
+		const f = conta();
+		const g2 = await chega('ROBUX_PAYMENT_APPROVED', { roblox: { usuario: f.usuario, id: String(f.user_id) }, pedido: { id_loja: 'ord_noenvio' } });
+		const mandar = compras.send;
+		compras.send = async (p: any) => {
+			compras.send = mandar;
+			K.guardarDoSite(g.id, mod('robux/site').lerAviso(aviso([{ ...f, robux: 3500 }], { pedido: { id: 'ord_noenvio', numero: g2.pedido.numero } })), 'esperando');
+			return mandar(p);
+		};
+		await rodar(10 * MINUTO);
+		await rodar();
+		igual(doPedido(g2.pedido.numero).map((m) => /`([\d.]+ Robux)`/.exec(m.texto)?.[1]), ['3.500 Robux'], 'os dados mudam no meio do envio: a mensagem é acertada em seguida, sem sair outra');
+	}
+
+	// ---------- O reembolso num canal que todo mundo vê ----------
+	{
+		const daVista = compras.permissionsFor;
+		abrirATodos(compras);
+		const c = naLoja();
+		const e = await chega('ROBUX_PAYMENT_APPROVED', { roblox: c, pedido: { id_loja: 'ord_aberta' } });
+		await rodar(10 * MINUTO);
+		const m = ms.find((x) => comoJson(x.p).includes(c.usuario));
+		await depois(e, 'ROBUX_DELIVERY_UPDATED', { status: 'reembolsado', pagamento: 'reembolsado' });
+		await rodar(HORA);
+		compras.permissionsFor = daVista;
+		igual([compra('ord_aberta').pagamento, /reembolsada/.test(comoJson(m.p))], ['reembolsado', false], 'canal aberto a todos: o reembolso é guardado, e a mensagem não conta');
+	}
+
+	// ---------- O reembolso chega com as mensagens desligadas ----------
+	{
+		const ligar = (sim: boolean) => mod('robux/dados').mudarConfig(g.id, (x: any) => void (x.ativo = sim));
+		const e = await chega('ROBUX_PAYMENT_APPROVED', { roblox: naLoja(), pedido: { id_loja: 'ord_desligado' } });
+		await rodar(10 * MINUTO);
+		const m = ms.find((x) => comoJson(x.p).includes(e.pedido.numero));
+		ligar(false);
+		await depois(e, 'ROBUX_DELIVERY_UPDATED', { status: 'reembolsado', pagamento: 'reembolsado' });
+		await rodar(HORA);
+		igual([compra('ord_desligado').pagamento, /reembolsada/.test(lida(m).texto)], ['reembolsado', false], 'desligado: o reembolso é guardado, sem mexer no canal');
+		ligar(true);
+		await rodar(HORA);
+		ok(/reembolsada depois/.test(lida(m).texto), 'ligado de novo, a mensagem que já tinha saído avisa');
+	}
+
+	// ---------- O reembolso chega com o Roblox fora do ar ----------
+	{
+		const semRoblox = (fora: boolean) => Object.assign(roblox, { fora, cdnFora: fora });
+		const mandada = async (id: string) => {
+			const e = await chega('ROBUX_PAYMENT_APPROVED', { roblox: naLoja(), pedido: { id_loja: id } });
+			await rodar(10 * MINUTO);
+			semRoblox(true);
+			await depois(e, 'ROBUX_DELIVERY_UPDATED', { status: 'reembolsado', pagamento: 'reembolsado' });
+			return ms.find((m) => comoJson(m.p).includes(e.pedido.numero));
+		};
+		let m = await mandada('ord_semroblox1');
+		await rodar(3 * MINUTO);
+		ok(lida(m).arquivo && !/reembolsada/.test(lida(m).texto), 'sem conseguir a skin de novo, a mensagem não perde a que tem');
+		semRoblox(false);
+		await rodar(HORA);
+		ok(lida(m).arquivo && /reembolsada depois/.test(lida(m).texto), 'o Roblox volta: o aviso entra, e a skin fica');
+		m = await mandada('ord_semroblox2');
+		for (const espera of [3, 11, 31]) await rodar(espera * MINUTO);
+		ok(!/reembolsada/.test(lida(m).texto), 'ainda espera');
+		await rodar(61 * MINUTO);
+		ok(/reembolsada depois/.test(lida(m).texto), 'o Roblox não volta: na última tentativa, o aviso do reembolso vale mais que a skin');
+		semRoblox(false);
+		igual(contasDe('ord_semroblox2')[0].refazer, null, 'e a mensagem está pronta');
 	}
 
 	// ---------- O Discord fora do ar no meio de tudo ----------

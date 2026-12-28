@@ -1,6 +1,6 @@
 /* O painel das Compras de Robux: quem abre, cada tela e cada botão, a lista com busca, o teste, e o que acontece sem o banco. */
 import { MessageFlags } from 'discord.js';
-import { ChannelType, DIA, HORA, MINUTO, cl, site } from './apoio/site';
+import { ChannelType, DIA, HORA, MINUTO, cl, quantas, site } from './apoio/site';
 import { botaoDe, camposDoModal, canal, checarModal, checarPainel, comoJson, conferir, efemera, foraDoAr, idsDe, igual, menusDe, novoId, ok, privado, textos } from './apoio/discord';
 import { abrirATodos, aviso, conta, fila, lida, lojaDeRobux, mod, roblox, semPermissao } from './apoio/robux';
 
@@ -67,6 +67,10 @@ conferir('compras de Robux: painel', async () => {
 	privado(criado);
 	x = await toque('rbx:criarcanal');
 	igual(g.channels.cache.filter((c: any) => /compras-de-robux/.test(c.name)).size, 1, 'pedir de novo usa o mesmo, sem criar outro');
+	fila().push(aviso());
+	await s.rodar(HORA);
+	igual([fila().length, Q.contar(g.id).compras, quantas('robux/eventos/pegar')], [1, 0, 0], 'antes de ligar pela primeira vez, mesmo com o canal escolhido, os avisos esperam no site');
+	fila().length = 0;
 
 	// Escolher o canal
 	x = await escolher(null);
@@ -216,6 +220,7 @@ conferir('compras de Robux: painel', async () => {
 	ok(/### Resultado da busca · 21/.test(tela('pelo Discord', x)), 'pelo Discord de quem comprou');
 	x = await buscar('ninguem`@everyone');
 	ok(/não achei nenhuma compra com/i.test(tela('sem achados', x)), 'nenhuma: diz isso, e o texto da pessoa não estraga a tela');
+	for (const busca of ['%%%', '___', 'jogador%1']) ok(/não achei nenhuma compra com/i.test(textos((await buscar(busca)).ultimo)), `procurar por ${busca} não acha tudo: são letras como as outras`);
 
 	// ---------- O que o site mandou ----------
 	fila().push(aviso([conta()], { id: 'rbx_recusado', pedido: { id: 'ord_recusado', pagamento: 'pendente' } }), aviso([conta()], { pedido: { id: 'ord_boa' } }));

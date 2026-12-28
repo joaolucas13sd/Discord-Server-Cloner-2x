@@ -761,6 +761,12 @@ conferir('as ferramentas do Kiro', async () => {
 		await diz(adm, 'compras_de_robux', { filtro: 'esperando a entrega' }, /^1 compra de Robux \(esperando a entrega\)\.$/, 'só as que esperam');
 		await diz(adm, 'compras_de_robux', { filtro: 'entregues' }, /^1 compra de Robux \(entregues\)\.$/, 'só as entregues');
 		await diz(adm, 'compras_de_robux', { filtro: 'reembolsadas ou canceladas' }, /^Nenhuma compra de Robux \(reembolsadas ou canceladas\)\.$/, 'nenhuma devolvida');
+		const devolvida = compraDeRobux('ROBLOX-0104', '699999999999999999', [['jogador_alheio', '9000003', 5000]]);
+		const deTeste = compraDeRobux('ROBLOX-0105', '699999999999999999', [['jogador_alheio', '9000003', 7000]], { teste: true });
+		mod('robux/banco').rodar("UPDATE compras SET pagamento = 'reembolsado' WHERE id = ?", devolvida);
+		await diz(adm, 'compras_de_robux', {}, /^Nos últimos 30 dias: 2 compras de Robux, 1\.480 Robux, R\$\s59,20\. 1 espera a entrega\.$/, 'uma devolvida e uma de teste não entram nos totais');
+		await diz(adm, 'compras_de_robux', { filtro: 'reembolsadas ou canceladas' }, /^1 compra de Robux \(reembolsadas ou canceladas\)\.$/, 'mas a devolvida aparece no filtro dela');
+		mod('robux/banco').rodar('DELETE FROM compras WHERE id IN (?, ?)', devolvida, deTeste);
 
 		// As falhas
 		await diz(adm, 'falhas_das_compras_de_robux', {}, /^Nenhuma falha nas compras de Robux\.$/, 'nada errado');

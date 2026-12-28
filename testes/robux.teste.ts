@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DIA, HORA, MINUTO, andar, iso, quantas, site } from './apoio/site';
 import { DONO, checarPainel, client, comoJson, conferir, erroDoDiscord, esperar, foraDoAr, igual, mensagem, novoId, ok } from './apoio/discord';
-import { abrirATodos, aviso, conta, fila, lida, lojaDeRobux, mod, naCdn, roblox, semPermissao, skinDe } from './apoio/robux';
+import { abrirATodos, aviso, conta, daLoja, daLojaNovo, fila, lida, lojaDeRobux, mod, naCdn, roblox, semPermissao, skinDe } from './apoio/robux';
 
 const C = mod('robux/canal'), K = mod('robux/compras'), Q = mod('robux/consultas'), B = mod('robux/banco'), S = mod('robux/site'), D = mod('robux/dados');
 
@@ -93,6 +93,18 @@ conferir('compras de Robux', async () => {
 		ok(dela[0].texto.includes('pelo cliente `Lorena`') && !dela[0].texto.includes('<@'), 'quem não está no servidor aparece pelo nome, sem menção');
 		checarPainel('Uma de dez contas', ms.at(-1).p);
 	}
+	// O site só sabe o total: o valor de cada conta não é inventado
+	{
+		const c = aviso([conta({ valor_centavos: null }), conta({ valor_centavos: null })], { pedido: { total_centavos: 8300 } });
+		fila().push(c);
+		await rodar();
+		const delas = doPedido(c.pedido.numero);
+		ok(delas.length === 2 && delas.every((m) => /Total do pedido:\*\* `R\$\s83,00`/.test(m.texto) && !/Valor à vista/.test(m.texto)), 'sem o valor de cada conta, aparece só o total do pedido', delas[0]?.texto);
+		const d = aviso([conta({ valor_centavos: null })], { pedido: { total_centavos: 4150 } });
+		fila().push(d);
+		await rodar();
+		ok(/Valor à vista:\*\* `R\$\s41,50`/.test(doPedido(d.pedido.numero)[0].texto), 'numa conta só, o total é o valor dela');
+	}
 	// A mesma conta duas vezes na mesma compra são duas mensagens
 	{
 		const x = conta();
@@ -110,9 +122,9 @@ conferir('compras de Robux', async () => {
 			['pedido_invalido', aviso(undefined, { pedido: { id: 'a b' } })], ['pedido_invalido', aviso(undefined, { pedido: { id: null } })], ['pedido_invalido', aviso(undefined, { pedido: { numero: '<@&1>' } })],
 			['pagamento_invalido', aviso(undefined, { pedido: { pagamento: 'pendente' } })], ['pagamento_invalido', aviso(undefined, { pedido: { pagamento: true } })],
 			['data_invalida', aviso(undefined, { pedido: { aprovado_em: null } })], ['data_invalida', aviso(undefined, { pedido: { aprovado_em: iso(Date.now() + 3 * DIA) } })],
-			['valor_invalido', aviso(undefined, { pedido: { total_centavos: '41,50' } })], ['valor_invalido', aviso(undefined, { pedido: { moeda: 'reais' } })], ['valor_invalido', aviso([conta({ robux: 0 })])], ['valor_invalido', aviso([conta({ robux: '1000' })])], ['valor_invalido', aviso([conta({ valor_centavos: -1 })])],
+			['valor_invalido', aviso(undefined, { pedido: { total_centavos: '41,50' } })], ['valor_invalido', aviso(undefined, { pedido: { moeda: 'reais' } })], ['valor_invalido', aviso([conta({ robux: 0 })])], ['valor_invalido', aviso([conta({ robux: -1000 })])], ['valor_invalido', aviso([conta({ robux: '1000' })])], ['valor_invalido', aviso([conta({ valor_centavos: -1 })])],
 			['discord_invalido', aviso(undefined, { cliente: { nome: 'x', discord_id: '@lorena' } })],
-			['contas_invalidas', aviso([])], ['contas_invalidas', aviso(Array.from({ length: 26 }, () => conta()))], ['contas_invalidas', aviso([conta({ user_id: '12a' })])], ['contas_invalidas', aviso([conta({ user_id: -5 })])], ['contas_invalidas', aviso([conta({ user_id: null, usuario: '' })])], ['contas_invalidas', aviso([conta({ numero: 'x y' })])],
+			['contas_invalidas', aviso([])], ['contas_invalidas', aviso(Array.from({ length: 26 }, () => conta()))], ['contas_invalidas', aviso([conta({ user_id: '12a' })])], ['contas_invalidas', aviso([conta({ user_id: -5 })])], ['contas_invalidas', aviso([conta({ user_id: 0 })])], ['contas_invalidas', aviso([conta({ user_id: '0123' })])], ['contas_invalidas', aviso([conta({ user_id: null, usuario: '' })])], ['contas_invalidas', aviso([conta({ numero: 'x y' })])],
 		];
 		const certo = aviso();
 		fila().push(...ruins.map((r) => r[1]), certo);
@@ -161,9 +173,11 @@ conferir('compras de Robux', async () => {
 		ok(m.arquivo!.equals(await skinDe(naCdn(c.user_id, 'AvatarHeadshot'), 'lado')), 'sem o avatar completo, vai o headshot');
 		igual(contasDe(ms.length ? K.lerCompras('guild = ? ORDER BY recebido DESC, rowid DESC LIMIT 1', g.id)[0].id : '')[0].imagem, 'rosto', 'e fica anotado que é só o rosto');
 		// Um endereço de fora do Roblox não é aberto nem publicado
-		const x = conta({ avatar_url: 'https://roubo.exemplo/skin.png', headshot_url: 'https://tr.rbxcdn.com.roubo.exemplo/x.png' });
-		m = await mandar(aviso([x]));
-		ok(m.arquivo!.equals(await skinDe(naCdn(x.user_id, 'Avatar', 'api'))) && !roblox.pedidas.some((u) => u.includes('roubo')), 'uma imagem de outro endereço: não abre, e usa a da API');
+		for (const avatar_url of ['https://roubo.exemplo/skin.png', 'https://tr.rbxcdn.com.roubo.exemplo/skin.png', 'https://roubo.exemplo/?de=tr.rbxcdn.com', 'http://tr.rbxcdn.com/roubo.png', 'https://a:b@tr.rbxcdn.com/roubo.png', 'https://tr.rbxcdn.com:8443/roubo.png', 'data:image/png;base64,roubo', 'roubo']) {
+			const x = conta({ avatar_url });
+			m = await mandar(aviso([x]));
+			ok(m.arquivo!.equals(await skinDe(naCdn(x.user_id, 'Avatar', 'api'))) && !roblox.pedidas.some((u) => u.includes('roubo')) && !comoJson(ms.at(-1).p).includes('roubo'), `uma imagem de ${avatar_url}: não abre nem publica, e usa a da API`);
+		}
 		// Um rosto no lugar do personagem
 		const r = conta();
 		m = await mandar(aviso([{ ...r, avatar_url: r.headshot_url }]));
@@ -210,6 +224,18 @@ conferir('compras de Robux', async () => {
 		globalThis.fetch = deAntes;
 		igual([m.imagem, m.arquivo], [null, null], 'o arquivo não é uma imagem: não vai para a mensagem');
 	}
+	// A API responde sobre outra pessoa
+	{
+		const x = conta();
+		const deAntes = globalThis.fetch;
+		globalThis.fetch = (async (u: any, i: any) => (String(u).endsWith(`/v1/users/${x.user_id}`) ? new Response(JSON.stringify({ id: 999, name: 'outra_pessoa', displayName: 'Outra' })) : deAntes(u, i))) as any;
+		const c = aviso([x]);
+		fila().push(c);
+		await rodar();
+		globalThis.fetch = deAntes;
+		const [m] = doPedido(c.pedido.numero);
+		ok(m.texto.includes(`@${x.usuario}`) && !m.texto.includes('outra_pessoa') && m.botoes[0][1].includes(String(x.user_id)), 'uma resposta da API sobre outra conta não vale', m.texto);
+	}
 	// Contas que o Roblox não conhece
 	{
 		const semId = conta({ user_id: null, avatar_url: null, headshot_url: null });
@@ -235,9 +261,14 @@ conferir('compras de Robux', async () => {
 		const avisos = (await registrado()).split('As compras não estão indo').length;
 		await rodar(3 * MINUTO);
 		igual((await registrado()).split('As compras não estão indo').length, avisos, 'uma vez só por motivo');
-		compras.falharEnvio = foraDoAr;
+		let tentativas = 0;
+		compras.falharEnvio = () => (tentativas++, foraDoAr());
 		await rodar(HORA);
 		igual(ms.length - antes, 0, 'o Discord fora do ar: continuam esperando');
+		C.mandarJa(g.id);
+		tentativas = 0;
+		for (let k = 0; k < 10; k++) await rodar();
+		igual(tentativas, 2, 'e em dois minutos e meio tento só duas vezes, com uma espera maior a cada uma');
 		compras.falharEnvio = undefined;
 		await rodar(HORA);
 		igual(ms.slice(antes).map((m) => /Conta \d\/2/.exec(lida(m).texto)?.[0] ?? 'uma'), ['Conta 1/2', 'Conta 2/2', 'uma'], 'o canal voltou: saem todas, uma vez cada e na ordem');
@@ -321,16 +352,28 @@ conferir('compras de Robux', async () => {
 		B.abrir();
 		igual(doPedido(d.pedido.numero).length, 1, 'caiu antes de mandar: sai uma vez depois do reinício');
 
-		// O banco se perde e volta de uma cópia de quando a compra ainda esperava
+		// O banco se perde e volta de uma cópia de quando duas compras ainda esperavam: uma eu já tinha tentado mandar, a outra não
 		const e = aviso([conta()]);
+		const n = aviso([conta()]);
 		compras.falharEnvio = foraDoAr;
 		fila().push(e);
 		await rodar();
+		fila().push(n);
+		await rodar();
+		igual([e, n].map((x) => contasDe(x.pedido.id)[0].comecou !== null), [true, false], 'o canal falhou com a primeira, e a segunda espera sem eu tentar');
 		fs.rmSync(path.join(process.env.DATA_DIR!, 'backups-robux'), { recursive: true });
 		B.copiarDoDia();
 		compras.falharEnvio = undefined;
 		await rodar(HORA);
-		igual(doPedido(e.pedido.numero).length, 1, 'a mensagem sai depois da cópia');
+		igual([e, n].map((x) => doPedido(x.pedido.numero).length), [1, 1], 'as mensagens saem depois da cópia');
+		// Estas compras de duas contas nem estão na cópia. O site já deu o aviso de uma por entregue, e quem a traz de volta é a lista
+		// de pedidos; da outra ele não recebeu a confirmação, e manda o aviso de novo
+		const f = aviso([conta(), conta()]);
+		const h = aviso([conta(), conta()]);
+		fila().push(f, h);
+		await rodar();
+		fila().push(h);
+		for (const [k, x] of f.contas.entries()) daLoja.pedidos.push(daLojaNovo('ROBUX_PAYMENT_APPROVED', { roblox: { usuario: x.usuario, id: String(x.user_id) }, pedido: { id_loja: f.pedido.id, numero: `ROBLOX-F00${k}` } }));
 		// Muita conversa depois dela
 		for (let k = 0; k < 230; k++) ms.push(mensagem(compras, { id: DONO, displayName: 'Dono' }, `conversa ${k}`, { em: Date.now() }));
 		C.pararRobux();
@@ -339,11 +382,18 @@ conferir('compras de Robux', async () => {
 		fs.writeFileSync(arquivo, 'isto não é um banco'.repeat(500));
 		C.iniciarRobux(client);
 		await C.rodadaDoRobux(client);
-		andar(HORA);
-		await C.rodadaDoRobux(client);
+		for (const espera of [HORA, 11 * MINUTO]) {
+			andar(espera);
+			await C.rodadaDoRobux(client);
+		}
 		C.pararRobux();
-		ok(B.abrir() && contasDe(e.pedido.id)[0]?.aviso === 'enviado', 'o banco estragado volta da cópia');
-		igual(doPedido(e.pedido.numero).length, 1, 'e a compra que já tinha saído não é repetida, mesmo com muita conversa depois dela');
+		ok(B.abrir() && [e, n].every((x) => contasDe(x.pedido.id)[0]?.aviso === 'enviado'), 'o banco estragado volta da cópia');
+		igual([e, n].map((x) => doPedido(x.pedido.numero).length), [1, 1], 'e as compras que já tinham saído não são repetidas, mesmo com muita conversa depois delas');
+		for (const [x, como] of [[f, 'pela lista de pedidos'], [h, 'pelo aviso repetido']] as const) {
+			const nomes: string[] = x.contas.map((c: any) => c.usuario);
+			igual([contasDe(x.pedido.id).map((c) => [c.usuario, c.aviso]), nomes.map((n) => ms.filter((m) => m.p && lida(m).texto.includes(`\`@${n}\``)).length)], [nomes.map((n) => [n, 'enviado']), [1, 1]], `nem a que a cópia não tinha, quando ela volta ${como}`);
+		}
+		daLoja.pedidos = [];
 		for (let k = ms.length - 1; k >= 0; k--) if (!ms[k].p) ms.splice(k, 1);
 	}
 
@@ -365,6 +415,27 @@ conferir('compras de Robux', async () => {
 		igual(Q.pedirAvisos(g.id, { compra: c.pedido.id, semAviso: true }), 1, 'mas a equipe pode mandar uma');
 		await rodar();
 		igual(doPedido(c.pedido.numero).length, 1, 'e ela sai');
+
+		// Desligam com uma compra esperando
+		const ligar = (sim: boolean) => D.mudarConfig(g.id, (x: any) => void (x.ativo = sim));
+		compras.falharEnvio = foraDoAr;
+		fila().push(aviso());
+		await rodar();
+		compras.falharEnvio = undefined;
+		ligar(false);
+		const [mandadas, pedidas] = [ms.length, roblox.pedidas.length];
+		await rodar(HORA);
+		igual([ms.length - mandadas, roblox.pedidas.length - pedidas], [0, 0], 'desligado com uma compra esperando: ela não sai, e eu nem procuro a skin');
+		ligar(true);
+		roblox.aoPedir = () => {
+			roblox.aoPedir = null;
+			ligar(false);
+		};
+		await rodar(HORA);
+		igual(ms.length - mandadas, 0, 'desligam enquanto eu procuro a skin: também não sai');
+		ligar(true);
+		await rodar(HORA);
+		igual(ms.length - mandadas, 1, 'ligado de novo, ela sai');
 	}
 
 	// ---------- 10. O canal que todo mundo vê ----------
@@ -425,6 +496,25 @@ conferir('compras de Robux', async () => {
 		site.fora = false;
 		await rodar(HORA);
 		ok(/O site voltou a responder/.test(await registrado()), 'e a volta também');
+	}
+	// ---------- 13. A limpeza ----------
+	{
+		const antigos = Q.eventosRecebidos(g.id, 0).total;
+		const [teste, real] = [aviso(undefined, { teste: true }), aviso()];
+		fila().push(teste, real);
+		await rodar();
+		const compras = Q.contar(g.id).compras;
+		const ficou = (c: any) => [!!K.verCompra(g.id, c.pedido.id), contasDe(c.pedido.id).length];
+		andar(6 * DIA);
+		Q.limpar();
+		igual([ficou(teste), ficou(real)], [[true, 1], [true, 1]], 'em 6 dias, nada sai do banco');
+		andar(2 * DIA);
+		Q.limpar();
+		igual([ficou(teste), ficou(real), Q.contar(g.id).compras], [[false, 0], [true, 1], compras], 'depois de 7 dias, só a compra de teste sai, com a conta dela');
+		igual(Q.eventosRecebidos(g.id, 0).total, antigos + 2, 'os avisos do site ficam mais tempo');
+		andar(180 * DIA);
+		Q.limpar();
+		igual([Q.eventosRecebidos(g.id, 0).total, ficou(real), Q.contar(g.id).compras], [0, [true, 1], compras], 'depois de 180 dias saem os avisos, e as compras de verdade continuam todas');
 	}
 	const todas = ms.map((m) => lida(m).marca).filter((m) => m !== 2_000_000_000);
 	igual(new Set(todas).size, todas.length, 'no fim de tudo, nenhuma mensagem repetida no canal');

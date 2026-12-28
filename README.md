@@ -109,6 +109,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Sistema de Feedback | Pedido de avaliação enviado, cliente avaliou, pedido que falhou, lembretes encerrados, problema com o site, ajustes |
 | Notificações de restock | Quantos avisos saíram e falharam em cada reposição (nunca quem pediu), problema com o site, ajustes |
 | Fila de Nitro e Fila de Decorações de Perfil | Pedido novo na fila, mudança de situação, entrega confirmada, cliente notificado, canal arquivado, criado de novo ou apagado (com a conversa), erro num pedido, problema com o site, ajustes (são dois módulos separados; os registros das decorações dizem **Tipo de produto: DECORAÇÃO DE PERFIL**) |
+| Compras de Robux | Compra que não foi para o canal, problema com o site (e o que ele mandou errado), ajustes |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -265,6 +266,22 @@ Cancelar um pedido no Discord não devolve o dinheiro: o reembolso continua send
 - **Quem vê:** os cargos de administrador do bot e, só para ler, os cargos com a função **logs de presentes** na hora em que o canal é criado. Quem vê o link pode resgatar o presente, então o bot não escreve em canal aberto a todos.
 
 O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
+
+### Compras de Robux
+**Configurações → Compras de Robux** publica uma mensagem para cada compra de Robux aprovada no site, com a skin do cliente. Vem desligado; ao ligar, o bot cria o canal `💎・compras-de-robux`, só da equipe, se você não escolheu outro. Vale para as compras aprovadas a partir dali.
+
+- **A mensagem:** o usuário do Roblox, a skin, o cliente, a data, o User ID, quantos Robux, como são entregues, o valor, o jeito de pagar, o pedido e o botão **Ver Perfil**. O que o site não informa aparece como não informado.
+- **Várias contas na mesma compra:** uma mensagem para cada uma, com **Conta 1/3**, a skin e o perfil dela. O pedido é o mesmo em todas.
+- **A skin:** o personagem inteiro ou, se não carregar, só o rosto. Se nenhum carregar, a mensagem sai assim mesmo, e o bot volta depois para colocar. **Skin grande** mostra ela embaixo do título, ocupando a largura da mensagem.
+- **Num canal que todo mundo vê**, a mensagem sai sem o cliente e sem o número do pedido.
+- **Sem repetir:** cada conta de uma compra tem uma mensagem só, mesmo que o site mande de novo ou o bot caia no meio. O que falha é mandado de novo sozinho; depois de 5 erros, espera por **Tentar de novo**.
+- **Pagamento e entrega são separados:** a compra aprovada fica **esperando a entrega** até o site avisar que entregou. Se ela for reembolsada, a mensagem que já saiu avisa.
+- **Ver as compras:** filtros, busca por pedido, conta do Roblox ou Discord, e tudo de cada compra. **Avisos do site** mostra o que chegou, o que foi recusado e o motivo.
+- **No Kiro:** cada cliente consulta só as próprias compras. Os administradores consultam todas, com os valores e as falhas.
+
+O bot já usa os pedidos de Robux que o site manda hoje, com uma conta por pedido. O aviso completo, com todas as contas da compra, está em [`docs/robux-site.md`](docs/robux-site.md).
+
+As mensagens com **Abrir pedido**, dos [Pedidos do site](#pedidos-do-site), continuam sendo o lugar onde a equipe atende. Use canais diferentes, ou desligue o de lá: no mesmo canal, cada compra aparece duas vezes, e o painel avisa.
 
 ### Olho de Deus
 **Configurações → Olho de Deus** vigia o bot o dia inteiro, recebe os avisos do site e mostra tudo em canais privados. Vem desligado; ao ligar, o bot cria os canais que faltam e já faz a primeira auditoria.
@@ -532,7 +549,7 @@ A IA que entende o pedido, escolhe a ferramenta do bot, usa e conta o resultado,
 - **Tudo fica registrado** no canal **logs-kiro**, criado só para a administração, e no histórico.
 - Ela usa a chave, a memória e o que a [IA de atendimento](#ia-de-atendimento) sabe. Desligada em **/painel → Kiro**, a IA dos tickets continua como antes, sem ferramentas.
 
-Os níveis, as 61 ferramentas, a memória, os registros e o que ela não faz estão em [docs/kiro.md](docs/kiro.md).
+Os níveis, as 64 ferramentas, a memória, os registros e o que ela não faz estão em [docs/kiro.md](docs/kiro.md).
 
 ## Auth
 
@@ -1056,6 +1073,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Fila das Decorações de Perfil: o mesmo | **Administrador**, ou os cargos com a função **fila de entregas das Decorações de Perfil** |
 | Entregar os pedidos de uma fila (`/nitro`, `/decoracoes` e os botões do canal) | Os mesmos, e os cargos de entregador escolhidos no painel dela |
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
+| Compras de Robux (painel, lista e mandar uma mensagem de novo) | **Administrador**, ou os cargos com a função **compras de Robux**. No Kiro, só os administradores consultam as compras de todos |
 | Olho de Deus (painel, canais, autorizar uma correção) | **Administrador**, ou os cargos com a função **Olho de Deus** |
 | Painel do Kiro | **Administrador**, ou os cargos com a função **Kiro**. O acesso de proprietário no Kiro, só o dono do servidor dá |
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
@@ -1088,7 +1106,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As compras de Robux ficam em `data/robux.db`, com cópias em `data/backups-robux/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/` e tira de lá o que não existe mais em `src/`

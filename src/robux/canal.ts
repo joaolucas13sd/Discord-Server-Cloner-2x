@@ -100,7 +100,7 @@ const incompleta = (compra: Compra, c: Conta, imagem: Imagem | null) => c.confer
 const ESPERAS = [2, 10, 30, 60].map((m) => m * MINUTO);
 const refazerDepois = (refeitas: number) => ({ refazer: ESPERAS[refeitas] ? Date.now() + ESPERAS[refeitas] : null, refeitas: refeitas + 1 });
 
-/** Volta numa mensagem que saiu incompleta, ou que mudou depois. A imagem que está lá só sai por outra igual ou melhor. */
+/** Volta numa mensagem que saiu incompleta, ou que mudou depois. A imagem que está lá sai por outra igual ou melhor. */
 async function completarMensagem(guild: Guild, antes: Conta): Promise<void> {
 	const canal = canalDeTexto(guild, antes.canal);
 	if (!canal || !antes.mensagem) return void gravarConta(antes, { refazer: null });
@@ -110,7 +110,8 @@ async function completarMensagem(guild: Guild, antes: Conta): Promise<void> {
 	const tipo = skin?.tipo ?? null;
 	const muda = conta.mudou || p.achei;
 	const piorou = nivel(tipo) < nivel(conta.imagem);
-	const editar = !piorou && (muda || nivel(tipo) > nivel(conta.imagem));
+	// Na última tentativa, um dado novo (um reembolso, outra conta) vale mais que a imagem
+	const editar = piorou ? muda && conta.refeitas >= ESPERAS.length : muda || nivel(tipo) > nivel(conta.imagem);
 	// O que mudar daqui em diante marca a conta de novo
 	gravarConta(conta, { mudou: muda && !editar });
 	if (editar) {
@@ -213,7 +214,7 @@ async function avisar(guild: Guild, canal: Canal, antes: Conta): Promise<void> {
 const doCanal = (e: unknown) => falhaPassageira(e) || ((e instanceof DiscordAPIError || e instanceof HTTPError) && [401, 403, 404].includes(e.status));
 
 async function mandarAvisos(guild: Guild): Promise<void> {
-	if (!lerConfig(guild.id).ativo || Date.now() < (paradas.get(guild.id)?.proxima ?? 0)) return;
+	if (Date.now() < (paradas.get(guild.id)?.proxima ?? 0)) return;
 	const { semRota, lidoEm } = estadoDoSite();
 	const contas = paraAvisar(guild.id, !semRota && lidoEm !== null);
 	for (const c of contas) {
