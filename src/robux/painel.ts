@@ -6,11 +6,14 @@ import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import { canalQueServe, criarCanal, visivelParaTodos } from '../painel/canais-automaticos';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import * as pedidos from '../pedidos/dados';
+import { leituraDosPedidos, lerPedidosDaLoja } from '../pedidos/leitura';
+import { faltaDoSite } from '../pedidos/site';
 import { podeUsar } from '../permissoes';
 import { bom, plural, ruim, segundos, voltarPara } from '../util/texto';
 import { botao, campo, canalDeTexto, container, emCodigo, linha, maiuscula, painel, responder, rotulo, segurar, separador, texto, trecho, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { problema } from './banco';
+import { emRobux } from './campos';
 import { CANAL, abrirBanco, mandarJa, mandarTeste, problemaDoCanalDoRobux, rodadaDoRobux } from './canal';
 import { verCompra } from './compras';
 import { contar, ehFiltro, largarAntigas, pedirAvisos, procurar, totais } from './consultas';
@@ -18,14 +21,19 @@ import { DIA, lerConfig, mudarConfig } from './dados';
 import { ID_RBX } from './ids';
 import { conferirPedidosJa } from './loja';
 import { dinheiro, pedidoDa } from './mensagem';
-import { buscarJa, estadoDoSite, situacaoDoSite } from './site';
 import { painelCompra, painelCompras, painelRecebidos } from './telas';
 
 /** O painel das Compras de Robux (/painel → Configurações → Compras de Robux). */
 
 const SEM_BANCO = () => `o banco das compras não abriu (${problema()})`;
-/** O site que ainda não manda o aviso completo não é um problema: as compras vêm dos Pedidos do site. */
-export const siteBem = (guildId: string) => situacaoDoSite(guildId).bom || estadoDoSite().semRota;
+/** As compras vêm dos Pedidos do site: sem eles, nada chega aqui. */
+export function situacaoDoSite(guildId: string): { bom: boolean; texto: string } {
+	const falta = faltaDoSite(guildId);
+	if (falta.length) return { bom: false, texto: `falta ${falta.join(' e ')}` };
+	const lido = leituraDosPedidos();
+	if (!lido) return { bom: true, texto: 'ainda não li os pedidos' };
+	return lido.motivo ? { bom: false, texto: `${trecho(lido.motivo, 200)} · <t:${segundos(lido.em)}:R>` } : { bom: true, texto: `lido <t:${segundos(lido.em)}:R>` };
+}
 
 /** O que atrapalha as compras, uma linha para cada coisa. */
 export function problemasDoRobux(guild: Guild): string[] {
@@ -42,14 +50,14 @@ export function resumoDoRobux(guild: Guild): string {
 	if (problema()) return 'paradas: o banco não abriu';
 	if (!lerConfig(guild.id).ativo) return 'desligadas';
 	const { falhas } = contar(guild.id);
-	return `ligadas${falhas ? `, com ${plural(falhas, 'mensagem que não saiu', 'mensagens que não saíram')}` : problemasDoRobux(guild).length || !siteBem(guild.id) ? ', com um aviso' : ''}`;
+	return `ligadas${falhas ? `, com ${plural(falhas, 'mensagem que não saiu', 'mensagens que não saíram')}` : problemasDoRobux(guild).length || !situacaoDoSite(guild.id).bom ? ', com um aviso' : ''}`;
 }
 
 const NOS_TOTAIS = 30;
 function linhasDosNumeros(guildId: string): string[] {
 	const n = contar(guildId);
 	const partes = [n.entregar && `${n.entregar.toLocaleString('pt-BR')} esperando a entrega`, n.esperando && plural(n.esperando, 'mensagem na fila', 'mensagens na fila'), n.falhas && plural(n.falhas, 'mensagem não saiu', 'mensagens não saíram')].filter(Boolean);
-	const soma = totais(guildId, Date.now() - NOS_TOTAIS * DIA).map((t) => `${dinheiro(t.valor, t.moeda)} em ${plural(t.compras, 'compra', 'compras')}${t.robux ? ` (${t.robux.toLocaleString('pt-BR')} Robux)` : ''}`);
+	const soma = totais(guildId, Date.now() - NOS_TOTAIS * DIA).map((t) => `${dinheiro(t.valor, t.moeda)} em ${plural(t.compras, 'compra', 'compras')}${t.robux ? ` (${emRobux(t.robux)})` : ''}`);
 	return [`${icone('moedas')} **Compras** · ${n.compras ? `${n.compras.toLocaleString('pt-BR')} guardadas` : 'nenhuma ainda'}${partes.length ? ` · ${partes.join(' · ')}` : ''}`, ...(soma.length ? [`${icone('dinheiro')} **Últimos ${NOS_TOTAIS} dias** · ${soma.join(' · ')}`] : [])];
 }
 
@@ -58,6 +66,7 @@ export function painelRobux(member: GuildMember, aviso?: string): Painel {
 	const c = lerConfig(guild.id);
 	const canal = canalDeTexto(guild, c.canalId);
 	const problemas = problemasDoRobux(guild);
+	const site = situacaoDoSite(guild.id);
 	const semBanco = !!problema();
 	const parou = !semBanco && (contar(guild.id).falhas > 0 || !!c.erroDoCanal);
 	const menu = new ChannelSelectMenuBuilder().setCustomId(ID_RBX.canal).setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setPlaceholder('Canal das compras de Robux').setMinValues(0).setMaxValues(1);
@@ -68,8 +77,8 @@ export function painelRobux(member: GuildMember, aviso?: string): Painel {
 			separador(),
 			texto(
 				[
-					`${icone(!c.ativo ? 'pausar' : problemas.length || !siteBem(guild.id) ? 'aviso' : 'ligar')} **Mensagens no canal** · ${c.ativo ? 'ligadas' : 'desligadas'}`,
-					`${icone('link')} **Site** · ${situacaoDoSite(guild.id).texto}`,
+					`${icone(!c.ativo ? 'pausar' : problemas.length || !site.bom ? 'aviso' : 'ligar')} **Mensagens no canal** · ${c.ativo ? 'ligadas' : 'desligadas'}`,
+					`${icone('link')} **Site** · ${site.texto}`,
 					`${icone('canal')} **Canal** · ${canal ?? 'nenhum'}`,
 					...(canal && canalPublico(guild, canal) ? [`-# ${icone('info')} Todo mundo vê esse canal: as mensagens saem sem o cliente e sem o número do pedido.`] : []),
 					`${icone('usuario')} **Skin** · ${c.skin === 'lado' ? 'ao lado do título' : 'grande, embaixo do título'}`,
@@ -141,7 +150,7 @@ async function ligar(i: Componente): Promise<string> {
 
 /** Lê o site e manda o que falta, sem esperar o relógio. */
 async function verAgora(i: Interacao) {
-	buscarJa();
+	await lerPedidosDaLoja(i.client);
 	conferirPedidosJa();
 	mandarJa(i.guildId);
 	await rodadaDoRobux(i.client);
@@ -173,7 +182,7 @@ const modalDaBusca = () =>
 	new ModalBuilder()
 		.setCustomId(ID_RBX.procurar)
 		.setTitle('Procurar uma compra')
-		.addLabelComponents(rotulo('Pedido, conta do Roblox ou cliente', 'O ID ou o número do pedido, o usuário ou User ID do Roblox, ou o ID do Discord de quem comprou.').setTextInputComponent(campo('busca', { obrigatorio: true, max: 80, dica: 'Ex.: ROBLOX-0012 ou lorena_rbx' })));
+		.addLabelComponents(rotulo('Pedido, conta do Roblox ou cliente', 'O número ou o ID da compra, o usuário ou User ID do Roblox, ou o ID do Discord de quem comprou.').setTextInputComponent(campo('busca', { obrigatorio: true, max: 80, dica: 'Ex.: ROBLOX-0012 ou lorena_rbx' })));
 
 const so = (t: string): Painel => painel(container([texto(t)]));
 

@@ -1,8 +1,8 @@
-/* As compras de Robux nos testes: o Roblox de mentira (contas, skins e imagens), os avisos do site e um servidor pronto. */
+/* A Loja de Robux nos testes: o Roblox de mentira (contas, skins e imagens), os pedidos que o site manda e um servidor pronto. */
 import zlib from 'node:zlib';
 import { ChannelType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { BOT_ID, DONO, SRC, canal, cargo, client, comoJson, criarServidor, esperar, foraDoAr, membro, novoId } from './discord';
-import { andar, cliente, iso, podeTudo, rotas, site } from './site';
+import { andar, cliente, iso, podeTudo, rotas } from './site';
 
 export const mod = (caminho: string) => require(`${SRC}/${caminho}`);
 type Reg = Record<string, any>;
@@ -35,8 +35,8 @@ const pedaco = (tipo: string, dados: Buffer) => {
 	crc.writeUInt32BE(zlib.crc32(corpo));
 	return Buffer.concat([tamanho, corpo, crc]);
 };
-/** Um personagem de uma cor só, num fundo transparente. Cada endereço tem a sua cor. */
-function png(url: string): Buffer {
+/** O que está nesse endereço da CDN: um personagem de uma cor só, num fundo transparente. Cada endereço tem a sua cor. */
+export function png(url: string): Buffer {
 	const n = [...url].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
 	const [L, A] = [120, 160];
 	const linhas = Buffer.alloc((L * 4 + 1) * A);
@@ -64,6 +64,10 @@ function noRoblox(url: URL, init: any): Response {
 	const state = roblox.desenhando > 0 ? (roblox.desenhando--, 'Pending') : roblox.sem[qual].has(id) || !roblox.contas.has(id) ? 'Blocked' : 'Completed';
 	return json({ data: [{ targetId: Number(id), state, imageUrl: state === 'Completed' ? naCdn(id, qual, 'api') : '', version: 'x' }] });
 }
+/** As esperas do rdn-loja.mjs entre as tentativas (800 e 1600 ms): encurto. */
+const esperaDeVerdade = globalThis.setTimeout;
+(globalThis as any).setTimeout = (f: any, ms: number, ...r: any[]) => esperaDeVerdade(f, ms === 800 || ms === 1600 ? 1 : ms, ...r);
+
 const outroFetch = globalThis.fetch;
 globalThis.fetch = (async (u: any, init: any = {}) => {
 	const url = new URL(String(u));
@@ -79,24 +83,65 @@ mod('robux/roblox').ritmo.desenhando = [1, 1];
 /** Os bytes que a mensagem precisa mostrar para esta imagem. */
 export const skinDe = async (url: string, formato = 'lado'): Promise<Buffer> => (await mod('robux/skin').skinDa({ userId: null, avatar: url, rosto: url }, formato, AbortSignal.timeout(10_000))).bytes;
 
-// ---------- Os avisos do site ----------
+// ---------- A Loja de Robux do site (docs/robux-site.md) ----------
 let n = 0;
-/** Uma conta do Roblox que existe, como o site manda. */
+/** Uma conta do Roblox que existe, como o site manda, com quantos Robux ela recebe e quanto custou. */
 export function conta(mais: Reg = {}): Reg {
-	const id = 5_000_000 + ++n;
-	roblox.contas.set(String(id), { nome: `lorena_${n}`, exibicao: `Lorena ${n}` });
-	return { user_id: id, usuario: `lorena_${n}`, nome_de_exibicao: `Lorena ${n}`, avatar_url: naCdn(id, 'Avatar'), headshot_url: naCdn(id, 'AvatarHeadshot'), perfil_url: `https://www.roblox.com/users/${id}/profile`, robux: 1000, valor_centavos: 4150, ...mais };
+	const id = String(5_000_000 + ++n);
+	roblox.contas.set(id, { nome: `lorena_${n}`, exibicao: `Lorena ${n}` });
+	return { usuario: `lorena_${n}`, id, nome_exibicao: `Lorena ${n}`, avatar_url: naCdn(id, 'Avatar'), rosto_url: naCdn(id, 'AvatarHeadshot'), perfil_url: `https://www.roblox.com/users/${id}/profile`, robux: 1000, centavos: 4150, ...mais };
 }
-/** O aviso robux.purchase.approved de uma compra. */
-export function aviso(contas: Reg[] = [conta()], { pedido, ...mais }: Reg = {}): Reg {
-	const k = ++n;
-	return { id: `rbx_${k}`, versao: 1, tipo: 'robux.purchase.approved', criado_em: iso(), teste: false, pedido: { id: `ord_T${k}`, numero: `ROBLOX-${String(k).padStart(4, '0')}`, pagamento: 'pago', metodo: 'pix', metodo_entrega: 'plus', total_centavos: contas.reduce((s, c) => s + (Number(c.valor_centavos) || 0), 0), moeda: 'BRL', aprovado_em: iso(), ...pedido }, cliente: { nome: 'Lorena', discord_id: null }, contas, ...mais };
-}
-/** Os avisos que esperam no site. */
-export const fila = () => site.avisosDe.robux;
+/** Uma compra paga sem dizer a conta. */
+export const semConta = { usuario: null, id: null, verificado: false, nome_exibicao: null, avatar_url: null, rosto_url: null, perfil_url: null };
 
-/** Os eventos dos Pedidos do site (os de hoje), uma conta por pedido: esperam aqui até o bot confirmar. */
-export const daLoja = { eventos: [] as Reg[], pedidos: [] as Reg[] };
+export interface CompraDoSite {
+	numero: string;
+	/** O ID dela na loja. */
+	id: string;
+	contas: Reg[];
+	/** Os avisos do pagamento: um por conta. */
+	eventos: Reg[];
+}
+/** Um aviso sobre a conta `k` de uma compra. O que vem em `mais` troca o que eu poria. */
+export function evento({ numero, id, contas }: Omit<CompraDoSite, 'eventos'>, k: number, tipo: string, { pedido, cliente: quem, roblox: dele, robux, produto, valor, compra: inteira, ...mais }: Reg = {}): Reg {
+	const { robux: quantidade, centavos, ...doRoblox } = contas[k];
+	const pago = tipo !== 'ROBUX_PURCHASE_CREATED';
+	const soma = (campo: string) => contas.reduce((s, x) => s + (Number(x[campo]) || 0), 0);
+	const doPedido = (i: number) => (contas.length > 1 ? `${numero}-${i + 1}` : numero);
+	const comprador = { nome: 'Lorena', discord_id: null, ...quem };
+	return {
+		id: `rdn_${novoId()}`, versao: 1, tipo, categoria: 'robux', criado_em: iso(), teste: false, substitui: null,
+		pedido: { numero: doPedido(k), id_loja: id, sequencia: 1, status: pago ? 'aguardando_entrega' : 'aguardando_pagamento', status_texto: pago ? 'Aguardando entrega' : 'Aguardando pagamento', pagamento: pago ? 'pago' : 'pendente', criado_em: iso(), pago_em: pago ? iso() : null, entregue_em: null, ...pedido },
+		cliente: { email_mascarado: 'lo***@exemplo.com', ...comprador },
+		roblox: { verificado: true, ...doRoblox, ...dele },
+		produto: { nome: `${Number(quantidade).toLocaleString('pt-BR')} Robux${contas.length > 1 ? ` (conta ${k + 1} de ${contas.length})` : ''}`, quantidade: 1, metodo_entrega: 'plus', ...produto },
+		valor: { centavos, texto: centavos === null ? null : (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), moeda: 'BRL', ...valor },
+		robux: { quantidade, conta: k + 1, contas: contas.length, total_da_compra: soma('robux'), ...robux },
+		...(tipo === 'ROBUX_PAYMENT_APPROVED' && {
+			compra: {
+				event: 'robux.purchase.approved', order_id: numero, store_order_id: id, customer: { name: comprador.nome, discord_id: comprador.discord_id },
+				accounts: contas.map((x, i) => ({ roblox_user_id: x.id && Number(x.id), username: x.usuario, display_name: x.nome_exibicao, avatar_url: x.avatar_url, profile_url: x.perfil_url, robux_amount: x.robux, order_number: doPedido(i) })),
+				total_robux: soma('robux'), total_price: soma('centavos') / 100, payment_method: 'PIX', purchase_date: iso(), ...inteira,
+			},
+		}),
+		...mais,
+	};
+}
+/** Uma compra paga, com o aviso de cada conta. `mais` vale para todos eles. */
+export function compra(contas: Reg[] = [conta()], { numero, id, ...mais }: Reg = {}): CompraDoSite {
+	const k = ++n;
+	const c = { numero: numero ?? `ROBLOX-${String(k).padStart(4, '0')}`, id: id ?? `ord_T${k}`, contas };
+	return { ...c, eventos: contas.map((_, i) => evento(c, i, 'ROBUX_PAYMENT_APPROVED', mais)) };
+}
+/** O mesmo aviso como ele vinha antes da Loja de Robux, sem os campos novos. */
+export function deAntes({ robux, compra: inteira, roblox: { usuario, id, verificado }, ...resto }: Reg): Reg {
+	return { ...resto, roblox: { usuario, id, verificado } };
+}
+
+/** O que o site tem: os avisos que esperam até o bot confirmar, e os pedidos. `sabeACompra` = acha também pelo número da compra. */
+export const daLoja = { eventos: [] as Reg[], pedidos: [] as Reg[], sabeACompra: false };
+/** Os avisos destas compras esperam no site. */
+export const chegam = (...compras: CompraDoSite[]) => void daLoja.eventos.push(...compras.flatMap((c) => c.eventos));
 Object.assign(rotas, {
 	eventos: ({ limite }: any) => ({ eventos: daLoja.eventos.slice(0, Number(limite)) }),
 	'eventos/confirmar'({ ids }: any) {
@@ -104,18 +149,12 @@ Object.assign(rotas, {
 		return { ok: true };
 	},
 	pedidos: ({ categoria }: any) => ({ pedidos: daLoja.pedidos.filter((p) => !categoria || p.categoria === categoria) }),
+	pedido({ numero }: any) {
+		const achados = daLoja.pedidos.filter(({ pedido: p }) => p.numero === numero || p.id_loja === numero || (daLoja.sabeACompra && p.numero.replace(/^(\w+-\d+)-\d+$/, '$1') === numero));
+		if (!achados.length) throw Object.assign(new Error('Pedido não encontrado.'), { status: 404, erro: 'nao_encontrado' });
+		return { pedidos: achados };
+	},
 });
-export function daLojaNovo(tipo: string, { pedido, cliente: quem, roblox: dele, ...mais }: Reg = {}): Reg {
-	const k = ++n;
-	const pago = !tipo.endsWith('_CREATED');
-	return {
-		id: `rdn_${novoId()}`, versao: 1, tipo, categoria: 'robux', criado_em: iso(), teste: false,
-		pedido: { numero: `ROBLOX-${String(k).padStart(4, '0')}`, id_loja: `ord_L${k}`, sequencia: 1, status: pago ? 'aguardando_entrega' : 'aguardando_pagamento', status_texto: 'x', pagamento: pago ? 'pago' : 'pendente', criado_em: iso(), pago_em: pago ? iso() : null, entregue_em: null, ...pedido },
-		cliente: { nome: 'Lorena', email_mascarado: 'lo***@exemplo.com', discord_id: null, ...quem },
-		roblox: { usuario: 'lorena_rbx', id: null, verificado: true, ...dele },
-		produto: { nome: '1.000 Robux', quantidade: 1, metodo_entrega: 'plus' }, valor: { centavos: 4150, texto: 'R$ 41,50', moeda: 'BRL' }, ...mais,
-	};
-}
 
 // ---------- O servidor ----------
 /** Os ícones do bot, como ele cadastra ao ligar: sem eles, as mensagens usam emojis comuns. */
@@ -137,11 +176,11 @@ export async function lojaDeRobux(id: string, { ligar = true } = {}) {
 	mod('pedidos/dados').receberNesteServidor(id);
 	const compras = podeTudo(canal(g, novoId(), 'compras', ChannelType.GuildText));
 	if (ligar) mod('robux/dados').mudarConfig(id, (c: any) => Object.assign(c, { ativo: true, desde: Date.now(), canalId: compras.id }));
-	const { rodadaDoRobux } = mod('robux/canal');
+	const [{ rodadaDosPedidos }, { rodadaDoRobux }] = [mod('pedidos/leitura'), mod('robux/canal')];
 	return {
 		g, cAdm, cRobux, logs, compras, ...pessoas,
-		/** Passa o tempo e deixa o relógio do bot dar uma volta. */
-		rodar: async (ms = 16_000) => (andar(ms), await rodadaDoRobux(client)),
+		/** O tempo passa, e os dois relógios (o dos pedidos do site e o das compras) dão uma volta. */
+		rodar: async (ms = 16_000) => (andar(ms), await rodadaDosPedidos(client), await rodadaDoRobux(client)),
 		/** O que ficou no canal de registros. */
 		registrado: async (): Promise<string> => (await esperar(20), await mod('logs/registrar')._filasVazias(), logs.mensagens.map((m: any) => comoJson(m.p)).join('\n')),
 		config: () => mod('robux/dados').lerConfig(id),

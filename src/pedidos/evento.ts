@@ -1,3 +1,5 @@
+import { centavosDe, imagemDe, robuxDe } from '../robux/campos';
+
 /**
  * O que a loja manda (contrato dos pedidos, versão 1): os eventos e os pedidos. Tudo é conferido e
  * cortado aqui. A chave Pix completa (`pix.chave`) fica só no evento, para o aviso no canal da Raspadinha: o
@@ -15,6 +17,8 @@ const TIPO_DO_EVENTO = /^(?:(?:ROBUX|GAMEPASS|ROULETTE|SCRATCHCARD)_(?:PURCHASE_
 const CATEGORIA_DO_TIPO: Record<string, Categoria> = { ROBUX: 'robux', GAMEPASS: 'gamepass', ROULETTE: 'roleta', SCRATCHCARD: 'raspadinha' };
 const CATEGORIA_DO_NUMERO: Record<string, Categoria> = { ROBLOX: 'robux', ROBUX: 'robux', GAMEPASS: 'gamepass', ROLETA: 'roleta', RASPADINHA: 'raspadinha' };
 export const categoriaDoNumero = (numero: string): Categoria | undefined => CATEGORIA_DO_NUMERO[numero.split('-')[0]];
+/** Uma compra de Robux para várias contas tem um pedido por conta: ROBLOX-0012-1, ROBLOX-0012-2... O número da compra é ROBLOX-0012. */
+export const numeroDaCompra = (numero: string): string => (categoriaDoNumero(numero) === 'robux' && /^(\w+-\d+)-\d{1,2}$/.exec(numero)?.[1]) || numero;
 /** Vai no customId dos botões: curto e sem ":". */
 export const numeroValido = (n: unknown): n is string => typeof n === 'string' && /^[A-Z][A-Z0-9]{0,19}(?:-[A-Z0-9]{1,20}){1,2}$/.test(n);
 
@@ -30,7 +34,12 @@ export interface Pedido {
 	pagoEm: number | null;
 	entregueEm: number | null;
 	cliente: { nome: string | null; email: string | null; discordId: string | null };
-	roblox: { usuario: string | null; id: string | null };
+	/** `exibicao` é o Display Name. `avatar` (o personagem inteiro) e `rosto` são imagens da CDN do Roblox, e vencem. */
+	roblox: { usuario: string | null; id: string | null; exibicao: string | null; avatar: string | null; rosto: string | null };
+	/** Loja de Robux: quantos esta conta recebe, qual delas ela é ("conta 1 de 2") e a soma da compra. */
+	robux: { quantidade: number | null; conta: number; contas: number; total: number | null } | null;
+	/** Loja de Robux: como a compra foi paga ("PIX", "SALDO + PIX") e o total, em centavos. Só vem no aviso do pagamento. */
+	compra: { metodo: string | null; total: number | null } | null;
 	/** `metodo` = como a loja entrega: "plus", "manual". */
 	produto: { nome: string | null; quantidade: number; metodo: string | null };
 	valor: string | null;
@@ -50,7 +59,7 @@ export interface Evento {
 	tipo: string;
 	em: number;
 	teste: boolean;
-	/** O número provisório que este pedido substitui. */
+	/** O número provisório que este pedido substitui. O próprio número = o mesmo pedido de novo, com os dados de agora. */
 	substitui: string | null;
 	/** A chave Pix completa. Só o aviso no canal da Raspadinha mostra; nunca vai para registro nem console, e no disco só cifrada. */
 	chavePix: string | null;
@@ -69,6 +78,17 @@ const data = (v: unknown): number | null => {
 };
 const inteiro = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null);
 const idDoDiscord = (v: unknown) => (typeof v === 'string' && /^\d{15,21}$/.test(v) ? v : null);
+
+const MAX_CONTAS = 99;
+function lerRobux(o: Obj): Pedido['robux'] {
+	const quantidade = robuxDe(o.quantidade);
+	const [conta, contas] = [inteiro(o.conta) || 1, inteiro(o.contas) || 1];
+	const certas = conta <= contas && contas <= MAX_CONTAS;
+	return quantidade || (certas && contas > 1) ? { quantidade, conta: certas ? conta : 1, contas: certas ? contas : 1, total: robuxDe(o.total_da_compra) } : null;
+}
+/** A compra inteira. Dela só uso o que o pedido não diz, e só se ela for mesmo a deste pedido. */
+const lerCompra = (o: Obj, numero: string): Pedido['compra'] =>
+	o.order_id === numeroDaCompra(numero) ? { metodo: txt(o.payment_method, 40), total: typeof o.total_price === 'number' ? centavosDe(Math.round(o.total_price * 100)) : null } : null;
 
 /** Um pedido, no formato dos eventos (`{ pedido: {...}, cliente: {...} }`) ou com os campos do pedido na raiz. null = não dá para usar. */
 export function lerPedido(bruto: unknown): Pedido | null {
@@ -99,7 +119,9 @@ export function lerPedido(bruto: unknown): Pedido | null {
 		pagoEm: data(p.pago_em),
 		entregueEm: data(p.entregue_em),
 		cliente: { nome: txt(cliente.nome, 80), email: emailEscondido(txt(cliente.email_mascarado, 80)), discordId: idDoDiscord(cliente.discord_id) },
-		roblox: { usuario: txt(roblox.usuario, 40), id: typeof roblox.id === 'string' && /^\d{1,20}$/.test(roblox.id) ? roblox.id : null },
+		roblox: { usuario: txt(roblox.usuario, 40), id: typeof roblox.id === 'string' && /^\d{1,20}$/.test(roblox.id) ? roblox.id : null, exibicao: txt(roblox.nome_exibicao, 40), avatar: imagemDe(roblox.avatar_url), rosto: imagemDe(roblox.rosto_url) },
+		robux: categoria === 'robux' ? lerRobux(obj(o.robux)) : null,
+		compra: categoria === 'robux' ? lerCompra(obj(o.compra), numero) : null,
 		produto: { nome: txt(produto.nome), quantidade: inteiro(produto.quantidade) || 1, metodo: txt(produto.metodo_entrega, 40) },
 		valor: txt(valor.texto, 30),
 		centavos: inteiro(valor.centavos),

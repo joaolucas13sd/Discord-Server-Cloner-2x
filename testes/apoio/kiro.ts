@@ -117,11 +117,14 @@ export function pedidoDoSite(numero: string, categoria: 'robux' | 'gamepass' | '
 		atendimento: { ticket_id: null, atendente_id: null, atendente_nome: null, comprovante: null }, ...mais,
 	});
 }
-/** Uma compra de Robux já guardada, como se o aviso do site tivesse chegado. Devolve o ID do pedido na loja. */
+/** Uma compra de Robux já guardada, como se os avisos do site (um por conta) tivessem chegado. Devolve o ID dela na loja. */
 export function compraDeRobux(numero: string, discord: string | null, contas: [usuario: string, userId: string, robux: number][], mais: Reg = {}): string {
 	const id = `ord_rbx_${numero.toLowerCase().replace(/\W/g, '')}`;
-	const lidas = contas.map(([usuario, userId, robux]) => ({ numero: null, usuario, userId, exibicao: null, avatar: null, rosto: null, robux, valor: robux * 4, produto: null }));
-	mod('robux/compras').guardarDoSite(G, { id, numero, cliente: SEGREDOS.compradorDeRobux, pessoa: discord, total: null, moeda: 'BRL', metodo: 'pix', via: 'Via Plus', aprovado: Date.now() - HORA, teste: false, contas: lidas, ...mais }, 'sem_aviso');
+	const compra = { id, cliente: SEGREDOS.compradorDeRobux, pessoa: discord, total: null, moeda: 'BRL', metodo: 'pix', via: 'Via Plus', aprovado: Date.now() - HORA, quantas: contas.length, ...mais };
+	for (const [k, [usuario, userId, robux]] of contas.entries()) {
+		const conta = { usuario, userId, exibicao: null, avatar: null, rosto: null, robux, valor: robux * 4, produto: null };
+		mod('robux/compras').guardarDaLoja(G, { numero: contas.length > 1 ? `${numero}-${k + 1}` : numero, sequencia: 1, compra, conta, n: k + 1, pagamento: 'aprovado', entrega: null, entregue: Date.now() }, 'sem_aviso');
+	}
 	return id;
 }
 const recusar = (status: number, erro: string, texto: string) => Object.assign(new Error(texto), { status, erro });

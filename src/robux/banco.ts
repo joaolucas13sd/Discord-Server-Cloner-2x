@@ -78,6 +78,20 @@ const VERSOES: readonly string[] = [
 		PRIMARY KEY (guild, id)
 	) STRICT;
 	CREATE INDEX eventos_por_data ON eventos (guild, em);`,
+	// Tudo vem dos Pedidos do site, um pedido por conta: cada conta tem o pagamento dela, e a compra sabe quantas são. Um aviso de
+	// teste não é mais guardado, nem um que eu recuse
+	`DELETE FROM compras WHERE teste = 1;
+	DELETE FROM eventos WHERE resultado = 'recusada' OR compra IS NULL;
+	ALTER TABLE contas ADD COLUMN pagamento TEXT NOT NULL DEFAULT 'aprovado' CHECK (pagamento IN ('aprovado', 'reembolsado', 'cancelado'));
+	ALTER TABLE compras ADD COLUMN quantas INTEGER NOT NULL DEFAULT 1;
+	UPDATE contas SET pagamento = (SELECT pagamento FROM compras WHERE compras.guild = contas.guild AND compras.id = contas.compra);
+	UPDATE compras SET quantas = (SELECT COUNT(*) FROM contas WHERE contas.guild = compras.guild AND contas.compra = compras.id);
+	ALTER TABLE compras DROP COLUMN pagamento;
+	ALTER TABLE compras DROP COLUMN origem;
+	ALTER TABLE compras DROP COLUMN teste;
+	ALTER TABLE eventos DROP COLUMN motivo;`,
 ];
 
 export const { abrir, fechar, problema, recuperado, todos, um, rodar, transacao, copiarDoDia } = criarBanco({ nome: 'robux', titulo: 'Compras de Robux', versoes: VERSOES });
+/** Só para os testes. */
+export const _VERSOES = VERSOES;

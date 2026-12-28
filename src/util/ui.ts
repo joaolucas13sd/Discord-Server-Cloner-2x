@@ -16,6 +16,7 @@ import {
 	TextDisplayBuilder,
 	TextInputBuilder,
 	TextInputStyle,
+	ThumbnailBuilder,
 	escapeMarkdown,
 	type ButtonInteraction,
 	type ChannelSelectMenuInteraction,
@@ -65,6 +66,10 @@ export const linha = (...componentes: MessageActionRowComponentBuilder[]) =>
 /** Texto à esquerda com um botão à direita, como "Imagem ........ [🖼️ Imagem]". */
 export const secao = (conteudo: string, acessorio: ButtonBuilder) =>
 	new SectionBuilder().addTextDisplayComponents(texto(conteudo)).setButtonAccessory(acessorio);
+
+/** Um texto com uma imagem pequena ao lado. Sem ela, só o texto. */
+export const comMiniatura = (conteudo: string, imagem: { url: string; descricao: string } | null) =>
+	imagem ? new SectionBuilder().addTextDisplayComponents(texto(conteudo)).setThumbnailAccessory(new ThumbnailBuilder().setURL(imagem.url).setDescription(imagem.descricao)) : texto(conteudo);
 
 export type ItemDoContainer =
 	| TextDisplayBuilder

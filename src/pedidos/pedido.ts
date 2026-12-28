@@ -3,15 +3,16 @@ import { icone } from '../emojis';
 import { escrito, registrarEvento } from '../logs/registrar';
 import { ehSuporte, podeUsar } from '../permissoes';
 import { podePagar } from '../premios/pagamentos';
+import { emRobux } from '../robux/campos';
 import { assumirTicket, ehDaEquipe } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, verTickets, type DadosTickets } from '../tickets/dados';
-import { bom, ruim, segundos } from '../util/texto';
-import { botao, campo, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
+import { bom, plural, ruim, segundos } from '../util/texto';
+import { botao, campo, container, emCodigo, encurtar, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { api, type ConexaoDaLoja } from './api';
+import { ErroDosPedidos, api, type ConexaoDaLoja } from './api';
 import { ICONE_DO_CANAL, NOME_DO_CANAL, botoesDeStatus, camposDoPedido, corDoPedido } from './canal';
 import { conexaoDosPedidos, guardarPedido, lerGuardado, pedidoDoTicket, premiosCuidam, recebeAqui } from './dados';
-import { CATEGORIAS, NOME_DO_STATUS, categoriaDoNumero, ehCategoria, ehConclusao, ehPremio, numeroValido, proximosStatus, type Categoria, type Pedido } from './evento';
+import { CATEGORIAS, NOME_DO_STATUS, categoriaDoNumero, ehCategoria, ehConclusao, ehPremio, numeroDaCompra, numeroValido, proximosStatus, type Categoria, type Pedido } from './evento';
 import { ID_PLJ, ID_PLP } from './ids';
 import { atualizarCartao, textoDoErro } from './ticket';
 
@@ -36,13 +37,86 @@ export const podeVer = (member: GuildMember, categoria: Categoria) => podeUsar(m
 export const podeVerAlgum = (member: GuildMember) => CATEGORIAS.some((c) => podeVer(member, c));
 
 /** O pedido como está agora na loja, pelo número ou pelo ID dela. */
-export const daLoja = async (c: ConexaoDaLoja, numero: string): Promise<Pedido | null> => (await api.pedido(c, numero)).find((p) => p.numero === numero || p.idLoja === numero) ?? null;
+const daLoja = async (c: ConexaoDaLoja, numero: string): Promise<Pedido | null> => (await api.pedido(c, numero)).find((p) => p.numero === numero || p.idLoja === numero) ?? null;
+
+/** A resposta da loja, vazia quando ela diz que não achou. */
+async function seAchar(c: ConexaoDaLoja, numero: string): Promise<Pedido[]> {
+	try {
+		return await api.pedido(c, numero);
+	} catch (e) {
+		if (e instanceof ErroDosPedidos && e.status === 404) return [];
+		throw e;
+	}
+}
+const MAX_CONTAS = 10;
+/** O que dá para procurar na loja: um número ou um ID dela. Vai no customId dos botões. */
+const ALVO = /^[\w-]{4,80}$/;
+/**
+ * O pedido com esse número; ou todos os de uma compra, pelo ID da loja ou pelo número dela: ROBLOX-0012 com duas contas são os pedidos
+ * ROBLOX-0012-1 e ROBLOX-0012-2. A loja pode conhecer só o número de cada conta: aí pergunto por elas, uma a uma.
+ */
+export async function procurarNaLoja(c: ConexaoDaLoja, alvo: string): Promise<Pedido[]> {
+	const achados = await seAchar(c, alvo);
+	const exato = achados.find((p) => p.numero === alvo);
+	if (exato) return [exato];
+	const dela = new Map<string, Pedido>();
+	const juntar = (lista: Pedido[], idLoja: string | null = null) => {
+		for (const p of lista) if (p.idLoja === (idLoja ?? alvo) || numeroDaCompra(p.numero) === alvo) dela.set(p.numero, p);
+	};
+	juntar(achados);
+	if (!dela.size && categoriaDoNumero(alvo) === 'robux' && numeroDaCompra(alvo) === alvo) juntar(await seAchar(c, `${alvo}-1`));
+	const [uma] = dela.values();
+	if (!uma) return [];
+	const contas = Math.min(uma.robux?.contas ?? 1, MAX_CONTAS);
+	if (dela.size < contas && uma.idLoja && uma.idLoja !== alvo) juntar(await seAchar(c, uma.idLoja), uma.idLoja);
+	if (dela.size < contas) {
+		const faltam = Array.from({ length: contas }, (_, k) => `${numeroDaCompra(uma.numero)}-${k + 1}`).filter((n) => !dela.has(n));
+		for (const lista of await Promise.all(faltam.map((n) => seAchar(c, n)))) for (const p of lista) if (faltam.includes(p.numero)) dela.set(p.numero, p);
+	}
+	return [...dela.values()].sort((a, b) => a.numero.localeCompare(b.numero, 'pt-BR', { numeric: true }));
+}
+/** Como chamo a compra: pelo número em comum, ou pelo ID na loja. */
+export function nomeDaCompra(pedidos: readonly Pedido[]): string {
+	const [numero, ...outros] = new Set(pedidos.map((p) => numeroDaCompra(p.numero)));
+	return outros.length ? (pedidos[0].idLoja ?? numero) : numero;
+}
+/** Um pedido da compra em duas linhas: de quem é, quanto, e como está. */
+export function linhaDaCompra(p: Pedido): string {
+	const conta = p.roblox.usuario ? emCodigo(`@${p.roblox.usuario}`, 45) : p.categoria === 'robux' ? 'falta a conta' : null;
+	const oQue = p.robux?.quantidade ? emRobux(p.robux.quantidade) : (p.gamepass?.nome ?? p.produto.nome ?? NOME_DO_CANAL[p.categoria]);
+	return [
+		[`${icone(ICONE_DO_CANAL[p.categoria])} **#${p.numero}**`, conta, p.roblox.exibicao && p.roblox.exibicao !== p.roblox.usuario && escrito(p.roblox.exibicao, 40)].filter(Boolean).join(' · '),
+		`-# ${[escrito(oQue, 80), p.valor && escrito(p.valor, 30), escrito(p.statusTexto, 60)].filter(Boolean).join(' · ')}`,
+	].join('\n');
+}
+
+/** Todos os pedidos de uma compra. */
+function painelDaCompra(pedidos: Pedido[]): Painel {
+	const nome = nomeDaCompra(pedidos);
+	const total = pedidos[0].robux?.total;
+	return painel(
+		container([
+			texto(`## ${icone('sacola')} Compra ${numeroValido(nome) ? `#${nome}` : emCodigo(nome, 80)}\n-# ${plural(pedidos.length, 'pedido', 'pedidos')}${total ? ` · ${emRobux(total)} ao todo` : ''}. Cada um é entregue em separado.`),
+			separador(),
+			texto(pedidos.map(linhaDaCompra).join('\n')),
+		]),
+		linha(lista(ID_PLP.escolher, ...pedidos.map((p) => opcao(p.numero, `#${p.numero}`, { descricao: encurtar([p.roblox.usuario && `@${p.roblox.usuario}`, p.statusTexto].filter(Boolean).join(' · '), 100), emoji: icone(ICONE_DO_CANAL[p.categoria]) }))).setPlaceholder('Abrir um pedido')),
+		linha(botao(`${ID_PLP.ver}:${nome}`, 'Atualizar', { emoji: icone('repetir') }), botao(`${ID_PLP.lista}:todas`, 'Todos os pedidos', { emoji: icone('pedido') })),
+	);
+}
+/** O que achei, para esta pessoa: um pedido, ou a compra com todos. null = nada que ela possa ver. */
+function painelDosAchados(member: GuildMember, achados: Pedido[]): Painel | null {
+	const dela = achados.filter((p) => podeVer(member, p.categoria));
+	return !dela.length ? null : dela.length === 1 ? painelDoPedido(member, dela[0]) : painelDaCompra(dela);
+}
 
 function painelDoPedido(member: GuildMember, p: Pedido, aviso?: string): Painel {
 	const mexe = podeMexer(member, p.categoria, null);
 	const outro = premiosCuidam(p.categoria);
 	const botoes = mexe && !outro ? botoesDeStatus(p, 'p') : [];
 	const ticket = lerGuardado(p.numero)?.ticket;
+	/** Por onde achar as outras contas da mesma compra. */
+	const compra = p.robux && p.robux.contas > 1 ? [numeroDaCompra(p.numero), p.idLoja].find((x) => x && x !== p.numero && ALVO.test(x)) : null;
 	return painel(
 		container(
 			[
@@ -58,6 +132,7 @@ function painelDoPedido(member: GuildMember, p: Pedido, aviso?: string): Painel 
 		...(botoes.length ? [linha(...botoes)] : []),
 		linha(
 			...(p.categoria === 'raspadinha' && mexe ? [botao(`${ID_PLP.pix}:${p.numero}`, 'Ver chave Pix', { emoji: icone('chave') }), botao(`${ID_PLP.corrigir}:${p.numero}`, 'Corrigir chave', { emoji: icone('editar') })] : []),
+			...(compra ? [botao(`${ID_PLP.ver}:${compra}`, `Ver as ${p.robux!.contas} contas`, { emoji: icone('usuarios') })] : []),
 			botao(`${ID_PLP.ver}:${p.numero}`, 'Atualizar', { emoji: icone('repetir') }),
 			botao(`${ID_PLP.lista}:todas`, 'Todos os pedidos', { emoji: icone('pedido') }),
 		),
@@ -95,7 +170,7 @@ async function painelLista(member: GuildMember, filtro: Categoria | 'todas', avi
 	);
 }
 
-const modalBuscar = () => new ModalBuilder().setCustomId(`${ID_PLP.modal}:buscar`).setTitle('Buscar pedido').addLabelComponents(rotulo('Número do pedido', 'O número (ROBLOX-0001) ou o ID da loja (ord_...).').setTextInputComponent(campo('numero', { obrigatorio: true, max: 80 })));
+const modalBuscar = () => new ModalBuilder().setCustomId(`${ID_PLP.modal}:buscar`).setTitle('Buscar pedido').addLabelComponents(rotulo('Número do pedido', 'O número do pedido ou da compra (ROBLOX-0001), ou o ID da loja (ord_...).').setTextInputComponent(campo('numero', { obrigatorio: true, max: 80 })));
 const modalConcluir = (numero: string, status: string, onde: string) =>
 	new ModalBuilder()
 		.setCustomId(`${ID_PLP.modal}:concluir:${numero}:${status}:${onde}`)
@@ -186,10 +261,10 @@ async function tratarBotao(i: Componente) {
 
 	const abrir = async (numero: string) => {
 		try {
-			const p = await daLoja(c, numero);
-			if (!p) return await i.editReply(painelTexto(ruim('a loja não encontrou esse pedido')));
-			if (!podeVer(member, p.categoria)) return await i.editReply(painelTexto(SEM_CARGO()));
-			return await i.editReply({ ...painelDoPedido(member, p), flags: MessageFlags.IsComponentsV2 });
+			const achados = await procurarNaLoja(c, numero);
+			if (!achados.length) return await i.editReply(painelTexto(ruim('a loja não encontrou esse pedido')));
+			const tela = painelDosAchados(member, achados);
+			return await i.editReply(tela ? { ...tela, flags: MessageFlags.IsComponentsV2 } : painelTexto(SEM_CARGO()));
 		} catch (e) {
 			return i.editReply(painelTexto(ruim(`não consegui abrir: ${textoDoErro(e)}`)));
 		}
@@ -207,7 +282,8 @@ async function tratarBotao(i: Componente) {
 		case 'buscar':
 			return podeVerAlgum(member) ? i.showModal(modalBuscar()) : sussurro(i, SEM_CARGO());
 		case 'abrir':
-			if (!categoria || !podeVer(member, categoria)) return sussurro(i, SEM_CARGO());
+			// O ID da loja não diz a categoria: aí a tela mostra só o que a pessoa pode ver
+			if (!(categoria ? podeVer(member, categoria) : podeVerAlgum(member))) return sussurro(i, SEM_CARGO());
 			await i.deferReply({ flags: MessageFlags.Ephemeral });
 			return abrir(a);
 		case 'ver':
@@ -248,9 +324,8 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			const alvo = digitado.includes('_') ? digitado : digitado.toUpperCase();
 			await i.deferUpdate();
 			try {
-				const p = /^[\w-]{4,80}$/.test(alvo) ? await daLoja(c, alvo) : null;
-				if (!p || !podeVer(i.member, p.categoria)) return mostrar(i, await painelLista(i.member, 'todas', ruim('não achei esse pedido')));
-				return mostrar(i, painelDoPedido(i.member, p));
+				const tela = ALVO.test(alvo) ? painelDosAchados(i.member, await procurarNaLoja(c, alvo)) : null;
+				return mostrar(i, tela ?? (await painelLista(i.member, 'todas', ruim('não achei esse pedido'))));
 			} catch (e) {
 				return mostrar(i, await painelLista(i.member, 'todas', ruim(textoDoErro(e))));
 			}

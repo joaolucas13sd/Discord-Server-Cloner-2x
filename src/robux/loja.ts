@@ -1,15 +1,16 @@
 import { api } from '../pedidos/api';
 import { conexaoDosPedidos, recebeAqui } from '../pedidos/dados';
-import type { Evento, Pedido } from '../pedidos/evento';
+import { numeroDaCompra, type Evento, type Pedido } from '../pedidos/evento';
+import { idDoSite } from '../pedidos/site';
 import { explicarErro } from '../util/validacao';
 import { problema, transacao } from './banco';
-import { robuxDoNome, userIdDe, viaDe } from './campos';
+import { robuxDoNome, semAConta, userIdDe, viaDe } from './campos';
 import { anotarEvento, guardarDaLoja, procurarAntes, type Entrega, type Pagamento, type PedidoDaLoja } from './compras';
 import { MINUTO, avisoInicial, lerConfig } from './dados';
 
 /**
- * As compras que os Pedidos do site já contam, uma conta do Roblox por pedido. Com isto a mensagem sai mesmo que o site ainda
- * não mande o aviso completo (site.ts), e é só por aqui que uma entrega muda.
+ * As compras vêm dos Pedidos do site, um pedido por conta do Roblox: o aviso do pagamento abre a compra, e só o da entrega muda a
+ * entrega. O contrato está em docs/robux-site.md.
  */
 
 const PAGAMENTOS = new Map<string, Pagamento>([['pago', 'aprovado'], ['reembolsado', 'reembolsado'], ['cancelado', 'cancelado']]);
@@ -17,18 +18,31 @@ const ENTREGAS = new Map<string, Entrega>([['aguardando_entrega', 'aguardando'],
 
 /** `contaEntrega`: este aviso é da entrega. O de um pagamento aprovado nunca muda ela. */
 function lerPedidoDeRobux(p: Pedido, em: number, contaEntrega: boolean): PedidoDaLoja {
-	const robux = robuxDoNome(p.produto.nome, p.produto.quantidade);
+	const { usuario, id, exibicao, avatar, rosto } = p.roblox;
+	const produto = p.produto.nome && semAConta(p.produto.nome);
+	const robux = p.robux?.quantidade ?? robuxDoNome(produto, p.produto.quantidade);
 	return {
 		numero: p.numero,
 		sequencia: p.sequencia,
-		compra: { id: p.idLoja ?? p.numero, numero: p.numero, cliente: p.cliente.nome, pessoa: p.cliente.discordId, total: null, moeda: p.moeda ?? 'BRL', metodo: null, via: viaDe(p.produto.metodo), aprovado: p.pagoEm ?? em, teste: false },
-		conta: { numero: p.numero, usuario: p.roblox.usuario, userId: userIdDe(p.roblox.id), exibicao: null, avatar: null, rosto: null, robux, valor: p.centavos, produto: robux ? null : p.produto.nome },
+		compra: {
+			id: idDoSite(p.idLoja) ?? numeroDaCompra(p.numero),
+			cliente: p.cliente.nome,
+			pessoa: p.cliente.discordId,
+			total: p.compra?.total ?? null,
+			moeda: p.moeda ?? 'BRL',
+			metodo: p.compra?.metodo ?? null,
+			via: viaDe(p.produto.metodo),
+			aprovado: p.pagoEm ?? em,
+			quantas: p.robux?.contas ?? 1,
+		},
+		conta: { usuario, userId: userIdDe(id), exibicao, avatar, rosto, robux, valor: p.centavos, produto: robux ? null : produto },
+		n: p.robux?.conta ?? null,
 		pagamento: PAGAMENTOS.get(p.pagamento ?? '') ?? null,
 		entrega: contaEntrega ? (ENTREGAS.get(p.status) ?? null) : null,
 		entregue: p.entregueEm ?? em,
 	};
 }
-/** Só uma compra paga depois de o aviso ser ligado abre uma linha nova. */
+/** Só uma conta paga depois de as mensagens serem ligadas abre uma linha nova. */
 const novaDe = (guildId: string, p: PedidoDaLoja) => (p.pagamento === 'aprovado' && p.compra.aprovado >= (lerConfig(guildId).desde ?? Infinity) ? avisoInicial(guildId, p.compra.aprovado) : null);
 
 /** Hora de pedir a lista de pedidos ao site: ao ligar, de hora em hora e logo depois de uma falha para guardar. */

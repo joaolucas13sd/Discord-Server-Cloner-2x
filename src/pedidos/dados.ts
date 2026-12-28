@@ -34,6 +34,8 @@ export interface PedidoGuardado {
 	status: string;
 	mudouEm: number;
 	ticket: TicketDoPedido | null;
+	/** "PIX", "SALDO + PIX": só o aviso do pagamento diz. */
+	pagoCom?: string;
 }
 
 export interface Aviso {
@@ -129,7 +131,11 @@ export function eventoDoAviso(a: Readonly<Aviso>): Evento | null {
 /** Guarda a versão nova. Uma sequência menor que a guardada não muda nada. */
 function guardar(d: DadosDosPedidos, p: Pedido, agora: number) {
 	const antes = d.pedidos[p.numero];
-	if (antes && p.sequencia < antes.sequencia) return;
+	const pagoCom = p.compra?.metodo ?? antes?.pagoCom;
+	if (antes && p.sequencia < antes.sequencia) {
+		if (pagoCom) antes.pagoCom ??= pagoCom;
+		return;
+	}
 	const ticket = antes?.ticket ?? null;
 	d.pedidos[p.numero] = {
 		categoria: p.categoria,
@@ -137,6 +143,7 @@ function guardar(d: DadosDosPedidos, p: Pedido, agora: number) {
 		status: p.status,
 		mudouEm: antes?.status === p.status ? antes.mudouEm : agora,
 		ticket: ticket && { ...ticket, velho: ticket.velho || p.sequencia > antes.sequencia },
+		...(pagoCom && { pagoCom }),
 	};
 }
 /** A resposta da loja a uma ação da equipe. */
@@ -154,7 +161,7 @@ export function guardarEventos(eventos: readonly Evento[], canal: (e: Evento) =>
 		for (const e of novos) {
 			d.vistos.push(e.id);
 			if (!e.teste) {
-				if (e.substitui && d.pedidos[e.substitui]) {
+				if (e.substitui && e.substitui !== e.pedido.numero && d.pedidos[e.substitui]) {
 					// O pedido de verdade apareceu: o provisório sai, e o ticket dele passa para este
 					const { ticket } = d.pedidos[e.substitui];
 					delete d.pedidos[e.substitui];

@@ -1,4 +1,6 @@
+import { AttachmentBuilder, type Guild, type NewsChannel, type TextChannel } from 'discord.js';
 import { lerAte } from '../util/baixar';
+import { permissoesFaltando } from '../util/canais';
 import { naFilaDeImagens } from '../util/fila-de-imagens';
 import { lerPngReduzido } from '../util/png';
 import { Tela, elipse, type Cor, type Pixels } from '../util/tela';
@@ -83,6 +85,12 @@ async function desenhar(bytes: Buffer, tipo: Imagem, formato: ConfigRobux['skin'
 
 // ---------- A escolha ----------
 
+/** A imagem vai anexada, porque o endereço no Roblox vence. Sem permissão para anexar, vai o endereço. */
+export function comoAnexo(guild: Guild, canal: TextChannel | NewsChannel, skin: Skin | null): { url: string | null; files: AttachmentBuilder[] } {
+	if (!skin || permissoesFaltando(guild, canal, ['AttachFiles']).length) return { url: skin?.url ?? null, files: [] };
+	return { url: `attachment://${skin.nome}`, files: [new AttachmentBuilder(skin.bytes, { name: skin.nome })] };
+}
+
 /** As imagens que o site mandou têm o tipo no endereço: um rosto no lugar do personagem inteiro vale como rosto. */
 const ehRosto = (url: string | null) => !!url && /headshot|avatarbust/i.test(url);
 
@@ -99,5 +107,20 @@ export async function skinDa(conta: Fonte, formato: ConfigRobux['skin'], limite:
 			return { tipo, url, nome: pronta ? 'skin.jpg' : `skin.${formatoDe(bytes)}`, bytes: pronta ?? bytes };
 		}
 	}
+	return null;
+}
+
+const PRAZO_DA_FOTO = 5_000;
+let semFotoAte = 0;
+/** O rosto para o cartão do pedido, como veio. Com o Roblox parado, os cartões seguintes nem esperam por ele. */
+export async function fotoDa({ userId, avatar, rosto }: Fonte): Promise<Skin | null> {
+	if (Date.now() < semFotoAte) return null;
+	const limite = AbortSignal.timeout(PRAZO_DA_FOTO);
+	for (const [tipo, achar] of [['rosto', async () => rosto], ['avatar', async () => avatar], ['rosto', async () => userId && imagemOficial(userId, 'rosto', limite)]] as const) {
+		const url = await achar();
+		const bytes = url ? await baixar(url, limite) : null;
+		if (url && bytes) return { tipo, url, nome: `skin.${formatoDe(bytes)}`, bytes };
+	}
+	if (limite.aborted) semFotoAte = Date.now() + 60_000;
 	return null;
 }

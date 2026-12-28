@@ -1,13 +1,16 @@
-import { ButtonStyle, MessageFlags, type Guild } from 'discord.js';
+import { ButtonStyle, MessageFlags, type Guild, type MessageCreateOptions } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
 import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
+import { nomeDoMetodo } from '../loja/ereemby';
+import { emRobux, linkDoPerfil, semAConta, userIdDe } from '../robux/campos';
+import { comoAnexo, fotoDa } from '../robux/skin';
 import { problemaDoCanal } from '../util/canais';
 import { codigoDe, comVersaoSimples, mandar } from '../util/discord';
 import { segundos } from '../util/texto';
-import { botao, canalDeTexto, container, emCodigo, linha, separador, texto, type ItemDoContainer } from '../util/ui';
+import { botao, canalDeTexto, comMiniatura, container, emCodigo, linha, maiuscula, separador, texto, type ItemDoContainer } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { canalDe, estaLigado, eventoDoAviso, mudarPedidos, verPedidos, type Aviso } from './dados';
+import { canalDe, estaLigado, eventoDoAviso, lerGuardado, mudarPedidos, verPedidos, type Aviso } from './dados';
 import { NOME_DO_STATUS, ehConclusao, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
 import { ID_PLP } from './ids';
 import { aberturaDaFesta, dadosDaFesta, festaDaEntrega, festaDo, type Festa } from './festas';
@@ -30,10 +33,13 @@ const COR = { amarelo: 0xfbd920, verde: 0x2fbf71, vermelho: 0xf05252 };
 const NOVO: Record<Categoria, string> = { robux: 'NOVO PEDIDO: ROBUX', gamepass: 'NOVO PEDIDO: GAMEPASS ROBLOX', roleta: 'NOVA PARTICIPAÇÃO: ROLETA ROBUX', raspadinha: 'NOVA COMPRA: RASPADINHA PIX' };
 const TIPO_DA_PIX: Record<string, string> = { cpf: 'CPF', cnpj: 'CNPJ', celular: 'celular', email: 'e-mail', aleatoria: 'chave aleatória' };
 const NADA = 'Não informado';
-const robux = (n: number) => `${n.toLocaleString('pt-BR')} Robux`;
+
+/** A Loja de Robux mandou o mesmo pedido de novo: a equipe trocou ou completou a conta, ou pediu o aviso outra vez. */
+const ehDeNovo = (e: Evento) => e.tipo === 'ROBUX_PAYMENT_APPROVED' && e.substitui === e.pedido.numero;
 
 function titulo(e: Evento): [NomeIcone, string] {
 	const c = e.pedido.categoria;
+	if (ehDeNovo(e)) return ['repetir', `PEDIDO ATUALIZADO: ${NOME_DO_CANAL[c].toUpperCase()}`];
 	if (e.tipo === 'GAMEPASS_TICKET_OPENED') return ['ticket', 'TICKET ABERTO: GAMEPASS'];
 	if (e.tipo.endsWith('_RESULT_GENERATED')) return ['trofeu', `RESULTADO: ${c === 'raspadinha' ? 'RASPADINHA PIX' : 'ROLETA ROBUX'}`];
 	if (e.tipo.endsWith('_UPDATED')) return ['pacote', 'ATUALIZAÇÃO DE ENTREGA'];
@@ -52,15 +58,36 @@ function linkDaGamepass(link: string | null): string | null {
 	return /^https:\/\/(www\.)?roblox\.com\/[^\s<>()]+$/i.test(link) ? `<${link}>` : `${escrito(link.replace(/^https?:\/\//i, ''), 150)} (link fora do Roblox: não abra)`;
 }
 
+/** De quem são os Robux. Na Loja de Robux, a compra pode ter sido paga sem a conta. */
+function contaDoRoblox({ categoria, roblox }: Pedido): string {
+	if (!roblox.usuario) return categoria === 'robux' ? `${icone('aviso')} Falta a conta: a equipe completa no painel do site` : NADA;
+	const exibicao = roblox.exibicao && roblox.exibicao !== roblox.usuario ? ` · ${escrito(roblox.exibicao, 40)}` : '';
+	return `${emCodigo(roblox.usuario, 40)}${exibicao} (${roblox.id ? `[perfil](${linkDoPerfil(roblox.id)})` : 'não conferido'})`;
+}
+/** O produto da Loja de Robux: quantos são, se o nome não diz. A conta tem a linha dela. */
+function produtoDeRobux({ produto, robux }: Pedido): string {
+	const quantos = robux?.quantidade ? emRobux(robux.quantidade) : null;
+	if (!quantos) return produto.nome ? `${escrito(produto.nome, 200)}${produto.quantidade > 1 ? ` (${produto.quantidade} unidades)` : ''}` : NADA;
+	const nome = semAConta(produto.nome ?? '');
+	return [nome && escrito(nome, 200), !nome.includes(quantos) && quantos].filter(Boolean).join(' · ');
+}
+/** "Saldo + Pix". Vem uma vez só, no aviso do pagamento: depois, vale o que ficou guardado. */
+export function formaDePagamento(p: Pedido): string | null {
+	const metodo = p.compra?.metodo ?? lerGuardado(p.numero)?.pagoCom;
+	return metodo ? maiuscula(nomeDoMetodo(metodo)) : null;
+}
+
 /** Os dados do pedido (rótulo e valor). A chave Pix só sai inteira se vier em `chavePix`, e nada do que o cliente escreveu vira formatação. */
 function dadosDoPedido(p: Pedido, quando?: number, chavePix: string | null = null): [string, string][] {
 	const { cliente, roblox, gamepass: g, premio, pix } = p;
 	const usuario = roblox.usuario && emCodigo(roblox.usuario, 40);
+	const forma = formaDePagamento(p);
 	const campos: [string, string | null][] = [
 		['CLIENTE', [cliente.discordId && `<@${cliente.discordId}>`, cliente.nome && escrito(cliente.nome, 80), cliente.email && escrito(cliente.email, 80)].filter(Boolean).join(' · ') || NADA],
 		p.categoria === 'raspadinha'
 			? ['CHAVE PIX', chavePix ? `${emCodigo(chavePix, 100)} (${TIPO_DA_PIX[pix?.tipo ?? ''] ?? 'Pix'})` : pix?.mascarada ? `${escrito(pix.mascarada, 90)} (${TIPO_DA_PIX[pix.tipo ?? ''] ?? 'Pix'})` : 'Não informada: peça ao cliente no ticket']
-			: ['USUÁRIO ROBLOX', usuario ? `${usuario} (${roblox.id ? `[perfil](https://www.roblox.com/users/${roblox.id}/profile)` : 'não conferido'})` : NADA],
+			: ['USUÁRIO ROBLOX', contaDoRoblox(p)],
+		['CONTA', p.robux && p.robux.contas > 1 ? `${p.robux.conta} de ${p.robux.contas}${p.robux.total ? ` · ${emRobux(p.robux.total)} na compra toda` : ''}` : null],
 		...(g
 			? ([
 					['JOGO', g.jogo ? escrito(g.jogo, 200) : NADA],
@@ -69,11 +96,11 @@ function dadosDoPedido(p: Pedido, quando?: number, chavePix: string | null = nul
 					['OBSERVAÇÕES', g.observacoes && escrito(g.observacoes, 500)],
 				] as [string, string | null][])
 			: []),
-		['PRODUTO', p.categoria === 'robux' ? `${p.produto.nome ? escrito(p.produto.nome, 200) : NADA}${p.produto.quantidade > 1 ? ` (${p.produto.quantidade} unidades)` : ''}` : null],
+		['PRODUTO', p.categoria === 'robux' ? produtoDeRobux(p) : null],
 		['PARTICIPAÇÃO', p.categoria === 'roleta' ? `#${p.numero}${premio?.codigoFinal ? ` (código final ${escrito(premio.codigoFinal, 8)})` : ''}` : null],
 		['CÓDIGO', p.categoria === 'raspadinha' ? (premio?.codigoId ? `final ${escrito(premio.codigoFinal ?? '?', 8)} · id ${escrito(premio.codigoId, 40)}` : 'Ainda não entregue') : null],
-		['VALOR PAGO', naoLocalizado(p) ? `${icone('aviso')} Pedido não localizado: confira o código antes de entregar` : p.valor ? escrito(p.valor, 30) : NADA],
-		['PRÊMIO', p.categoria === 'roleta' ? (premio?.valor == null ? 'Aguardando o giro' : `${robux(premio.valor)}${usuario ? ` para ${usuario}` : ''}`) : p.categoria === 'raspadinha' ? (premio?.texto ? `${escrito(premio.texto, 30)} no Pix` : 'Aguardando raspar') : null],
+		['VALOR PAGO', naoLocalizado(p) ? `${icone('aviso')} Pedido não localizado: confira o código antes de entregar` : p.valor ? `${escrito(p.valor, 30)}${forma ? ` · ${escrito(forma, 40)}` : ''}` : NADA],
+		['PRÊMIO', p.categoria === 'roleta' ? (premio?.valor == null ? 'Aguardando o giro' : `${emRobux(premio.valor)}${usuario ? ` para ${usuario}` : ''}`) : p.categoria === 'raspadinha' ? (premio?.texto ? `${escrito(premio.texto, 30)} no Pix` : 'Aguardando raspar') : null],
 		['PEDIDO', `#${p.numero}${p.idLoja ? ` · \`${p.idLoja.replace(/`/g, '')}\`` : ''}`],
 		['DATA', quando ? `<t:${segundos(quando)}:f>` : NADA],
 		['ATENDENTE', p.atendimento.atendenteId && `<@${p.atendimento.atendenteId}>`],
@@ -95,14 +122,15 @@ export function festaDoEvento(e: Evento): Festa | null {
 	if (naoLocalizado(p)) return null;
 	if (ehEntrega(e)) return festaDaEntrega(p);
 	if (!/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || corDoPedido(p) === COR.vermelho) return null;
+	if (ehDeNovo(e)) return 'atualizado';
 	return festaDo(p, e.tipo.endsWith('_RESULT_GENERATED'));
 }
 
 /** O teste da loja não traz chave: mostro uma de mentira, para dar para ver como fica. */
 const CHAVE_DE_TESTE = '000.000.000-00';
 
-/** `vez`: qual das frases festivas usar. */
-export function mensagemDoEvento(e: Evento, vez = 0) {
+/** `vez`: qual das frases festivas usar. `rosto`: o endereço da imagem do cliente no Roblox. */
+export function mensagemDoEvento(e: Evento, vez = 0, rosto: string | null = null) {
 	const [nome, t] = titulo(e);
 	const p = e.pedido;
 	const entrega = ehEntrega(e);
@@ -112,9 +140,10 @@ export function mensagemDoEvento(e: Evento, vez = 0) {
 	const dados = dadosDoPedido(p, quando, chave);
 	const festa = festaDoEvento(e);
 	const rotulo = `${icone(e.teste ? 'teste' : nome)} ${e.teste ? 'TESTE · ' : ''}${t}`;
+	const foto = rosto ? { url: rosto, descricao: `@${p.roblox.usuario ?? p.roblox.id} no Roblox` } : null;
 	const itens: ItemDoContainer[] = [
-		...(festa ? [...aberturaDaFesta(p, festa, vez, rotulo), texto(dadosDaFesta(p, dados))] : [texto(`## ${rotulo}`), separador(), texto(emTexto(dados))]),
-		...(e.substitui ? [texto(`-# ${icone('info')} Substitui o pedido provisório #${e.substitui}.`)] : []),
+		...(festa ? [...aberturaDaFesta(p, festa, vez, rotulo, foto), texto(dadosDaFesta(p, dados))] : [comMiniatura(`## ${rotulo}`, foto), separador(), texto(emTexto(dados))]),
+		...(e.substitui && !ehDeNovo(e) ? [texto(`-# ${icone('info')} Substitui o pedido provisório #${e.substitui}.`)] : []),
 		...(e.teste ? [texto(`-# ${icone('info')} Mensagem de teste: nenhum cliente comprou nada.`)] : [linha(botao(`${ID_PLP.abrir}:${p.numero}`, 'Abrir pedido', { estilo: ButtonStyle.Primary, emoji: icone('olho') }))]),
 	];
 	return { components: [container(itens, corDoPedido(p, e.tipo.endsWith('_RESULT_GENERATED')))], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
@@ -185,9 +214,11 @@ async function postarUm(guild: Guild, a: Readonly<Aviso>): Promise<string | null
 	const canal = canalDeTexto(guild, canalDe(guild.id, a.canal))!;
 	const festa = festaDoEvento(e);
 	const vez = (festa && verPedidos().falas?.[festa]) || 0;
+	const { categoria, roblox } = e.pedido;
 	try {
+		const { url, files } = comoAnexo(guild, canal, categoria === 'robux' ? await fotoDa({ userId: userIdDe(roblox.id), avatar: roblox.avatar, rosto: roblox.rosto }) : null);
 		// O código é o mesmo para o mesmo evento: se eu cair entre mandar e gravar, o Discord não repete
-		await comVersaoSimples(mensagemDoEvento(e, vez), () => versaoSimples(e), (m) => mandar(canal, m, { codigo: codigoDe('pedido-da-loja', a.id, canal.id) }));
+		await comVersaoSimples<MessageCreateOptions, unknown>({ ...mensagemDoEvento(e, vez, url), files }, () => versaoSimples(e), (m) => mandar(canal, m, { codigo: codigoDe('pedido-da-loja', a.id, canal.id) }));
 		if (festa) mudarPedidos((d) => void (d.falas[festa] = vez + 1));
 		if (e.teste) testesPostados.set(a.canal, Date.now());
 		return null;

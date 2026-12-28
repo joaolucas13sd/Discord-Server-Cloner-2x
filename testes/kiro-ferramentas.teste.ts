@@ -247,6 +247,24 @@ conferir('as ferramentas do Kiro', async () => {
 		await naoDa('falta', suporte, 'mudar_status_do_pedido', { numero: 'ROBLOX-0001', status: 'entregue' }, /^Qual é o comprovante da entrega/, 'sem comprovante não conclui');
 		await muda(suporte, 'mudar_status_do_pedido', { numero: 'ROBLOX-0001', status: 'entregue', comprovante: 'https://exemplo.com/print.png' }, { titulo: 'Mudar o status de um pedido', mostra: [/\*\*Comprovante:\*\* .*exemplo\.com\/print\.png/, /Eu não entrego nem pago: só confirme se isso já foi feito/], botao: 'Confirmar a entrega', resposta: /agora está em “Entregue”/, estado: situacao }, 'concluir');
 		await naoDa('falha', suporte, 'mudar_status_do_pedido', { numero: 'ROBLOX-0001', status: 'em entrega' }, /está em “Entregue” e não vai para “Em entrega”\. Daqui para a frente, só a loja muda$/, 'um entregue não volta');
+		// Uma compra da Loja de Robux com duas contas: um pedido por conta
+		for (const [k, [usuario, robux]] of ([['ana_principal', 1000], ['ana_reserva', 500]] as const).entries())
+			pedidoDoSite(`ROBLOX-0012-${k + 1}`, 'robux', ana.id, k ? 'em_entrega' : 'aguardando_entrega', { roblox: { usuario, id: `900000${k + 1}`, verificado: true }, produto: { nome: `${robux.toLocaleString('pt-BR')} Robux (conta ${k + 1} de 2)`, quantidade: 1, metodo_entrega: 'plus' }, robux: { quantidade: robux, conta: k + 1, contas: 2, total_da_compra: 1500 }, compra: { order_id: 'ROBLOX-0012', payment_method: 'SALDO + PIX', total_price: 79.8 } });
+		for (const x of [1, 2]) pedidosDoSite.get(`ROBLOX-0012-${x}`)!.pedido.id_loja = 'ord_duascontas';
+		for (const busca of ['ROBLOX-0012', '#roblox-0012', 'ord_duascontas']) {
+			const compra = await diz(suporte, 'consultar_pedido', { numero: busca }, /^A compra \*\*#ROBLOX-0012\*\* tem 2 pedidos, cada um com a entrega dele\.$/, `a compra inteira, por "${busca}"`);
+			ok(/#ROBLOX-0012-1: conta @ana_principal \(1 de 2\), 1\.000 Robux, Aguardando entrega\n#ROBLOX-0012-2: conta @ana_reserva \(2 de 2\), 500 Robux, Em entrega$/.test(compra.dados), 'consultar_pedido: cada conta da compra, com quanto recebe e como está', compra.dados);
+			igual(compra.botoes, ['plp:abrir:ROBLOX-0012'], 'consultar_pedido: o botão abre a compra');
+		}
+		const conta = await diz(suporte, 'consultar_pedido', { numero: 'ROBLOX-0012-2' }, /^O pedido \*\*#ROBLOX-0012-2\*\* \(500 Robux\) está em “Em entrega”\.$/, 'uma conta só');
+		ok(/@ana_reserva \(2 de 2\)/.test(conta.dados) && /Saldo \+ Pix/i.test(conta.dados), 'consultar_pedido: de quem são os Robux e como pagou', conta.dados);
+		await naoDa('falta', suporte, 'mudar_status_do_pedido', { numero: 'ROBLOX-0012', status: 'entregue', comprovante: 'x' }, /^Essa compra tem 2 pedidos: #ROBLOX-0012-1 \(`@ana_principal`\), #ROBLOX-0012-2 \(`@ana_reserva`\)\. Qual deles\?$/, 'para mudar, pergunta qual das contas');
+		await muda(suporte, 'mudar_status_do_pedido', { numero: 'ROBLOX-0012-2', status: 'entregue', comprovante: 'print' }, { titulo: 'Mudar o status de um pedido', mostra: [/#ROBLOX-0012-2/], botao: 'Confirmar a entrega', resposta: /agora está em “Entregue”/, estado: () => ['ROBLOX-0012-1', 'ROBLOX-0012-2'].map((n) => pedidosDoSite.get(n)!.pedido.status) }, 'uma conta por vez');
+		igual(['ROBLOX-0012-1', 'ROBLOX-0012-2'].map((n) => pedidosDoSite.get(n)!.pedido.status), ['aguardando_entrega', 'entregue'], 'mudar_status_do_pedido: a outra conta continua esperando');
+		// Paga sem a conta do Roblox
+		pedidoDoSite('ROBLOX-0013', 'robux', ana.id, 'aguardando_entrega', { roblox: { usuario: null, id: null, verificado: false } });
+		ok(/falta a conta do Roblox/i.test((await diz(suporte, 'consultar_pedido', { numero: 'ROBLOX-0013' }, /#ROBLOX-0013/, 'sem a conta')).dados), 'consultar_pedido: a compra paga sem a conta diz o que falta');
+		for (const n of ['ROBLOX-0012-1', 'ROBLOX-0012-2', 'ROBLOX-0013']) pedidosDoSite.delete(n);
 		// Os prêmios têm o módulo deles, que é quem paga
 		pedidoDoSite('RASPADINHA-0001', 'raspadinha', ana.id);
 		await naoDa('falha', dona, 'mudar_status_do_pedido', { numero: 'RASPADINHA-0001', status: 'entregue', comprovante: 'x' }, /^o módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá$/, 'um prêmio é no módulo Prêmios');
@@ -740,7 +758,7 @@ conferir('as ferramentas do Kiro', async () => {
 		// O cliente: só as dele, com o pagamento e a entrega separados
 		const uma = await diz(ana, 'minhas_compras_de_robux', {}, /^A sua compra `#ROBLOX-0101`, de 1\.400 Robux para 2 contas: esperando a entrega\.$/, 'a própria compra');
 		ok(/`@ana_principal` · 1\.000 Robux · esperando a entrega/.test(uma.tela) && /`@ana_reserva` · 400 Robux/.test(uma.tela) && /R\$\s56,00/.test(uma.tela), 'minhas_compras_de_robux: cada conta, com a quantidade e a entrega', uma.tela);
-		ok(/2 contas: @ana_principal, @ana_reserva; 1\.400 Robux; R\$\s56,00; pagamento aprovado; entrega: esperando a entrega/.test(uma.dados), 'minhas_compras_de_robux: a IA recebe os dois estados separados', uma.dados);
+		ok(/2 contas: @ana_principal, @ana_reserva; 1\.400 Robux; R\$\s56,00; pagamento aprovado, com Pix; entrega: esperando a entrega/.test(uma.dados), 'minhas_compras_de_robux: a IA recebe os dois estados separados', uma.dados);
 		igual(uma.botoes, [], 'minhas_compras_de_robux: sem os botões da equipe');
 		comoEsta(daAna, { entrega: 'entregue', entregue: Date.now() }, 0);
 		await diz(ana, 'minhas_compras_de_robux', {}, /: 1 de 2 entregues\.$/, 'uma conta entregue e a outra não');
@@ -762,18 +780,16 @@ conferir('as ferramentas do Kiro', async () => {
 		await diz(adm, 'compras_de_robux', { filtro: 'entregues' }, /^1 compra de Robux \(entregues\)\.$/, 'só as entregues');
 		await diz(adm, 'compras_de_robux', { filtro: 'reembolsadas ou canceladas' }, /^Nenhuma compra de Robux \(reembolsadas ou canceladas\)\.$/, 'nenhuma devolvida');
 		const devolvida = compraDeRobux('ROBLOX-0104', '699999999999999999', [['jogador_alheio', '9000003', 5000]]);
-		const deTeste = compraDeRobux('ROBLOX-0105', '699999999999999999', [['jogador_alheio', '9000003', 7000]], { teste: true });
-		mod('robux/banco').rodar("UPDATE compras SET pagamento = 'reembolsado' WHERE id = ?", devolvida);
-		await diz(adm, 'compras_de_robux', {}, /^Nos últimos 30 dias: 2 compras de Robux, 1\.480 Robux, R\$\s59,20\. 1 espera a entrega\.$/, 'uma devolvida e uma de teste não entram nos totais');
+		comoEsta(devolvida, { pagamento: 'reembolsado' });
+		await diz(adm, 'compras_de_robux', {}, /^Nos últimos 30 dias: 2 compras de Robux, 1\.480 Robux, R\$\s59,20\. 1 espera a entrega\.$/, 'uma devolvida não entra nos totais');
 		await diz(adm, 'compras_de_robux', { filtro: 'reembolsadas ou canceladas' }, /^1 compra de Robux \(reembolsadas ou canceladas\)\.$/, 'mas a devolvida aparece no filtro dela');
-		mod('robux/banco').rodar('DELETE FROM compras WHERE id IN (?, ?)', devolvida, deTeste);
+		mod('robux/banco').rodar('DELETE FROM compras WHERE id = ?', devolvida);
 
 		// As falhas
 		await diz(adm, 'falhas_das_compras_de_robux', {}, /^Nenhuma falha nas compras de Robux\.$/, 'nada errado');
 		comoEsta(alheia, { aviso: 'falhou', erro: 'o Discord recusou o conteúdo' });
-		K.anotarEvento(g.id, 'rbx_ruim', 'robux.purchase.approved', 'ord_ruim', 'recusada', 'valor_invalido');
-		const falhas = await diz(adm, 'falhas_das_compras_de_robux', {}, /^1 compra está com mensagem que não saiu\. Recusei 1 aviso do site\.$/, 'uma mensagem que não saiu e um aviso recusado');
-		ok(/#ROBLOX-0102/.test(falhas.tela) && /o Discord recusou o conteúdo/.test(falhas.dados) && /`ord_ruim`/.test(falhas.tela) && /valor/i.test(falhas.dados), 'falhas_das_compras_de_robux: diz qual e por quê', falhas.dados);
+		const falhas = await diz(adm, 'falhas_das_compras_de_robux', {}, /^1 compra está com mensagem que não saiu\.$/, 'uma mensagem que não saiu');
+		ok(/#ROBLOX-0102/.test(falhas.tela) && /o Discord recusou o conteúdo/.test(falhas.dados), 'falhas_das_compras_de_robux: diz qual e por quê', falhas.dados);
 
 		// Sem o banco, ou antes de ligar, ele diz isso em vez de inventar
 		mod('robux/banco').fechar();

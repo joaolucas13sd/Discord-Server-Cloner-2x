@@ -415,6 +415,18 @@ setInterval(() => {}, 1000);
 	const pRob = compra('ana@compra.com', '1000 Robux', { fulfillment_status: 'awaiting_stock' }, { deliveries: [] });
 	const doServ = (status: string, idLoja = pRob.id) => ({ numero: 'ROBLOX-1', idLoja, status, statusTexto: status, produto: { nome: '1000 Robux', quantidade: 1 } });
 	igual([(await nele([doServ('entregue')])).status, (await nele([doServ('em_entrega')])).status, (await nele([doServ('cancelado')])).status, (await nele([doServ('entregue'), doServ('em_entrega')])).status, (await nele([doServ('entregue', 'ord_outro')])).status], ['entregue', 'aguardando', 'cancelado', 'pendencia', 'aguardando'], 'o status da equipe vale para Robux');
+	// A Loja de Robux: uma compra com um pedido por conta
+	const daConta = (k: number, status: string) => ({ ...doServ(status), numero: `ROBLOX-0012-${k}`, produto: { nome: `1000 Robux (conta ${k} de 2)`, quantidade: 1 } });
+	const [nenhuma, uma, todas] = [await nele([daConta(1, 'aguardando_entrega'), daConta(2, 'aguardando_entrega')]), await nele([daConta(1, 'entregue'), daConta(2, 'em_entrega')]), await nele([daConta(1, 'entregue'), daConta(2, 'entregue')])];
+	igual([nenhuma, uma, todas].map((s) => s.status), ['aguardando', 'pendencia', 'entregue'], 'duas contas: só está entregue quando as duas estão');
+	igual([nenhuma, uma, todas].map((s) => s.detalhe), ['0 de 2 pedidos entregues. Pedido #ROBLOX-0012-1: aguardando\\_entrega.', '1 de 2 pedidos entregues. Pedido #ROBLOX-0012-2: em\\_entrega.', '2 de 2 pedidos entregues. Pedido #ROBLOX-0012-1: entregue.'], 'e diz quantas já foram e qual falta');
+	igual((await nele([doServ('em_entrega')])).detalhe, 'Pedido #ROBLOX-1: em\\_entrega.', 'uma conta só: sem a conta de quantos');
+	// Numa compra com outros produtos, o pedido é achado pelo nome, sem o "(conta 1 de 2)"
+	const mista = compra('ana@compra.com', '1000 Robux', { fulfillment_status: 'awaiting_stock' }, { deliveries: [] });
+	mista.line_items.push({ ...mista.line_items[0], id: 'li_outro', name: 'Conta Max' });
+	apiPed.api.pedido = async () => [{ ...daConta(1, 'entregue'), idLoja: mista.id }, { ...daConta(2, 'em_entrega'), idLoja: mista.id }];
+	igual((await ped.carregarCompra(G.id, mista.id, mista.line_items[0].id)).status, 'pendencia', 'com outros produtos na compra: os pedidos das contas são os do item de Robux');
+	ok(!/pedidos entregues/.test((await ped.carregarCompra(G.id, mista.id, 'li_outro')).detalhe ?? ''), 'e não os do outro item');
 	apiPed.api.pedido = async () => { throw new Error('fora'); };
 	igual((await ped.carregarCompra(G.id, pRob.id)).status, 'aguardando', 'serviço fora: vale a loja');
 	apiPed.api.pedido = antesPed;

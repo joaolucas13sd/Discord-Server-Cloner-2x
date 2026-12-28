@@ -30,9 +30,9 @@ export const ID_PLP = {
 	/** Menu dos pedidos (o valor é o número) */
 	escolher: 'plp:escolher',
 	buscar: 'plp:buscar',
-	/** Abre só para quem clicou, no aviso do canal: + ":<número>" */
+	/** Abre só para quem clicou, no aviso do canal: + ":<número do pedido ou da compra, ou ID da loja>" */
 	abrir: 'plp:abrir',
-	/** Lê de novo, no lugar: + ":<número>" */
+	/** Lê de novo, no lugar: + o mesmo que `abrir` */
 	ver: 'plp:ver',
 	/** + ":<número>:<status>:<p (painel) | t (ticket)>" */
 	mudar: 'plp:mudar',

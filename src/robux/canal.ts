@@ -1,25 +1,24 @@
-import { AttachmentBuilder, DiscordAPIError, HTTPError, type Client, type Guild, type MessageCreateOptions, type NewsChannel, type TextChannel } from 'discord.js';
+import { DiscordAPIError, HTTPError, type Client, type Guild, type MessageCreateOptions, type NewsChannel, type TextChannel } from 'discord.js';
 import { icone } from '../emojis';
 import { canalPublico } from '../encomendas/canal';
 import { buscarMetodoDoPedido, lojaConfigurada } from '../loja/ereemby';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
 import type { CanalAutomatico } from '../registro/registro';
 import { repetir } from '../util/acompanhar';
-import { ENVIAR, permissoesFaltando, problemaDoCanal, type PermissaoNoCanal } from '../util/canais';
+import { ENVIAR, problemaDoCanal, type PermissaoNoCanal } from '../util/canais';
 import { acharNoCanal, codigoDe, comVersaoSimples, esperaDaTentativa, falhaPassageira, mandar, recusado, servidorPronto, sumiu } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { botao, canalDeTexto, emCodigo } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { abrir, copiarDoDia, fechar, problema, recuperado } from './banco';
-import { contasDa, gravarConta, gravarMetodo, procurarAntes, verCompra, verConta, type Compra, type Conta, type Imagem } from './compras';
+import { contasDa, gravarCompra, gravarConta, procurarAntes, verCompra, verConta, type Compra, type Conta, type Imagem } from './compras';
 import { limpar, paraAvisar, paraRefazer, totalDe } from './consultas';
 import { MINUTO, lerConfig, mudarConfig, servidoresComRobux } from './dados';
 import { ID_RBX } from './ids';
 import { conferirPedidos } from './loja';
 import { mensagemDaCompra, nomeDoRoblox, pedidoDa, type DadosDaMensagem } from './mensagem';
 import { perfilDoId, perfilDoUsuario } from './roblox';
-import { estadoDoSite, lerDoSite } from './site';
-import { skinDa, type Skin } from './skin';
+import { comoAnexo, skinDa, type Skin } from './skin';
 
 /**
  * As compras no canal: uma mensagem por conta do Roblox, na ordem e sem repetir. Tudo está no banco, então depois de uma queda
@@ -58,11 +57,10 @@ interface Montada {
 	completa: MessageCreateOptions;
 	simples: () => MessageCreateOptions;
 }
-/** A mensagem com a skin anexada. Sem permissão para anexar, vai o endereço dela. */
 function montar(guild: Guild, canal: Canal, skin: Skin | null, d: Omit<DadosDaMensagem, 'publico' | 'imagem' | 'formato'>): Montada {
-	const anexo = skin && !permissoesFaltando(guild, canal, ['AttachFiles']).length ? skin : null;
-	const { completa, simples } = mensagemDaCompra({ ...d, publico: canalPublico(guild, canal), imagem: anexo ? `attachment://${anexo.nome}` : (skin?.url ?? null), formato: lerConfig(guild.id).skin });
-	return { completa: anexo ? { ...completa, files: [new AttachmentBuilder(anexo.bytes, { name: anexo.nome })] } : completa, simples };
+	const { url, files } = comoAnexo(guild, canal, skin);
+	const { completa, simples } = mensagemDaCompra({ ...d, publico: canalPublico(guild, canal), imagem: url, formato: lerConfig(guild.id).skin });
+	return { completa: files.length ? { ...completa, files } : completa, simples };
 }
 
 interface Pronta extends Montada {
@@ -82,12 +80,11 @@ async function preparar(guild: Guild, canal: Canal, antes: Conta): Promise<Pront
 		conferirConta(antes, limite).then(async (achado) => ({ achado, skin: await skinDa({ ...antes, ...achado }, lerConfig(guild.id).skin, limite) })),
 	]);
 	if (JSON.stringify(verConta(antes.chave)) !== JSON.stringify(antes)) return null;
-	if (metodo) gravarMetodo(daCompra, metodo);
+	if (metodo) gravarCompra(daCompra, { metodo });
 	const conferi = Object.keys(achado).length > 0;
 	const conta = conferi ? gravarConta(antes, achado) : antes;
 	const compra = verCompra(guild.id, conta.compra)!;
-	const contas = contasDa(compra);
-	return { compra, conta, skin, achei: conferi || !!metodo, ...montar(guild, canal, skin, { compra, conta, contas: contas.length, total: totalDe(compra, contas), noServidor }) };
+	return { compra, conta, skin, achei: conferi || !!metodo, ...montar(guild, canal, skin, { compra, conta, total: totalDe(compra, contasDa(compra)), noServidor }) };
 }
 
 // ---------- Completar o que já saiu ----------
@@ -215,8 +212,7 @@ const doCanal = (e: unknown) => falhaPassageira(e) || ((e instanceof DiscordAPIE
 
 async function mandarAvisos(guild: Guild): Promise<void> {
 	if (Date.now() < (paradas.get(guild.id)?.proxima ?? 0)) return;
-	const { semRota, lidoEm } = estadoDoSite();
-	const contas = paraAvisar(guild.id, !semRota && lidoEm !== null);
+	const contas = paraAvisar(guild.id);
 	for (const c of contas) {
 		// O canal pode mudar, e a equipe pode desligar, no meio da fila
 		if (!lerConfig(guild.id).ativo) return;
@@ -242,10 +238,10 @@ async function mandarAvisos(guild: Guild): Promise<void> {
 /** Manda uma compra de exemplo com a conta oficial do Roblox, sem guardar nada. Devolve se a skin carregou. */
 export async function mandarTeste(guild: Guild, pessoa: string): Promise<boolean> {
 	const canal = canalDeTexto(guild, lerConfig(guild.id).canalId)!;
-	const conta = { n: 1, marca: 2_000_000_000, numero: null, usuario: 'Roblox', oficial: null, userId: '1', exibicao: 'Roblox', conferida: 'certa', robux: 1000, valor: 4150, produto: null } as const;
-	const compra = { id: 'EXEMPLO', numero: null, cliente: null, pessoa, moeda: 'BRL', metodo: 'pix', via: 'Via Plus', aprovado: Date.now(), pagamento: 'aprovado', teste: true } as const;
+	const conta = { n: 1, marca: 2_000_000_000, numero: 'EXEMPLO', usuario: 'Roblox', oficial: null, userId: '1', exibicao: 'Roblox', conferida: 'certa', robux: 1000, valor: 4150, produto: null, pagamento: 'aprovado' } as const;
+	const compra = { id: 'EXEMPLO', numero: 'EXEMPLO', cliente: null, pessoa, moeda: 'BRL', metodo: 'pix', via: 'Via Plus', aprovado: Date.now(), quantas: 1 } as const;
 	const skin = await skinDa({ ...conta, avatar: null, rosto: null }, lerConfig(guild.id).skin, AbortSignal.timeout(LIMITE));
-	const m = montar(guild, canal, skin, { compra, conta, contas: 1, total: conta.valor, noServidor: true });
+	const m = montar(guild, canal, skin, { compra, conta, total: conta.valor, noServidor: true, teste: true });
 	await comVersaoSimples(m.completa, m.simples, (x) => canal.send(x));
 	return !!skin;
 }
@@ -270,7 +266,7 @@ export const rodadaDoRobux = (client: Client<true>): Promise<void> =>
 		for (const id of servidoresComRobux()) {
 			const guild = servidorPronto(client, id);
 			if (!guild) continue;
-			for (const parte of [() => lerDoSite(guild), () => conferirPedidos(id), () => mandarAvisos(guild), () => completarMensagens(guild)]) {
+			for (const parte of [() => conferirPedidos(id), () => mandarAvisos(guild), () => completarMensagens(guild)]) {
 				try {
 					await parte();
 				} catch (e) {

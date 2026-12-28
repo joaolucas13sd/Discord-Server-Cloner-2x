@@ -392,12 +392,13 @@ export function desconectarLoja() {
 // ---------- Pedidos (canal de compras) ----------
 
 export type MetodoDePagamento = 'pix' | 'card' | 'ltc' | 'other';
-const NOMES_DOS_METODOS: Record<string, string> = { pix: 'Pix', card: 'cartão', ltc: 'Litecoin', crypto: 'cripto', balance: 'saldo', other: 'outra forma' };
-/** A forma de pagamento por extenso, para o meio de uma frase (uma que a Ereemby criar depois aparece como veio). */
-export const nomeDoMetodo = (m: string): string => {
-	const id = m.toLowerCase();
-	return Object.hasOwn(NOMES_DOS_METODOS, id) ? NOMES_DOS_METODOS[id] : m;
-};
+const NOMES_DOS_METODOS: Record<string, string> = { pix: 'Pix', card: 'cartão', ltc: 'Litecoin', crypto: 'cripto', balance: 'saldo', saldo: 'saldo', other: 'outra forma' };
+/** A forma de pagamento por extenso, para o meio de uma frase: "SALDO + PIX" é "saldo + Pix". Uma que a loja criar depois aparece como veio. */
+export const nomeDoMetodo = (m: string): string =>
+	m
+		.split(/\s*\+\s*/)
+		.map((x) => (Object.hasOwn(NOMES_DOS_METODOS, x.toLowerCase()) ? NOMES_DOS_METODOS[x.toLowerCase()] : x))
+		.join(' + ');
 
 /** Um item comprado. O que foi entregue (as contas e códigos) nunca é lido para cá. */
 export interface ItemComprado {

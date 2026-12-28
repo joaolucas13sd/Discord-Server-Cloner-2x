@@ -8,22 +8,25 @@ import { declararFerramentas } from '../kiro/registro';
 import { ErroDaFerramenta, FaltaSaber, SemPermissao, type Resultado } from '../kiro/tipos';
 import { escrito } from '../logs/registrar';
 import { lojaConfigurada } from '../loja/ereemby';
+import { semAConta } from '../robux/campos';
 import { escreverData } from '../util/tempo';
 import { listaCurta, plural, segundos } from '../util/texto';
-import { botao, trecho } from '../util/ui';
+import { botao, emCodigo, trecho } from '../util/ui';
 import { api, type ConexaoDaLoja } from './api';
-import { ICONE_DO_CANAL, NOME_DO_CANAL, camposDoPedido } from './canal';
+import { ICONE_DO_CANAL, NOME_DO_CANAL, camposDoPedido, formaDePagamento } from './canal';
 import { conexaoDosPedidos, lerGuardado, premiosCuidam, recebeAqui } from './dados';
 import { CATEGORIAS, NOME_DO_STATUS, categoriaDoNumero, ehConclusao, ehPremio, numeroValido, proximosStatus, type Pedido } from './evento';
 import { ID_PLP } from './ids';
-import { SEM_O_CARGO, aplicarStatus, daLoja, podeMexer, podeVer, podeVerAlgum } from './pedido';
+import { SEM_O_CARGO, aplicarStatus, linhaDaCompra, nomeDaCompra, podeMexer, podeVer, podeVerAlgum, procurarNaLoja } from './pedido';
 
 /** O que o Kiro faz com os pedidos do site: as mesmas conferências de cargo do painel. A chave Pix nunca passa por aqui. */
 
 const conexao = (guild: Guild) => (recebeAqui(guild.id) ? conexaoDosPedidos() : null);
 const semConexao = (guild: Guild) => (conexao(guild) ? null : 'os pedidos do site não estão conectados a este servidor');
 const quando = (p: Pedido) => p.pagoEm ?? p.criadoEm;
-const produtoDe = (p: Pedido) => p.gamepass?.nome ?? p.produto.nome ?? p.premio?.texto ?? NOME_DO_CANAL[p.categoria];
+const produtoDe = (p: Pedido) => p.gamepass?.nome ?? (p.produto.nome ? semAConta(p.produto.nome) : (p.premio?.texto ?? NOME_DO_CANAL[p.categoria]));
+/** De quem são os Robux, para a IA. null = não é um pedido de Robux. */
+const contaDe = ({ categoria, roblox, robux }: Pedido) => (categoria !== 'robux' ? null : `${roblox.usuario ? `conta @${roblox.usuario}` : 'falta a conta do Roblox'}${robux && robux.contas > 1 ? ` (${robux.conta} de ${robux.contas})` : ''}`);
 /** "#roblox-1" → "ROBLOX-1"; o ID da loja (ord_...) fica como está. */
 const lerNumero = (t: string) => {
 	const n = t.trim().replace(/^#/, '');
@@ -33,15 +36,36 @@ const categoriaDe = (numero: string) => (numeroValido(numero) ? (lerGuardado(num
 const NAO_ENTENDI = 'Não entendi o número. Ele é como ROBLOX-0001, ou o ID da loja, que começa com ord_. Qual é o pedido?';
 const ondeEsta = (texto: string) => `“${escrito(texto, 80)}”`;
 
-async function oPedido(c: ConexaoDaLoja, member: GuildMember, escritoAssim: string): Promise<Pedido> {
+/** O pedido com esse número, ou todos os da compra: uma de Robux tem um por conta. */
+async function osPedidos(c: ConexaoDaLoja, member: GuildMember, escritoAssim: string): Promise<Pedido[]> {
 	const numero = lerNumero(escritoAssim);
 	// "aquele de ontem" vira AQUELE-DE-ONTEM, que tem o formato de um número
 	if (!(numeroValido(numero) && /\d/.test(numero)) && !daEreemby(numero)) throw new FaltaSaber('numero', NAO_ENTENDI);
-	const p = await daLoja(c, numero);
-	if (!p) throw new ErroDaFerramenta(`não achei o pedido **${trecho(numero, 60)}** no site`);
+	const achados = await procurarNaLoja(c, numero);
+	if (!achados.length) throw new ErroDaFerramenta(`não achei o pedido **${trecho(numero, 60)}** no site`);
 	// A categoria vem da loja: o número sozinho não basta para dizer quem pode ver
-	if (!podeVer(member, p.categoria)) throw new SemPermissao(SEM_O_CARGO);
+	const dela = achados.filter((p) => podeVer(member, p.categoria));
+	if (!dela.length) throw new SemPermissao(SEM_O_CARGO);
+	return dela;
+}
+/** Para mexer, é um só: de uma compra com vários, pergunto qual. */
+async function oPedido(c: ConexaoDaLoja, member: GuildMember, escritoAssim: string): Promise<Pedido> {
+	const [p, ...outros] = await osPedidos(c, member, escritoAssim);
+	if (outros.length) throw new FaltaSaber('numero', `Essa compra tem ${outros.length + 1} pedidos: ${[p, ...outros].map((x) => `#${x.numero}${x.roblox.usuario ? ` (${emCodigo(`@${x.roblox.usuario}`, 45)})` : ''}`).join(', ')}. Qual deles?`);
 	return p;
+}
+
+/** A compra com vários pedidos. */
+function daCompraToda(pedidos: Pedido[]): Resultado {
+	const nome = nomeDaCompra(pedidos);
+	const resposta = `A compra ${numeroValido(nome) ? `**#${nome}**` : emCodigo(nome, 80)} tem ${pedidos.length} pedidos, cada um com a entrega dele.`;
+	return {
+		resposta,
+		dados: [resposta, ...pedidos.map((p) => `#${p.numero}: ${[contaDe(p), produtoDe(p), p.statusTexto].filter(Boolean).join(', ')}`)].join('\n'),
+		blocos: [pedidos.map(linhaDaCompra).join('\n')],
+		botoes: [botao(`${ID_PLP.abrir}:${nome}`, 'Abrir a compra', { emoji: icone('sacola') })],
+		registro: `compra ${nome} consultada`,
+	};
 }
 
 /** Uma compra da loja que não é Robux, Gamepass nem prêmio: quem cuida da entrega é a própria loja. */
@@ -108,7 +132,7 @@ declararFerramentas(
 	{
 		id: 'consultar_pedido',
 		nome: 'Consultar um pedido',
-		paraQue: 'para a equipe: a situação de um pedido pelo número (ROBLOX-0001) ou pelo ID da loja (ord_...)',
+		paraQue: 'para a equipe: a situação de um pedido ou de uma compra, pelo número (ROBLOX-0001) ou pelo ID da loja (ord_...)',
 		emoji: 'pedido',
 		categoria: 'consulta',
 		nivel: 3,
@@ -122,18 +146,21 @@ declararFerramentas(
 		async executar({ guild, member }, { numero: escritoAssim }) {
 			const numero = lerNumero(escritoAssim);
 			const c = conexao(guild);
-			if (daEreemby(numero) && !(c && (await daLoja(c, numero).catch(() => null)))) {
+			if (daEreemby(numero) && !(c && (await procurarNaLoja(c, numero).catch(() => [])).length)) {
 				if (!podeConsultar(member, undefined)) throw new SemPermissao('você não tem um cargo que consulta as compras da loja');
 				if (!lojaConfigurada()) throw new ErroDaFerramenta('a loja não está conectada ao bot agora');
 				return daCompra(guild, numero);
 			}
 			if (!c) throw new ErroDaFerramenta(semConexao(guild)!);
-			const p = await oPedido(c, member, numero);
+			const achados = await osPedidos(c, member, numero);
+			if (achados.length > 1) return daCompraToda(achados);
+			const [p] = achados;
 			const ticket = lerGuardado(p.numero)?.ticket;
+			const conta = contaDe(p);
 			const resposta = `O pedido **#${p.numero}** (${trecho(produtoDe(p), 80)}) está em ${ondeEsta(p.statusTexto)}.`;
 			return {
 				resposta,
-				dados: [`Pedido #${p.numero}, ${NOME_DO_CANAL[p.categoria]}: ${produtoDe(p)}`, `Status: ${p.statusTexto}`, `Valor: ${p.valor ?? 'não informado'}`, `Pagamento: ${p.pagamento ?? 'não informado'}`, ...(quando(p) ? [`Data: ${escreverData(quando(p)!, 'dataEHora')}`] : []), `Ticket: ${ticket ? 'aberto' : 'não tem'}`, `Próximos passos possíveis: ${proximosStatus(p).map(nomeDoStatus).join(', ') || 'nenhum'}`].join('\n'),
+				dados: [`Pedido #${p.numero}, ${NOME_DO_CANAL[p.categoria]}: ${produtoDe(p)}`, ...(conta ? [conta] : []), `Status: ${p.statusTexto}`, `Valor: ${p.valor ?? 'não informado'}`, `Pagamento: ${[p.pagamento ?? 'não informado', formaDePagamento(p)].filter(Boolean).join(', ')}`, ...(quando(p) ? [`Data: ${escreverData(quando(p)!, 'dataEHora')}`] : []), `Ticket: ${ticket ? 'aberto' : 'não tem'}`, `Próximos passos possíveis: ${proximosStatus(p).map(nomeDoStatus).join(', ') || 'nenhum'}`].join('\n'),
 				blocos: [`${camposDoPedido(p, quando(p) ?? undefined)}${ticket ? `\n${icone('ticket')} **Ticket:** <#${ticket.canalId}>` : ''}`],
 				botoes: [botao(`${ID_PLP.abrir}:${p.numero}`, 'Abrir o pedido', { emoji: icone('pedido') })],
 				registro: `pedido #${p.numero} consultado`,

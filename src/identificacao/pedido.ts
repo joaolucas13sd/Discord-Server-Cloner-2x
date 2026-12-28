@@ -5,6 +5,7 @@ import { buscarCompraDetalhada, formatarPreco, lojaConfigurada, type CompraDetal
 import { api } from '../pedidos/api';
 import { conexaoDosPedidos, recebeAqui } from '../pedidos/dados';
 import { ehConclusao, ehFinal } from '../pedidos/evento';
+import { semAConta } from '../robux/campos';
 import { escrito } from '../logs/registrar';
 import type { StatusDaEntrega } from './dados';
 
@@ -58,12 +59,14 @@ export function situacaoDaEntrega(c: CompraDetalhada, item: ItemDaCompra): Pick<
 async function noServicoDePedidos(guildId: string, c: CompraDetalhada, item: ItemDaCompra): Promise<Pick<SituacaoDaCompra, 'status' | 'detalhe'> | null> {
 	const conexao = recebeAqui(guildId) ? conexaoDosPedidos() : null;
 	if (!conexao || CANCELADOS.has(c.pagamento)) return null;
-	const pedidos = (await api.pedido(conexao, c.id)).filter((p) => p.idLoja === c.id && (c.itens.length === 1 || p.produto.nome === item.nome));
+	const pedidos = (await api.pedido(conexao, c.id)).filter((p) => p.idLoja === c.id && (c.itens.length === 1 || semAConta(p.produto.nome ?? '') === item.nome));
 	if (!pedidos.length) return null;
 	const faltando = pedidos.find((p) => !ehFinal(p.status));
 	const p = faltando ?? pedidos[0];
-	const detalhe = `Pedido #${p.numero}: ${escrito(p.statusTexto, 80)}.`;
-	if (faltando) return { status: pedidos.some((x) => ehConclusao(x.status)) ? 'pendencia' : 'aguardando', detalhe };
+	const prontos = pedidos.filter((x) => ehConclusao(x.status)).length;
+	// Uma compra de Robux tem um pedido por conta: o primeiro que falta, e quantos já foram
+	const detalhe = `${pedidos.length > 1 ? `${prontos} de ${pedidos.length} pedidos entregues. ` : ''}Pedido #${p.numero}: ${escrito(p.statusTexto, 80)}.`;
+	if (faltando) return { status: prontos ? 'pendencia' : 'aguardando', detalhe };
 	return { status: ehConclusao(p.status) ? 'entregue' : 'cancelado', detalhe };
 }
 

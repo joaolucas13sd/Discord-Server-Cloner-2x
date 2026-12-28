@@ -1,8 +1,8 @@
 /* O painel das Compras de Robux: quem abre, cada tela e cada botão, a lista com busca, o teste, e o que acontece sem o banco. */
 import { MessageFlags } from 'discord.js';
-import { ChannelType, DIA, HORA, MINUTO, cl, quantas, site } from './apoio/site';
+import { ChannelType, DIA, HORA, MINUTO, cl, iso, site } from './apoio/site';
 import { botaoDe, camposDoModal, canal, checarModal, checarPainel, comoJson, conferir, efemera, foraDoAr, idsDe, igual, menusDe, novoId, ok, privado, textos } from './apoio/discord';
-import { abrirATodos, aviso, conta, fila, lida, lojaDeRobux, mod, roblox, semPermissao } from './apoio/robux';
+import { abrirATodos, chegam, compra, conta, daLoja, evento, lida, lojaDeRobux, mod, roblox, semPermissao } from './apoio/robux';
 
 const K = mod('robux/compras'), Q = mod('robux/consultas'), B = mod('robux/banco'), P = mod('pedidos/dados');
 
@@ -67,10 +67,9 @@ conferir('compras de Robux: painel', async () => {
 	privado(criado);
 	x = await toque('rbx:criarcanal');
 	igual(g.channels.cache.filter((c: any) => /compras-de-robux/.test(c.name)).size, 1, 'pedir de novo usa o mesmo, sem criar outro');
-	fila().push(aviso());
+	chegam(compra());
 	await s.rodar(HORA);
-	igual([fila().length, Q.contar(g.id).compras, quantas('robux/eventos/pegar')], [1, 0, 0], 'antes de ligar pela primeira vez, mesmo com o canal escolhido, os avisos esperam no site');
-	fila().length = 0;
+	igual([daLoja.eventos.length, Q.contar(g.id).compras, Q.contarEventos(g.id)], [0, 0, 0], 'antes de ligar pela primeira vez, mesmo com o canal escolhido, nada fica guardado aqui');
 
 	// Escolher o canal
 	x = await escolher(null);
@@ -118,7 +117,7 @@ conferir('compras de Robux: painel', async () => {
 
 	// Uma compra chega pelo botão Atualizar, sem esperar o relógio
 	const primeira = [conta(), conta(), conta()];
-	fila().push(aviso(primeira, { pedido: { id: 'ord_painel1' }, cliente: { discord_id: lorena.id } }));
+	chegam(compra(primeira, { id: 'ord_painel1', cliente: { discord_id: lorena.id } }));
 	x = await toque('rbx:atualizar');
 	t = tela('com uma compra', x);
 	ok(ms.length === 3 && /Compras\*\* · 1 guardadas? · 1 esperando a entrega/.test(t) && /Últimos 30 dias\*\* · R\$\s124,50 em 1 compra \(3\.000 Robux\)/.test(t), 'Atualizar busca no site na hora, e os números mudam', t);
@@ -138,10 +137,12 @@ conferir('compras de Robux: painel', async () => {
 	ok(!/duas vezes/.test(tela('canais diferentes', await toque('rbx:inicio'))), 'nem quando são dois canais');
 
 	// ---------- A lista ----------
-	/** Uma compra guardada direto no banco. */
-	const guardar = (id: string, contas: any[], mais: any = {}, avisar = 'sem_aviso') =>
-		K.guardarDoSite(g.id, { id, numero: null, cliente: 'Lorena', pessoa: lorena.id, total: null, moeda: 'BRL', metodo: 'pix', via: 'Via Plus', aprovado: Date.now(), teste: false, contas, ...mais }, avisar);
-	const umaConta = (k: number, mais: any = {}) => ({ numero: null, usuario: `jogador_${k}`, userId: String(7_000_000 + k), exibicao: null, avatar: null, rosto: null, robux: 100, valor: 415, produto: null, ...mais });
+	let serie = 9000;
+	/** Uma compra guardada direto no banco: ROBLOX-9001, ROBLOX-9002... */
+	const guardar = (id: string, contas: any[], { numero = `ROBLOX-${++serie}`, ...mais }: any = {}, avisar = 'sem_aviso') => {
+		for (const [k, c] of contas.entries()) K.guardarDaLoja(g.id, { numero: contas.length > 1 ? `${numero}-${k + 1}` : numero, sequencia: 1, compra: { id, cliente: 'Lorena', pessoa: lorena.id, total: null, moeda: 'BRL', metodo: 'pix', via: 'Via Plus', aprovado: Date.now(), quantas: contas.length, ...mais }, conta: c, n: k + 1, pagamento: 'aprovado', entrega: null, entregue: Date.now() }, avisar);
+	};
+	const umaConta = (k: number, mais: any = {}) => ({ usuario: `jogador_${k}`, userId: String(7_000_000 + k), exibicao: null, avatar: null, rosto: null, robux: 100, valor: 415, produto: null, ...mais });
 	for (let k = 1; k <= 20; k++) guardar(`ord_lista${String(k).padStart(2, '0')}`, [umaConta(k)], { aprovado: Date.now() - k * HORA });
 	x = await toque('rbx:compras:todas:0', cuida);
 	t = tela('lista, página 1', x);
@@ -161,7 +162,7 @@ conferir('compras de Robux: painel', async () => {
 	mudar('ord_lista01', { entrega: 'entregue', entregue: Date.now() });
 	mudar('ord_lista02', { aviso: 'falhou', erro: 'o Discord recusou o conteúdo' });
 	mudar('ord_lista03', { aviso: 'esperando', proxima: Date.now() + DIA, erro: 'falta permissão' });
-	B.rodar("UPDATE compras SET pagamento = 'reembolsado' WHERE guild = ? AND id = ?", g.id, 'ord_lista04');
+	mudar('ord_lista04', { pagamento: 'reembolsado' });
 	const esperados: Record<string, [number, RegExp]> = { todas: [21, /Todas as compras/], entregar: [19, /Esperando a entrega/], entregues: [1, /Entregues/], falhas: [2, /Com falha no aviso/], sem_aviso: [18, /Sem mensagem no canal/], devolvidas: [1, /Reembolsadas ou canceladas/] };
 	igual(menusDe((await toque('rbx:compras:todas:0')).ultimo).find((m) => m.custom_id === 'rbx:filtro')?.options.map((o: any) => o.value), Object.keys(esperados), 'os seis filtros');
 	for (const [filtro, [quantas, nome]] of Object.entries(esperados)) {
@@ -176,18 +177,40 @@ conferir('compras de Robux: painel', async () => {
 	x = await menu('rbx:abrir', 'ord_painel1');
 	t = tela('uma compra de três contas', x);
 	ok(/Pagamento\*\* · aprovado · Pix/.test(t) && /Entrega\*\* · esperando a entrega · Via Plus/.test(t) && /Valor\*\* · R\$\s124,50/.test(t) && t.includes(`Cliente** · <@${lorena.id}>`) && /### 3 contas do Roblox/.test(t), 'o pagamento e a entrega em linhas separadas', t);
-	ok(primeira.every((c, k) => t.includes(`**${k + 1}.** \`@${c.usuario}\``) && t.includes(`https://www.roblox.com/users/${c.user_id}/profile`)), 'cada conta com o perfil dela', t);
+	ok(primeira.every((c, k) => t.includes(`**${k + 1}.** \`@${c.usuario}\``) && t.includes(`https://www.roblox.com/users/${c.id}/profile`)), 'cada conta com o perfil dela', t);
 	igual([!!botaoDe(x.ultimo, 'rbx:avisar:ord_painel1'), !!botaoDe(x.ultimo, 'rbx:ver:ord_painel1')], [false, true], 'nada a mandar de novo');
 	mudar('ord_painel1', { entrega: 'entregue', entregue: Date.now() });
 	t = tela('entregue', await toque('rbx:ver:ord_painel1'));
 	ok(/Pagamento\*\* · aprovado/.test(t) && /Entrega\*\* · entregue/.test(t) && /Entregue <t:\d+:f>/.test(t), 'Atualizar mostra a entrega nova', t);
+	mudar('ord_painel1', { entrega: 'aguardando', entregue: null });
+	K.gravarConta(K.contasDa({ guild: g.id, id: 'ord_painel1' })[1], { pagamento: 'reembolsado', entrega: 'cancelada' });
+	t = tela('uma conta reembolsada', await toque('rbx:ver:ord_painel1'));
+	ok(/Pagamento\*\* · aprovado em 2 de 3 contas · Pix/.test(t) && (t.match(/O pedido desta conta foi reembolsado/g) ?? []).length === 1 && /0 de 3 entregues/.test(t), 'uma conta reembolsada não derruba as outras', t);
+	mudar('ord_painel1', { pagamento: 'aprovado', entrega: 'entregue', entregue: Date.now() });
+	{
+		// O site ainda não mandou todas as contas
+		const c = compra([conta(), conta(), conta()], { id: 'ord_faltam' });
+		daLoja.eventos.push(c.eventos[0]);
+		await s.rodar();
+		t = tela('faltam contas', await toque('rbx:ver:ord_faltam'));
+		ok(t.includes(`Compra \`#${c.numero}\``) && /### 3 contas do Roblox/.test(t) && /O site ainda não me mandou 2 contas desta compra/.test(t) && /Valor\*\* · R\$\s124,50/.test(t), 'só a primeira de três contas chegou: diz quantas faltam', t);
+		daLoja.eventos.push(...c.eventos.slice(1));
+		await s.rodar();
+		ok(!/não me mandou/.test(textos((await toque('rbx:ver:ord_faltam')).ultimo)), 'com todas, não');
+		B.rodar("DELETE FROM compras WHERE id = 'ord_faltam'");
+		// Paga sem a conta do Roblox
+		guardar('ord_semconta', [umaConta(0, { usuario: null, userId: null })]);
+		t = tela('sem a conta do Roblox', await toque('rbx:ver:ord_semconta'));
+		ok(/`conta não informada`/.test(t) && /Falta a conta do Roblox\. A equipe completa no painel do site/.test(t), 'paga sem a conta: a tela diz o que falta e quem completa', t);
+		B.rodar("DELETE FROM compras WHERE id = 'ord_semconta'");
+	}
 	x = await toque('rbx:ver:ord_lista02');
 	ok(/a mensagem não saiu: o Discord recusou o conteúdo/.test(tela('mensagem que não saiu', x)) && botaoDe(x.ultimo, 'rbx:avisar:ord_lista02')?.label === 'Tentar de novo', 'a que falhou diz por quê, com Tentar de novo');
 	let antes = ms.length;
 	x = await toque('rbx:avisar:ord_lista02', cuida);
 	t = tela('mandada de novo', x);
 	ok(ms.length === antes + 1 && estado('ord_lista02')[0] === 'enviado' && /Pedi 1 mensagem de novo/.test(t) && !botaoDe(x.ultimo, 'rbx:avisar:ord_lista02'), 'e a mensagem sai na hora', t);
-	ok(/1 mensagem pedida de novo, do pedido `#ord_lista02`/.test(await s.registrado()), 'com registro de quem pediu');
+	ok(/1 mensagem pedida de novo, do pedido `#ROBLOX-9002`/.test(await s.registrado()), 'com registro de quem pediu');
 	x = await toque('rbx:ver:ord_lista05');
 	igual([/sem mensagem no canal/.test(tela('sem mensagem', x)), botaoDe(x.ultimo, 'rbx:avisar:ord_lista05')?.label], [true, 'Mandar no canal'], 'a que não era para sair pode ser mandada');
 	antes = ms.length;
@@ -210,9 +233,9 @@ conferir('compras de Robux: painel', async () => {
 	x = await toque('rbx:procurar');
 	checarModal('procurar', x.modal);
 	igual(camposDoModal(x.modal), ['busca'], 'a busca tem um campo só');
-	for (const [busca, achada] of [['ord_lista07', 'ord_lista07'], ['jogador_9', 'ord_lista09'], ['@JOGADOR_9', 'ord_lista09'], ['7000012', 'ord_lista12'], [primeira[1].usuario, 'ord_painel1']]) ok(textos((await buscar(busca)).ultimo).includes(achada), `procurar por ${busca} abre a compra`);
+	for (const [busca, achada] of [['ord_lista07', 'ord_lista07'], ['ROBLOX-9007', 'ord_lista07'], ['#ROBLOX-9007', 'ord_lista07'], ['roblox-9007', 'ord_lista07'], [`${K.verCompra(g.id, 'ord_painel1').numero}-2`, 'ord_painel1'], ['jogador_9', 'ord_lista09'], ['@JOGADOR_9', 'ord_lista09'], ['7000012', 'ord_lista12'], [primeira[1].usuario, 'ord_painel1']]) ok(textos((await buscar(busca)).ultimo).includes(achada), `procurar por ${busca} abre a compra`);
 	x = await buscar('jogador_1');
-	ok(/jogador_1`/.test(textos(x.ultimo)) && /Compra `#ord_lista01`/.test(textos(x.ultimo)), 'o nome igual vale mais que um pedaço', textos(x.ultimo).slice(0, 200));
+	ok(/jogador_1`/.test(textos(x.ultimo)) && /Compra `#ROBLOX-9001`/.test(textos(x.ultimo)), 'o nome igual vale mais que um pedaço', textos(x.ultimo).slice(0, 200));
 	x = await buscar('jogador');
 	t = tela('vários achados', x);
 	ok(/### Resultado da busca · 20/.test(t) && linhas(x).length === 8 && /Mostro as 8 mais novas/.test(t), 'várias: mostra as mais novas, e pede mais do nome', t.slice(0, 200));
@@ -223,31 +246,33 @@ conferir('compras de Robux: painel', async () => {
 	for (const busca of ['%%%', '___', 'jogador%1']) ok(/não achei nenhuma compra com/i.test(textos((await buscar(busca)).ultimo)), `procurar por ${busca} não acha tudo: são letras como as outras`);
 
 	// ---------- O que o site mandou ----------
-	fila().push(aviso([conta()], { id: 'rbx_recusado', pedido: { id: 'ord_recusado', pagamento: 'pendente' } }), aviso([conta()], { pedido: { id: 'ord_boa' } }));
-	await s.rodar();
+	{
+		const boa = compra([conta()], { id: 'ord_boa' });
+		const outroAviso = (tipo: string, pedido: any, mais: any = {}) => evento(boa, 0, tipo, { pedido, ...mais });
+		daLoja.eventos.push(boa.eventos[0], outroAviso('ROBUX_PAYMENT_APPROVED', {}), outroAviso('ROBUX_DELIVERY_UPDATED', { sequencia: 2, status: 'entregue', entregue_em: iso() }), outroAviso('ROBUX_PAYMENT_APPROVED', { sequencia: 3 }, { robux: { quantidade: 1200 } }));
+		await s.rodar();
+	}
 	x = await toque('rbx:recebidos:0');
 	t = tela('avisos do site', x);
-	ok(/compra nova/.test(t) && /recusado/.test(t) && /o pagamento não está aprovado/.test(t) && /pedido `ord_recusado`/.test(t), 'cada aviso, com o que fiz e por que recusei', t);
-	for (let k = 0; k < 14; k++) K.anotarEvento(g.id, `rbx_velho${k}`, 'robux.purchase.approved', `ord_v${k}`, 'repetida', null);
+	igual(t.split('\n').filter((l) => l.includes('ROBUX_')).slice(0, 4).map((l) => /`(ROBUX_\w+)` · ([^·]+) ·/.exec(l)?.slice(1)), [['ROBUX_PAYMENT_APPROVED', 'trouxe dados novos'], ['ROBUX_DELIVERY_UPDATED', 'mudou o pagamento ou a entrega'], ['ROBUX_PAYMENT_APPROVED', 'nada mudou'], ['ROBUX_PAYMENT_APPROVED', 'compra nova']], 'cada aviso, do mais novo para o mais antigo, com o que ele fez');
+	ok(/compra `ord_boa`/.test(t), 'e de qual compra ele é', t);
+	for (let k = 0; k < 14; k++) K.anotarEvento(g.id, `rdn_velho${k}`, 'ROBUX_PAYMENT_APPROVED', `ord_v${k}`, 'repetida');
 	x = await toque('rbx:recebidos:0');
 	igual(botaoDe(x.ultimo, 'rbx:recebidos:1')?.label, 'Mais antigos (1 de 2)', 'com páginas');
 	x = await toque('rbx:recebidos:1');
 	igual([!!botaoDe(x.ultimo, 'rbx:recebidos:2')?.disabled, !!botaoDe(x.ultimo, 'rbx:recebidos:0')?.disabled], [true, false], 'até a última');
 	tela('avisos antigos', x);
-	await s.rodar(11 * MINUTO);
-	t = textos((await toque('rbx:inicio')).ultimo);
-	ok(/1 aviso recusado: veja os registros/.test(t), 'e a primeira tela conta que houve recusa', t);
 
 	// ---------- As telas mais cheias ----------
 	{
-		const cheia = Array.from({ length: 25 }, (_, k) => umaConta(500 + k, { usuario: `${'m'.repeat(17)}_${k}`.slice(0, 20), userId: String(1e15 + k), robux: 1_000_000, valor: 9_999_999, numero: `ROBLOX-${'9'.repeat(15)}${k}`, produto: 'P'.repeat(200) }));
+		const cheia = Array.from({ length: 25 }, (_, k) => umaConta(500 + k, { usuario: `${'m'.repeat(17)}_${k}`.slice(0, 20), userId: String(1e15 + k), robux: 1_000_000, valor: 9_999_999, produto: 'P'.repeat(200) }));
 		guardar(`ord_${'g'.repeat(56)}`, cheia, { cliente: '`*_~|<@&1>'.repeat(8), numero: `ROBLOX-${'8'.repeat(20)}`, via: '*'.repeat(40), metodo: '`x`'.repeat(13) }, 'sem_aviso');
 		mudar(`ord_${'g'.repeat(56)}`, { aviso: 'falhou', erro: '*`'.repeat(150), conferida: 'nao_existe' });
 		x = await toque(`rbx:ver:ord_${'g'.repeat(56)}`);
 		ok(/### 25 contas do Roblox/.test(tela('25 contas, com tudo no máximo', x)) && /E mais \d+ contas/.test(textos(x.ultimo)), 'vinte e cinco contas cabem na tela, com o resto contado');
 		for (let k = 0; k < 8; k++) guardar(`ord_${String(k).repeat(56)}`, cheia.slice(0, 1).map((c) => ({ ...c, userId: String(2e15 + k) })), { aprovado: Date.now() + MINUTO, cliente: 'Ç'.repeat(80), pessoa: null });
 		tela('lista com tudo no máximo', await toque('rbx:compras:todas:0'));
-		for (let k = 0; k < 12; k++) K.anotarEvento(g.id, `rbx_${String(k).padStart(2, '0')}${'z'.repeat(70)}`, 'robux.purchase.approved', `ord_${'w'.repeat(56)}`, 'recusada', 'contas_invalidas');
+		for (let k = 0; k < 12; k++) K.anotarEvento(g.id, `rdn_${String(k).padStart(2, '0')}${'z'.repeat(70)}`, `ROBUX_${'A'.repeat(50)}`, `ord_${'w'.repeat(56)}`, 'atualizou');
 		tela('avisos com tudo no máximo', await toque('rbx:recebidos:0'));
 	}
 
@@ -268,7 +293,7 @@ conferir('compras de Robux: painel', async () => {
 		igual(s.config().canalId, publico.id, 'e troca por lá também');
 		dep.salvar([compras.id]);
 		x = await toque('log:ver:robux');
-		ok(/Problema com o site/.test(x.texto) && /Compra que não foi para o canal/.test(x.texto), 'os registros dele aparecem na central', x.texto.slice(0, 300));
+		ok(/Compra que não foi para o canal/.test(x.texto), 'os registros dele aparecem na central', x.texto.slice(0, 300));
 	}
 
 	// ---------- O Discord não aceita criar o canal ----------
@@ -321,18 +346,22 @@ conferir('compras de Robux: painel', async () => {
 
 	// ---------- O site ----------
 	{
+		mudar(`ord_${'g'.repeat(56)}`, { aviso: 'sem_aviso', erro: null });
+		igual(mod('robux/painel').resumoDoRobux(g), 'ligadas', 'nas Configurações: ligadas, sem nada a dizer');
 		site.fora = true;
 		await s.rodar();
 		x = await toque('rbx:inicio');
 		t = tela('site fora do ar', x);
 		ok(/Site\*\* · (?!lido)/.test(t), 'o site fora do ar aparece na tela', t);
+		igual(mod('robux/painel').resumoDoRobux(g), 'ligadas, com um aviso', 'e nas Configurações');
 		site.fora = false;
-		site.semFila = 'robux';
 		await s.rodar(HORA);
-		t = tela('site sem o aviso completo', await toque('rbx:inicio'));
-		ok(/Pedidos do site/.test(t.split('\n').find((l) => l.includes('**Site**')) ?? ''), 'o site que ainda não manda o aviso completo: explica de onde vêm as compras', t);
-		igual(mod('robux/painel').siteBem(g.id), true, 'e isso não é um problema');
-		site.semFila = '';
+		ok(/Site\*\* · lido <t:\d+:R>/.test(tela('site de volta', await toque('rbx:inicio'))), 'ele volta');
+		// Outro servidor recebe os pedidos do site
+		P.receberNesteServidor('770000000000000999');
+		t = tela('sem os pedidos do site', await toque('rbx:inicio'));
+		ok(/Site\*\* · falta receber os pedidos do site neste servidor/.test(t), 'os pedidos do site vão para outro servidor: diz o que falta', t);
+		P.receberNesteServidor(g.id);
 	}
 	igual([...vistas].filter((id) => id.startsWith('rbx:')).sort(), (Object.values(mod('robux/ids').ID_RBX) as string[]).sort(), 'cada botão e cada menu apareceu em alguma tela');
 	ok(!comoJson([...ms.map((m) => m.p)]).includes('@everyone'), 'nada menciona o servidor');

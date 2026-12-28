@@ -1,6 +1,7 @@
 import { icone, type NomeIcone } from '../emojis';
 import { escrito } from '../logs/registrar';
-import { separador, texto, type ItemDoContainer } from '../util/ui';
+import { emRobux } from '../robux/campos';
+import { comMiniatura, separador, texto, type ItemDoContainer } from '../util/ui';
 import { CAMINHO, NOME_DO_STATUS, type Pedido } from './evento';
 
 /**
@@ -157,6 +158,7 @@ export const FESTAS = {
 		titulos: ['🎫 Ticket aberto!', '📨 Cliente no ticket!', '👋 Tem cliente chamando!'],
 		frases: ['**{nome}** abriu o ticket para receber **{item}**. Quem assume?', '**{nome}** está no ticket, esperando a equipe.', 'Alô, equipe! **{nome}** quer receber **{item}**.', 'O próximo passo é com a equipe: **{nome}** já abriu o ticket.'],
 	},
+	atualizado: { titulos: ['🔁 Pedido atualizado'], frases: ['O site mandou de novo o pedido de **{nome}**, com os dados de agora. Vale esta mensagem, e não a anterior.'] },
 	andamento: { titulos: ['📦 O pedido andou!'], frases: ['O pedido de **{nome}** mudou de status: **{status}**.'] },
 	cancelado: { titulos: ['🚫 Pedido cancelado'], frases: ['O pedido de **{nome}** foi cancelado. Não entregue nada dele.'] },
 	reembolsado: { titulos: ['↩️ Pedido reembolsado'], frases: ['O pedido de **{nome}** foi reembolsado. Não entregue nada dele.'] },
@@ -164,7 +166,7 @@ export const FESTAS = {
 export type Festa = keyof typeof FESTAS;
 
 const premioDe = (p: Pedido) =>
-	p.categoria === 'raspadinha' ? (p.premio?.texto ? escrito(p.premio.texto, 30) : ((p.premio?.valor ?? 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })) : `${(p.premio?.valor ?? 0).toLocaleString('pt-BR')} Robux`;
+	p.categoria === 'raspadinha' ? (p.premio?.texto ? escrito(p.premio.texto, 30) : ((p.premio?.valor ?? 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })) : emRobux(p.premio?.valor ?? 0);
 
 const ehPremio = (p: Pedido) => p.categoria === 'roleta' || p.categoria === 'raspadinha';
 /** A loja disse qual foi o prêmio, e saiu algum. */
@@ -173,6 +175,7 @@ const temPremio = (p: Pedido) => p.premio?.valor !== 0 && (p.premio?.valor != nu
 /** O que a pessoa comprou ou ganhou. */
 const itemDe = (p: Pedido, max: number) => {
 	if (ehPremio(p)) return temPremio(p) ? premioDe(p) : 'o prêmio';
+	if (p.robux?.quantidade) return emRobux(p.robux.quantidade);
 	const nome = p.categoria === 'gamepass' ? (p.gamepass?.nome ?? 'uma Gamepass') : (p.produto.nome ?? 'Robux');
 	return `${escrito(nome, max)}${p.produto.quantidade > 1 ? ` (${p.produto.quantidade} unidades)` : ''}`;
 };
@@ -216,7 +219,7 @@ function passosDaEntrega(p: Pedido): string | null {
 	return caminho.map((s, k) => (k < agora || fim ? `${icone('sucesso')} ${NOME_DO_STATUS[s]}` : k === agora ? `${icone(FESTA_DO_STATUS[s]?.[1] ?? 'ampulheta')} **${NOME_DO_STATUS[s]}**` : NOME_DO_STATUS[s])).join(' → ');
 }
 
-const DAS_ENTREGAS: ReadonlySet<Festa> = new Set<Festa>([...Object.values(FESTA_DO_STATUS).map(([f]) => f), 'andamento']);
+const DAS_ENTREGAS: ReadonlySet<Festa> = new Set<Festa>([...Object.values(FESTA_DO_STATUS).map(([f]) => f), 'andamento', 'atualizado']);
 
 /** O destaque da mensagem: o prêmio ou o que foi comprado. */
 function destaqueDe(p: Pedido, festa: Festa): string | null {
@@ -228,19 +231,20 @@ function destaqueDe(p: Pedido, festa: Festa): string | null {
 	return `${icone(p.categoria === 'robux' ? 'moedas' : 'jogo')} ${itemDe(p, 200)}`;
 }
 
-/** O começo da mensagem: o título, a frase e o destaque. `rotulo` é o nome do aviso, para a equipe achar na busca. */
-export function aberturaDaFesta(p: Pedido, festa: Festa, vez: number, rotulo: string): ItemDoContainer[] {
+/** O começo da mensagem: o título, a frase e o destaque. `rotulo` é o nome do aviso, para a equipe achar na busca; `foto`, a imagem ao lado. */
+export function aberturaDaFesta(p: Pedido, festa: Festa, vez: number, rotulo: string, foto: Parameters<typeof comMiniatura>[1]): ItemDoContainer[] {
 	const { titulo, frase } = falaDaFesta(p, festa, vez);
 	const destaque = destaqueDe(p, festa);
 	const passos = DAS_ENTREGAS.has(festa) ? passosDaEntrega(p) : null;
 	const meio = [destaque && `### ${destaque}`, passos].filter(Boolean).join('\n');
-	return [texto(`-# ${rotulo}\n## ${titulo}\n${frase}`), ...(meio ? [separador(), texto(meio)] : []), separador()];
+	return [comMiniatura(`-# ${rotulo}\n## ${titulo}\n${frase}`, foto), ...(meio ? [separador(), texto(meio)] : []), separador()];
 }
 
 /** Os dados que aparecem, cada um numa linha (o prêmio, o produto e a Gamepass já estão no destaque). */
 const LINHAS: Record<string, [NomeIcone, string]> = {
 	CLIENTE: ['usuario', 'Cliente'],
 	'USUÁRIO ROBLOX': ['jogo', 'Usuário do Roblox'],
+	CONTA: ['usuarios', 'Conta'],
 	JOGO: ['jogo', 'Jogo'],
 	LINK: ['link', 'Link'],
 	OBSERVAÇÕES: ['chat', 'Observações'],
