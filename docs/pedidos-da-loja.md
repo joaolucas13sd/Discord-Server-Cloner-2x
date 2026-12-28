@@ -30,6 +30,8 @@ Pedido criado e ainda sem pagamento só fica registrado. **Pedido não localizad
 
 O usuário do Roblox sai entre crases, para copiar com um toque.
 
+Uma compra de Robux para várias contas do Roblox chega como um pedido por conta (`ROBLOX-0012-1`, `ROBLOX-0012-2`), e cada um é entregue em separado. O cartão mostra o rosto da conta, o Display Name, **1 de 2**, quantos Robux ela recebe e a forma de pagamento. **Buscar pelo número** com `ROBLOX-0012` ou com o ID da loja mostra a compra inteira. Quando a equipe troca ou completa a conta no painel do site, sai outro cartão, **PEDIDO ATUALIZADO**: vale o mais novo. Os campos estão em [`robux-site.md`](robux-site.md).
+
 Estas mensagens são o lugar onde a equipe atende, com **Abrir pedido**. As [Compras de Robux](../README.md#compras-de-robux), que mostram cada compra com a skin do cliente, têm o canal delas: use outro canal, ou desligue o Robux daqui, para a mesma compra não aparecer duas vezes.
 
 ### Mensagens festivas

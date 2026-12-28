@@ -109,7 +109,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Sistema de Feedback | Pedido de avaliação enviado, cliente avaliou, pedido que falhou, lembretes encerrados, problema com o site, ajustes |
 | Notificações de restock | Quantos avisos saíram e falharam em cada reposição (nunca quem pediu), problema com o site, ajustes |
 | Fila de Nitro e Fila de Decorações de Perfil | Pedido novo na fila, mudança de situação, entrega confirmada, cliente notificado, canal arquivado, criado de novo ou apagado (com a conversa), erro num pedido, problema com o site, ajustes (são dois módulos separados; os registros das decorações dizem **Tipo de produto: DECORAÇÃO DE PERFIL**) |
-| Compras de Robux | Compra que não foi para o canal, problema com o site (e o que ele mandou errado), ajustes |
+| Compras de Robux | Compra que não foi para o canal, ajustes |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -153,6 +153,8 @@ As compras de **Robux**, **Gamepass**, **Roleta Robux** e **Raspadinha Pix** do 
 
 - **Cinco canais** (Robux, Gamepass, Roleta, Raspadinha e Entregas), cada um com escolher, ligar, desligar e **Enviar teste**.
 - **Abrir pedido**, no aviso, mostra os dados de agora e os botões do próximo status. **Entregue** pede o comprovante, e nada se conclui sozinho.
+- **Robux para várias contas:** cada conta do Roblox é um pedido, com o rosto dela, **1 de 2**, quantos Robux recebe e a forma de pagamento. Se a equipe trocar a conta no site, chega outro aviso dizendo que vale ele.
+- **Buscar pelo número** aceita o número de um pedido, o da compra (`ROBLOX-0012`, que mostra todas as contas) ou o ID da loja.
 - **Chave Pix:** sai inteira só no canal da Raspadinha, para copiar com um toque: deixe esse canal só para quem paga. No canal das entregas e em **Abrir pedido** ela sai escondida, e **Ver chave Pix** mostra só para quem cuida dos pagamentos.
 - **Ticket de Gamepass:** ligue **Pedido de Gamepass** numa opção dos tickets. O cliente escolhe o pedido (ou confirma com o número e o e-mail da compra), e o ticket abre com o cartão do pedido e os botões **Assumir**, **Aguardando entrega** e **Entregue**.
 - **Prêmios:** a Roleta e a Raspadinha ficam com este módulo ou com o módulo Prêmios, nunca com os dois.
@@ -275,11 +277,12 @@ O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
 - **A skin:** o personagem inteiro ou, se não carregar, só o rosto. Se nenhum carregar, a mensagem sai assim mesmo, e o bot volta depois para colocar. **Skin grande** mostra ela embaixo do título, ocupando a largura da mensagem.
 - **Num canal que todo mundo vê**, a mensagem sai sem o cliente e sem o número do pedido.
 - **Sem repetir:** cada conta de uma compra tem uma mensagem só, mesmo que o site mande de novo ou o bot caia no meio. O que falha é mandado de novo sozinho; depois de 5 erros, espera por **Tentar de novo**.
-- **Pagamento e entrega são separados:** a compra aprovada fica **esperando a entrega** até o site avisar que entregou. Se ela for reembolsada, a mensagem que já saiu avisa.
-- **Ver as compras:** filtros, busca por pedido, conta do Roblox ou Discord, e tudo de cada compra. **Avisos do site** mostra o que chegou, o que foi recusado e o motivo.
+- **Compra paga sem a conta do Roblox**, ou com a conta errada: a mensagem avisa, e se corrige sozinha quando a equipe completa ou troca a conta no site.
+- **Pagamento e entrega são separados:** a compra aprovada fica **esperando a entrega** até o site avisar que entregou, uma conta de cada vez. Se uma conta for reembolsada, a mensagem dela avisa.
+- **Ver as compras:** filtros, busca por pedido, conta do Roblox ou Discord, e tudo de cada compra. **Avisos do site** mostra cada aviso que chegou e o que ele mudou.
 - **No Kiro:** cada cliente consulta só as próprias compras. Os administradores consultam todas, com os valores e as falhas.
 
-O bot já usa os pedidos de Robux que o site manda hoje, com uma conta por pedido. O aviso completo, com todas as contas da compra, está em [`docs/robux-site.md`](docs/robux-site.md).
+As compras chegam pelos [Pedidos do site](#pedidos-do-site): sem eles conectados neste servidor, nada aparece aqui. O que o site manda está em [`docs/robux-site.md`](docs/robux-site.md).
 
 As mensagens com **Abrir pedido**, dos [Pedidos do site](#pedidos-do-site), continuam sendo o lugar onde a equipe atende. Use canais diferentes, ou desligue o de lá: no mesmo canal, cada compra aparece duas vezes, e o painel avisa.
 
