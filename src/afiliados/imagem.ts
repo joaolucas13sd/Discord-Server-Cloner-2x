@@ -7,7 +7,7 @@ import { baixarAvatar } from '../util/avatar';
 import { naFilaDeImagens } from '../util/fila-de-imagens';
 import { explicarErro } from '../util/validacao';
 import { desenharPerfil, type DadosDaImagem } from './arte';
-import { alturaDo, lerConfig, nivelPorId } from './dados';
+import { alturaDo, lerConfig, metasDe, nivelPorId } from './dados';
 import { quemE, type Perfil } from './vendas';
 
 /**
@@ -16,7 +16,7 @@ import { quemE, type Perfil } from './vendas';
  */
 
 /** Aumente quando o desenho mudar: as guardadas deixam de valer. */
-const VERSAO_DA_ARTE = 2;
+const VERSAO_DA_ARTE = 3;
 const MAX_GUARDADAS = 20;
 const LADO_DO_AVATAR = 224;
 const pasta = (...p: string[]) => naPastaDeDados('afiliados-imagens', ...p);
@@ -60,6 +60,7 @@ export async function imagemDoPerfil(guild: Guild, p: NumerosDaImagem, usuario: 
 		rank: p.rank,
 		rankMes: p.rankMes,
 		totalMes: p.totalMes,
+		metas: metasDe(guild.id),
 	};
 	const nome = `${conta(guild.id, p.afiliado).slice(0, 24)}-${conta(VERSAO_DA_ARTE, dados, url).slice(0, 24)}.png`;
 	if (guardadas().includes(nome)) {

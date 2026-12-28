@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { lerModulo, mudarModulo, servidoresComModulo } from '../armazenamento';
+import { METAS } from './metas';
 
 /** Os ajustes dos Afiliados e a lista de cargos por faturamento. As vendas e os números ficam no banco (banco.ts). */
 
@@ -20,6 +21,8 @@ export interface ConfigAfiliados {
 	niveis: Nivel[];
 	/** A lista de cargos veio do site: os nomes e os valores mudam lá, e aqui só o cargo do Discord. */
 	doSite: boolean;
+	/** As recompensas do site, em centavos e em ordem; null = ele não mandou, e valem as de fábrica. */
+	metas: number[] | null;
 	erroDoCargo: { em: number; motivo: string } | null;
 }
 
@@ -32,7 +35,7 @@ const NO_COMECO: readonly (readonly [string, string, number])[] = [
 	['elite', 'Afiliado Elite', 1_000_000],
 	['lenda', 'Afiliado Lenda', 10_000_000],
 ];
-const padrao = (): ConfigAfiliados => ({ ativo: false, niveis: NO_COMECO.map(([id, nome, reais]) => ({ id, nome, minimo: reais * 100, cargoId: null })), doSite: false, erroDoCargo: null });
+const padrao = (): ConfigAfiliados => ({ ativo: false, niveis: NO_COMECO.map(([id, nome, reais]) => ({ id, nome, minimo: reais * 100, cargoId: null })), doSite: false, metas: null, erroDoCargo: null });
 export const lerConfig = (guildId: string) => lerModulo(guildId, MODULO_AFILIADOS, padrao);
 export const mudarConfig = (guildId: string, mudar: (c: ConfigAfiliados) => void) => mudarModulo(guildId, MODULO_AFILIADOS, padrao, mudar);
 export const servidoresComAfiliados = () => servidoresComModulo(MODULO_AFILIADOS).filter((id) => lerConfig(id).ativo);
@@ -62,4 +65,12 @@ export function receberNiveis(guildId: string, doSite: readonly Omit<Nivel, 'car
 	const niveis = emOrdem(doSite.map((n) => ({ ...n, cargoId: (c.niveis.find((x) => x.id === n.id) ?? c.niveis.find((x) => x.nome === n.nome))?.cargoId ?? null })));
 	if (c.doSite && JSON.stringify(c.niveis) === JSON.stringify(niveis)) return;
 	mudarConfig(guildId, (x) => Object.assign(x, { niveis, doSite: true }));
+}
+
+// ---------- As recompensas ----------
+
+export const metasDe = (guildId: string): readonly number[] => lerConfig(guildId).metas ?? METAS;
+/** As recompensas que o site mandou (null = nenhuma lista). */
+export function receberMetas(guildId: string, metas: number[] | null): void {
+	if (JSON.stringify(lerConfig(guildId).metas) !== JSON.stringify(metas)) mudarConfig(guildId, (c) => void (c.metas = metas));
 }

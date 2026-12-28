@@ -236,6 +236,28 @@ conferir('afiliados', async () => {
 	site.niveisDeAfiliado = null;
 	igual((await S.consultarPerfil({ pessoa: lorena.id })).niveis, null, 'sem a lista do site, vale a do painel');
 
+	// ---------- As recompensas do site ----------
+	igual([D.lerConfig(G.id).metas, D.metasDe(G.id).length], [null, 8], 'sem a lista do site, valem as oito de fábrica');
+	const doSite = (...metas: unknown[]) => metas.map((meta_centavos) => ({ meta_centavos, desbloqueada: false }));
+	const agora0 = p().total;
+	site.forcarPerfil = { recompensas: doSite(agora0 + 5_000, 100_000, agora0 - 1_000) };
+	const dm0 = dmsDe(lorena).length;
+	await verPerfil(lorena);
+	await rodar();
+	igual([D.metasDe(G.id), dmsDe(lorena).length], [[100_000, agora0 - 1_000, agora0 + 5_000], dm0], 'a lista do site vale, em ordem, e uma meta nova que ela já tinha passado não vira DM');
+	vender('afi_lorena', 5_000, REAIS);
+	await rodar();
+	ok(dmsDe(lorena).length === dm0 + 2 && /RECOMPENSA DESBLOQUEADA/.test(dmsDe(lorena).at(-1)!), 'ao passar da meta do site, a DM da recompensa', dmsDe(lorena).at(-1));
+	for (const ruim of [[], doSite(100, 100), doSite(0), doSite(100, '200'), [null], 'x', doSite(...Array.from({ length: 25 }, (_, k) => k + 1))]) {
+		site.forcarPerfil = { recompensas: ruim };
+		r = await verPerfil(lorena);
+		ok(!!imagemDe(r) && D.metasDe(G.id).length === 3, 'uma lista que não dá para ler não derruba o perfil nem apaga a que vale', ruim);
+	}
+	const pedidosDeImagem = imagemDe(await verPerfil(lorena))!;
+	site.forcarPerfil = null;
+	r = await verPerfil(lorena);
+	ok(D.lerConfig(G.id).metas === null && !imagemDe(r)!.equals(pedidosDeImagem), 'sem a lista, voltam as de fábrica, e a imagem é outra');
+
 	// ---------- Os avisos que não servem ----------
 	const bom = () => structuredClone(vender('afi_breno', 10 * REAIS, REAIS, { semAviso: true })) as any;
 	const casos: [string, (x: any) => void][] = [
@@ -290,13 +312,13 @@ conferir('afiliados', async () => {
 	ok(!comoJson(x).includes('**x** <@1>'), 'o nome não vira formatação nem menção', comoJson(x));
 
 	// ---------- As metas ----------
-	igual([0, 249_999, 250_000, 999_999_999, 1_000_000_000].map(T.desbloqueadas), [0, 0, 1, 7, 8], 'as oito recompensas');
+	igual([0, 249_999, 250_000, 999_999_999, 1_000_000_000].map((x) => T.desbloqueadas(x)), [0, 0, 1, 7, 8], 'as oito recompensas');
 	igual([T.progressoDe(162_500), T.progressoDe(249_999), T.progressoDe(1_625_000)].map((a: any) => [a.porcento, a.proxima]), [[65, 250_000], [99, 250_000], [32, 5_000_000]], 'o percentual até a próxima, sem chegar a 100 antes da hora');
 	// ---------- O desenho ----------
 	{
 		const { desenharPerfil } = mod('afiliados/arte');
-		const base = { nome: 'Lorena', avatar: null, cargo: 'Afiliado Ouro', moeda: 'BRL', vendas: 1, maior: 1, rank: 1, rankMes: 1, totalMes: 1 };
-		const ver = async (total: number, altura: number, nome = 'Lorena') => (await lerPngReduzido(await desenharPerfil({ ...base, nome, total, altura }), 1600, 1096))!;
+		const base = { nome: 'Lorena', avatar: null, cargo: 'Afiliado Ouro', moeda: 'BRL', vendas: 1, maior: 1, rank: 1, rankMes: 1, totalMes: 1, metas: T.METAS as number[] };
+		const ver = async (total: number, altura: number, nome = 'Lorena', metas = base.metas) => (await lerPngReduzido(await desenharPerfil({ ...base, nome, total, altura, metas }), 1600, 1096))!;
 		/** Quanta cor (e não cinza) há no quadro da placa `k`, da esquerda para a direita. */
 		const cor = (img: any, k: number) => {
 			let soma = 0;
@@ -316,8 +338,17 @@ conferir('afiliados', async () => {
 			return n;
 		};
 		ok(difere(tres, await ver(1_625_000, 2, 'Breno'), [90, 850, 170, 876]) > 8, 'o nome de quem ganhou vai escrito no certificado');
+		// As metas do site
+		const trocada = T.METAS.map((x: number, k: number) => (k === 2 ? 1_200_000 : x));
+		ok(difere(tres, await ver(1_625_000, 2, 'Lorena', trocada), [455, 780, 560, 830]) > 60, 'uma meta que não é de fábrica sai com o número dela no quadro');
+		const curtas = await ver(9e9, 2, 'Lorena', [10_000, 20_000, 30_000]);
+		ok([0, 1, 2].every((k) => { const x0 = 40 + (1520 / 3) * (k + 0.5); return difere(curtas, vazia, [Math.round(x0 - 40), 720, Math.round(x0 + 40), 860]) > 500; }), 'com três metas, são três placas');
+		ok(!!(await ver(1_250_000, 2, 'Lorena', Array.from({ length: 12 }, (_, k) => (k + 1) * 250_000))), 'com doze, aparecem as oito em volta da próxima');
 		for (const altura of [1, 3, 4, 5, 11]) ok(!!(await ver(0, altura)), `o cargo ${altura + 1} tem a sua cor e a sua coroa`);
 	}
+	const { curto } = mod('afiliados/arte');
+	igual([250_000, 750_000, 1_234_500, 150_000_000, 99_900, 725_000].map(curto), ['2,5K', '7,5K', '12.345', '1,5M', '999', '7.250'], 'o número curto nunca arredonda');
+	igual([T.progressoDe(300, [200, 400]), T.desbloqueadas(300, [200, 400])], [{ feitas: 1, proxima: 400, porcento: 75, linha: 1.5 }, 1], 'o progresso segue a lista que valer');
 	igual([T.progressoDe(0).linha, T.progressoDe(1e12)], [0, { feitas: 8, proxima: null, porcento: 100, linha: 8 }], 'a linha começa vazia e termina cheia');
 
 	// ---------- Um reinício ----------

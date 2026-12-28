@@ -26,7 +26,7 @@ declararModulo({
 	logs: [
 		{ id: 'venda', nome: 'Nova venda e comissão', descricao: 'Cada venda aprovada de um afiliado, com a comissão gerada.', emoji: 'dinheiro' },
 		{ id: 'estorno', nome: 'Venda estornada', descricao: 'O site desfez uma venda: ela sai das contas, e a DM que ainda não saiu é cancelada.', emoji: 'repetir' },
-		{ id: 'recompensa', nome: 'Nova recompensa desbloqueada', descricao: 'Um afiliado chegou a uma das oito metas de faturamento.', emoji: 'trofeu' },
+		{ id: 'recompensa', nome: 'Nova recompensa desbloqueada', descricao: 'Um afiliado chegou a uma das metas de faturamento.', emoji: 'trofeu' },
 		{ id: 'nivel', nome: 'Novo cargo alcançado', descricao: 'Um afiliado subiu de faixa.', emoji: 'coroa' },
 		{ id: 'ranking', nome: 'Alteração de ranking', descricao: 'A posição de um afiliado mudou no ranking geral ou no mensal.', emoji: 'grafico' },
 		{ id: 'falha_dm', nome: 'Falha ao enviar a DM', descricao: 'A DM de uma venda ou conquista não chegou, com o motivo.', emoji: 'aviso' },

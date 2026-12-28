@@ -64,6 +64,8 @@ export interface RespostaDoPerfil {
 	perfil: PerfilDoSite | null;
 	/** A lista de cargos do site; null = ele não manda uma, e vale a do painel. */
 	niveis: Omit<Nivel, 'cargoId'>[] | null;
+	/** As recompensas do site, em centavos; null = ele não manda, e valem as de fábrica. undefined = veio algo que não entendi: fica como estava. */
+	metas?: number[] | null;
 }
 const naoEntendi = () => new ErroDosPedidos('o site mandou os números do afiliado de um jeito que não entendi', 'resposta');
 const posicao = (v: unknown): number | null => {
@@ -83,6 +85,16 @@ function lerNiveis(v: unknown): RespostaDoPerfil['niveis'] {
 	return lista;
 }
 
+const MAX_METAS = 24;
+/** Um campo a mais do site: se vier errado, os números dele continuam valendo. */
+function lerMetas(v: unknown): number[] | null | undefined {
+	if (vazio(v)) return null;
+	const metas = objetos(v).map((r) => centavos(r.meta_centavos) ?? 0).sort((a, b) => a - b);
+	const certa = Array.isArray(v) && metas.length === v.length && metas.length > 0 && metas.length <= MAX_METAS && metas[0] > 0 && new Set(metas).size === metas.length;
+	if (!certa) console.warn('🤝 Afiliados: não entendi a lista de recompensas do site, e fiquei com a de antes.');
+	return certa ? metas : undefined;
+}
+
 /** Os números de agora, direto do site. Sempre de um afiliado só, e só valem se a resposta for mesmo dele. */
 export async function consultarPerfil(quem: { pessoa: string } | { afiliado: string }): Promise<RespostaDoPerfil> {
 	const r = objeto(await chamarRota('GET', `${ROTA}/perfil`, 'pessoa' in quem ? { discord_id: quem.pessoa } : { afiliado_id: quem.afiliado }, { respostaAssinada: true }));
@@ -95,5 +107,5 @@ export async function consultarPerfil(quem: { pessoa: string } | { afiliado: str
 	if (!afiliado || !moeda || total === null || totalMes === null || vendas === null || (!vazio(p.maior_comissao_centavos) && maior === null) || (!vazio(p.discord_id) && !pessoa)) throw naoEntendi();
 	// Os números de outra pessoa nunca aparecem para esta
 	if ('pessoa' in quem ? pessoa !== quem.pessoa : afiliado !== quem.afiliado) throw new ErroDosPedidos('o site respondeu com os números de outro afiliado, e não usei nada deles', 'resposta');
-	return { perfil: { afiliado, pessoa, nome: escrita(80, p.nome), moeda, total, vendas, maior, rank: posicao(p.posicao_geral), rankMes: posicao(p.posicao_mensal), totalMes, nivel: idDoSite(p.nivel_id) }, niveis };
+	return { perfil: { afiliado, pessoa, nome: escrita(80, p.nome), moeda, total, vendas, maior, rank: posicao(p.posicao_geral), rankMes: posicao(p.posicao_mensal), totalMes, nivel: idDoSite(p.nivel_id) }, niveis, metas: lerMetas(p.recompensas) };
 }

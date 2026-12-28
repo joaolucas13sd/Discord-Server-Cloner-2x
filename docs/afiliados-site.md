@@ -1,6 +1,6 @@
 # Afiliados: o que o site manda para o bot
 
-Pedido para o chat do site. O bot já segue este documento (`src/afiliados/`): cada venda aprovada de um afiliado vira uma DM para ele, com a comissão, e o botão **VER PERFIL** desenha a imagem com os números de agora.
+Pedido para o chat do site, que em 28/12/2026 respondeu que segue este documento sem mudanças. O bot já segue este documento (`src/afiliados/`): cada venda aprovada de um afiliado vira uma DM para ele, com a comissão, e o botão **VER PERFIL** desenha a imagem com os números de agora.
 
 Enquanto o site não tiver estas rotas, o painel do bot avisa e tenta de novo a cada 10 minutos. Nada é inventado no lugar.
 
@@ -105,13 +105,14 @@ O bot pergunta logo depois de cada venda ou estorno, e a cada toque em **VER PER
 | `nivel_id` | cargo | opcional: o cargo dele. Sem ele, vale o do faturamento total |
 
 - **`niveis` é opcional.** Se vier, precisa vir inteira (até 12): os nomes e os valores passam a mudar só no site, e no bot a equipe escolhe apenas o cargo do Discord de cada um. Sem ela, vale a lista do painel do bot.
-- Quem não é afiliado: `{ "perfil": null }`, com `200`.
+- **`perfil.recompensas` é opcional:** `[{ "meta_centavos": 250000, "desbloqueada": true }]`, a lista inteira (até 24), sem metas repetidas. Se vier, as metas passam a mudar só no site: as placas da imagem, a linha de progresso e a DM de recompensa seguem ela. Aberta é a meta que o faturamento total alcançou. Sem ela, valem as oito de fábrica (R$ 2.500 a R$ 10.000.000).
+- Quem não é afiliado, está suspenso, ainda não foi aprovado ou desconectou o Discord: `{ "perfil": null }`, com `200`.
 - Responda **sempre de um afiliado só**, o que foi pedido. O bot confere se o ID da resposta é o do pedido e, se não for, não usa nada.
 - Nunca mande os dados dos outros afiliados para explicar o ranking.
 
 ## Para conferir
 
-1. Uma venda aprovada de teste, com o seu próprio Discord conectado como afiliado: a DM chega em menos de 1 minuto.
+1. Uma venda aprovada de teste, com o seu próprio Discord conectado como afiliado: a DM chega em menos de 1 minuto (ou até 90 segundos depois, se o site esperar a comissão exata da loja).
 2. O mesmo aviso de novo, e outro `id` com a mesma `venda.id`: não chega outra DM.
 3. **VER PERFIL**: a imagem mostra os mesmos números de `/account/affiliate`.
 4. O estorno da venda: os números voltam, sem DM.

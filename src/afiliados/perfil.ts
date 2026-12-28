@@ -4,7 +4,7 @@ import { ruim, segundos } from '../util/texto';
 import { FLAGS_PAINEL, botaoLink, container, linha, painel, texto, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { problema } from './banco';
-import { PAGINA_DO_AFILIADO, lerConfig, nivelPorId } from './dados';
+import { PAGINA_DO_AFILIADO, lerConfig, metasDe, nivelPorId } from './dados';
 import { imagemDoPerfil, type NumerosDaImagem } from './imagem';
 import { progressoDe } from './metas';
 import { guardarNumeros } from './numeros';
@@ -24,7 +24,8 @@ const posicao = (n: number | null) => (n === null ? 'sem posição ainda' : `#${
 
 /** Os números escritos, para quando a imagem não sai. */
 function escritos(guildId: string, p: NumerosDaImagem): string {
-	const a = progressoDe(p.total);
+	const metas = metasDe(guildId);
+	const a = progressoDe(p.total, metas);
 	return [
 		`**Cargo:** ${nivelPorId(guildId, p.nivel)?.nome ?? 'Afiliado'}`,
 		`**Total:** ${dinheiro(p.total, p.moeda)}`,
@@ -33,7 +34,7 @@ function escritos(guildId: string, p: NumerosDaImagem): string {
 		`**Rank:** ${posicao(p.rank)}`,
 		`**Rank mensal:** ${posicao(p.rankMes)}`,
 		`**Total mensal:** ${dinheiro(p.totalMes, p.moeda)}`,
-		a.proxima === null ? '**Recompensas:** todas desbloqueadas' : `**Recompensas:** ${a.feitas} de 8 · ${a.porcento}% para a próxima`,
+		a.proxima === null ? '**Recompensas:** todas desbloqueadas' : `**Recompensas:** ${a.feitas} de ${metas.length} · ${a.porcento}% para a próxima`,
 	].join('\n');
 }
 
@@ -62,7 +63,7 @@ export async function tratarDmDeAfiliado(i: ButtonInteraction): Promise<void> {
 	try {
 		// Sempre o ID de quem clicou, nunca algo que estava na mensagem: cada um só vê o próprio perfil
 		const r = await consultarPerfil({ pessoa: i.user.id });
-		if (!r.perfil) return void (await responder(so(ruim('não achei um afiliado com esta conta do Discord. Confira no site se ela é a que está conectada'), true)));
+		if (!r.perfil) return void (await responder(so(ruim('não achei um afiliado ativo com esta conta do Discord. Confira no site se ela é a que está conectada e se o seu cadastro está aprovado'), true)));
 		p = await guardarNumeros(guild, { ...r, perfil: r.perfil });
 	} catch (e) {
 		console.warn(`🤝 Afiliados: não consultei o perfil: ${explicarErro(e)}`);

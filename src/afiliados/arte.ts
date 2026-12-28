@@ -10,7 +10,7 @@ import { METAS, progressoDe } from './metas';
 
 /**
  * A imagem do perfil do afiliado, montada a cada vez com os números dele: o cabeçalho com o avatar e o cargo, os seis
- * indicadores, as oito placas de faturamento e a linha de progresso. As peças em 3D (os pedestais, os quadros e a coroa do
+ * indicadores, as placas de faturamento e a linha de progresso. As peças em 3D (os pedestais, os quadros e a coroa do
  * cargo) já vêm prontas de assets/afiliados, sem nenhum dado dentro: quem é, quanto fez e o que abriu é escrito aqui.
  */
 
@@ -29,6 +29,8 @@ export interface DadosDaImagem {
 	rank: number | null;
 	rankMes: number | null;
 	totalMes: number;
+	/** As metas das placas, em centavos e em ordem. */
+	metas: readonly number[];
 }
 
 const [W, H] = [1600, 1096];
@@ -77,7 +79,7 @@ async function icone(t: Tela, nome: NomeIcone, x: number, y: number, lado: numbe
 	t.imagem(p, x, y, lado, lado, { alfa });
 }
 
-// ---------- As oito placas ----------
+// ---------- As placas ----------
 
 /** A luz de cada placa, da mais baixa à mais alta: a mesma do certificado dela. */
 const LUZES: readonly Cor[] = [[255, 122, 48], [190, 212, 255], [255, 190, 40], [60, 240, 160], [90, 160, 255], [170, 80, 255], [255, 50, 70], [255, 206, 90]];
@@ -87,27 +89,56 @@ const LARGURA_DA_PLACA = 184;
 const MEIO_DO_QUADRO = [91, 101] as const;
 /** Os cantos de cima (esquerdo e direito) e o de baixo (esquerdo) da cápsula do nome, na peça: o quadro é visto um pouco de lado. */
 const CAPSULA = [[57.5, 165.4], [115.7, 170.8], [56.8, 176.2]] as const;
+/** O mesmo, do lugar do número. */
+const NUMERO = [[47.4, 97.6], [134.8, 104.8], [45.4, 130.4]] as const;
 
-/** O nome de quem ganhou, escrito na cápsula do certificado e inclinado como ele. */
-function assinar(t: Tela, f: Fonte, nome: string, x: number, y: number) {
-	const [[ax, ay], [bx, by], [cx, cy]] = CAPSULA;
+/** Três cantos de uma parte do certificado, na peça. */
+type Parte = readonly (readonly [number, number])[];
+/** Leva um desenho feito reto, de 0 a `w` e de 0 a `h`, para dentro do certificado, inclinado como ele. */
+function inclinar([[ax, ay], [bx, by], [cx, cy]]: Parte, x: number, y: number) {
 	const [w, h] = [bx - ax, cy - ay];
+	return { w, h, leva: (letras: Contorno[], dx = 0, dy = 0): Contorno[] => letras.map((c) => c.map((v, i) => (i % 2 ? y + dy + ay + ((by - ay) * c[i - 1]) / w + v : x + dx + ax + v + ((cx - ax) * c[i + 1]) / h))) };
+}
+
+/** O nome de quem ganhou, escrito na cápsula do certificado. */
+function assinar(t: Tela, f: Fonte, nome: string, x: number, y: number) {
+	const { w, h, leva } = inclinar(CAPSULA, x, y);
 	const r = encaixarTexto(f, nome, w - 10, h * 0.74, 5);
 	const inicio = (w - f.medir(r.texto, r.tamanho)) / 2;
 	const letras = f.contornosDoTexto(r.texto, inicio, h * 0.5 + r.tamanho * 0.34, r.tamanho, 0);
-	t.preencher(letras.map((c) => c.map((v, i) => (i % 2 ? y + ay + ((by - ay) * c[i - 1]) / w + v : x + ax + v + ((cx - ax) * c[i + 1]) / h))), BRANCO);
+	t.preencher(leva(letras), BRANCO);
+}
+
+/** 7.500 vira "7,5K", e 1.500.000 vira "1,5M". Só encurta quando nada se perde. */
+export function curto(centavos: number): string {
+	for (const [vale, letra] of [[100_000_000, 'M'], [100_000, 'K']] as const) if (centavos >= vale && centavos % (vale / 10) === 0) return `${(centavos / vale).toLocaleString('pt-BR')}${letra}`;
+	return (centavos / 100).toLocaleString('pt-BR');
+}
+/** O número de uma meta que não é de fábrica, no quadro sem número, com o relevo e o metal dos outros. */
+function numerar(t: Tela, f: Fonte, meta: number, x: number, y: number, metal: Cor) {
+	const { w, h, leva } = inclinar(NUMERO, x, y);
+	const r = encaixarTexto(f, curto(meta), w, h * 1.18, 8);
+	const letras = f.contornosDoTexto(r.texto, (w - f.medir(r.texto, r.tamanho)) / 2, h * 0.5 + r.tamanho * 0.4, r.tamanho, 0);
+	for (const d of [2, 1.5, 1, 0.5]) t.preencher(leva(letras, -d * 0.6, d), misturar(metal, PRETO, 0.62));
+	const [cima, baixo] = [y + NUMERO[0][1], y + NUMERO[2][1] + 6];
+	t.preencher(leva(letras), { linear: [0, cima, 0, baixo], paradas: [[0, misturar(metal, BRANCO, 0.75)], [0.45, metal], [0.55, misturar(metal, PRETO, 0.25)], [1, misturar(metal, BRANCO, 0.35)]] });
 }
 
 const reais = (centavos: number) => `R$ ${(centavos / 100).toLocaleString('pt-BR')}`;
 
-async function desenharPlaca(t: Tela, k: number, meio: number, y: number, estado: 'aberta' | 'proxima' | 'bloqueada', nome: string, letra: Fonte) {
+async function desenharPlaca(t: Tela, { k, meta }: { k: number; meta: number }, meio: number, y: number, estado: 'aberta' | 'proxima' | 'bloqueada', nome: string, letra: Fonte, forte: Fonte) {
 	const x = Math.round(meio - LARGURA_DA_PLACA / 2);
 	const [qx, qy] = [x + MEIO_DO_QUADRO[0], y + MEIO_DO_QUADRO[1]];
 	if (estado === 'aberta') {
 		// A luz sobe do pedestal e contorna o quadro
 		luz(t, meio, y + 130, 98, 150, LUZES[k], 0.5);
 		luz(t, qx, qy, 104, 128, LUZES[k], 0.4);
-		await peca(t, `placa-${k + 1}`, x, y);
+		// As metas de fábrica têm o número em 3D; as outras são escritas num quadro igual
+		if (METAS[k] === meta) await peca(t, `placa-${k + 1}`, x, y);
+		else {
+			await peca(t, `quadro-${k + 1}`, x, y);
+			numerar(t, forte, meta, x, y, LUZES[k]);
+		}
 		if (nome) assinar(t, letra, nome, x, y);
 		luz(t, meio, y + 206, 74, 26, LUZES[k], 0.3);
 		t.preencher([brilho4(x + 24, y + 12, 9)], BRANCO, 0.9);
@@ -211,39 +242,45 @@ export async function desenharPerfil(d: DadosDaImagem): Promise<Buffer> {
 
 	// As recompensas
 	const [x, y, w, h] = [26, 576, W - 52, 494];
-	const p = progressoDe(d.total);
+	const p = progressoDe(d.total, d.metas);
 	cartao(t, x, y, w, h);
 	await icone(t, 'trofeu', x + 32, y + 27, 28, BRANCO);
 	t.texto(forte, 'RECOMPENSAS', x + 70, y + 50, 25, BRANCO, { espaco: 0.3 });
-	const resto = `/${METAS.length} desbloqueadas`;
+	const resto = `/${d.metas.length} desbloqueadas`;
 	t.texto(leve, resto, x + w - 32, y + 50, 19.5, CINZA, { alinhar: 'direita' });
 	t.texto(forte, String(p.feitas), x + w - 33 - leve.medir(resto, 19.5), y + 50, 24, ROSA, { alinhar: 'direita' });
 
-	const passo = (w - 28) / METAS.length;
+	// Cabem oito: se o site tiver mais, aparecem as que estão em volta da próxima
+	const desde = Math.max(0, Math.min(p.feitas - 4, d.metas.length - LUZES.length));
+	const metas = d.metas.slice(desde, desde + LUZES.length);
+	const feitas = p.feitas - desde;
+	const passo = (w - 28) / metas.length;
 	const centro = (k: number) => x + 14 + passo * (k + 0.5);
 	const noQuadro = desenhavel(certificado, d.nome);
-	for (const [k, meta] of METAS.entries()) {
-		const estado = k < p.feitas ? 'aberta' : k === p.feitas ? 'proxima' : 'bloqueada';
+	for (const [k, meta] of metas.entries()) {
+		const estado = k < feitas ? 'aberta' : k === feitas ? 'proxima' : 'bloqueada';
 		t.texto(media, reais(meta), centro(k), y + 98, 19, estado === 'aberta' ? BRANCO : estado === 'proxima' ? DOURADO : APAGADO, { alinhar: 'centro' });
-		await desenharPlaca(t, k, centro(k), y + 114, estado, noQuadro, certificado);
+		// Com mais de oito, as cores se repartem entre todas, da mais baixa à mais alta
+		const cor = d.metas.length > LUZES.length ? Math.floor(((desde + k) * LUZES.length) / d.metas.length) : k;
+		await desenharPlaca(t, { k: cor, meta }, centro(k), y + 114, estado, noQuadro, certificado, forte);
 	}
 	await respirar();
 
 	// A linha: começa vazia na borda, e cada placa é um ponto dela
 	const yl = y + 422;
 	const [inicio, fim] = [x + 34, x + w - 34];
-	const onde = (n: number) => (n <= 0 ? inicio : n >= METAS.length ? fim : n < 1 ? inicio + (centro(0) - inicio) * n : centro(Math.floor(n) - 1) + passo * (n % 1));
+	const onde = (n: number) => (n <= 0 ? inicio : n >= metas.length ? fim : n < 1 ? inicio + (centro(0) - inicio) * n : centro(Math.floor(n) - 1) + passo * (n % 1));
 	t.preencher([retanguloRedondo(inicio, yl - 4, fim - inicio, 8, 4)], [36, 36, 41]);
-	const ate = onde(p.linha);
+	const ate = onde(p.linha - desde);
 	if (ate - inicio > 1) {
 		luz(t, (inicio + ate) / 2, yl, (ate - inicio) / 2 + 26, 22, DOURADO, 0.4);
 		t.preencher([retanguloRedondo(inicio, yl - 4, Math.max(8, ate - inicio), 8, 4)], { linear: [inicio, 0, ate, 0], paradas: [[0, [180, 120, 10]], [0.6, DOURADO], [1, CLARO]] });
 	}
-	for (let k = 0; k < METAS.length; k++) {
-		const aberta = k < p.feitas;
+	for (let k = 0; k < metas.length; k++) {
+		const aberta = k < feitas;
 		if (aberta) luz(t, centro(k), yl, 26, 26, DOURADO, 0.7);
 		t.preencher([elipse(centro(k), yl, 11)], aberta ? DOURADO : CARTAO);
-		t.preencher(anel(centro(k), yl, 11, 2.5), aberta ? CLARO : k === p.feitas ? DOURADO : [63, 63, 70]);
+		t.preencher(anel(centro(k), yl, 11, 2.5), aberta ? CLARO : k === feitas ? DOURADO : [63, 63, 70]);
 		if (aberta) await icone(t, 'check', centro(k) - 7, yl - 7, 14, [40, 26, 0]);
 	}
 	if (p.proxima !== null && ate - inicio > 1) {

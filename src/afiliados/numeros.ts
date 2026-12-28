@@ -3,9 +3,8 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { comTrava } from '../util/trava';
 import { rodar, todos, transacao, um } from './banco';
 import { acertarCargo } from './cargos';
-import { lerConfig, nivelDe, receberNiveis, type Nivel } from './dados';
+import { lerConfig, metasDe, nivelDe, receberMetas, receberNiveis, type Nivel } from './dados';
 import { valorDaMeta, type Conquista } from './mensagem';
-import { METAS } from './metas';
 import type { PerfilDoSite, RespostaDoPerfil } from './site';
 import { quemE, verPerfil, type Perfil } from './vendas';
 
@@ -26,9 +25,10 @@ const totalDeAntes = (p: PerfilDoSite, guild: string) =>
 const mudouDeLugar = (nome: string, de: number | null, para: number | null) => (de !== null && para !== null && de !== para ? `#${de.toLocaleString('pt-BR')} → **#${para.toLocaleString('pt-BR')}** ${para < de ? '(subiu)' : '(desceu)'} no ${nome}` : null);
 
 /** Uma resposta do site por vez para cada afiliado. Devolve os números já guardados. */
-export const guardarNumeros = (guild: Guild, { perfil: p, niveis: doSite }: RespostaDoPerfil & { perfil: PerfilDoSite }): Promise<Perfil> =>
+export const guardarNumeros = (guild: Guild, { perfil: p, niveis: doSite, metas }: RespostaDoPerfil & { perfil: PerfilDoSite }): Promise<Perfil> =>
 	comTrava(`afiliado:${guild.id}:${p.afiliado}`, async () => {
 		receberNiveis(guild.id, doSite);
+		if (metas !== undefined) receberMetas(guild.id, metas);
 		const { niveis } = lerConfig(guild.id);
 		const nivel = nivelDoPerfil(niveis, p);
 		const novas: Conquista = { metas: [], nivel: null };
@@ -36,7 +36,7 @@ export const guardarNumeros = (guild: Guild, { perfil: p, niveis: doSite }: Resp
 		const jaLido = !!antes?.lido;
 		transacao(() => {
 			const jaTinha = jaLido ? antes.total : totalDeAntes(p, guild.id);
-			for (const meta of METAS) {
+			for (const meta of metasDe(guild.id)) {
 				if (p.total < meta || !conquistou(guild.id, p.afiliado, 'recompensa', String(meta), valorDaMeta(meta))) continue;
 				if (meta > jaTinha) novas.metas.push(meta);
 			}
