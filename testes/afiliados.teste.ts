@@ -186,6 +186,7 @@ conferir('afiliados', async () => {
 	vender('afi_lorena', 7500 * REAIS, REAIS);
 	await rodar();
 	igual([dmsDe(lorena).length, m.roles.cache.has(cOuro.id)], [d + 1, true], 'voltando ao mesmo valor: o cargo volta, sem parabéns repetido');
+	ok(!/recompensa|Novo cargo/i.test(await registrado()), 'nem nos registros');
 	const desfeita = vender('afi_lorena', 10 * REAIS, REAIS);
 	estornar('afi_lorena', desfeita.venda.id);
 	await rodar();
@@ -227,10 +228,10 @@ conferir('afiliados', async () => {
 	await verPerfil(lorena);
 	igual(p().nivel, 'n1', 'se o site disser o cargo, vale o do site');
 	delete site.afiliados.get('afi_lorena')!.nivel_id;
-	for (const ruim of [[], [{ id: 'n1', nome: 'X' }], [{ id: 'n1', nome: 'X', minimo_centavos: 0 }, { id: 'n1', nome: 'Y', minimo_centavos: 1 }], 'x']) {
+	for (const ruim of [[], [{ id: 'n1', nome: 'X' }], [{ id: 'n1', nome: 'X', minimo_centavos: 0 }, { id: 'n2', nome: 'Y', minimo_centavos: 1 }, { id: 'n3', nome: 'Z' }], [{ id: 'n1', nome: 'X', minimo_centavos: 0 }, { id: 'n1', nome: 'Y', minimo_centavos: 1 }], 'x']) {
 		site.niveisDeAfiliado = ruim as any;
 		await verPerfil(lorena);
-		igual(D.lerConfig(G.id).niveis.length, 2, 'uma lista que não dá para ler não apaga a que vale');
+		igual(D.lerConfig(G.id).niveis.map((n: any) => n.nome), ['Início', 'Afiliado Ouro'], 'uma lista que não dá para ler não apaga a que vale');
 	}
 	site.niveisDeAfiliado = null;
 	igual((await S.consultarPerfil({ pessoa: lorena.id })).niveis, null, 'sem a lista do site, vale a do painel');

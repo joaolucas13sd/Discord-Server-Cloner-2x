@@ -16,9 +16,13 @@ function pedaco(tipo: string, dados: Buffer): Buffer {
 /** Quanto um byte filtrado pesa: perto de zero (para os dois lados) comprime melhor. */
 const peso = (b: number) => (b < 128 ? b : 256 - b);
 
+/**
+ * As linhas prontas são escritas por cima dos próprios pixels (3 bytes por pixel cabem no lugar de 4, sem alcançar a
+ * linha que ainda vou ler): são 5 MB a menos na memória numa imagem grande. `rgba` não serve mais depois.
+ */
 export function codificarPng(rgba: Uint8ClampedArray, largura: number, altura: number): Buffer {
 	const n = largura * 3;
-	const cru = Buffer.allocUnsafe((n + 1) * altura);
+	const cru = Buffer.from(rgba.buffer, rgba.byteOffset, (n + 1) * altura);
 	let cima = new Uint8Array(n);
 	let linha = new Uint8Array(n);
 	const doLado = new Uint8Array(n);

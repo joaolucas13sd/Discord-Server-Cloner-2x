@@ -486,7 +486,7 @@ export class Tela {
 		return codificarJpeg(this.dados, this.largura, this.altura, qualidade);
 	}
 
-	/** A imagem em PNG: maior que o JPG, e sem borrar nada. */
+	/** A imagem em PNG: maior que o JPG, e sem borrar nada. A tela não serve mais depois. */
 	png(): Buffer {
 		return codificarPng(this.dados, this.largura, this.altura);
 	}
