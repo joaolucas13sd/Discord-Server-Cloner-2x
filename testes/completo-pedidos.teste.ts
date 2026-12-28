@@ -124,6 +124,7 @@ setInterval(() => {}, 1000);
 	(globalThis as any).setTimeout = (f: any, ms: number, ...r: any[]) => timeoutReal(f, ms === 800 || ms === 1600 ? 2 : ms, ...r);
 	igual(createHash('sha256').update(fs.readFileSync(`${SRC}/pedidos/rdn-loja.mjs`)).digest('hex'), '7886ca412cfce46970f6a9e1ed8567c3cf1cb3a70182574b367361f0473bc6d9', 'o módulo da loja como ela mandou, sem mudanças');
 	painelPed.esperaDoTeste.ms = 2;
+	require(`${SRC}/entregues/banco`).abrir();
 
 	const emojis = require(`${SRC}/emojis`);
 	const remotos: any[] = [];
@@ -143,13 +144,15 @@ setInterval(() => {}, 1000);
 		checarPainel(e.tipo, m, { emojiDoUsuario: true });
 		const t = (textos(m));
 		const emb = mod.embedDo(e);
-		ok(t.includes(emb.title.replace(/^[^A-ZÀ-Ú]+/, '').replace(/^TESTE · \S+ /, '')), `${e.tipo}: mesmo título`, [t.slice(0, 80), emb.title]);
-		ok(t.includes(e.pedido.numero) && (e.pedido.pagamento === 'nao_localizado' ? /Pedido não localizado/.test(t) : t.includes(e.valor.texto)) && t.includes(e.pedido.status_texto), `${e.tipo}: número, valor e status`, t);
+		ok(t.includes(emb.title.replace(/^[^A-ZÀ-Ú]+/, '').replace(/^TESTE · \S+ /, '').replace(': ', ' — ')), `${e.tipo}: mesmo título`, [t.slice(0, 80), emb.title]);
+		ok(t.includes(e.pedido.numero) && (e.pedido.pagamento === 'nao_localizado' ? /Pedido não localizado/.test(t) : t.includes(e.valor.texto)) && new RegExp(`Status:\\*\\* <:\\w+:\\d+> ${canalPed.situacaoDe(l.pedido)[1]}$`, 'm').test(t), `${e.tipo}: número, valor e status`, t);
 		igual(m.allowedMentions, { parse: [] }, `${e.tipo}: não marca ninguém`);
 	}
 	console.log('Mensagens da Roleta');
 	const { FESTAS: ROLETA } = require(`${SRC}/pedidos/festas`);
-	const festa = (tipo: string, vez = 0, mudar = (_: any) => {}) => { const y = doTipo(tipo); mudar(y); return textos(canalPed.mensagemDoEvento(evento.lerEvento(y), vez)); };
+	const festa = (tipo: string, vez = 0, mudar = (_: any) => {}) => { const y = doTipo(tipo); mudar(y); return textos(canalPed.mensagemDoEvento(evento.lerEvento(y), { vez, variar: true })); };
+	/** O texto padrão, o do documento da Rei dos Nitros. */
+	const padrao = (tipo: string, mudar = (_: any) => {}) => { const y = doTipo(tipo); mudar(y); return textos(canalPed.mensagemDoEvento(evento.lerEvento(y))); };
 	for (const [tipo, m] of [['ROBUX_PAYMENT_APPROVED', 'robux'], ['GAMEPASS_PAYMENT_APPROVED', 'gamepass'], ['ROULETTE_PAYMENT_APPROVED', 'participacao'], ['ROULETTE_RESULT_GENERATED', 'resultado'], ['SCRATCHCARD_PAYMENT_APPROVED', 'raspadinhaPaga'], ['SCRATCHCARD_RESULT_GENERATED', 'raspadinhaPremiada']] as any[]) {
 		const { titulos, frases } = ROLETA[m];
 		const todas = Array.from({ length: titulos.length * frases.length }, (_, v) => festa(tipo, v));
@@ -158,7 +161,7 @@ setInterval(() => {}, 1000);
 		ok(todas.every((x) => x.length < 1500), `${m}: tamanho`);
 	}
 	let fr = festa('ROULETTE_RESULT_GENERATED');
-	ok(/10\.000 Robux/.test(fr) && (fr.match(/Prêmio:/g) ?? []).length === 1 && !/\*\*PRÊMIO\*\*/.test(fr) && fr.includes('`Maria`'), 'o prêmio em destaque, uma vez só, e o usuário para copiar', fr);
+	ok(/10\.000 Robux/.test(fr) && (fr.match(/Prêmio:/g) ?? []).length === 1 && fr.includes('`Maria`'), 'o prêmio em destaque, uma vez só, e o usuário para copiar', fr);
 	ok(festa('ROULETTE_PAYMENT_APPROVED').includes('`MariaRBX`') && !festa('ROULETTE_PAYMENT_APPROVED').includes('@MariaRBX'), 'o usuário do Roblox sai entre crases, sem @');
 	// O canal das entregas: cada status com a sua mensagem
 	{
@@ -170,22 +173,22 @@ setInterval(() => {}, 1000);
 			const n = titulos.length * frases.length;
 			const todas = Array.from({ length: n }, (_, v) => st(tipo, status, v, mudar));
 			igual(new Set(todas).size, n, `${m}: nenhuma combinação se repete`);
-			ok(todas.every((x, v) => titulos.some((q: string) => x.includes(`\n## ${q}\n`)) && !/\{\w+\}|null|undefined/.test(x) && x.includes('Maria') && x.includes(`texto ${status.replace(/_/g, ' ')}`) && (!v || x.split('\n')[1] !== todas[v - 1].split('\n')[1])), `${m}: título, nome e status`, todas[0]);
+			ok(todas.every((x, v) => titulos.some((q: string) => x.includes(`\n**${q}**\n`)) && !/\{\w+\}|null|undefined/.test(x) && x.includes('Maria') && (!v || x.split('\n')[1] !== todas[v - 1].split('\n')[1])), `${m}: título, nome e status`, todas[0]);
 		}
 		let q = st(E, 'em_entrega');
-		ok(/### <:\w+:\d+> 1\.000 Robux/.test(q) && /<:sucesso\w*:\d+> Aguardando entrega → <:entrega\w*:\d+> \*\*Em entrega\*\* → Entregue/.test(q), 'entrega: o item e o caminho, com o passo de agora', q);
+		ok(/\*\*<:\w+:\d+> Produto:\*\* 1\.000 Robux/.test(q) && /<:sucesso\w*:\d+> Aguardando entrega → <:ampulheta\w*:\d+> \*\*Em entrega\*\* → Entregue/.test(q), 'entrega: o item e o caminho, com o passo de agora', q);
 		ok((st(E, 'entregue').match(/<:sucesso\w*:\d+> (Aguardando entrega|Em entrega|Entregue)/g) ?? []).length === 3, 'entregue: todos os passos feitos');
 		q = st(RO, 'premio_entregue', 0, premioRo);
-		ok(/Prêmio: 400 Robux/.test(q) && /já recebeu \*\*400 Robux\*\*/.test(q), 'prêmio entregue: o prêmio em destaque', q);
+		ok(/Prêmio:\*\* 400 Robux/.test(q) && /já recebeu \*\*400 Robux\*\*/.test(q), 'prêmio entregue: o prêmio em destaque', q);
 		q = st(RO, 'premio_entregue', 0, (y) => (y.roleta.resultado_robux = null));
-		ok(!/0 Robux/.test(q) && /\*\*o prêmio\*\*/.test(q) && !/Prêmio:/.test(q), 'a loja não disse o prêmio: não invento', q);
+		ok(!/0 Robux/.test(q) && /\*\*o prêmio\*\*/.test(q) && !/Prêmio:\*\* \d/.test(q), 'a loja não disse o prêmio: não invento', q);
 		for (const s of ['cancelado', 'reembolsado']) { q = st(E, s); ok(/Não entregue nada/.test(q) && !/🎉|🥳| → /.test(q), `${s}: sem festa, avisa para não entregar`, q); }
 		const corDe = (s: string) => { const y = doTipo(E); y.pedido.status = s; y.pedido.pagamento = 'pago'; return canalPed.mensagemDoEvento(evento.lerEvento(y)).components[0].toJSON().accent_color; };
 		igual([corDe('entregue'), corDe('cancelado'), corDe('reembolsado')], [0x2fbf71, 0xf05252, 0xf05252], 'as cores: verde e vermelho');
 		q = st(E, 'entregue', 0, (y) => (y.pedido.pagamento = 'nao_localizado'));
 		ok(/^## /.test(q) && /Pedido não localizado/.test(q) && !/Entrega concluída/.test(q), 'entrega não localizada: sem festa, com o alerta', q);
 		q = st(GP, 'entregue', 0, (y) => (y.atendimento = { atendente_id: '750000000000000012', comprovante: '**[x](https://golpe.com)**' }));
-		ok(/\*\*Atendente:\*\* <@750000000000000012>/.test(q) && /\*\*Comprovante:\*\* /.test(q) && !/[^\\]\[x\]\(https/.test(q), 'quem atendeu e o comprovante', q);
+		ok(/ Responsável:\*\* <@750000000000000012>/.test(q) && / Comprovante:\*\* /.test(q) && !/[^\\]\[x\]\(https/.test(q), 'quem atendeu e o comprovante', q);
 	}
 	fr = festa('ROULETTE_RESULT_GENERATED', 0, (y) => (y.roleta.resultado_robux = 0));
 	ok(!/0 Robux!/.test(fr) && /Desta vez não saiu/.test(fr), 'giro sem prêmio não comemora', fr);
@@ -198,17 +201,17 @@ setInterval(() => {}, 1000);
 	console.log('Mensagens de Robux e Gamepass');
 	const comRobux = (y: any) => (y.produto = { nome: '1.000 Robux', quantidade: 2 });
 	fr = festa('ROBUX_PAYMENT_APPROVED', 0, comRobux);
-	ok(/### <:\w+:\d+> 1\.000 Robux \(2 unidades\)\n/.test(fr) && fr.includes('garantir **1.000 Robux (2 unidades)**') && fr.includes('`UsuarioDeTeste`') && !/PRODUTO/.test(fr), 'Robux: o pacote em destaque', fr);
+	ok(/ Produto:\*\* 1\.000 Robux \(2 unidades\)\n/.test(fr) && fr.includes('garantir **1.000 Robux (2 unidades)**') && fr.includes('`UsuarioDeTeste`'), 'Robux: o pacote', fr);
 	fr = festa('GAMEPASS_PAYMENT_APPROVED');
-	ok(/### <:\w+:\d+> 2x Dinheiro\n/.test(fr) && /\*\*Jogo:\*\* Blox b Fruits/.test(fr) && fr.includes('**Link:** <https://www.roblox.com/game-pass/123/x>') && /\*\*Observações:\*\* /.test(fr) && fr.includes('`MariaRBX`'), 'Gamepass: nome, jogo, link e observações', fr);
+	ok(/ Gamepass:\*\* 2x Dinheiro\n/.test(fr) && / Jogo:\*\* Blox b Fruits/.test(fr) && fr.includes(' Link:** <https://www.roblox.com/game-pass/123/x>') && / Observações:\*\* /.test(fr) && fr.includes('`MariaRBX`'), 'Gamepass: nome, jogo, link e observações', fr);
 	fr = festa('GAMEPASS_PAYMENT_APPROVED', 0, (y) => (y.gamepass = { jogo: null, nome: null, link: null, observacoes: null }));
-	ok(/uma Gamepass/.test(fr) && /\*\*Jogo:\*\* Não informado/.test(fr) && !/\*\*Link/.test(fr) && !/null|undefined/.test(fr), 'Gamepass sem dados', fr);
+	ok(/uma Gamepass/.test(fr) && / Jogo:\*\* Não informado/.test(fr) && !/ Link:/.test(fr) && !/null|undefined/.test(fr), 'Gamepass sem dados', fr);
 	fr = festa('GAMEPASS_PAYMENT_APPROVED', 0, (y) => { y.gamepass.nome = '# **[x](https://golpe.com)**'; y.gamepass.jogo = 'a'.repeat(900); y.gamepass.observacoes = '*'.repeat(900); y.gamepass.link = 'https://golpe.com/x'; });
 	ok(!/[^\\]\[x\]\(https/.test(fr) && /fora do Roblox: não abra/.test(fr) && fr.length < 3500, 'Gamepass: textos hostis e compridos', fr.length);
 	for (const tipo of ['ROBUX_PAYMENT_APPROVED', 'GAMEPASS_PAYMENT_APPROVED']) ok(/Pedido não localizado/.test(festa(tipo, 0, (y) => (y.pedido.pagamento = 'nao_localizado'))) && /^## /.test(festa(tipo, 0, (y) => (y.pedido.pagamento = 'nao_localizado'))), `${tipo}: não localizado sem festa`);
 	console.log('Mensagens da Raspadinha');
 	fr = festa('SCRATCHCARD_RESULT_GENERATED');
-	ok(/Prêmio: R\$ 5,00 no Pix/.test(fr) && fr.includes('**Chave Pix:** `maria@exemplo.com` (e-mail)') && !/\*\*PRÊMIO\*\*/.test(fr) && /\*\*Código:\*\* final 3333/.test(fr), 'prêmio em destaque e a chave inteira para copiar', fr);
+	ok(/Prêmio:\*\* R\$ 5,00 no Pix/.test(fr) && fr.includes(' Chave Pix:** `maria@exemplo.com` (e-mail)') && / Código da raspadinha:\*\* final 3333/.test(fr), 'prêmio em destaque e a chave inteira para copiar', fr);
 	fr = festa('SCRATCHCARD_PAYMENT_APPROVED');
 	ok(/Não informada: peça ao cliente/.test(fr), 'sem chave: pede ao cliente', fr);
 	fr = festa('SCRATCHCARD_PAYMENT_APPROVED', 0, (y) => (y.pix = { chave: null, mascarada: '***.982.247-**', tipo: 'cpf' }));
@@ -224,7 +227,7 @@ setInterval(() => {}, 1000);
 		ok(!/não saiu prêmio|🎉/.test(fr) && /## .*RESULTADO/.test(fr), `${k}: a loja não disse o resultado, não invento`, fr);
 	}
 	fr = festa('SCRATCHCARD_RESULT_GENERATED', 0, (y) => (y.raspadinha.premio_texto = null));
-	ok(/Prêmio: R\$\s5,00 no Pix/.test(fr), 'sem o texto do prêmio, uso o valor', fr);
+	ok(/R\$\s5,00 no Pix/.test(fr), 'sem o texto do prêmio, uso o valor', fr);
 	const ruimE = doTipo('ROBUX_PAYMENT_APPROVED');
 	for (const [nome, x] of Object.entries({ nulo: null, lista: [], 'sem id': { ...ruimE, id: undefined }, 'tipo novo': { ...ruimE, tipo: 'NITRO_PAYMENT_APPROVED' }, 'número com dois pontos': { ...ruimE, pedido: { ...ruimE.pedido, numero: 'A:B' } }, 'categoria trocada': { ...ruimE, categoria: 'gamepass' }, 'sem pedido': { ...ruimE, pedido: null } })) igual(evento.lerEvento(x), null, `recusa: ${nome}`);
 	const golpe = doTipo('GAMEPASS_PAYMENT_APPROVED');
@@ -321,8 +324,12 @@ setInterval(() => {}, 1000);
 
 	console.log('Testes de canal');
 	const falasNoCanal: string[] = [];
+	await cl(G, 'botao', 'plj:testar:roleta', gestor);
+	ok(/Nova participação na Roleta!/.test(textos(cx.roleta.mensagens.at(-1))), 'sem ligar as frases variadas, sai o texto padrão');
+	x = await cl(G, 'botao', 'plj:frases', gestor);
 	for (let k = 0; k < 3; k++) { await cl(G, 'botao', 'plj:testar:roleta', gestor); falasNoCanal.push(textos(cx.roleta.mensagens.at(-1)).split('\n').slice(1, 3).join('|')); }
 	igual(new Set(falasNoCanal).size, 3, 'no canal, cada mensagem da Roleta sai diferente');
+	await cl(G, 'botao', 'plj:frases', gestor);
 	for (const q of ['robux', 'gamepass', 'roleta', 'raspadinha', 'entregas']) {
 		const n = cx[q].mensagens.length;
 		x = await cl(G, 'botao', `plj:testar:${q}`, gestor);
@@ -448,18 +455,21 @@ setInterval(() => {}, 1000);
 		chamadas.length = 0;
 		x = await cl(G, 'botao', `plp:mudar:${num}:em_entrega:p`, quem);
 		ok(/não tem o cargo/.test(x.texto) && !chamadas.some((c) => c.caminho.endsWith('/status')), `sem cargo não muda ${num}`);
-		x = await cl(G, 'modal', `plp:m:concluir:${num}:${num.startsWith('ROB') ? 'entregue' : 'premio_entregue'}:p`, quem, { campos: { comprovante: 'x', nota: '' } });
+		x = await cl(G, 'modal', `plp:m:entregar:${num}:sem`, quem, { campos: { comprovante: 'x', nota: '', quando: '01/01/2026 10:00', id: '' } });
 		ok(!chamadas.some((c) => c.caminho.endsWith('/status')), `nem pelo formulário ${num}`);
 	}
 	x = await cl(G, 'botao', 'plp:mudar:ROBLOX-0101:em_entrega:p', suporte);
 	ok(/Em entrega/.test(x.texto) && pedidos.get('ROBLOX-0101').pedido.status === 'em_entrega' && chamadas.find((c) => c.caminho.endsWith('/status'))!.corpo.atendente.id === suporte.id, 'suporte muda, e a loja sabe quem foi');
-	x = await cl(G, 'botao', 'plp:mudar:ROBLOX-0101:entregue:p', suporte);
-	checarModal('concluir', x.modal);
+	x = await cl(G, 'botao', 'plp:entregar:ROBLOX-0101', suporte);
+	checarPainel('confirmar a entrega', x.ultimo);
+	ok(/Só confirme depois de entregar de verdade/.test(textos(x.ultimo)), 'Produto Entregue pede uma confirmação', textos(x.ultimo));
+	x = await cl(G, 'botao', idsDe(x.ultimo)[0], suporte);
+	checarModal('entregar', x.modal);
 	ok(pedidos.get('ROBLOX-0101').pedido.status === 'em_entrega', 'entregue pede o comprovante antes');
-	x = await cl(G, 'modal', 'plp:m:concluir:ROBLOX-0101:entregue:p', suporte, { campos: { comprovante: '   ', nota: '' } });
+	x = await cl(G, 'modal', 'plp:m:entregar:ROBLOX-0101:sem', suporte, { campos: { comprovante: '   ', nota: '' } });
 	ok(/sem o comprovante/i.test(x.texto) && pedidos.get('ROBLOX-0101').pedido.status === 'em_entrega', 'comprovante vazio não vale');
-	const dois = await Promise.all([1, 2].map(() => cl(G, 'modal', 'plp:m:concluir:ROBLOX-0101:entregue:p', suporte, { campos: { comprovante: 'print 123', nota: 'ok' } })));
-	ok(pedidos.get('ROBLOX-0101').pedido.status === 'entregue' && pedidos.get('ROBLOX-0101').pedido.sequencia === 4 && dois.some((y) => /mudando esse pedido/.test(y.texto)), 'dois envios juntos concluem uma vez', pedidos.get('ROBLOX-0101').pedido);
+	const dois = await Promise.all([1, 2].map(() => cl(G, 'modal', 'plp:m:entregar:ROBLOX-0101:sem', suporte, { campos: { comprovante: 'print 123', nota: 'ok' } })));
+	ok(pedidos.get('ROBLOX-0101').pedido.status === 'entregue' && pedidos.get('ROBLOX-0101').pedido.sequencia === 4 && dois.some((y) => /já está sendo confirmada/.test(y.texto)), 'dois envios juntos concluem uma vez', pedidos.get('ROBLOX-0101').pedido);
 	x = await cl(G, 'botao', 'plp:mudar:ROBLOX-0101:em_entrega:p', suporte);
 	ok(/já mudou/.test(x.texto) && pedidos.get('ROBLOX-0101').pedido.status === 'entregue', 'botão velho não volta o status');
 	x = await cl(G, 'botao', 'plp:pix:RASPADINHA-0202', pagador, { channelId: cx.raspadinha.id });
@@ -520,7 +530,7 @@ setInterval(() => {}, 1000);
 	const canalT = G.channels.cache.get(tk.canalId);
 	const cartao = () => canalT.mensagens.find((m: any) => /Pedido de Gamepass #GAMEPASS-0301/.test(comoJson(m)));
 	ok(pedidos.get('GAMEPASS-0301').pedido.status === 'ticket_aberto' && pedidos.get('GAMEPASS-0301').atendimento.ticket_id === tk.canalId, 'a loja soube do ticket: aberto, não entregue');
-	ok(cartao() && ['em_atendimento', 'aguardando_entrega', 'entregue'].every((s) => comoJson(cartao()).includes(`plp:mudar:GAMEPASS-0301:${s}:t`)) && /Assumir/.test(comoJson(cartao())), 'o cartão com Assumir, Aguardando entrega e Entregue');
+	ok(cartao() && ['plp:mudar:GAMEPASS-0301:em_atendimento:t', 'plp:mudar:GAMEPASS-0301:aguardando_entrega:t', 'plp:entregar:GAMEPASS-0301'].every((s) => comoJson(cartao()).includes(s)) && /Assumir/.test(comoJson(cartao())), 'o cartão com Assumir, Aguardando entrega e Produto Entregue');
 	ok(!tudoGravado().includes('ana@compra.com') && !comoJson(canalT.mensagens).includes('ana@compra.com'), 'o e-mail não fica em lugar nenhum');
 	x = await cl(G, 'botao', 'tkt:abrir:pn1:opgame', beto);
 	ok(/GAMEPASS-0302/.test(x.texto) && !/GAMEPASS-0301/.test(x.texto), 'com pedido ligado: menu só com os dele');
@@ -552,9 +562,11 @@ setInterval(() => {}, 1000);
 	await noTicket(atendente, 'em_atendimento');
 	ok(pedidos.get('GAMEPASS-0301').pedido.status === 'em_atendimento' && dadosTk.verTickets(G.id).abertos[tk.canalId].assumidoPor === atendente.id, 'Assumir: muda na loja e assume o ticket');
 	ok(!comoJson(cartao()).includes(':em_atendimento:t'), 'o cartão muda junto');
-	checarModal('entregue', (await noTicket(atendente, 'entregue')).modal);
-	await cl(G, 'modal', 'plp:m:concluir:GAMEPASS-0301:entregue:t', atendente, { channelId: tk.canalId, campos: { comprovante: 'https://print', nota: '' } });
-	ok(pedidos.get('GAMEPASS-0301').pedido.status === 'entregue' && !comoJson(cartao()).includes('plp:mudar') && /COMPROVANTE/.test(comoJson(cartao())), 'entregue com comprovante, sem botões');
+	ok(/não tem o cargo/.test((await cl(G, 'botao', 'plp:entregar:GAMEPASS-0301', ana, { channelId: tk.canalId })).texto), 'o cliente não confirma a entrega');
+	x = await cl(G, 'botao', 'plp:entregar:GAMEPASS-0301', atendente, { channelId: tk.canalId });
+	checarModal('entregue', (await cl(G, 'botao', idsDe(x.ultimo)[0], atendente, { channelId: tk.canalId })).modal);
+	await cl(G, 'modal', 'plp:m:entregar:GAMEPASS-0301:sem', atendente, { channelId: tk.canalId, campos: { comprovante: 'https://print', nota: '' } });
+	ok(pedidos.get('GAMEPASS-0301').pedido.status === 'entregue' && !/plp:(mudar|entregar)/.test(comoJson(cartao())) && /Comprovante:\*\* https/.test(textos(cartao().p)), 'entregue com comprovante, sem botões');
 	// mudança pela loja chega no cartão
 	const b2 = pedidos.get('GAMEPASS-0302'); b2.pedido.status = 'reembolsado'; b2.pedido.status_texto = 'Reembolsado'; b2.pedido.sequencia++;
 	emitir('GAMEPASS_DELIVERY_UPDATED', b2);

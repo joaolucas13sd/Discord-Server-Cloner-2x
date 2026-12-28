@@ -1,8 +1,8 @@
 import type { Guild } from 'discord.js';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { buscarCatalogo, lojaConfigurada } from '../loja/ereemby';
-import { nomeSimples } from '../painel/canais-automaticos';
 import type { Presente } from '../presentes/dados';
+import { semAcentos } from '../util/busca';
 import { bancoDa } from './banco';
 import { lerConfig, palavrasDosPresentes } from './dados';
 import type { Fila } from './fila';
@@ -15,7 +15,8 @@ import { FILAS } from './todas';
  * manual, o presente entra na fila dele e abre um canal com quem comprou. O link do presente fica nos avisos: não vem para cá.
  */
 
-const junto = (t: string) => ` ${nomeSimples(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+/** "Decoração-de Perfil" → " decoracao de perfil ": com as pontas soltas, "Nitro" só vale como palavra inteira. */
+const junto = (t: string) => ` ${semAcentos(t.normalize('NFKC')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 export const lerPalavras = (t: string): string[] => [...new Set(t.split(/[,;\n]/).map((x) => x.trim()).filter((x) => junto(x).trim()))];
 
 /** De que fila é este produto: vale a palavra mais longa. Só as filas ligadas. */

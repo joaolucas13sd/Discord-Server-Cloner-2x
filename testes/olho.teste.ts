@@ -31,6 +31,7 @@ conferir('olho de deus', async () => {
 	const chefe = membro(G, novoId(), [cAdm]), sup = membro(G, novoId(), []);
 	require(`${SRC}/permissoes`).salvarCargosDoTipo(G.id, 'admin', [cAdm.id]);
 	require(`${SRC}/registro/registro`).carregarRegistro();
+	require(`${SRC}/entregues/banco`).abrir();
 	const logs = podeTudo(canal(G, novoId(), 'registros', ChannelType.GuildText));
 	await require(`${SRC}/logs/dados`).definirCanalPadrao(G, logs.id);
 	require(`${SRC}/pedidos/dados`).receberNesteServidor(G.id);

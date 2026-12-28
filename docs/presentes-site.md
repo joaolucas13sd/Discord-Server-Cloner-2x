@@ -60,9 +60,21 @@ O formato é o que o site definiu, e o bot segue (`src/presentes/`). É a mesma 
 | `presente.criado_em`, `resgate.em` | a data de cada mensagem, em Brasília. Obrigatória no tipo dela |
 | `presente.codigo`, `de`, `para`, `criador`, `pedido` | podem faltar: a linha não aparece |
 | `resgate.identificado` | `false`: o nome sai como "nome do cartão, não confirmado", e o bot ignora e-mail e Discord |
-| `versao`, `criado_em`, `produto_id`, `opcao_id` | não são usados |
+| `presente.produto_id`, `opcao_id` | conferem na loja se o produto é de entrega manual ou automática (veja abaixo) |
+| `versao`, `criado_em` | não são usados |
 
 O botão **ABRIR PRESENTE** leva `&equipe=1`, para a equipe olhar sem marcar o presente como aberto. Se o link passar dos 512 caracteres que o Discord aceita num botão, ele responde com o link, só para quem clicou.
+
+## Presentes que abrem um canal de entrega
+
+Um `GIFT_CREATED` de um produto de entrega manual abre um canal na fila dele (Discord Nitro ou Decorações de Perfil), com quem comprou, os entregadores e a administração. Quem comprou escolhe quem recebe, e o atendimento passa para essa pessoa.
+
+- **Qual fila:** pelo nome do produto, com as palavras escolhidas no painel da fila. A fila precisa estar ligada.
+- **Entrega automática não abre canal:** o bot confere na loja, por `produto_id` e `opcao_id`. Se for automática, só registra.
+- **Quem comprou** é o `criador.discord_id`. Sem ele, o canal fica com a equipe, que identifica a pessoa.
+- **O link do presente não vai para o canal de entrega.** Ele continua só no canal privado dos logs de presentes.
+- **O mesmo pedido, um canal só:** mande em `pedido.id` o mesmo ID que a compra usa na fila (`NITRO_ORDER_PAID`). Com IDs diferentes, o presente e a compra abrem dois canais.
+- **O resgate** (`GIFT_REDEEMED`) entra no histórico do pedido e não muda quem recebe.
 
 ## Motivos de recusa
 

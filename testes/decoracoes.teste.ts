@@ -1,7 +1,7 @@
 /* A fila das Decorações de Perfil, da compra no site à entrega, com os textos e os nomes dela. O motor é o da fila de Nitro: o resto dele está nos testes nitro*. */
 import { ChannelType } from 'discord.js';
 import { OUTRO, campoDoModal, canal, checarModal, checarPainel, comoJson, conferir, efemera, igual, membro, novoId, ok, textos } from './apoio/discord';
-import { DECORACOES, FAIXA, apagar, calma, canaisDosPedidos, canalDe, cartoes, comprar, escreve, loja, mod, mudarNoSite, pode, reiniciar, ver, volta } from './apoio/decoracoes';
+import { DECORACOES, FAIXA, apagar, calma, canaisDosPedidos, canalDe, cartoes, comprar, entregar, escreve, loja, mod, mudarNoSite, pode, reiniciar, ver, volta } from './apoio/decoracoes';
 import { DIA, HORA, MINUTO, andar, cl, quantas, site } from './apoio/site';
 
 const { historicoDe, contar } = mod('filas/pedidos');
@@ -287,10 +287,10 @@ conferir('fila das Decorações de Perfil', async () => {
 
 	// ---------- Já foi entregue ----------
 	x = await clicar(`dcr:entregue:${p1}`, outroEntregador, c1);
-	ok(efemera(x.respostas[0]) && /Confirmar a entrega/.test(x.texto) && ver(g, p1).situacao === 'problema', 'pede a confirmação antes', x.texto);
+	ok(!!x.modal && !x.respostas.length && ver(g, p1).situacao === 'problema', 'pede a captura de tela antes', x.texto);
 	andar(2 * HORA);
 	const agora = Date.now();
-	x = await clicar(`dcr:entregue-sim:${p1}`, outroEntregador, c1, { efemera: true });
+	x = await entregar(g, p1, outroEntregador, { channelId: c1.id });
 	await calma();
 	const feito = ver(g, p1);
 	igual([feito.situacao, feito.entregador, Math.abs(feito.encerrado - agora) < 5000], ['entregue', outroEntregador.id, true], 'fica quem entregou, com a data e a hora');

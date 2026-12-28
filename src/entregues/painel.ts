@@ -68,7 +68,7 @@ export async function painelEntregues(member: GuildMember, aviso?: string): Prom
 					`${icone('canal')} **Canal principal** · ${principal ?? 'nenhum'}`,
 					`${icone('usuarios')} **Entregadores** · ${entregadores.map((id) => `<@&${id}>`).join(', ') || 'nenhum cargo'}`,
 					`${icone('chave')} **Chave Pix da Raspadinha** · ${c.verPix ? 'os entregadores veem' : 'só quem cuida dos pagamentos vê'}`,
-					...(n ? [`${icone('historico')} **Entregas** · ${n.entregues.toLocaleString('pt-BR')} registradas, ${n.publicadas.toLocaleString('pt-BR')} publicadas${n.esperando ? `, ${n.esperando} na fila` : ''}${n.falhas ? ` · ${icone('aviso')} ${n.falhas} com falha` : ''}`] : [`-# ${icone('aviso')} O registro não abriu: ${trecho(semBanco!, 150)}`]),
+					...(n ? [`${icone('historico')} **Entregas** · ${plural(n.entregues, 'registrada', 'registradas')}, ${plural(n.publicadas, 'publicada', 'publicadas')}${n.esperando ? `, ${n.esperando} na fila` : ''}${n.falhas ? ` · ${icone('aviso')} ${n.falhas} com falha` : ''}`] : [`-# ${icone('aviso')} O registro não abriu: ${trecho(semBanco!, 150)}`]),
 				].join('\n'),
 			),
 			separador(),

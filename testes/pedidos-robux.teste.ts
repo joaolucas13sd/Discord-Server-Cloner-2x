@@ -1,7 +1,7 @@
 /* A Loja de Robux nos Pedidos do site: a conta no cartão do pedido, com o rosto e a forma de pagamento, a busca pela compra inteira, e o pedido que a equipe corrige no site. */
 import { ChannelType, HORA, MINUTO, andar, cl, iso, quantas, site } from './apoio/site';
 import { botaoDe, botoesDe, camposDoModal, canal, checarPainel, comoJson, conferir, erroDoDiscord, idsDe, igual, menusDe, novoId, ok, privado, textos } from './apoio/discord';
-import { chegam, compra, conta, daLoja, deAntes, evento, lojaDeRobux, mod, naCdn, png, roblox, semConta, semPermissao } from './apoio/robux';
+import { chegam, compra, conta, daLoja, deAntes, evento, lojaDeRobux, mod, naCdn, roblox, semConta, semPermissao, skinDe } from './apoio/robux';
 
 const P = mod('pedidos/dados'), F = mod('pedidos/festas'), { lerEvento, numeroDaCompra } = mod('pedidos/evento');
 
@@ -32,20 +32,21 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		igual(ms.length, 2, 'uma compra de duas contas: um cartão por pedido');
 		const [um, dois] = ms.map(cartao);
 		checarPainel('Pedido de Robux', ms[0].p, { emojiDoUsuario: true });
-		ok(/NOVO PEDIDO: ROBUX/.test(um.texto), 'com o título de sempre', um.texto);
-		ok(um.texto.includes(`\`${contas[0].usuario}\` · Maria ✨ ([perfil](https://www.roblox.com/users/${contas[0].id}/profile))`), 'a conta, com o Display Name e o perfil', um.texto);
+		ok(/NOVO PEDIDO — ROBUX/.test(um.texto), 'com o título de sempre', um.texto);
+		ok(um.texto.includes(`\`${contas[0].usuario}\` · Maria ✨\n`) && um.texto.includes(`User ID:** \`${contas[0].id}\``) && botoesDe(ms[0].p).some((b: any) => b.url === `https://www.roblox.com/users/${contas[0].id}/profile`), 'a conta, com o Display Name e o perfil', um.texto);
 		ok(/1 de 2 · 1\.500 Robux na compra toda/.test(um.texto) && /2 de 2 · 1\.500 Robux na compra toda/.test(dois.texto), 'conta 1 de 2 e conta 2 de 2, com a soma', um.texto);
 		ok(/1\.000 Robux/.test(um.texto) && !/conta 1 de 2\)/.test(um.texto) && /500 Robux/.test(dois.texto), 'quantos Robux cada uma recebe, sem repetir o "conta 1 de 2" do nome', dois.texto);
 		ok(/R\$\s41,50 · Saldo \+ Pix/.test(um.texto) && /R\$\s20,75 · Saldo \+ Pix/.test(dois.texto), 'o valor de cada uma e a forma de pagamento', um.texto);
-		igual([um.foto, um.legenda, um.nome], ['attachment://skin.png', `@${contas[0].usuario} no Roblox`, 'skin.png'], 'o rosto vai anexado, ao lado do título');
-		ok([um, dois].every((x, k) => x.arquivo?.equals(png(contas[k].rosto_url))), 'e é o rosto de cada conta, como o site mandou');
-		igual(botoesDe(ms[0].p).map((b: any) => b.custom_id), [`plp:abrir:${c.numero}-1`], 'Abrir pedido abre o pedido dela');
+		igual([um.foto, um.legenda, um.nome], ['attachment://skin.jpg', `Skin de @${contas[0].usuario} no Roblox`, 'skin.jpg'], 'a skin vai anexado, ao lado do título');
+		const certas = [await skinDe(contas[0].avatar_url), await skinDe(contas[1].avatar_url)];
+		ok([um, dois].every((x, k) => x.arquivo?.equals(certas[k])), 'e é a skin de cada conta, como o site mandou');
+		igual(botoesDe(ms[0].p).map((b: any) => b.custom_id ?? b.label), [`plp:entregar:${c.numero}-1`, `plp:abrir:${c.numero}-1`, 'Ver Perfil'], 'Produto Entregue e Abrir pedido são do pedido dela');
 		igual(guardada(`${c.numero}-1`).pagoCom, 'SALDO + PIX', 'a forma de pagamento fica guardada: ela só vem neste aviso');
 		// Na entrega, o aviso já não traz a compra
 		daLoja.eventos.push(evento(c, 0, 'ROBUX_DELIVERY_UPDATED', { pedido: { sequencia: 2, status: 'entregue', status_texto: 'Entregue', entregue_em: iso() } }));
 		await rodar();
 		const e = cartao(entregas.mensagens.at(-1));
-		ok(/R\$\s41,50 · Saldo \+ Pix/.test(e.texto) && /1\.000 Robux/.test(e.texto) && e.foto === 'attachment://skin.png', 'no canal das entregas também: a forma de pagamento continua, e o rosto', e.texto);
+		ok(/R\$\s41,50 · Saldo \+ Pix/.test(e.texto) && /1\.000 Robux/.test(e.texto) && e.foto === 'attachment://skin.jpg', 'no canal das entregas também: a forma de pagamento continua, e a skin', e.texto);
 	}
 	{
 		// Uma conta só: nada de "1 de 1"
@@ -55,7 +56,7 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		const igualAoNome = conta();
 		igualAoNome.nome_exibicao = igualAoNome.usuario;
 		const y = await chega(compra([igualAoNome]).eventos[0]);
-		igual(y.texto.split(igualAoNome.usuario).length - 1 <= 3 && y.texto.includes(`\`${igualAoNome.usuario}\` ([perfil]`), true, 'o Display Name igual ao usuário não se repete');
+		igual(y.texto.split(igualAoNome.usuario).length - 1, 1, 'o Display Name igual ao usuário não se repete');
 		// O que a pessoa escreveu no Display Name não vira formatação nem menção
 		const z = await chega(compra([conta({ nome_exibicao: '**@everyone** [x](http://y)' })]).eventos[0]);
 		ok(z.texto.includes('\\*\\*@everyone\\*\\* \\[x](http://y)'), 'o Display Name não vira formatação nem link', z.texto);
@@ -65,24 +66,24 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 	// ---------- O rosto ----------
 	{
 		const semRosto = conta({ rosto_url: null });
-		ok((await chega(compra([semRosto]).eventos[0])).arquivo?.equals(png(semRosto.avatar_url)), 'sem o rosto, vai o avatar que o site mandou');
+		ok((await chega(compra([semRosto]).eventos[0])).arquivo?.equals(await skinDe(semRosto.avatar_url)), 'sem o rosto, vai o avatar que o site mandou');
 		const venceu = conta();
 		roblox.quebradas.add(venceu.rosto_url);
 		roblox.quebradas.add(venceu.avatar_url);
-		ok((await chega(compra([venceu]).eventos[0])).arquivo?.equals(png(naCdn(venceu.id, 'AvatarHeadshot', 'api'))), 'os endereços do site venceram: pega o rosto de hoje na API do Roblox');
+		ok((await chega(compra([venceu]).eventos[0])).arquivo?.equals(await skinDe(naCdn(venceu.id, 'Avatar', 'api'))), 'os endereços do site venceram: pega a skin de hoje na API do Roblox');
 		const deFora = conta({ rosto_url: 'https://roubo.exemplo/rosto.png', avatar_url: 'http://tr.rbxcdn.com/roubo.png' });
-		ok((await chega(compra([deFora]).eventos[0])).arquivo?.equals(png(naCdn(deFora.id, 'AvatarHeadshot', 'api'))) && !roblox.pedidas.some((u) => u.includes('roubo')), 'um endereço de fora do Roblox não é aberto');
+		ok((await chega(compra([deFora]).eventos[0])).arquivo?.equals(await skinDe(naCdn(deFora.id, 'Avatar', 'api'))) && !roblox.pedidas.some((u) => u.includes('roubo')), 'um endereço de fora do Roblox não é aberto');
 		// Sem poder anexar
 		const daVista = pedidos.permissionsFor;
 		semPermissao(pedidos, 'AttachFiles');
 		const x = conta();
 		const m = await chega(compra([x]).eventos[0]);
-		igual([m.foto, m.arquivo], [x.rosto_url, null], 'sem Anexar arquivos: vai o endereço do Roblox');
+		igual([m.foto, m.arquivo], [x.avatar_url, null], 'sem Anexar arquivos: vai o endereço do Roblox');
 		pedidos.permissionsFor = daVista;
 		// Nada carrega
 		Object.assign(roblox, { fora: true, cdnFora: true });
 		const n = await chega(compra().eventos[0]);
-		igual([n.foto, n.arquivo, /NOVO PEDIDO: ROBUX/.test(n.texto)], [null, null, true], 'o Roblox fora do ar: o cartão sai sem o rosto');
+		igual([n.foto, /A skin do cliente não pôde ser carregada agora/.test(n.texto), /NOVO PEDIDO — ROBUX/.test(n.texto)], ['attachment://rei-dos-nitros.jpg', true, true], 'o Roblox fora do ar: o cartão sai com a imagem da loja, dizendo que não é a skin');
 		Object.assign(roblox, { fora: false, cdnFora: false });
 		// A imagem demora demais: este cartão espera pouco, e os seguintes nem esperam
 		const deAntes = globalThis.fetch;
@@ -98,7 +99,7 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		const [pedidas, antes] = [pediu.length, ms.length];
 		await chega(compra().eventos[0]);
 		await chega(compra().eventos[0]);
-		igual([lento.foto, pedidas > 0, pediu.length - pedidas, ms.length - antes], [null, true, 0, 2], 'a imagem não chega: o cartão sai sem ela, e os próximos saem na hora');
+		igual([lento.foto, pedidas > 0, pediu.length - pedidas, ms.length - antes], ['attachment://rei-dos-nitros.jpg', true, 0, 2], 'a imagem não chega: o cartão sai sem a skin, e os próximos saem na hora');
 		(AbortSignal as any).timeout = quinze;
 		globalThis.fetch = deAntes;
 		andar(MINUTO);
@@ -121,7 +122,7 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		const e = evento({ ...c, contas: [dele] }, 0, 'ROBUX_PAYMENT_APPROVED', { substitui: c.numero, pedido: { sequencia: 2 } });
 		const m = await chega(e);
 		checarPainel('Pedido atualizado', ms.at(-1).p, { emojiDoUsuario: true });
-		ok(ms.length === antes + 1 && /PEDIDO ATUALIZADO: ROBUX/.test(m.texto) && /Vale esta mensagem, e não a anterior/.test(m.texto) && m.texto.includes(dele.usuario) && m.arquivo?.equals(png(dele.rosto_url)), 'a equipe completa: outro cartão, dizendo que vale este', m.texto);
+		ok(ms.length === antes + 1 && /PEDIDO ATUALIZADO — ROBUX/.test(m.texto) && /Vale esta mensagem, e não a anterior/.test(m.texto) && m.texto.includes(dele.usuario) && m.arquivo?.equals(await skinDe(dele.avatar_url)), 'a equipe completa: outro cartão, dizendo que vale este', m.texto);
 		ok(!/Substitui o pedido provisório/.test(m.texto), 'e não é um pedido provisório');
 		igual([guardada(c.numero)?.sequencia, P.verPedidos().avisos.length], [2, 0], 'o pedido guardado é o novo');
 		// A equipe manda o aviso de novo depois de já ter começado a entrega, e ele chega atrasado e sem o resumo da compra
@@ -138,7 +139,7 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 	{
 		const dele = conta();
 		const m = await chega(deAntes(compra([dele]).eventos[0]));
-		ok(m.texto.includes(`\`${dele.usuario}\` ([perfil](`) && /1\.000 Robux/.test(m.texto) && /R\$\s41,50/.test(m.texto) && !/·\sPix|CONTA\*\*/.test(m.texto), 'um aviso sem os campos novos: o cartão de antes', m.texto);
+		ok(m.texto.includes(`Usuário Roblox:** \`${dele.usuario}\``) && /1\.000 Robux/.test(m.texto) && /R\$\s41,50/.test(m.texto) && !/·\sPix|Conta:\*\*/.test(m.texto), 'um aviso sem os campos novos: o cartão de antes', m.texto);
 		// Guardado pela versão anterior do bot, sem os campos que ela não conhecia
 		const velho = lerEvento(deAntes(compra([conta()]).eventos[0]));
 		delete velho.pedido.robux;
@@ -199,7 +200,7 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		igual(new Set(idsDe(x.ultimo)).size, idsDe(x.ultimo).length, 'sem botões repetidos');
 		ok(!botaoDe((await buscar('ROBLOX-0600')).ultimo, 'plp:ver:ord_uma') && !/Ver as/.test(comoJson((await buscar('ROBLOX-0600')).ultimo)), 'numa compra de uma conta, não há o que ver');
 		// A entrega é de cada conta
-		x = await cl(g, 'modal', 'plp:m:concluir:ROBLOX-0500-2:entregue:p', cuida, { efemera: true, campos: { comprovante: 'x', nota: '' } });
+		x = await cl(g, 'modal', 'plp:m:entregar:ROBLOX-0500-2:antes', cuida, { efemera: true, campos: { comprovante: 'x', nota: '' } });
 		ok(/não tem o cargo/i.test(x.texto + textos(x.ultimo ?? {})), 'só com o cargo dos pedidos se conclui', x.texto);
 
 		// Quem não cuida dos pedidos
@@ -233,7 +234,7 @@ conferir('a Loja de Robux nos pedidos do site', async () => {
 		andar(HORA);
 	}
 	// Todas as frases do pedido atualizado
-	for (let vez = 0; vez < 12; vez++) checarPainel('Pedido atualizado, cada frase', mod('pedidos/canal').mensagemDoEvento(lerEvento(evento(uma, 0, 'ROBUX_PAYMENT_APPROVED', { substitui: uma.numero })), vez), { emojiDoUsuario: true });
+	for (let vez = 0; vez < 12; vez++) checarPainel('Pedido atualizado, cada frase', mod('pedidos/canal').mensagemDoEvento(lerEvento(evento(uma, 0, 'ROBUX_PAYMENT_APPROVED', { substitui: uma.numero })), { vez, variar: true }), { emojiDoUsuario: true });
 	ok(Object.keys(F.FESTAS).includes('atualizado'), 'e elas existem');
 	mod('robux/canal').pararRobux();
 });

@@ -30,13 +30,27 @@ Pedido criado e ainda sem pagamento só fica registrado. **Pedido não localizad
 
 O usuário do Roblox sai entre crases, para copiar com um toque.
 
-Uma compra de Robux para várias contas do Roblox chega como um pedido por conta (`ROBLOX-0012-1`, `ROBLOX-0012-2`), e cada um é entregue em separado. O cartão mostra o rosto da conta, o Display Name, **1 de 2**, quantos Robux ela recebe e a forma de pagamento. **Buscar pelo número** com `ROBLOX-0012` ou com o ID da loja mostra a compra inteira. Quando a equipe troca ou completa a conta no painel do site, sai outro cartão, **PEDIDO ATUALIZADO**: vale o mais novo. Os campos estão em [`robux-site.md`](robux-site.md).
+Uma compra de Robux para várias contas do Roblox chega como um pedido por conta (`ROBLOX-0012-1`, `ROBLOX-0012-2`), e cada um é entregue em separado. O cartão mostra a skin da conta, o Display Name, **1 de 2**, quantos Robux ela recebe e a forma de pagamento. **Buscar pelo número** com `ROBLOX-0012` ou com o ID da loja mostra a compra inteira. Quando a equipe troca ou completa a conta no painel do site, sai outro cartão, **PEDIDO ATUALIZADO**: vale o mais novo. Os campos estão em [`robux-site.md`](robux-site.md).
 
 Estas mensagens são o lugar onde a equipe atende, com **Abrir pedido**. As [Compras de Robux](../README.md#compras-de-robux), que mostram cada compra com a skin do cliente, têm o canal delas: use outro canal, ou desligue o Robux daqui, para a mesma compra não aparecer duas vezes.
 
-### Mensagens festivas
+### As mensagens
 
-A compra paga (Robux, Gamepass, Roleta e Raspadinha) e o resultado da Roleta e da Raspadinha têm mensagens festivas, e cada passo da entrega também: ticket aberto, em atendimento, aguardando entrega, em entrega, entregue e prêmio entregue. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada compra, resultado e entrega concluída; 12 para os passos do meio). Os textos ficam em `src/pedidos/festas.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). No canal das entregas, a mensagem mostra também o caminho do pedido, com os passos feitos marcados. Cancelado e reembolsado saem em vermelho, avisando para não entregar. Pedido não localizado sai sem festa, com o alerta.
+Todas seguem o mesmo padrão: o título, um destaque, uma frase, os dados em lista, a skin do cliente ao lado do título e os botões. Os textos ficam em `src/pedidos/canal.ts`.
+
+| Evento | Título |
+|---|---|
+| Compra de Robux ou de Gamepass | NOVO PEDIDO — ROBUX, NOVO PEDIDO — GAMEPASS ROBLOX |
+| Participação na Roleta | NOVA PARTICIPAÇÃO — ROLETA ROBUX |
+| Compra da Raspadinha | NOVA COMPRA — RASPADINHA PIX |
+| Resultado do giro ou da raspadinha | RESULTADO — … |
+| Mudança de entrega | ATUALIZAÇÃO DE ENTREGA |
+
+O **Status** da mensagem acompanha o pedido: quando ele muda, a mesma mensagem é editada. Na Roleta as etapas são separadas: participação confirmada, resultado definido, aguardando entrega, em entrega e entregue. Se a skin não carrega, vai a imagem da loja, e a mensagem diz isso.
+
+### Frases variadas
+
+Em **Pedidos do site → Frases variadas** (vem desligado), a compra paga (Robux, Gamepass, Roleta e Raspadinha) e o resultado da Roleta e da Raspadinha têm títulos e frases que mudam, e cada passo da entrega também: ticket aberto, em atendimento, aguardando entrega, em entrega, entregue e prêmio entregue. O título e a frase mudam a cada mensagem, e uma combinação só volta depois de todas as outras (70 para cada compra, resultado e entrega concluída; 12 para os passos do meio). Os textos ficam em `src/pedidos/festas.ts`; ao mudar, mantenha a quantidade de títulos e de frases sem divisor em comum (7 e 10, por exemplo). No canal das entregas, a mensagem mostra também o caminho do pedido, com os passos feitos marcados. Cancelado e reembolsado saem em vermelho, avisando para não entregar. Pedido não localizado sai sem festa, com o alerta.
 
 ## Status
 
@@ -46,7 +60,7 @@ A compra paga (Robux, Gamepass, Roleta e Raspadinha) e o resultado da Roleta e d
 | Gamepass | Ticket aberto → Assumir → Aguardando entrega → Entregue | Os mesmos, e os cargos da opção do ticket (dentro dele) |
 | Roleta e Raspadinha | Prêmio pendente → Em entrega → Prêmio entregue | Quem cuida dos pagamentos de prêmios |
 
-**Entregue** e **Prêmio entregue** pedem o comprovante. Nada se conclui sozinho, e pagamento, cancelamento e reembolso só mudam pela loja.
+O passo final é sempre o botão **Produto Entregue**: ele mostra a prévia, pede o comprovante, publica na [Central de entregas](central-de-entregas.md) e só então marca o pedido. Os cargos de entregador da Central também confirmam. Nada se conclui sozinho, e pagamento, cancelamento e reembolso só mudam pela loja.
 
 ## Chave Pix e e-mail
 

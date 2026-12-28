@@ -619,7 +619,7 @@ conferir('a conversa com o Kiro', async () => {
 			ok(!/Situação/.test(textos(r.ultimo)), `${quem.displayName} não abre o painel do Kiro`, textos(r.ultimo));
 		}
 		let v = await abrir('kia:inicio', gerente);
-		ok(/Situação\*\* · ligado/.test(v.tela) && /64 de 64 ligadas/.test(v.tela), 'um administrador abre o painel', v.tela);
+		ok(/Situação\*\* · ligado/.test(v.tela) && /66 de 66 ligadas/.test(v.tela), 'um administrador abre o painel', v.tela);
 
 		// Ligar e desligar ferramentas
 		const paginas = [0, 1, 2, 3];
@@ -628,7 +628,7 @@ conferir('a conversa com o Kiro', async () => {
 			v = await abrir(`kia:ferramentas:${p}`);
 			for (const o of comoOpcoes(v.p)) nasPaginas.set(o, p);
 		}
-		igual(nasPaginas.size, 64, 'as 64 ferramentas aparecem nas páginas');
+		igual(nasPaginas.size, 66, 'as 66 ferramentas aparecem nas páginas');
 		const p = nasPaginas.get('buscar_produtos')!;
 		const daPagina = [...nasPaginas].filter(([, x]) => x === p).map(([id]) => id);
 		v = await abrir(`kia:trocar:${p}`, dona, 'lista', daPagina.filter((x) => x !== 'buscar_produtos'));

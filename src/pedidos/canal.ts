@@ -17,7 +17,7 @@ import { explicarErro } from '../util/validacao';
 import { faltaNoPedido } from './central';
 import { canalDe, estaLigado, eventoDoAviso, lerGuardado, mudarPedidos, premiosCuidam, servidorDosPedidos, usaFrasesVariadas, verPedidos, type Aviso } from './dados';
 import { CAMINHO, NOME_DO_STATUS, ehConclusao, ehFinal, ehPremio, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
-import { destaqueDe, falaDaFesta, festaDaEntrega, festaDo, itemDe, nomeDoCliente, type Festa } from './festas';
+import { destaqueDe, falaDaFesta, festaDaEntrega, festaDo, itemDe, nomeDoCliente, premioDe, temPremio, type Festa } from './festas';
 import { ID_PLP } from './ids';
 
 /** Os avisos nos canais: o que cada um diz, para onde vai e as novas tentativas. */
@@ -103,7 +103,7 @@ function dadosDoPedido(p: Pedido, quando?: number, chavePix: string | null = nul
 			: []),
 		['pacote', 'Produto', p.categoria === 'robux' ? produtoDeRobux(p) : null],
 		['ticket', 'Participação', p.categoria === 'roleta' ? `#${p.numero}${premio?.codigoFinal ? ` (código final ${escrito(premio.codigoFinal, 8)})` : ''}` : null],
-		['trofeu', 'Prêmio', p.categoria === 'roleta' ? (premio?.valor == null ? 'Aguardando o giro' : premio.valor ? emRobux(premio.valor) : 'Sem prêmio') : p.categoria === 'raspadinha' ? (premio?.valor === 0 ? 'Sem prêmio' : premio?.texto ? `${escrito(premio.texto, 30)} no Pix` : 'Aguardando raspar') : null],
+		['trofeu', 'Prêmio', p.categoria === 'roleta' ? (premio?.valor == null ? 'Aguardando o giro' : premio.valor ? emRobux(premio.valor) : 'Sem prêmio') : p.categoria === 'raspadinha' ? (premio?.valor === 0 ? 'Sem prêmio' : temPremio(p) ? `${premioDe(p)} no Pix` : 'Aguardando raspar') : null],
 		['dinheiro', 'Valor pago', naoLocalizado(p) ? `${icone('aviso')} Pedido não localizado: confira o código antes de entregar` : p.valor ? `${escrito(p.valor, 30)}${forma ? ` · ${escrito(forma, 40)}` : ''}` : NADA],
 		['pedido', 'Pedido', p.categoria === 'roleta' && p.idLoja ? emCodigo(p.idLoja, 80) : `#${p.numero}${p.idLoja ? ` · ${emCodigo(p.idLoja, 80)}` : ''}`],
 		['calendario', 'Data', quando ? `<t:${segundos(quando)}:f>` : NADA],
@@ -317,12 +317,23 @@ export function postarAvisos(guild: Guild): Promise<void> {
 	return postando;
 }
 
+const PRAZO_DA_SKIN = 8_000;
+/** Com o Roblox parado, os cartões seguintes nem esperam por ele. */
+let semSkinAte = 0;
 /** A skin do cliente ao lado do título ou, se ela não carregou, a imagem da loja. */
 export async function skinDoEvento(guild: Guild, canal: Parameters<typeof permissoesFaltando>[1], e: Evento): Promise<{ skin: ComoMostrar['skin']; files: AttachmentBuilder[] }> {
 	const { categoria, roblox } = e.pedido;
 	const id = userIdDe(roblox.id);
-	if (categoria === 'raspadinha' || !(id || roblox.avatar || roblox.rosto) || permissoesFaltando(guild, canal, ['AttachFiles']).length) return { skin: null, files: [] };
-	const imagem = (await skinDoCliente({ ...roblox, id }, 8000)) ?? imagemPadrao();
+	const noSite = roblox.avatar ?? roblox.rosto;
+	if (categoria === 'raspadinha' || !(id || noSite)) return { skin: null, files: [] };
+	// Sem poder anexar, vai o endereço que o site mandou, já conferido: só do Roblox
+	if (permissoesFaltando(guild, canal, ['AttachFiles']).length) return { skin: noSite ? { url: noSite, certa: true } : null, files: [] };
+	let imagem = imagemPadrao();
+	if (Date.now() >= semSkinAte) {
+		const limite = AbortSignal.timeout(PRAZO_DA_SKIN);
+		imagem = (await skinDoCliente({ ...roblox, id }, limite)) ?? imagem;
+		if (!imagem.certa && limite.aborted) semSkinAte = Date.now() + 60_000;
+	}
 	return { skin: { url: `attachment://${imagem.nome}`, certa: imagem.certa }, files: [comoArquivo(imagem)] };
 }
 

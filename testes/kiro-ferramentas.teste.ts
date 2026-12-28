@@ -1,12 +1,12 @@
 /*
- * As 64 ferramentas do Kiro, uma a uma, com os módulos de verdade: o que cada uma responde, o que a IA recebe dela, o que
+ * As 66 ferramentas do Kiro, uma a uma, com os módulos de verdade: o que cada uma responde, o que a IA recebe dela, o que
  * muda depois da confirmação (e só depois) e como ela conta que não deu. Quem pode usar cada uma está em kiro-acesso.
  */
 import { readFileSync } from 'node:fs';
 import { PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { BOT_ID, SRC, banco, checarPainel, client, conferir, erroDoDiscord, escrever, idsDe, igual, mensagem, ok, textos } from './apoio/discord';
 import { DIA, HORA, LOJA, MINUTO, andar, daEntrega, entregaNova, iso, kiro as avaliacoes, site } from './apoio/site';
-import { CONTAS, SEGREDOS, abrirTicket, aSos, atividade, canais, cargos, compraDeRobux, confirmar, g, ia, iaFora, memoria, montar, mudancasNoSite, pedidoDoSite, pedidosDoSite, pessoas, registroDasFerramentas as registro, usar, venda, vitrine } from './apoio/kiro';
+import { CONTAS, SEGREDOS, abrirTicket, aSos, atividade, canais, cargos, compraDeRobux, confirmar, entregaFeita, g, ia, iaFora, memoria, montar, mudancasNoSite, pedidoDoSite, pedidosDoSite, pessoas, registroDasFerramentas as registro, usar, venda, vitrine } from './apoio/kiro';
 
 const mod = (nome: string) => require(`${SRC}/${nome}`);
 const { painelDaResposta, painelDaConfirmacao } = mod('kiro/mensagens');
@@ -754,6 +754,27 @@ conferir('as ferramentas do Kiro', async () => {
 		andar(antes - Date.now());
 	}
 
+	// ---------- As entregas ----------
+	{
+		mod('entregues/banco').rodar('DELETE FROM entregas');
+		await diz(ana, 'minhas_entregas_recebidas', {}, /^Não achei nenhuma entrega registrada no seu Discord\./, 'sem entregas');
+		await diz(adm, 'entregas_da_equipe', { busca: 'nada-assim' }, /^Nenhuma entrega assim\.$/, 'o que não existe não é inventado');
+		const dela = entregaFeita('ENTREGA-0101', ana.id);
+		const alheia = entregaFeita('ENTREGA-0102', '699999999999999999', { categoria: 'nitro', produto: 'Discord Nitro', origem: 'manual', dados: {} });
+		const uma = await diz(ana, 'minhas_entregas_recebidas', {}, /^A equipe já entregou 1 pedido seu\.$/, 'só a própria');
+		ok(/#ENTREGA-0101/.test(uma.tela) && !/0102|688888888888888888/.test(uma.tela + uma.dados), 'minhas_entregas_recebidas: sem as dos outros nem quem entregou', uma.tela + uma.dados);
+		const todas = await diz(adm, 'entregas_da_equipe', {}, /^2 entregas registradas, 0 publicadas\.$/, 'o resumo');
+		ok(/#ENTREGA-0101/.test(todas.tela) && /#ENTREGA-0102/.test(todas.tela) && !todas.dados.includes(ana.id), 'entregas_da_equipe: a administração vê todas, e a IA não recebe o cliente', todas.dados);
+		igual(todas.botoes, ['ent:lista:todas:0'], 'entregas_da_equipe: abre a lista');
+		for (const busca of ['ENTREGA-0101', '#entrega-0101', 'ana_principal', ana.id]) {
+			const x = await diz(gerente, 'entregas_da_equipe', { busca }, /^1 entrega com essa busca\.$/, `por ${busca}`);
+			igual(x.botoes, [`ent:entrega:${dela.chave}`], 'entregas_da_equipe: abre essa entrega');
+		}
+		await diz(adm, 'entregas_da_equipe', { filtro: 'discord nitro' }, /^1 entrega \(discord nitro\)\.$/, 'só as de um produto');
+		await diz(adm, 'entregas_da_equipe', { filtro: 'com falha' }, /^Nenhuma entrega assim\.$/, 'nenhuma com falha');
+		igual(alheia.pessoa, '699999999999999999', 'a outra é de outra pessoa');
+	}
+
 	// ---------- As compras de Robux ----------
 	{
 		const K = mod('robux/compras');
@@ -816,7 +837,7 @@ conferir('as ferramentas do Kiro', async () => {
 
 	// ---------- O próprio Kiro ----------
 	{
-		const daDona = await diz(dona, 'o_que_posso_fazer', {}, /faço 64 coisas por você\.$/, 'a proprietária');
+		const daDona = await diz(dona, 'o_que_posso_fazer', {}, /faço 66 coisas por você\.$/, 'a proprietária');
 		const deTodos = await diz(comum, 'o_que_posso_fazer', {}, /faço \d+ coisas por você\.$/, 'um membro');
 		ok(/Auditoria geral/.test(daDona.dados) && !/Auditoria geral|Resumo de vendas|Ver um cliente/.test(deTodos.dados + deTodos.tela), 'o_que_posso_fazer: cada um só ouve o que é dele', deTodos.dados);
 		const noCanal = await diz(dona, 'o_que_posso_fazer', {}, /faço \d+ coisas por você\.$/, 'num canal com mais gente', { tipo: 'canal', canalId: canais.geral.id, audiencia: 5 });
@@ -836,7 +857,7 @@ conferir('as ferramentas do Kiro', async () => {
 	// ---------- Nada que não podia ----------
 	{
 		igual(registro.ferramentasDeclaradas().map((f: any) => f.id).filter((id: string) => !usadas.has(id)), [], 'todas as ferramentas foram usadas');
-		igual(registro.ferramentasDeclaradas().length, 64, 'são 64');
+		igual(registro.ferramentasDeclaradas().length, 66, 'são 66');
 		await mod('logs/registrar')._filasVazias();
 		await mod('armazenamento').salvarPendencias?.();
 		const PROIBIDO = { ...SEGREDOS, comprador: 'Nome Do Comprador', ganhador: 'Ganhador Secreto', premio: 'PREMIO-SECRETO', daEncomenda: 'Fulano Do Site', whatsapp: '11988887777', telefone: '98888-7777' };

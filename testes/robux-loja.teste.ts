@@ -122,7 +122,7 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		await chega(evento(trocada, 0, 'ROBUX_PAYMENT_APPROVED', { substitui: `${c.numero}-1`, pedido: { sequencia: 2 } }));
 		const m = lida(dela);
 		ok(ms.at(-1) === daOutra && m.texto.includes(`Compra realizada — \`@${certa.usuario}\``) && m.texto.includes(`\`${certa.id}\``) && !m.texto.includes(errada.usuario) && /Conta 1\/2/.test(m.texto), 'conta trocada: a mesma mensagem mostra a nova', m.texto);
-		igual([m.botoes[0][1], m.arquivo!.equals(await skinDe(certa.avatar_url)), daOutra.editada ?? 0], [`https://www.roblox.com/users/${certa.id}/profile`, true, 0], 'com o perfil e a skin dela, e a outra conta não muda');
+		igual([m.perfil, m.arquivo!.equals(await skinDe(certa.avatar_url)), daOutra.editada ?? 0], [`https://www.roblox.com/users/${certa.id}/profile`, true, 0], 'com o perfil e a skin dela, e a outra conta não muda');
 		// O mesmo aviso de novo, sem nada de novo
 		const { editada } = dela;
 		await chega(evento(trocada, 0, 'ROBUX_PAYMENT_APPROVED', { substitui: `${c.numero}-1`, pedido: { sequencia: 3 } }));
@@ -145,7 +145,7 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		const c = await paga(compra([vazia], { id: 'ord_semconta' }));
 		const m = ms.at(-1);
 		ok(/Compra realizada — `conta não informada`/.test(lida(m).texto) && /Atenção:\*\* falta a conta do Roblox\. A equipe completa no painel do site/.test(lida(m).texto), 'paga sem a conta: a mensagem sai dizendo que falta', lida(m).texto);
-		igual([lida(m).botoes, lida(m).arquivo, /Usuário Roblox:\*\* não informado/.test(lida(m).texto)], [[], null, true], 'sem perfil nem skin inventados');
+		igual([lida(m).perfil, lida(m).arquivo, /Usuário Roblox:\*\* não informado/.test(lida(m).texto)], [null, null, true], 'sem perfil nem skin inventados');
 		const dele = conta();
 		await chega(evento({ ...c, contas: [dele] }, 0, 'ROBUX_PAYMENT_APPROVED', { substitui: c.numero, pedido: { sequencia: 2 } }));
 		ok(ms.at(-1) === m && lida(m).texto.includes(`@${dele.usuario}`) && !/Atenção/.test(lida(m).texto) && lida(m).arquivo!.equals(await skinDe(dele.avatar_url)), 'a equipe completa: a mesma mensagem ganha a conta, a skin e o perfil', lida(m).texto);
@@ -196,7 +196,7 @@ conferir('compras de Robux pelos pedidos do site', async () => {
 		const m = lida(ms.at(-1));
 		const falta = [`Compra realizada — \`@${dele.usuario}\``, `cliente <@${lorena.id}>`, `**User ID:** \`${dele.id}\``, '**Robux comprados:** `1.000 Robux`', '**Entrega:** `Via Plus`', '**Método de pagamento:** `Pix`', `**Pedido:** \`#${e.pedido.numero}\``].filter((t) => !m.texto.includes(t));
 		igual(falta, [], 'um aviso sem os campos novos: a mensagem sai com os dados do pedido, e o jeito de pagar que está na loja');
-		ok(m.arquivo!.equals(await skinDe(naCdn(dele.id, 'Avatar', 'api'))) && m.botoes[0][1] === `https://www.roblox.com/users/${dele.id}/profile`, 'com a skin da API do Roblox e o perfil');
+		ok(m.arquivo!.equals(await skinDe(naCdn(dele.id, 'Avatar', 'api'))) && m.perfil === `https://www.roblox.com/users/${dele.id}/profile`, 'com a skin da API do Roblox e o perfil');
 		const dobro = await chega(deAntes(compra([conta()], { produto: { quantidade: 2 } }).eventos[0]));
 		ok(/Robux comprados:\*\* `2\.000 Robux`/.test(doPedido(dobro.pedido.numero)[0].texto), 'duas unidades de "1.000 Robux" são 2.000 Robux', doPedido(dobro.pedido.numero)[0].texto);
 	}

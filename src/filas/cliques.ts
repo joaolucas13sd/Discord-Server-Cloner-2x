@@ -23,6 +23,8 @@ import { FILAS } from './todas';
 
 const MAX = { mensagem: 1500, motivo: 500 };
 const so = (t: string): Painel => painel(container([texto(t)]));
+/** A prévia da captura deixou uma imagem na mensagem: ela sai quando a tela muda. */
+const semAnexo = (p: Painel): Painel => Object.assign(p, { attachments: [] });
 export const semBanco = (f: Fila) => so(ruim(`a fila está parada: não consegui abrir o banco dos pedidos (${bancoDa(f).problema()})`));
 
 const modalDaMensagem = (f: Fila, id: string) =>
@@ -53,7 +55,7 @@ const marcaDa = (arquivo: string) => arquivo.split('-').pop()!.split('.')[0];
 /** O caminho da entrega que precisa de comprovação: enviar a imagem, conferir a prévia e só então confirmar. */
 async function comprovar(f: Fila, i: Interacao, p: Pedido, enviar: boolean): Promise<unknown> {
 	const { guild } = i;
-	const nao = (motivo: string) => responder(i, painel(container([texto(ruim(motivo))]), linha(botao(`${f.equipe.prova}:${p.id}`, 'Enviar a captura', { emoji: icone('camera') }), botao(`${f.equipe.ver}:${p.id}`, 'Voltar ao pedido', { emoji: icone('voltar') }))));
+	const nao = (motivo: string) => responder(i, semAnexo(painel(container([texto(ruim(motivo))]), linha(botao(`${f.equipe.prova}:${p.id}`, 'Enviar a captura', { emoji: icone('camera') }), botao(`${f.equipe.ver}:${p.id}`, 'Voltar ao pedido', { emoji: icone('voltar') })))));
 	if (problemaDaCentral()) return nao(`não consigo guardar a comprovação agora: o registro das entregas não abriu (${problemaDaCentral()})`);
 	let prova = provaDo(guild.id, f.id, p.id);
 	if (i.isModalSubmit()) {
@@ -90,7 +92,7 @@ async function tratar(f: Fila, i: Interacao): Promise<unknown> {
 	/** O pedido como está agora, com o que acabou de acontecer. */
 	const ver = (aviso?: string) => {
 		const agora = verPedido(f, guild.id, id);
-		return responder(i, agora ? painelPedido(member, agora, aviso) : painelFila(f, member, 'fila', 0, aviso));
+		return responder(i, semAnexo(agora ? painelPedido(member, agora, aviso) : painelFila(f, member, 'fila', 0, aviso)));
 	};
 	const fazer = (para: Situacao, certo: string, motivo?: string) => {
 		const reabre = !naFila(p.situacao) && p.situacao !== para;

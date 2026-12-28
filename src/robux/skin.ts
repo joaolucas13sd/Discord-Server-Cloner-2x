@@ -109,18 +109,3 @@ export async function skinDa(conta: Fonte, formato: ConfigRobux['skin'], limite:
 	}
 	return null;
 }
-
-const PRAZO_DA_FOTO = 5_000;
-let semFotoAte = 0;
-/** O rosto para o cartão do pedido, como veio. Com o Roblox parado, os cartões seguintes nem esperam por ele. */
-export async function fotoDa({ userId, avatar, rosto }: Fonte): Promise<Skin | null> {
-	if (Date.now() < semFotoAte) return null;
-	const limite = AbortSignal.timeout(PRAZO_DA_FOTO);
-	for (const [tipo, achar] of [['rosto', async () => rosto], ['avatar', async () => avatar], ['rosto', async () => userId && imagemOficial(userId, 'rosto', limite)]] as const) {
-		const url = await achar();
-		const bytes = url ? await baixar(url, limite) : null;
-		if (url && bytes) return { tipo, url, nome: `skin.${formatoDe(bytes)}`, bytes };
-	}
-	if (limite.aborted) semFotoAte = Date.now() + 60_000;
-	return null;
-}

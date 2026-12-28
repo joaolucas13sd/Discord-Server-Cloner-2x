@@ -284,7 +284,7 @@ conferir('fila de Nitro: painel', async () => {
 	{
 		const { moduloDeclarado } = require(`${SRC}/registro/registro`);
 		const m = moduloDeclarado('nitro');
-		igual([m.problemas(g), m.funcao, m.logs.length], [[], 'nitro', 8], 'sem problemas, o diagnóstico fica limpo');
+		igual([m.problemas(g), m.funcao, m.logs.length], [[], 'nitro', 9], 'sem problemas, o diagnóstico fica limpo');
 		const permissoesDeAntes = g.members.me.roles.botRole.permissions;
 		g.members.me.roles.botRole.permissions = new PermissionsBitField(permissoesDeAntes.bitfield & ~P.ManageChannels);
 		ok(m.problemas(g).some((t: string) => /Gerenciar canais/.test(t)), 'e conta quando falta uma permissão');

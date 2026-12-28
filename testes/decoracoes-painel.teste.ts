@@ -235,7 +235,7 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	x = await toque('log:ver:decoracoes', admin);
 	ok(/Registros de Fila de Decorações de Perfil/.test(x.texto) && ['Pedido novo na fila', 'Entrega confirmada', 'Cliente notificado'].every((n) => x.texto.includes(n)), 'os registros dela são um módulo só dela');
 	const m = require(`${SRC}/registro/registro`).moduloDeclarado('decoracoes');
-	igual([m.funcao, m.logs.length, m.problemas(g)], ['decoracoes', 8, []], 'com os mesmos eventos da fila de Nitro, e sem problemas no diagnóstico');
+	igual([m.funcao, m.logs.length, m.problemas(g)], ['decoracoes', 9, []], 'com os mesmos eventos da fila de Nitro, e sem problemas no diagnóstico');
 
 	// ---------- /decoracoes ----------
 	const comando = (nome: string, quem: any, pedido?: string, channelId?: string) => cl(g, 'comando', '', quem, { commandName: nome, opcoes: { pedido }, channelId });
@@ -255,7 +255,9 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	x = await toque(`dcr:hist:${p0}:0`, entregador);
 	tela('Histórico', x);
 	x = await toque(`dcr:entregue:${p0}`, entregador);
-	tela('Confirmar a entrega', x);
+	checarModal('Comprovar a entrega', x.modal);
+	x = await D.mandarCaptura(g, p0, entregador);
+	tela('Confira a comprovação', x);
 
 	// ---------- As duas filas lado a lado ----------
 	const horas = (n: number) => ({ pedido: { aprovado_em: iso(Date.now() - n * HORA) } });
@@ -266,6 +268,7 @@ conferir('fila das Decorações de Perfil: painel', async () => {
 	mudar(NITRO, g, n2, 'entregue', entregador);
 	mudar(DECORACOES, g, d1, 'problema', entregador, 'conta sem acesso');
 	mudar(DECORACOES, g, d2, 'em_entrega', entregador);
+	await D.comprovar(g, d3, entregador);
 	mudar(DECORACOES, g, d3, 'entregue', entregador);
 	await calma();
 	const bloco = (texto: string, nome: string) => texto.split('### ').find((b) => b.includes(`${nome} ·`)) ?? '';

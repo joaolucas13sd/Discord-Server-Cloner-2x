@@ -81,6 +81,7 @@ export async function lojaCom(filas: readonly Fila[], id: string, { ligar = true
 		const { problema, abrir } = mod('filas/banco').bancoDa(f);
 		if (problema()) abrir();
 	}
+	mod('entregues/banco').abrir();
 	/** Os registros que já chegaram no canal, do mais velho para o mais novo. */
 	const registros = async () => {
 		await esperar(20);

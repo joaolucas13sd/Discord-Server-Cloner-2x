@@ -34,6 +34,7 @@ const COMANDOS: [string, any, Nome[], RegExp, string | null][] = [
 	['nitro', { pedido: 'AM-nao-existe' }, ADMINS, /não achei nenhum pedido/i, 'nitro'],
 	['decoracoes', {}, ADMINS, /FILA DE ENTREGAS DAS DECORAÇÕES DE PERFIL/, 'decoracoes'],
 	['decoracoes', { pedido: 'AM-nao-existe' }, ADMINS, /não achei nenhum pedido/i, 'decoracoes'],
+	['entregas', {}, ADMINS, /Central de entregas/, 'entregues'],
 	['close_all_tickets', {}, ADMINS, /nenhum ticket aberto/, null],
 	['backup', { sub: 'status' }, ['dona', 'adm'], /Backup do servidor/, null],
 	['loja', {}, TODOS, /KIRO POINTS/, null],

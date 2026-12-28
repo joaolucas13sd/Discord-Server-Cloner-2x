@@ -185,10 +185,10 @@ conferir('as duas filas juntas', async () => {
 		await calma();
 		igual([N.ver(g, id).situacao, D.ver(g, id).situacao, cn.parent.name, site.mudancasDe.decoracoes.length], ['entregue', 'em_atendimento', '📁 PEDIDOS FINALIZADOS', quantasD], 'entregar o Nitro de uma compra não entrega a decoração dela');
 		igual(pode(cd, cliente, 'ViewChannel', 'SendMessages'), [true, true], 'e o cliente continua falando no canal da decoração');
-		await clicar(`dcr:entregue-sim:${id}`, entregador, cd, { efemera: true });
+		await D.entregar(g, id, entregador, { channelId: cd.id });
 		await calma();
 		igual([D.ver(g, id).situacao, cd.parent.name, cn.parent.name], ['entregue', '📁 DECORAÇÕES FINALIZADAS', '📁 PEDIDOS FINALIZADOS'], 'cada uma arquiva na categoria dela');
-		await Promise.all([clicar(`ntr:entregue-sim:${soNitro}`, entregador, N.canalDe(g, soNitro), { efemera: true }), clicar(`dcr:entregue-sim:${soDecoracao}`, entregador, D.canalDe(g, soDecoracao), { efemera: true })]);
+		await Promise.all([clicar(`ntr:entregue-sim:${soNitro}`, entregador, N.canalDe(g, soNitro), { efemera: true }), D.entregar(g, soDecoracao, entregador, { channelId: D.canalDe(g, soDecoracao).id })]);
 		await calma();
 		igual([contar(NITRO, g.id).entregue, contar(DECORACOES, g.id).entregue], [2, 2], 'duas entregas ao mesmo tempo, uma em cada fila');
 		const h = [historicoDe(N.ver(g, id), 0).itens, historicoDe(D.ver(g, id), 0).itens].map((x) => JSON.stringify(x));

@@ -164,12 +164,12 @@ export const FESTAS = {
 } as const;
 export type Festa = keyof typeof FESTAS;
 
-const premioDe = (p: Pedido) =>
+export const premioDe = (p: Pedido) =>
 	p.categoria === 'raspadinha' ? (p.premio?.texto ? escrito(p.premio.texto, 30) : ((p.premio?.valor ?? 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })) : emRobux(p.premio?.valor ?? 0);
 
 const ehPremio = (p: Pedido) => p.categoria === 'roleta' || p.categoria === 'raspadinha';
 /** A loja disse qual foi o prêmio, e saiu algum. */
-const temPremio = (p: Pedido) => p.premio?.valor !== 0 && (p.premio?.valor != null || (p.categoria === 'raspadinha' && !!p.premio?.texto));
+export const temPremio = (p: Pedido) => p.premio?.valor !== 0 && (p.premio?.valor != null || (p.categoria === 'raspadinha' && !!p.premio?.texto));
 
 /** O que a pessoa comprou ou ganhou. */
 export const itemDe = (p: Pedido, max: number) => {

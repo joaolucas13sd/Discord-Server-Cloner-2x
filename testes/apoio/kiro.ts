@@ -118,6 +118,9 @@ export function pedidoDoSite(numero: string, categoria: 'robux' | 'gamepass' | '
 	});
 }
 /** Uma compra de Robux já guardada, como se os avisos do site (um por conta) tivessem chegado. Devolve o ID dela na loja. */
+/** Uma entrega que a equipe já confirmou, no registro da Central. */
+export const entregaFeita = (pedido: string, discord: string | null, mais: Reg = {}) =>
+	mod('entregues/registro').registrarEntrega({ guild: G, categoria: 'robux', pedido, origem: 'site', produto: '1.000 Robux', valor: 4000, moeda: 'BRL', dados: { roblox: { usuario: 'ana_principal', id: '9000001' }, robux: 1000 }, pessoa: discord, usuario: null, quem: { id: '688888888888888888', nome: 'edu' }, em: Date.now(), prova: null, ...mais }).entrega;
 export function compraDeRobux(numero: string, discord: string | null, contas: [usuario: string, userId: string, robux: number][], mais: Reg = {}): string {
 	const id = `ord_rbx_${numero.toLowerCase().replace(/\W/g, '')}`;
 	const compra = { id, cliente: SEGREDOS.compradorDeRobux, pessoa: discord, total: null, moeda: 'BRL', metodo: 'pix', via: 'Via Plus', aprovado: Date.now() - HORA, quantas: contas.length, ...mais };
@@ -350,6 +353,7 @@ export async function montar() {
 
 	// Compras de Robux: uma da Ana para duas contas, e a de outra pessoa
 	mod('robux/banco').abrir();
+	mod('entregues/banco').abrir();
 	mod('robux/dados').mudarConfig(G, (c: any) => Object.assign(c, { ativo: true, desde: Date.now() - 2 * DIA, canalId: canais.registros.id }));
 	compraDeRobux('ROBLOX-0101', ana.id, [['ana_principal', '9000001', 1000], ['ana_reserva', '9000002', 400]]);
 	compraDeRobux('ROBLOX-0102', '699999999999999999', [['jogador_alheio', '9000003', 80]], { aprovado: Date.now() - DIA });

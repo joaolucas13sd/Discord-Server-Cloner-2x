@@ -15,6 +15,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência 
 | `/cargo_cliente` | Mostra se um cliente tem direito ao cargo de cliente, sincroniza e mostra o histórico. Só administradores |
 | `/nitro` | A fila de entregas do Discord Nitro, ou um pedido dela: `/nitro pedido:ID`. Só os entregadores e quem cuida da fila |
 | `/decoracoes` | A fila de entregas das Decorações de Perfil, ou um pedido dela. Só os entregadores dela e quem cuida dela |
+| `/entregas` | A Central de entregas: os pedidos para entregar e as entregas feitas. Os entregadores veem as próprias; os administradores, tudo |
 | `/close_all_tickets` | Fecha todos os tickets abertos, depois de confirmar. Só administradores |
 | `/backup` | Backup do servidor: `criar`, `restaurar`, `historico`, `verificar`, `status`, `comparar` e `configurar`. Só o dono do servidor e administradores |
 | `/verificar` | Verifica a sua conta do Discord no servidor, ou mostra como ela está |
@@ -110,6 +111,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Notificações de restock | Quantos avisos saíram e falharam em cada reposição (nunca quem pediu), problema com o site, ajustes |
 | Fila de Nitro e Fila de Decorações de Perfil | Pedido novo na fila, mudança de situação, entrega confirmada, cliente notificado, canal arquivado, criado de novo ou apagado (com a conversa), erro num pedido, problema com o site, ajustes (são dois módulos separados; os registros das decorações dizem **Tipo de produto: DECORAÇÃO DE PERFIL**) |
 | Compras de Robux | Compra que não foi para o canal, ajustes |
+| Central de entregas | Entrega confirmada, entrega que não foi publicada, DM que não chegou, entrega corrigida pela equipe, ajustes (a chave Pix nunca aparece) |
 | Leilões | Enviado, encerrado, cancelado, lance removido, lance dado * |
 | Pedir estoque | Cliente avisado do reestoque |
 | Loja de Pontos | Resgate pedido, resgate aprovado, entregue ou recusado, pontos ajustados, recompensas mudadas, configuração da loja, pedido consultado * |
@@ -152,11 +154,12 @@ O passo a passo, os eventos do site e o que fazer em cada falha estão em [`docs
 As compras de **Robux**, **Gamepass**, **Roleta Robux** e **Raspadinha Pix** do site, pelo serviço de pedidos da loja. Em **Configurações → Pedidos do site** (ou **Canais → Logs de produtos**):
 
 - **Cinco canais** (Robux, Gamepass, Roleta, Raspadinha e Entregas), cada um com escolher, ligar, desligar e **Enviar teste**.
-- **Abrir pedido**, no aviso, mostra os dados de agora e os botões do próximo status. **Entregue** pede o comprovante, e nada se conclui sozinho.
-- **Robux para várias contas:** cada conta do Roblox é um pedido, com o rosto dela, **1 de 2**, quantos Robux recebe e a forma de pagamento. Se a equipe trocar a conta no site, chega outro aviso dizendo que vale ele.
+- **As mensagens** seguem um padrão só, com os dados do pedido, a skin do cliente e o status. O status muda na própria mensagem conforme o pedido anda. Em **Pedidos do site → Frases variadas**, cada mensagem ganha um título e uma frase diferentes.
+- **Produto Entregue**, na mensagem ou em **Abrir pedido**, mostra a prévia, pede a confirmação e o comprovante, publica na [Central de entregas](#central-de-entregas) e só então marca o pedido como entregue. Nada se conclui sozinho.
+- **Robux para várias contas:** cada conta do Roblox é um pedido, com a skin dela, **1 de 2**, quantos Robux recebe e a forma de pagamento. Se a equipe trocar a conta no site, chega outro aviso dizendo que vale ele.
 - **Buscar pelo número** aceita o número de um pedido, o da compra (`ROBLOX-0012`, que mostra todas as contas) ou o ID da loja.
 - **Chave Pix:** sai inteira só no canal da Raspadinha, para copiar com um toque: deixe esse canal só para quem paga. No canal das entregas e em **Abrir pedido** ela sai escondida, e **Ver chave Pix** mostra só para quem cuida dos pagamentos.
-- **Ticket de Gamepass:** ligue **Pedido de Gamepass** numa opção dos tickets. O cliente escolhe o pedido (ou confirma com o número e o e-mail da compra), e o ticket abre com o cartão do pedido e os botões **Assumir**, **Aguardando entrega** e **Entregue**.
+- **Ticket de Gamepass:** ligue **Pedido de Gamepass** numa opção dos tickets. O cliente escolhe o pedido (ou confirma com o número e o e-mail da compra), e o ticket abre com o cartão do pedido e os botões **Assumir**, **Aguardando entrega** e **Produto Entregue**.
 - **Prêmios:** a Roleta e a Raspadinha ficam com este módulo ou com o módulo Prêmios, nunca com os dois.
 
 Como conectar e o que acontece em cada falha: [`docs/pedidos-da-loja.md`](docs/pedidos-da-loja.md).
@@ -241,7 +244,9 @@ Cada compra aprovada no site abre um canal privado, com o cliente e os entregado
 O bot acha as categorias pelo nome ou cria. Uma categoria de uma fila não serve para a outra.
 
 - **Quem vê o canal:** o cliente daquele pedido, os cargos de entregador, os administradores e o bot. O cliente é o do login com o Discord no site. Se ele não conectou, ou não está no servidor, o canal fica só com a equipe e é liberado sozinho depois.
-- **Já foi Entregue:** pede a confirmação, guarda quem entregou e quando, muda a mensagem, avisa o cliente e o site, e arquiva o canal.
+- **Já foi Entregue:** pede a confirmação, guarda quem entregou e quando, muda a mensagem, avisa o cliente e o site, publica na [Central de entregas](#central-de-entregas) e arquiva o canal.
+- **Captura obrigatória** (só nas decorações): sem uma captura de tela da decoração aplicada, o pedido não fica como entregue. O bot confere a imagem, mostra a prévia e deixa trocar.
+- **Presentes:** quando alguém compra um presente destes produtos no site, o bot abre o canal da fila com quem comprou, que toca em **IDENTIFICAR PRESENTEADO** e escolhe a pessoa. Ela vira a cliente do pedido e entra no canal, e quem comprou sai. A transferência acontece uma vez só; depois dela, só a administração corrige. Em **Presentes de terceiros**, no painel da fila, ficam as palavras que dizem quais produtos entram. Precisa dos [Logs de presentes](#logs-de-presentes) ligados.
 - **Notificar comprador:** abre um formulário e manda a mensagem no canal, marcando só o cliente.
 - **Atualizar status:** em atendimento, em processo de entrega, problema, cancelado, e o histórico do pedido. Quando um entregador escreve no canal, o pedido passa sozinho para "em atendimento" (dá para desligar em **Ajustes**).
 - **Depois da entrega:** arquivar na categoria dos finalizados (o padrão: o cliente vê, mas não escreve), arquivar e tirar o cliente, deixar como está ou apagar. Antes de apagar, a conversa vai para os registros. O Discord aceita até 500 canais por servidor: em **Ajustes** dá para apagar os arquivados depois de alguns dias.
@@ -259,6 +264,17 @@ O bot busca os pedidos das filas ligadas numa chamada só ao site, a cada 15 seg
 
 Cancelar um pedido no Discord não devolve o dinheiro: o reembolso continua sendo feito no site. Uma compra com Nitro e decoração abre um canal em cada fila, com o mesmo número. Cada decoração também conta em **Precisam da equipe**, no Sistema de Entregas: o atendimento é um só, o canal da fila.
 
+### Central de entregas
+**/entregas** (ou **Configurações → Central de entregas**) junta as entregas de Robux, Gamepass, Roleta Robux, Raspadinha Pix, Discord Nitro e Decorações de Perfil: um registro só, uma publicação no tópico de cada produto e o histórico de tudo. Vem desligada; **Configurar sozinho** usa o canal `pedidos-entregues`, cria os tópicos, acha o cargo Entregador e liga.
+
+- **Cada produto com a imagem dele:** a skin no Robux, na Gamepass e na Roleta; o registro do Pix na Raspadinha, com os dados pessoais censurados; o banner com o avatar no Nitro; e a captura de tela nas decorações.
+- **Publicação primeiro:** se a mensagem não sai, o pedido do site não é marcado como entregue.
+- **Sem repetir:** um pedido tem uma entrega só, mesmo com dois cliques, um aviso repetido ou um reinício no meio.
+- **Pedidos manuais** (Nitro e Decorações): o cliente também recebe uma DM. Com a DM fechada, a entrega continua valendo, e a equipe fica sabendo pelos registros.
+- **Entregadores:** confirmam, enviam a captura e veem as próprias entregas. Ajustes, correções e todas as entregas são dos administradores.
+
+Como funciona cada produto e o que acontece em cada falha: [`docs/central-de-entregas.md`](docs/central-de-entregas.md).
+
 ### Logs de presentes
 **Configurações → Presentes** avisa num canal privado quando um presente é criado no site e quando ele é resgatado. Vem desligado; ao ligar, o bot cria o canal `🎁・logs-presentes` se você não escolheu outro.
 
@@ -272,7 +288,7 @@ O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
 ### Compras de Robux
 **Configurações → Compras de Robux** publica uma mensagem para cada compra de Robux aprovada no site, com a skin do cliente. Vem desligado; ao ligar, o bot cria o canal `💎・compras-de-robux`, só da equipe, se você não escolheu outro. Vale para as compras aprovadas a partir dali.
 
-- **A mensagem:** o usuário do Roblox, a skin, o cliente, a data, o User ID, quantos Robux, como são entregues, o valor, o jeito de pagar, o pedido e o botão **Ver Perfil**. O que o site não informa aparece como não informado.
+- **A mensagem:** o usuário do Roblox, a skin, o cliente, a data, o User ID, quantos Robux, como são entregues, o valor, o jeito de pagar, o pedido e os botões **Ver Perfil** e **Adquirir também**. Num canal só da equipe, também o **Produto Entregue**. O que o site não informa aparece como não informado.
 - **Várias contas na mesma compra:** uma mensagem para cada uma, com **Conta 1/3**, a skin e o perfil dela. O pedido é o mesmo em todas.
 - **A skin:** o personagem inteiro ou, se não carregar, só o rosto. Se nenhum carregar, a mensagem sai assim mesmo, e o bot volta depois para colocar. **Skin grande** mostra ela embaixo do título, ocupando a largura da mensagem.
 - **Num canal que todo mundo vê**, a mensagem sai sem o cliente e sem o número do pedido.
@@ -1077,6 +1093,8 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Entregar os pedidos de uma fila (`/nitro`, `/decoracoes` e os botões do canal) | Os mesmos, e os cargos de entregador escolhidos no painel dela |
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
 | Compras de Robux (painel, lista e mandar uma mensagem de novo) | **Administrador**, ou os cargos com a função **compras de Robux**. No Kiro, só os administradores consultam as compras de todos |
+| Central de entregas (ajustes, todas as entregas e correções) | **Administrador**, ou os cargos com a função **central de entregas** |
+| Confirmar entregas e ver as próprias em `/entregas` | Os mesmos, os cargos de entregador escolhidos na Central e os das filas |
 | Olho de Deus (painel, canais, autorizar uma correção) | **Administrador**, ou os cargos com a função **Olho de Deus** |
 | Painel do Kiro | **Administrador**, ou os cargos com a função **Kiro**. O acesso de proprietário no Kiro, só o dono do servidor dá |
 | `/close_all_tickets` | **Administrador**, dono do servidor e **Cargo de Administrador** do bot |
@@ -1109,7 +1127,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As compras de Robux ficam em `data/robux.db`, com cópias em `data/backups-robux/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As compras de Robux ficam em `data/robux.db`, com cópias em `data/backups-robux/`. As entregas confirmadas ficam em `data/entregues.db`, com cópias em `data/backups-entregues/`, e as capturas em `data/entregues-provas/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/` e tira de lá o que não existe mais em `src/`

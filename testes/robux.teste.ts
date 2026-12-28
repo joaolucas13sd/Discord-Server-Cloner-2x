@@ -37,7 +37,7 @@ conferir('compras de Robux', async () => {
 		igual(falta, [], 'a mensagem tem tudo o que o documento pede');
 		ok(/\*\*Valor à vista:\*\* `R\$\s41,50`/.test(m.texto) && !/Conta \d|Total do pedido|Atenção|só um teste/.test(m.texto), 'o valor em reais, e com uma conta só não há numeração', m.texto);
 		igual(m.cor, 0x57f287, 'destaque lateral verde');
-		igual(m.botoes, [['Ver Perfil', `https://www.roblox.com/users/${dela.id}/profile`, 5]], 'Ver Perfil: montado com o User ID, e nunca com o link que veio pronto');
+		igual(m.botoes, [['Produto Entregue', undefined, 3], ['Ver Perfil', `https://www.roblox.com/users/${dela.id}/profile`, 5], ['Adquirir também', 'https://www.reidosnitros.com.br/robux', 5]], 'Ver Perfil: montado com o User ID, e nunca com o link que veio pronto');
 		igual([m.imagem, m.onde, m.nome], ['attachment://skin.jpg', 'lado', 'skin.jpg'], 'a skin vai anexada, ao lado do título');
 		ok(m.arquivo?.equals(await skinDe(dela.avatar_url)), 'e é a skin desta conta, do personagem inteiro');
 		igual(ms[0].p.allowedMentions, { parse: [] }, 'não chama ninguém');
@@ -84,7 +84,7 @@ conferir('compras de Robux', async () => {
 		igual(dela.length, 10, 'dez contas: dez mensagens');
 		igual(dela.map((m) => /Conta (\d+\/\d+)/.exec(m.texto)?.[1]), contas.map((_, k) => `${k + 1}/10`), 'numeradas e na ordem: Conta 1/10 até Conta 10/10');
 		igual(dela.map((m) => /Compra realizada — `@(\w+)`/.exec(m.texto)?.[1]), contas.map((x) => x.usuario), 'cada uma com o nome certo');
-		igual(dela.map((m) => m.botoes[0][1]), contas.map((x) => `https://www.roblox.com/users/${x.id}/profile`), 'cada uma com o próprio Ver Perfil');
+		igual(dela.map((m) => m.perfil), contas.map((x) => `https://www.roblox.com/users/${x.id}/profile`), 'cada uma com o próprio Ver Perfil');
 		const certas: Buffer[] = [];
 		for (const x of contas) certas.push(await skinDe(x.avatar_url));
 		igual(dela.map((m) => certas.findIndex((b) => m.arquivo!.equals(b))), contas.map((_, k) => k), 'cada uma com a skin da própria conta');
@@ -127,7 +127,7 @@ conferir('compras de Robux', async () => {
 		for (const id of ['12a', '-5', '0', '0123', 5_000_001, true, null, {}, '1'.repeat(19)]) {
 			const c = conta();
 			const m = await uma({ roblox: { id } }, c);
-			ok(m.texto.includes(`**User ID:** \`${c.id}\``) && m.botoes[0][1] === `https://www.roblox.com/users/${c.id}/profile`, `User ID ${JSON.stringify(id)}: não vale, e acho o certo pelo nome na API do Roblox`, m.texto);
+			ok(m.texto.includes(`**User ID:** \`${c.id}\``) && m.perfil === `https://www.roblox.com/users/${c.id}/profile`, `User ID ${JSON.stringify(id)}: não vale, e acho o certo pelo nome na API do Roblox`, m.texto);
 		}
 		for (const quantidade of [0, -1000, 1.5, 1e12, '1000', null, true]) ok((await uma({ robux: { quantidade } })).texto.includes('**Robux comprados:** `1.000 Robux`'), `quantidade ${JSON.stringify(quantidade)}: vale a do nome do produto`);
 		ok((await uma({ robux: null, produto: { nome: 'Pacote 400 + 100 Robux' } }, conta(), (e) => void (e.robux = 'x'))).texto.includes('**Robux comprados:** `Pacote 400 + 100 Robux`'), 'e se o nome também não diz, aparece o nome, sem adivinhar');
@@ -210,7 +210,7 @@ conferir('compras de Robux', async () => {
 		const z = conta({ usuario: 'nome_do_site' });
 		const cz = compra([z]);
 		m = await mandar(cz);
-		igual([m.imagem, m.arquivo, m.texto.includes('@nome_do_site'), m.botoes.length], [null, null, true, 1], 'Roblox fora do ar: a mensagem sai sem a skin, com o resto');
+		igual([m.imagem, m.arquivo, m.texto.includes('@nome_do_site'), m.botoes.length], [null, null, true, 3], 'Roblox fora do ar: a mensagem sai sem a skin, com o resto');
 		checarPainel('Sem a skin', ms.at(-1).p);
 		const antes = ms.length;
 		await rodar(3 * MINUTO);
@@ -255,7 +255,7 @@ conferir('compras de Robux', async () => {
 		await rodar();
 		globalThis.fetch = deAntes;
 		const [m] = doPedido(c.numero);
-		ok(m.texto.includes(`@${x.usuario}`) && !m.texto.includes('outra_pessoa') && m.botoes[0][1].includes(x.id), 'uma resposta da API sobre outra conta não vale', m.texto);
+		ok(m.texto.includes(`@${x.usuario}`) && !m.texto.includes('outra_pessoa') && m.perfil!.includes(x.id), 'uma resposta da API sobre outra conta não vale', m.texto);
 	}
 	// Uma conta que o Roblox não conhece
 	{
@@ -263,7 +263,7 @@ conferir('compras de Robux', async () => {
 		chegam(c);
 		await rodar();
 		const [m] = doPedido(c.numero);
-		ok(m.botoes.length === 0 && /Atenção:\*\* este User ID não existe no Roblox/.test(m.texto), 'um User ID que não existe: sem botão, e a mensagem avisa', m.texto);
+		ok(m.perfil === null && /Atenção:\*\* este User ID não existe no Roblox/.test(m.texto), 'um User ID que não existe: sem botão, e a mensagem avisa', m.texto);
 	}
 
 	// ---------- 7. O Discord falha ----------
@@ -314,7 +314,7 @@ conferir('compras de Robux', async () => {
 		chegam(s);
 		await rodar();
 		const simples = lida(ms.at(-1));
-		ok(simples.texto.includes(s.contas[0].usuario) && simples.arquivo === null && !/<:\w+:\d+>/.test(simples.texto) && simples.botoes.length === 1, 'recusada: sai a versão simples, com os dados e o botão', simples.texto);
+		ok(simples.texto.includes(s.contas[0].usuario) && simples.arquivo === null && !/<:\w+:\d+>/.test(simples.texto) && !!simples.perfil, 'recusada: sai a versão simples, com os dados e o botão', simples.texto);
 		// Nem a simples: só essa para, e as outras seguem
 		compras.falharEnvio = (p: any) => (comoJson(p).includes('recusa_esta') ? erroDoDiscord(50035, 400) : undefined);
 		roblox.contas.set('77', { nome: 'recusa_esta', exibicao: 'x' });
@@ -476,7 +476,7 @@ conferir('compras de Robux', async () => {
 		roblox.contas.set('1', { nome: 'Roblox', exibicao: 'Roblox' });
 		ok(await C.mandarTeste(g, DONO), 'o teste do painel carrega a skin');
 		const teste = lida(ms.at(-1));
-		ok(/só um teste/.test(teste.texto) && teste.texto.includes('@Roblox') && teste.botoes[0][1] === 'https://www.roblox.com/users/1/profile', 'e diz que é um teste');
+		ok(/só um teste/.test(teste.texto) && teste.texto.includes('@Roblox') && teste.perfil === 'https://www.roblox.com/users/1/profile', 'e diz que é um teste');
 		checarPainel('Teste', ms.at(-1).p);
 		// O teste que a equipe pede em Pedidos do site não é uma compra
 		const mandadas = ms.length;

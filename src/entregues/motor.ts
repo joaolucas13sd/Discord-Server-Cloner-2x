@@ -35,7 +35,7 @@ type Publicavel = ParaMostrar & { prova: string | null };
 async function imagemDa(client: Client<true>, e: Publicavel, prazo?: number): Promise<Imagem | null> {
 	switch (PRODUTOS[e.categoria].imagem) {
 		case 'skin':
-			return (await skinDoCliente(e.dados.roblox, prazo)) ?? imagemPadrao();
+			return (await skinDoCliente(e.dados.roblox, prazo ? AbortSignal.timeout(prazo) : undefined)) ?? imagemPadrao();
 		case 'comprovante': {
 			const { pix } = e.dados;
 			return registroDoPix({ valor: dinheiro(e) ?? 'Valor não informado', em: pix?.em ?? e.em, daTransacao: !!pix?.daEquipe, idDaTransacao: pix?.id ?? null, cliente: e.usuario });
@@ -145,7 +145,8 @@ function naoSaiu(guild: Guild, e: Entrega, motivo: string, desisto: boolean): Pu
 /** A entrega entrou no registro: fica no histórico, a equipe sabe quem confirmou, e a publicação e a DM saem sem esperar o relógio. */
 export function registrada(guild: Guild, e: Entrega): void {
 	anotarPasso(e.guild, e.pedido, 'entrega confirmada', { por: e.quem });
-	void registrarEvento(guild, 'entregues.confirmada', { por: e.quem, linhas: [...linhasDo(e).filter(([nome]) => nome !== 'Entregador'), ['Comprovante', e.prova ? 'captura de tela' : e.comprovante && escrito(e.comprovante, 300)]], botoes: [botao(`${ID_ENT.entrega}:${e.chave}`, 'Ver a entrega', { emoji: icone('olho') })] });
+	// Num pedido manual, a fila dele já registrou quem entregou
+	if (e.origem !== 'manual') void registrarEvento(guild, 'entregues.confirmada', { por: e.quem, linhas: [...linhasDo(e).filter(([nome]) => nome !== 'Entregador'), ['Comprovante', e.prova ? 'captura de tela' : e.comprovante && escrito(e.comprovante, 300)]], botoes: [botao(`${ID_ENT.entrega}:${e.chave}`, 'Ver a entrega', { emoji: icone('olho') })] });
 	cuidarJa(guild.client as Client<true>);
 }
 

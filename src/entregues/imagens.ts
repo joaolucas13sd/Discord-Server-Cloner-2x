@@ -36,13 +36,13 @@ let padrao: Buffer | null = null;
 export const imagemPadrao = (): Imagem => ({ nome: 'rei-dos-nitros.jpg', bytes: (padrao ??= fs.readFileSync(daPasta('entregas', 'sem-skin.jpg'))), certa: false });
 
 /** A skin de agora, pelo User ID. A mesma conta, em poucos minutos, não pergunta ao Roblox de novo. */
-export async function skinDoCliente(conta: ContaDoRoblox | null | undefined, prazo = PRAZO_DA_SKIN): Promise<Imagem | null> {
+export async function skinDoCliente(conta: ContaDoRoblox | null | undefined, limite: AbortSignal = AbortSignal.timeout(PRAZO_DA_SKIN)): Promise<Imagem | null> {
 	if (!conta || !(conta.id || conta.avatar || conta.rosto)) return null;
 	const chave = conta.id ?? `${conta.avatar}|${conta.rosto}`;
 	const ja = guardadas.get(chave);
 	if (ja && ja.ate > Date.now()) return ja.imagem;
 	guardadas.delete(chave);
-	const skin = await skinDa({ userId: conta.id, avatar: conta.avatar, rosto: conta.rosto }, 'lado', AbortSignal.timeout(prazo));
+	const skin = await skinDa({ userId: conta.id, avatar: conta.avatar, rosto: conta.rosto }, 'lado', limite);
 	if (!skin) return null;
 	const imagem = { nome: skin.nome, bytes: skin.bytes, certa: true };
 	// Só o rosto: o personagem inteiro pode aparecer daqui a pouco

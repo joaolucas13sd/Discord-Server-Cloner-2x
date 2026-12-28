@@ -175,13 +175,16 @@ const talvezFalhar = (f: Falha, p?: any) => {
 /** Falha nas primeiras `vezes` e depois funciona. */
 export const falharVezes = (vezes: number, erro: () => Error) => () => (vezes-- > 0 ? erro() : undefined);
 
-export const TIPOS_DE_TEXTO = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice]);
+const DE_TOPICO = new Set([ChannelType.PublicThread, ChannelType.AnnouncementThread]);
+export const TIPOS_DE_TEXTO = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ...DE_TOPICO]);
 
 /**
  * O que a pessoa (ou o cargo) pode num canal, pelas regras do Discord: quem administra pode tudo; senão, as permissões dos
  * cargos, as mudanças do canal para @everyone, as dos cargos dela e, por último, as dela. Sem ver o canal, não pode nada.
  */
 export function permissoesNoCanal(c: any, quem: any): PermissionsBitField {
+	// Um tópico tem as permissões do canal dele
+	if (DE_TOPICO.has(c.type)) return c.parent ? permissoesNoCanal(c.parent, quem) : new PermissionsBitField(0n);
 	const g = c.guild;
 	const alvo = typeof quem === 'string' ? (g.members.cache.get(quem) ?? g.roles.cache.get(quem)) : quem;
 	if (!alvo) return new PermissionsBitField(0n);
@@ -552,7 +555,14 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		get children() {
 			return { cache: g.channels.cache.filter((x: any) => x.parentId === id) };
 		},
-		isThread: () => false,
+		isThread: () => DE_TOPICO.has(tipo),
+		isVoiceBased: () => tipo === ChannelType.GuildVoice,
+		archived: false,
+		locked: false,
+		setArchived: async (v: boolean) => {
+			c.archived = v;
+			return c;
+		},
 		isDMBased: () => false,
 		isTextBased: () => TIPOS_DE_TEXTO.has(tipo),
 		toString: () => `<#${id}>`,
@@ -600,6 +610,7 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 			},
 			edit: async (mid: string, p: any) => {
 				talvezFalhar(c.falharEdicao, p);
+				if (c.archived) throw new DiscordAPIError({ code: 50083, message: 'Thread is archived' }, 50083, 400, 'PATCH', '/x', {});
 				const m = mensagens.find((x) => x.id === mid);
 				if (!m) throw new DiscordAPIError({ code: 10008, message: 'Unknown Message' }, 10008, 404, 'PATCH', '/x', {});
 				if (c.falharEdicaoSemArquivo && !p.files) {
@@ -645,6 +656,16 @@ export function canal(g: any, id: string, nome: string, tipo: number, op: { pare
 		threads: {
 			fetchActive: async () => ({ threads: new Collection(c.posts.filter((p: any) => !p.arquivado).map((p: any) => [p.id, p])) }),
 			fetchArchived: async () => ({ threads: new Collection(c.posts.filter((p: any) => p.arquivado).map((p: any) => [p.id, p])), hasMore: false }),
+			/** Um tópico novo. No fórum, ele nasce com a primeira mensagem. */
+			create: async (o: any) => {
+				talvezFalhar(c.falharTopico, o);
+				if ((tipo === ChannelType.GuildForum) !== !!o.message) throw new DiscordAPIError({ code: 50035, message: 'Invalid Form Body' }, 50035, 400, 'POST', '/threads', {});
+				const t = canal(g, novoId(), o.name, o.type ?? ChannelType.PublicThread, { parentId: id });
+				Object.defineProperty(t, 'arquivado', { get: () => t.archived });
+				c.posts.push(t);
+				if (o.message) await t.send(o.message);
+				return t;
+			},
 		},
 	};
 	g.channels.cache.set(id, c);
