@@ -24,6 +24,8 @@ import { ID_ODD } from '../olho/ids';
 import { resumoDoOlho } from '../olho/painel';
 import { ID_PRS } from '../presentes/ids';
 import { resumoDosPresentes } from '../presentes/painel';
+import { ID_ENT } from '../entregues/ids';
+import { resumoDosEntregues } from '../entregues/painel';
 import { ID_RBX } from '../robux/ids';
 import { resumoDoRobux } from '../robux/painel';
 import { ID_STM } from '../streamings/ids';
@@ -129,15 +131,16 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
 			nome: 'Compras e entregas',
 			itens: [
 				{ id: ID_PLJ.inicio, emoji: 'loja', nome: 'Pedidos do site', situacao: () => resumoDosPedidos(guild.id), ajuda: 'Robux, Gamepass, Roleta e Raspadinha: os avisos, os status e os tickets.', pode: libera('pedidos') },
+				{ id: ID_ENT.inicio, emoji: 'pacote', nome: 'Central de entregas', situacao: () => resumoDosEntregues(guild.id), ajuda: 'O registro de cada entrega e a publicação no tópico do produto.', pode: libera('entregues') },
 				{ id: ID_ENC.inicio, emoji: 'pedido', nome: 'Encomendas', rotulo: 'Encomendas do site', situacao: () => resumoDasEncomendas(guild.id), ajuda: 'Os pedidos do formulário Sob encomenda.', pode: libera('encomendas') },
 				{ id: libera('premios') ? ID_PRM.inicio : `${ID_PRP.lista}:pix:todos:0`, emoji: 'presente', nome: 'Prêmios', situacao: () => resumoDosPremios(guild.id), ajuda: 'Raspadinha Pix e Roleta Robux: chaves premiadas, pagamentos e entregas.', pode: libera('premios') || libera('premios_pagamentos') },
-				{ id: ID_RST.inicio, emoji: 'reestoque', nome: 'Restock', rotulo: 'Notificações de restock', situacao: () => resumoDoRestock(guild.id), ajuda: 'A DM para quem tocou em AVISAR QUANDO VOLTAR no site.', pode: libera('restock') },
 				{ id: ID_CFG.entregas, emoji: 'entrega', nome: 'Entregas', rotulo: 'Entregas (/entregar)', situacao: () => `quem usa: ${NOME_DE_QUEM_ENTREGA[quemEntrega(guild.id)]}`, pode: geral },
 			],
 		},
 		{
 			nome: 'Sistemas automatizados',
 			itens: [
+				{ id: ID_RST.inicio, emoji: 'reestoque', nome: 'Restock', rotulo: 'Notificações de restock', situacao: () => resumoDoRestock(guild.id), ajuda: 'A DM para quem tocou em AVISAR QUANDO VOLTAR no site.', pode: libera('restock') },
 				{ id: ID_EDM.inicio, emoji: 'entrega', nome: 'Sistema de Entregas', situacao: () => resumoDasEntregas(guild), ajuda: 'O produto na DM de quem comprou, assim que o site libera.', pode: libera('posvenda') },
 				{ id: ID_FBK.inicio, emoji: 'feedback', nome: 'Sistema de Feedback', situacao: () => resumoDoFeedback(guild), ajuda: 'O pedido de avaliação na DM, com lembretes até o cliente avaliar.', pode: libera('posvenda') },
 				{ id: ID_STM.inicio, emoji: 'calendario', nome: 'Streamings', rotulo: 'Administração de streamings', situacao: () => resumoDosStreamings(guild.id), ajuda: 'O prazo de cada assinatura e a DM nos últimos 7 dias.', pode: libera('streamings') },
@@ -177,7 +180,7 @@ export function painelConfiguracoes(member: GuildMember, permissoes: Permissoes,
  * escolhe qual. Devolve quantos são.
  */
 export const areasDaPessoa = (member: GuildMember, permissoes: Permissoes): number =>
-	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'robux', 'olho', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
+	(['emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'robux', 'entregues', 'olho', 'solicitacoes'] as const).filter((f) => podeUsar(member, f, permissoes)).length +
 	(podeUsar(member, 'premios', permissoes) || podeUsar(member, 'premios_pagamentos', permissoes) ? 1 : 0);
 
 // ---------- Diagnóstico ----------

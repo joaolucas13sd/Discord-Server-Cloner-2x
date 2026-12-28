@@ -1,4 +1,6 @@
 import { ChannelType, DiscordAPIError, OverwriteType, PermissionFlagsBits, RESTJSONErrorCodes, type CategoryChannel, type Guild, type GuildBasedChannel, type TextChannel } from 'discord.js';
+import { problema as problemaDaCentral } from '../entregues/banco';
+import { apagarProvas } from '../entregues/provas';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { nomeSimples, visivelParaTodos } from '../painel/canais-automaticos';
 import { LIMITE_DA_CATEGORIA, slug } from '../tickets/dados';
@@ -17,6 +19,7 @@ import { cargosQueVeem } from './equipe';
 import type { Fila } from './fila';
 import { avisoAoCliente, avisoAosEntregadores, cartaoDoPedido, marcaDoCliente, semSegredos } from './mensagem';
 import { SITUACOES, anotar, avisarSite, comCanal, conferirCargos, esquecerTeste, gravar, idCurto, linhasDosItens, naFila, pedidoDoCanal, perderCanal, perderMensagem, refazer, valorDe, verPedido, type Pedido } from './pedidos';
+import { conferirEntrega } from './presentes';
 import { registrar } from './registros';
 
 /**
@@ -84,10 +87,18 @@ const marcaDoTopico = (p: Pedido) => `${p.fila.assunto} #${p.id} ·`;
 const acharPeloTopico = (guild: Guild, p: Pedido) =>
 	guild.channels.cache.find((c): c is TextChannel => c.type === ChannelType.GuildText && !!c.topic?.startsWith(marcaDoTopico(p)) && !visivelParaTodos(guild, c));
 
-/** "🕕・lorena・AM-b25b4a1b". O Discord passa os nomes de canal para minúsculas. */
+/** O começo do nome enquanto o pedido espera. */
+const emojiDaEspera = (p: Pedido) => (p.presente ? p.fila.presente.emoji : p.fila.esperando);
+/** "🕕・lorena・AM-b25b4a1b" ou, num presente, "🎁・presente-nitro-lorena". O Discord passa os nomes de canal para minúsculas. */
 export function nomeDoCanal(p: Pedido, usuario: string | null): string {
 	const pessoa = (usuario ?? '').toLowerCase().replace(/[^a-z0-9._-]/g, '') || (nomeSimples(p.cliente ?? '') ? slug(p.cliente!, 32) : 'cliente');
-	return `${p.fila.esperando}・${pessoa.slice(0, 32)}・${idCurto(p)}`;
+	return p.presente ? `${emojiDaEspera(p)}・${p.fila.presente.canal}-${pessoa.slice(0, 32)}` : `${p.fila.esperando}・${pessoa.slice(0, 32)}・${idCurto(p)}`;
+}
+/** O nome ainda é um dos que eu dou? Um que a equipe trocou fica. Uma compra que virou presente ainda tem o nome de compra. */
+function nomeEMeu(p: Pedido, atual: string): boolean {
+	const [emoji, meio = '', codigo] = atual.split('・');
+	const { esperando, presente } = p.fila;
+	return (emoji === esperando && codigo?.toLowerCase() === idCurto(p).toLowerCase()) || (!!p.presente && emoji === presente.emoji && meio.startsWith(`${presente.canal}-`));
 }
 /** Troca só o emoji do começo: o resto do nome alguém da equipe pode ter mudado. */
 const comEmoji = (nome: string, emoji: string) => `${emoji}・${nome.replace(/^[^・]*・/, '')}`.slice(0, 100);
@@ -165,13 +176,13 @@ const ficouSolto = (canal: GuildBasedChannel, p: Pedido) => !canal.parentId && (
 /** Um pedido que voltou para a fila sai da categoria dos finalizados. */
 async function tirarDoArquivo(guild: Guild, canal: TextChannel, p: Pedido): Promise<Pedido> {
 	await mudarDeCategoria(p.fila, guild, canal, 'fila');
-	await renomearCanal(canal, comEmoji(canal.name, p.fila.esperando), p.fila.nome);
+	await renomearCanal(canal, comEmoji(canal.name, emojiDaEspera(p)), p.fila.nome);
 	return gravar(p, { arquivado: false });
 }
 
 async function acertarCliente(guild: Guild, canal: TextChannel, p: Pedido): Promise<Pedido> {
 	if (p.sair) {
-		if (p.sair !== p.pessoa) await tirarAcesso(canal, p.sair, `${p.fila.nome}: o cliente trocou de conta`);
+		for (const id of p.sair.split(',')) if (id !== p.pessoa) await tirarAcesso(canal, id, `${p.fila.nome}: ${p.transferido ? 'o atendimento passou para o presenteado' : 'o cliente trocou de conta'}`);
 		p = gravar(p, { sair: null });
 	}
 	if (!p.pessoa || p.acesso !== 'falta' || !naFila(p.situacao)) return p;
@@ -180,8 +191,7 @@ async function acertarCliente(guild: Guild, canal: TextChannel, p: Pedido): Prom
 	await darAcesso(canal, p.pessoa, OverwriteType.Member, DO_CLIENTE, p.fila.nome);
 	// O canal foi criado sem saber quem era: ganha o nome de usuário. Um nome que a equipe trocou fica
 	const nome = nomeDoCanal(p, membro.user.username);
-	const [emoji, , codigo] = canal.name.split('・');
-	if (emoji === p.fila.esperando && codigo?.toLowerCase() === idCurto(p).toLowerCase() && canal.name.toLowerCase() !== nome.toLowerCase()) await renomearCanal(canal, nome, p.fila.nome);
+	if (nomeEMeu(p, canal.name) && canal.name.toLowerCase() !== nome.toLowerCase()) await renomearCanal(canal, nome, p.fila.nome);
 	anotar(p, 'cliente', `<@${p.pessoa}> já vê o canal`);
 	return gravar(p, { acesso: 'tem', dizer: p.mensagem ? 'chegou' : null });
 }
@@ -212,9 +222,11 @@ const travaDo = (f: Fila, guildId: string, id: string) => `${f.id}:${guildId}:${
 /** Deixa o canal do pedido como o banco diz. O que falhar é repetido, cada vez com mais espera. */
 export const arrumar = (f: Fila, guild: Guild, id: string): Promise<void> => comTrava(travaDo(f, guild.id, id), () => arrumarJa(f, guild, id));
 async function arrumarJa(f: Fila, guild: Guild, id: string): Promise<void> {
-	const inicio = verPedido(f, guild.id, id);
-	if (!inicio || inicio.versao === inicio.feito) return;
+	const pedido = verPedido(f, guild.id, id);
+	if (!pedido || pedido.versao === pedido.feito) return;
 	try {
+		const inicio = await conferirEntrega(guild, pedido);
+		if (!inicio) return;
 		const achado = await nasCategorias(f, guild, () => canalDo(guild, inicio));
 		let p = achado?.p ?? inicio;
 		if (achado) {
@@ -343,6 +355,7 @@ export const apagarTeste = (f: Fila, guild: Guild, id: string): Promise<void> =>
 	if (canal) apagando.add(canal.id);
 	try {
 		await canal?.delete(`${f.nome}: pedido de teste`);
+		if (!problemaDaCentral()) apagarProvas(guild.id, f.id, p.id);
 		esquecerTeste(p);
 	} finally {
 		if (canal) apagando.delete(canal.id);

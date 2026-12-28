@@ -10,6 +10,7 @@ export const ID_PLJ = {
 	canal: 'plj:canal',
 	/** + ":<qual>" */
 	ligar: 'plj:ligar',
+	frases: 'plj:frases',
 	testar: 'plj:testar',
 	conexao: 'plj:conexao',
 	conectar: 'plj:conectar',
@@ -36,6 +37,10 @@ export const ID_PLP = {
 	ver: 'plp:ver',
 	/** + ":<número>:<status>:<p (painel) | t (ticket)>" */
 	mudar: 'plp:mudar',
+	/** O Produto Entregue, com a prévia: + ":<número>" */
+	entregar: 'plp:entregar',
+	/** + ":<número>:<antes (publica e marca) | depois (marca, e publico quando der) | sem>" */
+	confirmar: 'plp:confirmar',
 	/** + ":<número>" */
 	pix: 'plp:pix',
 	corrigir: 'plp:corrigir',

@@ -18,6 +18,7 @@ export const idsDoPainel = (p: string) => ({
 	/** Volta os textos, as perguntas e a cor ao que eram. */
 	padrao: `${p}:padrao`,
 	testar: `${p}:testar`,
+	testarPresente: `${p}:testar-presente`,
 });
 
 /** Todos levam o ID do pedido no fim: "ntr:entregue:<pedido>". */
@@ -25,6 +26,13 @@ export const idsDaEquipe = (p: string) => ({
 	prefixo: `${p}:`,
 	entregue: `${p}:entregue`,
 	entregueSim: `${p}:entregue-sim`,
+	/** A captura de tela que comprova a entrega: abre o formulário, e ele volta com este mesmo ID. */
+	prova: `${p}:prova`,
+	/** + ":<pedido>:<captura>" */
+	provaSim: `${p}:prova-sim`,
+	/** O presenteador (ou quem cuida da fila) diz quem recebeu: o botão e o menu de pessoas. */
+	presente: `${p}:presente`,
+	presenteado: `${p}:presenteado`,
 	notificar: `${p}:notificar`,
 	/** Os botões do canal respondem numa mensagem só de quem clicou. */
 	status: `${p}:status`,

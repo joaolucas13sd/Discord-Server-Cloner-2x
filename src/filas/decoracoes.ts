@@ -40,6 +40,8 @@ export const DECORACOES: Fila = {
 		escolha: (quantas, faixas) =>
 			`${quantas > 1 ? 'Mande a print das **{quantidade} decorações** que você escolheu na loja do Discord.' : QUAL}${faixas > 1 ? ' As faixas que você comprou são {faixa}.' : faixas ? DA_FAIXA : ''}`,
 	},
+	exigeProva: true,
+	presente: { emoji: '🎨', canal: 'presente-decoracao', palavras: 'Decoração, Decorações' },
 	garantia: 7,
 	teste: { item: { produto: 'Decorações de Perfil', opcao: 'EXEMPLO', quantidade: 1 }, total: 1990 },
 	entregadoresDe: NITRO,

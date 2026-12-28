@@ -1,4 +1,6 @@
-import { ButtonStyle, type GuildMember } from 'discord.js';
+import { ButtonStyle, MediaGalleryBuilder, UserSelectMenuBuilder, type GuildMember } from 'discord.js';
+import { dmLigada } from '../entregues/dados';
+import { publicaSozinha } from '../entregues/registro';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { caber, quantoTempo, segundos, voltarPara } from '../util/texto';
@@ -6,7 +8,7 @@ import { botao, botaoLink, container, emCodigo, encurtar, linha, lista, opcao, p
 import { podeCuidar, podeEntregar } from './equipe';
 import type { Fila } from './fila';
 import { ID_FILAS } from './ids';
-import { FILTROS, NA_PAGINA, NO_HISTORICO, SITUACOES, contar, destinosDe, esperaDe, historicoDe, iconeDoHistorico, idCurto, linhasDosItens, listar, naFila, valorDe, type Filtro, type Pedido } from './pedidos';
+import { FILTROS, NA_PAGINA, NO_HISTORICO, SITUACOES, contar, destinosDe, esperaDe, historicoDe, iconeDoHistorico, idCurto, impedeTransferir, linhasDosItens, listar, naFila, valorDe, type Filtro, type Pedido } from './pedidos';
 import { FILAS } from './todas';
 
 /** As telas da equipe: a fila, um pedido e o histórico dele. Só aparecem para quem clicou. */
@@ -85,7 +87,8 @@ export function painelPedido(member: GuildMember, p: Pedido, aviso?: string): Pa
 				[
 					`${s.emoji} **Situação** · ${s.nome}${p.motivo ? `: ${escrito(p.motivo, 300)}` : ''}`,
 					`${icone('ampulheta')} **${pendente ? 'Espera há' : 'Levou'}** · ${esperaDe(p)}`,
-					`${icone('usuario')} **Cliente** · ${quem(p)}${p.pessoa && p.cliente ? ` (${trecho(p.cliente, 60)})` : ''}${p.pessoa && pendente ? ` · ${ACESSO[p.acesso]}` : ''}`,
+					...(p.presente ? [`${icone('presente')} **Presente de** · ${p.presenteador ? `<@${p.presenteador}>` : trecho(p.presenteadorNome ?? 'não informado', 60)}`] : []),
+					`${icone('usuario')} **${!p.presente ? 'Cliente' : p.transferido ? 'Presenteado' : 'Presenteado ainda não identificado, falo com'}** · ${quem(p)}${p.pessoa && p.cliente ? ` (${trecho(p.cliente, 60)})` : ''}${p.pessoa && pendente ? ` · ${ACESSO[p.acesso]}` : ''}`,
 					`${icone('pacote')} **Produto** · ${escrito(linhasDosItens(p).join(', '), 400)}`,
 					...(valor ? [`${icone('dinheiro')} **Total** · ${valor}`] : []),
 					`${icone('canal')} **Canal** · ${p.canal ? `<#${p.canal}>` : pendente ? 'ainda não existe' : 'não existe mais'}`,
@@ -104,7 +107,7 @@ export function painelPedido(member: GuildMember, p: Pedido, aviso?: string): Pa
 			botao(`${equipe.historico}:${p.id}:0`, 'Histórico', { emoji: icone('calendario') }),
 			...(p.canal ? [botaoLink('Ir para o canal', `https://discord.com/channels/${p.guild}/${p.canal}`)] : pendente ? [botao(`${equipe.canal}:${p.id}`, 'Criar o canal de novo', { emoji: icone('canal') })] : []),
 		),
-		linha(botao(`${equipe.ver}:${p.id}`, 'Atualizar', { emoji: icone('repetir') }), ...(p.teste && cuida ? [botao(`${equipe.apagar}:${p.id}`, 'Apagar o teste', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') })] : []), voltarPara(`${equipe.fila}:fila:0`, 'Fila')),
+		linha(botao(`${equipe.ver}:${p.id}`, 'Atualizar', { emoji: icone('repetir') }), ...(p.teste && cuida ? [botao(`${equipe.apagar}:${p.id}`, 'Apagar o teste', { estilo: ButtonStyle.Danger, emoji: icone('lixeira') })] : []), ...(cuida && !impedeTransferir(p, true) ? [botao(`${equipe.presente}:${p.id}`, p.transferido ? 'Corrigir presenteado' : 'Identificar presenteado', { emoji: icone('presente') })] : []), voltarPara(`${equipe.fila}:fila:0`, 'Fila')),
 	);
 }
 
@@ -124,6 +127,46 @@ export function painelHistorico(p: Pedido, pagina: number): Painel {
 	);
 }
 
+/** O menu de pessoas do Discord: só quem clicou vê. */
+export const painelDoPresenteado = (p: Pedido, aviso?: string): Painel =>
+	painel(
+		container([
+			texto(
+				[
+					...(aviso ? [aviso] : []),
+					'👤 **Selecione o usuário que deseja adicionar ao ticket:**',
+					`-# ${p.transferido ? `Hoje é <@${p.presenteado}>, que perde o acesso a este canal.` : 'É quem recebeu o presente. O atendimento passa para essa pessoa, e quem comprou deixa de ver o canal. Só dá para escolher uma vez.'}`,
+				].join('\n'),
+			),
+			linha(new UserSelectMenuBuilder().setCustomId(`${p.fila.equipe.presenteado}:${p.id}`).setPlaceholder('👤 Selecione o usuário para adicionar').setMinValues(1).setMaxValues(1)),
+		]),
+	);
+
+/** O que a Central de entregas faz quando o pedido é confirmado. */
+const naCentral = (p: Pedido) => (p.teste || !publicaSozinha(p.guild, Date.now()) ? '' : ` A entrega é publicada no tópico do produto${p.pessoa && dmLigada(p.guild, p.fila.id) ? ', e o cliente recebe uma DM' : ''}.`);
+const vaiParaOSite = (p: Pedido) => (p.teste ? 'É um teste: nada vai para o site nem é publicado.' : `${p.sequencia < 0 ? '' : 'O site também é avisado. '}Confirme só depois de entregar.${naCentral(p)}`);
+
+/** A captura de tela que o entregador enviou, antes de valer. O anexo vai junto, com o nome `anexo`. */
+export const painelDaProva = (p: Pedido, captura: { anexo: string; marca: string; em: number }): Painel =>
+	painel(
+		container([
+			texto(
+				[
+					`## ${icone('camera')} Confira a comprovação`,
+					`Pedido **${idCurto(p)}** de ${quem(p)} · ${escrito(linhasDosItens(p).join(', '), 300)}`,
+					`-# Enviada <t:${segundos(captura.em)}:R>. A imagem fica guardada com a entrega.`,
+				].join('\n'),
+			),
+			new MediaGalleryBuilder().addItems((x) => x.setURL(`attachment://${captura.anexo}`).setDescription('Captura de tela da decoração no perfil')),
+			texto(`Dá para ver a decoração aplicada no perfil do cliente? Se sim, o pedido fica como **Entregue**, com o seu nome, a data e a hora.\n-# ${vaiParaOSite(p)}`),
+			linha(
+				botao(`${p.fila.equipe.provaSim}:${p.id}:${captura.marca}`, 'Confirmar entrega', { estilo: ButtonStyle.Success, emoji: icone('sucesso') }),
+				botao(`${p.fila.equipe.prova}:${p.id}`, 'Trocar imagem', { emoji: icone('repetir') }),
+				botao(`${p.fila.equipe.ver}:${p.id}`, 'Ainda não', { emoji: icone('voltar') }),
+			),
+		], COR_DO_LOG.bom),
+	);
+
 /** "Já foi entregue?", com o que vai ser registrado. */
 export const painelDaEntrega = (p: Pedido): Painel =>
 	painelConfirmar({
@@ -134,7 +177,8 @@ export const painelDaEntrega = (p: Pedido): Painel =>
 		linhas: [
 			`O pedido **${idCurto(p)}** de ${quem(p)} fica como **Entregue**, com o seu nome, a data e a hora.`,
 			escrito(linhasDosItens(p).join(', '), 400),
-			`-# ${p.teste ? 'É um teste: nada vai para o site.' : 'O site também é avisado. Confirme só depois de entregar.'}`,
+			...(p.presente && !p.transferido ? [`${icone('aviso')} Ninguém disse ainda quem recebeu este presente: a entrega fica no nome de quem comprou.`] : []),
+			`-# ${vaiParaOSite(p)}`,
 		],
 		sim: { id: `${p.fila.equipe.entregueSim}:${p.id}`, rotulo: 'Sim, já entreguei', estilo: ButtonStyle.Success },
 		nao: { id: `${p.fila.equipe.ver}:${p.id}`, rotulo: 'Ainda não' },

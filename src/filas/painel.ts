@@ -4,16 +4,17 @@ import { ID_LOG } from '../logs/ids';
 import { COR_DO_LOG } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import { bom, plural, ruim, voltarPara } from '../util/texto';
-import { botao, campo, container, encurtar, lerInteiro, linha, lista, maiuscula, marcado, mostrar, opcao, painel, rotulo, separador, texto, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
+import { botao, campo, container, encurtar, lerInteiro, linha, lista, maiuscula, marcado, mostrar, opcao, painel, rotulo, separador, texto, trecho, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
 import { criarTeste } from './acoes';
 import { bancoDa } from './banco';
 import { faltaParaOsCanais } from './canais';
 import * as cliques from './cliques';
-import { DEPOIS, LIMITES, MAX_PERGUNTA, MAX_TEXTO, ehDepois, lerConfig, mudarConfig, outraNaCategoria, perguntasDaFila } from './dados';
-import { cargosDosEntregadores } from './equipe';
+import { DEPOIS, LIMITES, MAX_PERGUNTA, MAX_PRESENTES, MAX_TEXTO, ehDepois, lerConfig, mudarConfig, outraNaCategoria, palavrasDosPresentes, perguntasDaFila } from './dados';
+import { cargosDosEntregadores, todosOsEntregadores } from './equipe';
 import type { Fila, Perguntas, Textos } from './fila';
 import { contar, mudarPrazoDosArquivados, refazerPendentes, verPedido } from './pedidos';
+import { lerPalavras } from './presentes';
 import { registrarNaFila } from './registros';
 import { rodadaDaFila } from './rodada';
 import { buscarJa, situacaoDoSite } from './site';
@@ -43,7 +44,7 @@ export function problemasDaFila(f: Fila, guild: Guild): string[] {
 	return [
 		...(banco ? [`o banco dos pedidos não abriu (${banco})`] : []),
 		...(falta.length ? [`falta ao bot a permissão ${falta.join(', ')}`] : []),
-		...(cargosDosEntregadores(f, guild).length ? [] : ['nenhum cargo de entregador escolhido: só os administradores veem os canais']),
+		...(todosOsEntregadores(f, guild).length ? [] : ['nenhum cargo de entregador escolhido: só os administradores veem os canais']),
 		...(comErro ? [`${plural(comErro, 'pedido está', 'pedidos estão')} com um problema no canal: abra a fila`] : []),
 		...(canais >= PERTO_DO_LIMITE && c.depois !== 'apagar' ? [`o servidor tem ${canais} dos 500 canais que o Discord permite: apague os arquivados antigos em **Ajustes**`] : []),
 	];
@@ -57,6 +58,8 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 	const [minutos, dias] = [c.espera, c.apagarDepois];
 	const depois = `${DEPOIS[c.depois].nome}${c.depois === 'manter' ? '' : minutos ? ` · ${plural(minutos, 'minuto', 'minutos')} depois` : c.depois === 'apagar' ? ' · 10 minutos depois' : ' · na hora'}${dias && c.depois !== 'apagar' && c.depois !== 'manter' ? ` · os arquivados somem em ${plural(dias, 'dia', 'dias')}` : ''}`;
 	const cargos = cargosDosEntregadores(f, guild);
+	const daCentral = todosOsEntregadores(f, guild).filter((id) => !cargos.includes(id));
+	const presentes = lerPalavras(palavrasDosPresentes(f, guild.id));
 	const categoria = (id: string | null, nome: string) => (id && guild.channels.cache.has(id) ? `<#${id}>` : `**${nome}**, que eu crio sozinho`);
 	const perguntas = perguntasDaFila(f, guild.id);
 	const quantas = perguntas ? [perguntas.escolha, ...perguntas.outras.split('\n')].filter(Boolean).length : 0;
@@ -80,7 +83,8 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 					`${icone('pacote')} **Finalizados** · ${categoria(c.arquivoId, f.categorias.arquivo)}`,
 					`${icone('historico')} **Depois da entrega** · ${depois}`,
 					...(perguntas ? [`${icone('chat')} **Perguntas ao cliente** · ${quantas || 'nenhuma'}`] : []),
-					`${icone('suporte')} **Entregadores** · ${cargos.length ? cargos.map((id) => `<@&${id}>`).join(' ') : 'nenhum cargo'}${c.marcar && cargos.length ? ' · marcados em cada pedido novo' : ''}`,
+					`${icone('suporte')} **Entregadores** · ${cargos.length ? cargos.map((id) => `<@&${id}>`).join(' ') : daCentral.length ? '' : 'nenhum cargo'}${daCentral.length ? `${cargos.length ? ' · ' : ''}da Central de entregas: ${daCentral.map((id) => `<@&${id}>`).join(' ')}` : ''}${c.marcar && (cargos.length || daCentral.length) ? ' · marcados em cada pedido novo' : ''}`,
+					`${icone('presente')} **Presentes para outra pessoa** · ${presentes.length ? `produtos com ${presentes.map((x) => `“${trecho(x, 40)}”`).join(', ')} abrem um canal` : 'não abrem canal'}`,
 					...problemas.map((p) => `-# ${icone('aviso')} ${maiuscula(p)}.`),
 				].join('\n'),
 			),
@@ -92,6 +96,7 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 			botao(f.painel.ligar, c.ativo ? 'Desligar' : 'Ligar', { estilo: c.ativo ? ButtonStyle.Danger : ButtonStyle.Success, emoji: icone(c.ativo ? 'pausar' : 'ligar') }),
 			botao(`${f.equipe.fila}:fila:0`, 'Abrir a fila', { estilo: ButtonStyle.Primary, emoji: icone(f.icone) }),
 			botao(f.painel.testar, 'Pedido de teste', { emoji: icone('teste') }),
+			botao(f.painel.testarPresente, 'Presente de teste', { emoji: icone('presente') }),
 			botao(f.painel.atualizar, 'Atualizar', { emoji: icone('repetir') }),
 		),
 		...(editar.length + sair.length > 5 ? [linha(...editar), linha(...sair)] : [linha(...editar, ...sair)]),
@@ -148,13 +153,13 @@ async function ligar(f: Fila, i: Componente): Promise<string> {
 	return [bom('Liguei.'), ...(site.bom ? [] : [`${icone('info')} Site: ${site.texto}.`]), ...(entregam ? [`${icone('info')} ${entregam}`] : [])].join('\n');
 }
 
-async function testar(f: Fila, i: Componente): Promise<Painel> {
+async function testar(f: Fila, i: Componente, presente: boolean): Promise<Painel> {
 	const problema = bancoDa(f).problema();
 	if (problema) return painelDosAjustes(f, i.member, ruim(`o banco dos pedidos não abre (${problema})`));
 	try {
-		const { id, erro } = await criarTeste(f, i.guild, i.member);
+		const { id, erro } = await criarTeste(f, i.guild, i.member, presente);
 		const p = verPedido(f, i.guildId, id);
-		if (p) return painelPedido(i.member, p, erro ? ruim(`o teste não saiu: ${erro}`) : bom(`Criei um pedido de teste com você no lugar do cliente. Veja em <#${p.canal}> e apague quando terminar.`));
+		if (p) return painelPedido(i.member, p, erro ? ruim(`o teste não saiu: ${erro}`) : bom(presente ? `Criei um presente de teste, comprado por você. Em <#${p.canal}>, escolha quem recebeu: essa pessoa ganha acesso ao canal de teste. Apague quando terminar.` : `Criei um pedido de teste com você no lugar do cliente. Veja em <#${p.canal}> e apague quando terminar.`));
 	} catch (e) {
 		return painelDosAjustes(f, i.member, ruim(`o teste não saiu: ${explicarErro(e)}`));
 	}
@@ -171,6 +176,7 @@ function modalDosAjustes(f: Fila, guildId: string) {
 			rotulo('Dias até apagar os canais arquivados', `A conversa fica nos registros. 0 = nunca apagar. Até ${LIMITES.apagarDepois[1]}.`).setTextInputComponent(campo('apagar', { obrigatorio: true, max: 3, valor: String(c.apagarDepois) })),
 			rotulo('Marcar os entregadores', 'Menciona os cargos deles em cada pedido novo.').setCheckboxComponent(new CheckboxBuilder().setCustomId('marcar').setDefault(c.marcar)),
 			rotulo('Assumir ao escrever no canal', 'O pedido passa para "Em atendimento" quando um entregador escreve nele.').setCheckboxComponent(new CheckboxBuilder().setCustomId('assumir').setDefault(c.assumirAoEscrever)),
+			rotulo('Presentes que abrem um canal', 'Palavras do nome do produto, com vírgula. Só os de entrega manual. Vazio = nenhum.').setTextInputComponent(campo('presentes', { max: MAX_PRESENTES, dica: f.presente.palavras, valor: palavrasDosPresentes(f, guildId) })),
 		);
 }
 
@@ -215,7 +221,11 @@ function salvarAjustes(f: Fila, i: ModalSubmitInteraction<'cached'>): string {
 	if (espera === null) return ruim(`não salvei: os minutos vão de ${LIMITES.espera[0]} a ${LIMITES.espera[1].toLocaleString('pt-BR')}`);
 	if (apagarDepois === null) return ruim(`não salvei: os dias vão de ${LIMITES.apagarDepois[0]} a ${LIMITES.apagarDepois[1]}`);
 	const outroPrazo = lerConfig(f, i.guildId).apagarDepois !== apagarDepois;
-	mudarConfig(f, i.guildId, (c) => Object.assign(c, { espera, apagarDepois, marcar: marcado(i, 'marcar'), assumirAoEscrever: marcado(i, 'assumir') }));
+	const presentes = lerPalavras(valorDoCampo(i, 'presentes')).join(', ');
+	mudarConfig(f, i.guildId, (c) => {
+		Object.assign(c, { espera, apagarDepois, marcar: marcado(i, 'marcar'), assumirAoEscrever: marcado(i, 'assumir'), presentes });
+		if (presentes === f.presente.palavras) delete c.presentes;
+	});
 	registrarAjuste(f, i.guild, i.user.id, 'ajustes da fila');
 	const vencidos = outroPrazo && !bancoDa(f).problema() ? mudarPrazoDosArquivados(f, i.guildId, apagarDepois) : 0;
 	return `${bom('Salvei.')}${vencidos ? `\n${icone('aviso')} ${plural(vencidos, 'canal arquivado já passou', 'canais arquivados já passaram')} desse prazo: apago daqui a 24 horas, com a conversa nos registros.` : ''}`;
@@ -284,7 +294,10 @@ async function tratarDaqui(f: Fila, i: Interacao): Promise<unknown> {
 		}
 		case ID.testar:
 			await i.deferUpdate();
-			return mostrar(i, await testar(f, i));
+			return mostrar(i, await testar(f, i, false));
+		case ID.testarPresente:
+			await i.deferUpdate();
+			return mostrar(i, await testar(f, i, true));
 		case ID.ajustes:
 			return i.showModal(modalDosAjustes(f, i.guildId));
 		case ID.textos:

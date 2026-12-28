@@ -90,6 +90,8 @@ type CanalProprio = 'robux' | 'gamepass' | 'entregas';
 interface CanaisDosPedidos {
 	canais: Record<CanalProprio, string | null>;
 	desligados: CanalDePedido[];
+	/** As mensagens da compra e da entrega mudam de título e de frase a cada vez? */
+	variar?: boolean;
 }
 const semCanais = (): CanaisDosPedidos => ({ canais: { robux: null, gamepass: null, entregas: null }, desligados: [] });
 const verCanais = (guildId: string): Readonly<CanaisDosPedidos> => ({ ...semCanais(), ...verModulo<CanaisDosPedidos>(guildId, MODULO_DOS_CANAIS) });
@@ -103,6 +105,8 @@ export function salvarCanal(guildId: string, qual: CanalDePedido, id: string | n
 	else mudarModulo(guildId, MODULO_DOS_CANAIS, semCanais, (d) => void (d.canais[qual] = id));
 }
 export const estaLigado = (guildId: string, qual: CanalDePedido) => !verCanais(guildId).desligados.includes(qual);
+export const usaFrasesVariadas = (guildId: string) => !!verCanais(guildId).variar;
+export const mudarFrasesVariadas = (guildId: string, variar: boolean) => mudarModulo(guildId, MODULO_DOS_CANAIS, semCanais, (d) => void (d.variar = variar));
 export const ligarCanal = (guildId: string, qual: CanalDePedido, ligado: boolean) =>
 	mudarModulo(guildId, MODULO_DOS_CANAIS, semCanais, (d) => void (d.desligados = [...d.desligados.filter((x) => x !== qual), ...(ligado ? [] : [qual])]));
 

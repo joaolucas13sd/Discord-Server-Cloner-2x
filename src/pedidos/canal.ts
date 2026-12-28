@@ -1,19 +1,24 @@
-import { ButtonStyle, MessageFlags, type Guild, type MessageCreateOptions } from 'discord.js';
+import { ButtonStyle, MessageFlags, type AttachmentBuilder, type Guild, type MessageCreateOptions } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
 import { POR_QUE_PUBLICO, canalPublico } from '../encomendas/canal';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { nomeDoMetodo } from '../loja/ereemby';
+import { linkDe } from '../entregues/dados';
+import { comoArquivo, imagemPadrao, skinDoCliente } from '../entregues/imagens';
+import { PRODUTOS } from '../entregues/produtos';
+import { guardarCartao } from '../entregues/registro';
 import { emRobux, linkDoPerfil, semAConta, userIdDe } from '../robux/campos';
-import { comoAnexo, fotoDa } from '../robux/skin';
-import { problemaDoCanal } from '../util/canais';
+import { permissoesFaltando, problemaDoCanal } from '../util/canais';
+import { montarCartao } from '../util/cartao';
 import { codigoDe, comVersaoSimples, mandar } from '../util/discord';
 import { segundos } from '../util/texto';
-import { botao, canalDeTexto, comMiniatura, container, emCodigo, linha, maiuscula, separador, texto, type ItemDoContainer } from '../util/ui';
+import { botao, botaoLink, canalDeTexto, container, emCodigo, linha, maiuscula, texto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { canalDe, estaLigado, eventoDoAviso, lerGuardado, mudarPedidos, verPedidos, type Aviso } from './dados';
-import { NOME_DO_STATUS, ehConclusao, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
+import { faltaNoPedido } from './central';
+import { canalDe, estaLigado, eventoDoAviso, lerGuardado, mudarPedidos, premiosCuidam, servidorDosPedidos, usaFrasesVariadas, verPedidos, type Aviso } from './dados';
+import { CAMINHO, NOME_DO_STATUS, ehConclusao, ehFinal, ehPremio, naoLocalizado, proximosStatus, type CanalDePedido, type Categoria, type Evento, type Pedido } from './evento';
+import { destaqueDe, falaDaFesta, festaDaEntrega, festaDo, itemDe, nomeDoCliente, type Festa } from './festas';
 import { ID_PLP } from './ids';
-import { aberturaDaFesta, dadosDaFesta, festaDaEntrega, festaDo, type Festa } from './festas';
 
 /** Os avisos nos canais: o que cada um diz, para onde vai e as novas tentativas. */
 
@@ -30,21 +35,14 @@ export function problemaDoCanalDePedido(guild: Guild, qual: CanalDePedido): stri
 // ---------- As mensagens ----------
 
 const COR = { amarelo: 0xfbd920, verde: 0x2fbf71, vermelho: 0xf05252 };
-const NOVO: Record<Categoria, string> = { robux: 'NOVO PEDIDO: ROBUX', gamepass: 'NOVO PEDIDO: GAMEPASS ROBLOX', roleta: 'NOVA PARTICIPAÇÃO: ROLETA ROBUX', raspadinha: 'NOVA COMPRA: RASPADINHA PIX' };
 const TIPO_DA_PIX: Record<string, string> = { cpf: 'CPF', cnpj: 'CNPJ', celular: 'celular', email: 'e-mail', aleatoria: 'chave aleatória' };
 const NADA = 'Não informado';
 
 /** A Loja de Robux mandou o mesmo pedido de novo: a equipe trocou ou completou a conta, ou pediu o aviso outra vez. */
 const ehDeNovo = (e: Evento) => e.tipo === 'ROBUX_PAYMENT_APPROVED' && e.substitui === e.pedido.numero;
-
-function titulo(e: Evento): [NomeIcone, string] {
-	const c = e.pedido.categoria;
-	if (ehDeNovo(e)) return ['repetir', `PEDIDO ATUALIZADO: ${NOME_DO_CANAL[c].toUpperCase()}`];
-	if (e.tipo === 'GAMEPASS_TICKET_OPENED') return ['ticket', 'TICKET ABERTO: GAMEPASS'];
-	if (e.tipo.endsWith('_RESULT_GENERATED')) return ['trofeu', `RESULTADO: ${c === 'raspadinha' ? 'RASPADINHA PIX' : 'ROLETA ROBUX'}`];
-	if (e.tipo.endsWith('_UPDATED')) return ['pacote', 'ATUALIZAÇÃO DE ENTREGA'];
-	return [ICONE_DO_CANAL[c], NOVO[c]];
-}
+const ehResultado = (e: Evento) => e.tipo.endsWith('_RESULT_GENERATED');
+/** Os avisos do canal das entregas. */
+const ehEntrega = (e: Evento) => e.tipo.endsWith('_UPDATED') || e.tipo === 'GAMEPASS_TICKET_OPENED';
 
 export function corDoPedido(p: Pedido, resultado = false): number | null {
 	if (p.status === 'cancelado' || p.status === 'reembolsado' || naoLocalizado(p)) return COR.vermelho;
@@ -62,7 +60,7 @@ function linkDaGamepass(link: string | null): string | null {
 function contaDoRoblox({ categoria, roblox }: Pedido): string {
 	if (!roblox.usuario) return categoria === 'robux' ? `${icone('aviso')} Falta a conta: a equipe completa no painel do site` : NADA;
 	const exibicao = roblox.exibicao && roblox.exibicao !== roblox.usuario ? ` · ${escrito(roblox.exibicao, 40)}` : '';
-	return `${emCodigo(roblox.usuario, 40)}${exibicao} (${roblox.id ? `[perfil](${linkDoPerfil(roblox.id)})` : 'não conferido'})`;
+	return `${emCodigo(roblox.usuario, 40)}${exibicao}${roblox.id ? '' : ' (não conferido)'}`;
 }
 /** O produto da Loja de Robux: quantos são, se o nome não diz. A conta tem a linha dela. */
 function produtoDeRobux({ produto, robux }: Pedido): string {
@@ -77,76 +75,182 @@ export function formaDePagamento(p: Pedido): string | null {
 	return metodo ? maiuscula(nomeDoMetodo(metodo)) : null;
 }
 
-/** Os dados do pedido (rótulo e valor). A chave Pix só sai inteira se vier em `chavePix`, e nada do que o cliente escreveu vira formatação. */
-function dadosDoPedido(p: Pedido, quando?: number, chavePix: string | null = null): [string, string][] {
+type Dado = [icone: NomeIcone, nome: string, valor: string];
+/** Os dados do pedido. A chave Pix só sai inteira se vier em `chavePix`, e nada do que o cliente escreveu vira formatação. */
+function dadosDoPedido(p: Pedido, quando?: number, chavePix: string | null = null): Dado[] {
 	const { cliente, roblox, gamepass: g, premio, pix } = p;
-	const usuario = roblox.usuario && emCodigo(roblox.usuario, 40);
 	const forma = formaDePagamento(p);
-	const campos: [string, string | null][] = [
-		['CLIENTE', [cliente.discordId && `<@${cliente.discordId}>`, cliente.nome && escrito(cliente.nome, 80), cliente.email && escrito(cliente.email, 80)].filter(Boolean).join(' · ') || NADA],
-		p.categoria === 'raspadinha'
-			? ['CHAVE PIX', chavePix ? `${emCodigo(chavePix, 100)} (${TIPO_DA_PIX[pix?.tipo ?? ''] ?? 'Pix'})` : pix?.mascarada ? `${escrito(pix.mascarada, 90)} (${TIPO_DA_PIX[pix.tipo ?? ''] ?? 'Pix'})` : 'Não informada: peça ao cliente no ticket']
-			: ['USUÁRIO ROBLOX', contaDoRoblox(p)],
-		['CONTA', p.robux && p.robux.contas > 1 ? `${p.robux.conta} de ${p.robux.contas}${p.robux.total ? ` · ${emRobux(p.robux.total)} na compra toda` : ''}` : null],
+	const daPix = TIPO_DA_PIX[pix?.tipo ?? ''] ?? 'Pix';
+	const dados: [NomeIcone, string, string | null | undefined][] = [
+		['usuario', 'Cliente', [cliente.discordId && `<@${cliente.discordId}>`, cliente.nome && escrito(cliente.nome, 80), cliente.email && escrito(cliente.email, 80)].filter(Boolean).join(' · ') || NADA],
+		...(p.categoria === 'raspadinha'
+			? ([
+					['ticket', 'Código da raspadinha', premio?.codigoId ? `final ${escrito(premio.codigoFinal ?? '?', 8)} · id ${escrito(premio.codigoId, 40)}` : 'Ainda não entregue'],
+					['chave', 'Chave Pix', chavePix ? `${emCodigo(chavePix, 100)} (${daPix})` : pix?.mascarada ? `${escrito(pix.mascarada, 90)} (${daPix})` : 'Não informada: peça ao cliente no ticket'],
+				] as Dado[])
+			: ([
+					['jogo', 'Usuário Roblox', contaDoRoblox(p)],
+					['info', 'User ID', roblox.id ? emCodigo(roblox.id, 20) : roblox.usuario ? NADA : null],
+				] as Dado[])),
+		['usuarios', 'Conta', p.robux && p.robux.contas > 1 ? `${p.robux.conta} de ${p.robux.contas}${p.robux.total ? ` · ${emRobux(p.robux.total)} na compra toda` : ''}` : null],
 		...(g
 			? ([
-					['JOGO', g.jogo ? escrito(g.jogo, 200) : NADA],
-					['GAMEPASS', g.nome ? escrito(g.nome, 200) : NADA],
-					['LINK', linkDaGamepass(g.link)],
-					['OBSERVAÇÕES', g.observacoes && escrito(g.observacoes, 500)],
-				] as [string, string | null][])
+					['jogo', 'Jogo', g.jogo ? escrito(g.jogo, 200) : NADA],
+					['pacote', 'Gamepass', g.nome ? escrito(g.nome, 200) : NADA],
+					['link', 'Link', linkDaGamepass(g.link)],
+					['chat', 'Observações', g.observacoes && escrito(g.observacoes, 500)],
+				] as Dado[])
 			: []),
-		['PRODUTO', p.categoria === 'robux' ? produtoDeRobux(p) : null],
-		['PARTICIPAÇÃO', p.categoria === 'roleta' ? `#${p.numero}${premio?.codigoFinal ? ` (código final ${escrito(premio.codigoFinal, 8)})` : ''}` : null],
-		['CÓDIGO', p.categoria === 'raspadinha' ? (premio?.codigoId ? `final ${escrito(premio.codigoFinal ?? '?', 8)} · id ${escrito(premio.codigoId, 40)}` : 'Ainda não entregue') : null],
-		['VALOR PAGO', naoLocalizado(p) ? `${icone('aviso')} Pedido não localizado: confira o código antes de entregar` : p.valor ? `${escrito(p.valor, 30)}${forma ? ` · ${escrito(forma, 40)}` : ''}` : NADA],
-		['PRÊMIO', p.categoria === 'roleta' ? (premio?.valor == null ? 'Aguardando o giro' : `${emRobux(premio.valor)}${usuario ? ` para ${usuario}` : ''}`) : p.categoria === 'raspadinha' ? (premio?.texto ? `${escrito(premio.texto, 30)} no Pix` : 'Aguardando raspar') : null],
-		['PEDIDO', `#${p.numero}${p.idLoja ? ` · \`${p.idLoja.replace(/`/g, '')}\`` : ''}`],
-		['DATA', quando ? `<t:${segundos(quando)}:f>` : NADA],
-		['ATENDENTE', p.atendimento.atendenteId && `<@${p.atendimento.atendenteId}>`],
-		['COMPROVANTE', p.atendimento.comprovante && escrito(p.atendimento.comprovante, 300)],
-		['STATUS', escrito(p.statusTexto, 120)],
+		['pacote', 'Produto', p.categoria === 'robux' ? produtoDeRobux(p) : null],
+		['ticket', 'Participação', p.categoria === 'roleta' ? `#${p.numero}${premio?.codigoFinal ? ` (código final ${escrito(premio.codigoFinal, 8)})` : ''}` : null],
+		['trofeu', 'Prêmio', p.categoria === 'roleta' ? (premio?.valor == null ? 'Aguardando o giro' : premio.valor ? emRobux(premio.valor) : 'Sem prêmio') : p.categoria === 'raspadinha' ? (premio?.valor === 0 ? 'Sem prêmio' : premio?.texto ? `${escrito(premio.texto, 30)} no Pix` : 'Aguardando raspar') : null],
+		['dinheiro', 'Valor pago', naoLocalizado(p) ? `${icone('aviso')} Pedido não localizado: confira o código antes de entregar` : p.valor ? `${escrito(p.valor, 30)}${forma ? ` · ${escrito(forma, 40)}` : ''}` : NADA],
+		['pedido', 'Pedido', p.categoria === 'roleta' && p.idLoja ? emCodigo(p.idLoja, 80) : `#${p.numero}${p.idLoja ? ` · ${emCodigo(p.idLoja, 80)}` : ''}`],
+		['calendario', 'Data', quando ? `<t:${segundos(quando)}:f>` : NADA],
+		['suporte', 'Responsável', p.atendimento.atendenteId && `<@${p.atendimento.atendenteId}>`],
+		['arquivo', 'Comprovante', p.atendimento.comprovante && escrito(p.atendimento.comprovante, 300)],
+		['ampulheta', 'Status', `${icone(situacaoDe(p)[0])} ${situacaoDe(p)[1]}`],
 	];
-	return campos.filter((c): c is [string, string] => !!c[1]);
+	return dados.filter((d): d is Dado => !!d[2]);
 }
-const emTexto = (dados: [string, string][]) => dados.map(([rotulo, valor]) => `**${rotulo}**\n${valor}`).join('\n');
-/** Para o painel e o ticket: a chave Pix sai escondida. */
-export const camposDoPedido = (p: Pedido, quando?: number) => emTexto(dadosDoPedido(p, quando));
+/** Para o painel, o ticket e o Kiro: a chave Pix sai escondida. */
+export const camposDoPedido = (p: Pedido, quando?: number) => dadosDoPedido(p, quando).map(([i, nome, valor]) => `${icone(i)} **${nome}:** ${valor}`).join('\n');
 
-/** Os avisos do canal das entregas. */
-const ehEntrega = (e: Evento) => e.tipo.endsWith('_UPDATED') || e.tipo === 'GAMEPASS_TICKET_OPENED';
+// ---------- Em que pé está ----------
 
-/** Qual mensagem festiva usar. null = o formato simples, com o alerta: o pedido não foi localizado, ou foi pago e já está cancelado. */
+/** As etapas de cada pedido, da compra até a entrega. Cada uma é um estado separado. */
+const ETAPAS: Record<Categoria, readonly string[]> = {
+	robux: ['Compra confirmada', 'Aguardando entrega', 'Em entrega', 'Entregue'],
+	gamepass: ['Compra confirmada', 'Ticket aberto', 'Em atendimento', 'Aguardando entrega', 'Entregue'],
+	roleta: ['Participação confirmada', 'Resultado definido', 'Aguardando entrega', 'Em entrega', 'Entregue'],
+	raspadinha: ['Compra confirmada', 'Resultado revelado', 'Aguardando entrega', 'Em entrega', 'Entregue'],
+};
+/** A etapa de agora. null = o pedido saiu do caminho (cancelado, reembolsado, não localizado). */
+function etapaDe(p: Pedido): number | null {
+	if (corDoPedido(p) === COR.vermelho || p.status === 'aguardando_pagamento') return null;
+	const [passo, etapas] = [CAMINHO[p.categoria].indexOf(p.status), ETAPAS[p.categoria]];
+	if (passo >= 0) return etapas.length - CAMINHO[p.categoria].length + passo;
+	return ehPremio(p.categoria) && p.premio?.valor != null ? 1 : 0;
+}
+export function situacaoDe(p: Pedido): [NomeIcone, string] {
+	const k = etapaDe(p);
+	if (k === null) return [corDoPedido(p) === COR.vermelho ? 'cor_vermelho' : 'cor_amarelo', escrito(p.statusTexto, 120)];
+	if (ehPremio(p.categoria) && p.premio?.valor === 0) return ['cor_cinza', `${ETAPAS[p.categoria][1]}: sem prêmio`];
+	const nome = ETAPAS[p.categoria][k];
+	return [nome === 'Entregue' || k === 0 ? 'cor_verde' : nome === 'Em entrega' || nome === 'Em atendimento' ? 'cor_azul' : 'cor_amarelo', nome];
+}
+/** As etapas numa linha: as feitas, a de agora em negrito e as que faltam. */
+function caminhoDe(p: Pedido): string | null {
+	const k = etapaDe(p);
+	if (k === null || (ehPremio(p.categoria) && p.premio?.valor === 0)) return null;
+	const etapas = ETAPAS[p.categoria];
+	return etapas.map((nome, n) => (n < k || k === etapas.length - 1 ? `${icone('sucesso')} ${nome}` : n === k ? `${icone('ampulheta')} **${nome}**` : nome)).join(' → ');
+}
+
+// ---------- O cartão ----------
+
+/** Qual das frases usar. null = o formato com o alerta: o pedido não foi localizado, ou foi pago e já está cancelado. */
 export function festaDoEvento(e: Evento): Festa | null {
 	const p = e.pedido;
 	if (naoLocalizado(p)) return null;
 	if (ehEntrega(e)) return festaDaEntrega(p);
 	if (!/_(PAYMENT_APPROVED|RESULT_GENERATED)$/.test(e.tipo) || corDoPedido(p) === COR.vermelho) return null;
 	if (ehDeNovo(e)) return 'atualizado';
-	return festaDo(p, e.tipo.endsWith('_RESULT_GENERATED'));
+	return festaDo(p, ehResultado(e));
+}
+
+const NOVO: Record<Categoria, [titulo: string, destaque: string]> = {
+	robux: ['NOVO PEDIDO — ROBUX', 'Chegou pedido de Robux!'],
+	gamepass: ['NOVO PEDIDO — GAMEPASS ROBLOX', 'Chegou pedido de Gamepass!'],
+	roleta: ['NOVA PARTICIPAÇÃO — ROLETA ROBUX', 'Nova participação na Roleta!'],
+	raspadinha: ['NOVA COMPRA — RASPADINHA PIX', 'Raspadinha na mão!'],
+};
+const DESCRICAO: Record<Categoria, (nome: string, item: string) => string[]> = {
+	robux: (nome, item) => [`**${nome}** garantiu **${item}** na Rei dos Nitros!`, 'Agora é com a equipe: falta entregar.'],
+	gamepass: (nome, item) => [`**${nome}** garantiu **${item}** na Rei dos Nitros!`, 'A entrega começa quando o cliente abre o ticket.'],
+	roleta: (nome) => [`**${nome}** garantiu sua participação na Roleta Robux da Rei dos Nitros!`, 'Boa sorte e que venham os Robux!'],
+	raspadinha: (nome) => [`**${nome}** garantiu sua raspadinha na Rei dos Nitros!`, 'Agora é hora de conferir o resultado!'],
+};
+
+interface Fala {
+	icone: NomeIcone;
+	titulo: string;
+	/** O ícone já vem na frente. */
+	destaque: string;
+	frase: string[];
+}
+/** O que o cartão diz: os textos da Rei dos Nitros ou, com as frases variadas ligadas, um título e uma frase por vez. */
+function falaDe(e: Evento, vez: number, variar: boolean): Fala {
+	const p = e.pedido;
+	const c = p.categoria;
+	const festa = festaDoEvento(e);
+	const fala = festa && falaDaFesta(p, festa, vez);
+	const [nome, item] = [nomeDoCliente(p), itemDe(p, 80)];
+	if (ehEntrega(e)) {
+		const abriu = e.tipo === 'GAMEPASS_TICKET_OPENED';
+		const entregue = ehConclusao(p.status);
+		return {
+			icone: abriu ? 'ticket' : 'pacote',
+			titulo: abriu ? 'TICKET ABERTO — GAMEPASS' : 'ATUALIZAÇÃO DE ENTREGA',
+			destaque: entregue && !variar ? `${icone('cor_verde')} Produto entregue com sucesso!` : fala && variar ? fala.titulo : `${icone(situacaoDe(p)[0])} ${situacaoDe(p)[1]}`,
+			frase: [entregue && !variar ? `A entrega do pedido de **${nome}** foi concluída com sucesso pela equipe da Rei dos Nitros!` : (fala?.frase ?? `O pedido de **${nome}** precisa de atenção.`), caminhoDe(p) ?? ''],
+		};
+	}
+	if (ehDeNovo(e)) return { icone: 'repetir', titulo: `PEDIDO ATUALIZADO — ${NOME_DO_CANAL[c].toUpperCase()}`, destaque: `${icone(ICONE_DO_CANAL[c])} ${item}`, frase: [fala?.frase ?? ''] };
+	if (ehResultado(e)) {
+		const premio = destaqueDe(p);
+		return { icone: 'trofeu', titulo: `RESULTADO — ${NOME_DO_CANAL[c].toUpperCase()}`, destaque: variar && fala ? fala.titulo : (premio ?? (p.premio?.valor === 0 ? `${icone(ICONE_DO_CANAL[c])} ${c === 'roleta' ? 'A roleta parou!' : 'Raspadinha revelada!'}` : `${icone('aviso')} O site não disse o prêmio`)), frase: [fala?.frase ?? `Confira o resultado de **${nome}** no painel do site.`] };
+	}
+	const [titulo, destaque] = NOVO[c];
+	// Pago e já cancelado, ou não localizado: os dados aparecem, sem comemorar
+	if (!fala) return { icone: ICONE_DO_CANAL[c], titulo, destaque: `${icone('aviso')} ${naoLocalizado(p) ? 'Pedido não localizado' : escrito(p.statusTexto, 80)}`, frase: [`Confira antes de entregar qualquer coisa para **${nome}**.`] };
+	return { icone: ICONE_DO_CANAL[c], titulo, destaque: variar ? fala.titulo : `${icone(ICONE_DO_CANAL[c])} ${destaque}`, frase: variar ? [fala.frase] : DESCRICAO[c](nome, item) };
 }
 
 /** O teste da loja não traz chave: mostro uma de mentira, para dar para ver como fica. */
 const CHAVE_DE_TESTE = '000.000.000-00';
 
-/** `vez`: qual das frases festivas usar. `rosto`: o endereço da imagem do cliente no Roblox. */
-export function mensagemDoEvento(e: Evento, vez = 0, rosto: string | null = null) {
-	const [nome, t] = titulo(e);
+export interface ComoMostrar {
+	/** Qual das frases usar. */
+	vez?: number;
+	/** Um título e uma frase diferentes por mensagem. */
+	variar?: boolean;
+	/** O endereço da skin (o anexo), e se ela é mesmo a do cliente. */
+	skin?: { url: string; certa: boolean } | null;
+}
+export function mensagemDoEvento(e: Evento, { vez = 0, variar = false, skin = null }: ComoMostrar = {}) {
 	const p = e.pedido;
 	const entrega = ehEntrega(e);
+	const fala = falaDe(e, vez, variar);
 	const quando = entrega ? e.em : (p.pagoEm ?? p.criadoEm ?? e.em);
 	// Inteira só no canal da Raspadinha, onde a equipe paga; no das entregas sai escondida
 	const chave = !entrega && p.categoria === 'raspadinha' ? (e.chavePix ?? (e.teste ? CHAVE_DE_TESTE : null)) : null;
-	const dados = dadosDoPedido(p, quando, chave);
-	const festa = festaDoEvento(e);
-	const rotulo = `${icone(e.teste ? 'teste' : nome)} ${e.teste ? 'TESTE · ' : ''}${t}`;
-	const foto = rosto ? { url: rosto, descricao: `@${p.roblox.usuario ?? p.roblox.id} no Roblox` } : null;
-	const itens: ItemDoContainer[] = [
-		...(festa ? [...aberturaDaFesta(p, festa, vez, rotulo, foto), texto(dadosDaFesta(p, dados))] : [comMiniatura(`## ${rotulo}`, foto), separador(), texto(emTexto(dados))]),
-		...(e.substitui && !ehDeNovo(e) ? [texto(`-# ${icone('info')} Substitui o pedido provisório #${e.substitui}.`)] : []),
-		...(e.teste ? [texto(`-# ${icone('info')} Mensagem de teste: nenhum cliente comprou nada.`)] : [linha(botao(`${ID_PLP.abrir}:${p.numero}`, 'Abrir pedido', { estilo: ButtonStyle.Primary, emoji: icone('olho') }))]),
-	];
-	return { components: [container(itens, corDoPedido(p, e.tipo.endsWith('_RESULT_GENERATED')))], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
+	const perfil = userIdDe(p.roblox.id);
+	const entregar = e.teste ? null : botaoEntregue(p);
+	const cartao = montarCartao({
+		titulo: `${icone(e.teste ? 'teste' : fala.icone)} ${e.teste ? 'TESTE · ' : ''}${fala.titulo}`,
+		destaque: `**${fala.destaque}**`,
+		imagem: skin && { url: skin.url, legenda: skin.certa ? `Skin de @${p.roblox.usuario ?? p.roblox.id} no Roblox` : 'Rei dos Nitros' },
+		citacao: fala.frase.filter(Boolean),
+		blocos: [
+			{
+				titulo: 'Informações',
+				linhas: dadosDoPedido(p, quando, chave).map(([i, nome, valor]) => [`${icone(i)} ${nome}`, valor] as const),
+				extras: e.substitui && !ehDeNovo(e) ? [`${icone('info')} Substitui o pedido provisório #${e.substitui}.`] : [],
+			},
+		],
+		botoes: [
+			[...(entregar ? [entregar] : []), ...(e.teste ? [] : [botao(`${ID_PLP.abrir}:${p.numero}`, 'Abrir pedido', { estilo: ButtonStyle.Primary, emoji: icone('olho') })])],
+			[...(perfil ? [botaoLink('Ver Perfil', linkDoPerfil(perfil), icone('usuario'))] : []), ...(ehConclusao(p.status) ? [botaoLink(PRODUTOS[p.categoria].comprar.rotulo, linkDe(servidorDosPedidos() ?? '', p.categoria), icone('carrinho'))] : [])],
+		],
+		rodape: [
+			...(skin && !skin.certa ? ['A skin do cliente não pôde ser carregada agora.'] : []),
+			...(entregar?.data.disabled ? [`${icone('info')} ${maiuscula(faltaNoPedido(p) ?? 'este pedido ainda não pode ser entregue')}.`] : []),
+			...(e.teste ? ['Mensagem de teste: nenhum cliente comprou nada.'] : []),
+		],
+		cor: corDoPedido(p, ehResultado(e)) ?? COR.verde,
+	});
+	return { components: [cartao], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] as [] } };
 }
 
 /** O Discord recusou a mensagem completa: o pedido aparece mesmo assim, e os dados ficam a um clique. */
@@ -154,24 +258,32 @@ const versaoSimples = (e: Evento): ReturnType<typeof mensagemDoEvento> => ({
 	components: [
 		container(
 			[
-				texto(`## ${e.teste ? 'TESTE · ' : ''}${titulo(e)[1]}\n**PEDIDO**\n#${e.pedido.numero}\n-# O Discord não aceitou a mensagem completa.${e.teste ? '' : ' Abra o pedido para ver os dados.'}`),
+				texto(`## ${e.teste ? 'TESTE · ' : ''}${falaDe(e, 0, false).titulo}\n**PEDIDO**\n#${e.pedido.numero}\n-# O Discord não aceitou a mensagem completa.${e.teste ? '' : ' Abra o pedido para ver os dados.'}`),
 				...(e.teste ? [] : [linha(botao(`${ID_PLP.abrir}:${e.pedido.numero}`, 'Abrir pedido', { estilo: ButtonStyle.Primary }))]),
 			],
-			corDoPedido(e.pedido, e.tipo.endsWith('_RESULT_GENERATED')),
+			corDoPedido(e.pedido, ehResultado(e)),
 		),
 	],
 	flags: MessageFlags.IsComponentsV2,
 	allowedMentions: { parse: [] },
 });
 
-/** Os próximos status. `onde`: p = painel só da pessoa, t = o cartão dentro do ticket. */
-export const botoesDeStatus = (p: Pedido, onde: 'p' | 't') =>
-	proximosStatus(p).map((s) =>
-		botao(`${ID_PLP.mudar}:${p.numero}:${s}:${onde}`, s === 'em_atendimento' ? 'Assumir' : NOME_DO_STATUS[s], {
-			estilo: ehConclusao(s) ? ButtonStyle.Success : ButtonStyle.Primary,
-			emoji: icone(ehConclusao(s) ? 'sucesso' : s === 'em_atendimento' ? 'suporte' : s === 'em_entrega' ? 'entrega' : 'ampulheta'),
-		}),
-	);
+/** O "Produto Entregue". Apagado enquanto não há o que entregar; null quando o pedido já terminou ou os Prêmios cuidam dele. */
+export function botaoEntregue(p: Pedido) {
+	if (ehFinal(p.status) || premiosCuidam(p.categoria) || (ehPremio(p.categoria) && p.premio?.valor === 0)) return null;
+	const pronto = !faltaNoPedido(p) && proximosStatus(p).some(ehConclusao);
+	return botao(`${ID_PLP.entregar}:${p.numero}`, 'Produto Entregue', { estilo: ButtonStyle.Success, emoji: icone('pacote'), desativado: !pronto });
+}
+/** Os próximos status e, por fim, o Produto Entregue. `onde`: p = painel só da pessoa, t = o cartão dentro do ticket. */
+export function botoesDeStatus(p: Pedido, onde: 'p' | 't') {
+	const entregar = botaoEntregue(p);
+	return [
+		...proximosStatus(p)
+			.filter((s) => !ehConclusao(s))
+			.map((s) => botao(`${ID_PLP.mudar}:${p.numero}:${s}:${onde}`, s === 'em_atendimento' ? 'Assumir' : NOME_DO_STATUS[s], { estilo: ButtonStyle.Primary, emoji: icone(s === 'em_atendimento' ? 'suporte' : s === 'em_entrega' ? 'entrega' : 'ampulheta') })),
+		...(entregar ? [entregar] : []),
+	];
+}
 
 // ---------- Postar ----------
 
@@ -205,6 +317,15 @@ export function postarAvisos(guild: Guild): Promise<void> {
 	return postando;
 }
 
+/** A skin do cliente ao lado do título ou, se ela não carregou, a imagem da loja. */
+export async function skinDoEvento(guild: Guild, canal: Parameters<typeof permissoesFaltando>[1], e: Evento): Promise<{ skin: ComoMostrar['skin']; files: AttachmentBuilder[] }> {
+	const { categoria, roblox } = e.pedido;
+	const id = userIdDe(roblox.id);
+	if (categoria === 'raspadinha' || !(id || roblox.avatar || roblox.rosto) || permissoesFaltando(guild, canal, ['AttachFiles']).length) return { skin: null, files: [] };
+	const imagem = (await skinDoCliente({ ...roblox, id }, 8000)) ?? imagemPadrao();
+	return { skin: { url: `attachment://${imagem.nome}`, certa: imagem.certa }, files: [comoArquivo(imagem)] };
+}
+
 /** null = saiu (ou não precisa mais sair). */
 async function postarUm(guild: Guild, a: Readonly<Aviso>): Promise<string | null> {
 	const e = eventoDoAviso(a);
@@ -214,11 +335,13 @@ async function postarUm(guild: Guild, a: Readonly<Aviso>): Promise<string | null
 	const canal = canalDeTexto(guild, canalDe(guild.id, a.canal))!;
 	const festa = festaDoEvento(e);
 	const vez = (festa && verPedidos().falas?.[festa]) || 0;
-	const { categoria, roblox } = e.pedido;
 	try {
-		const { url, files } = comoAnexo(guild, canal, categoria === 'robux' ? await fotoDa({ userId: userIdDe(roblox.id), avatar: roblox.avatar, rosto: roblox.rosto }) : null);
+		const { skin, files } = await skinDoEvento(guild, canal, e);
+		const variar = usaFrasesVariadas(guild.id);
 		// O código é o mesmo para o mesmo evento: se eu cair entre mandar e gravar, o Discord não repete
-		await comVersaoSimples<MessageCreateOptions, unknown>({ ...mensagemDoEvento(e, vez, url), files }, () => versaoSimples(e), (m) => mandar(canal, m, { codigo: codigoDe('pedido-da-loja', a.id, canal.id) }));
+		const m = await comVersaoSimples<MessageCreateOptions, { id: string }>({ ...mensagemDoEvento(e, { vez, variar, skin }), files }, () => versaoSimples(e), (x) => mandar(canal, x, { codigo: codigoDe('pedido-da-loja', a.id, canal.id) }));
+		// Os da compra e do resultado acompanham o pedido; os das entregas são um passo cada, e ficam como saíram
+		if (!e.teste && a.canal !== 'entregas') guardarCartao({ guild: guild.id, canal: canal.id, mensagem: m.id, pedido: e.pedido.numero, tipo: e.tipo, dados: JSON.stringify({ em: e.em, substitui: e.substitui, vez, variar }) });
 		if (festa) mudarPedidos((d) => void (d.falas[festa] = vez + 1));
 		if (e.teste) testesPostados.set(a.canal, Date.now());
 		return null;

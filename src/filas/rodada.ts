@@ -3,10 +3,11 @@ import { repetir } from '../util/acompanhar';
 import { servidorPronto } from '../util/discord';
 import { explicarErro } from '../util/validacao';
 import { bancoDa } from './banco';
+import { contarACentral } from './central';
 import { arrumar, conferirCanais, guardar } from './canais';
 import { lerConfig, servidoresLigados } from './dados';
 import type { Fila } from './fila';
-import { atualizarCanais, mudarPresenca, paraArrumar, paraGuardar, servidoresComPedidos } from './pedidos';
+import { atualizarCanais, mudarPresenca, paraArrumar, paraGuardar, paraRegistrar, servidoresComPedidos } from './pedidos';
 import { lerDoSite, mandarAvisos } from './site';
 import { paraCadaFila } from './todas';
 
@@ -37,6 +38,7 @@ export async function rodadaDaFila(f: Fila, client: Client<true>): Promise<void>
 				() => conferirCanais(f, guild),
 				() => cuidarDe(f, guild, paraArrumar(f, id).map((p) => p.id), arrumar),
 				() => cuidarDe(f, guild, paraGuardar(f, id).map((p) => p.id), guardar),
+				() => cuidarDe(f, guild, paraRegistrar(f, id).map((p) => p.id), contarACentral),
 				() => mandarAvisos(f, guild),
 			];
 			// Uma parte com erro não para as outras

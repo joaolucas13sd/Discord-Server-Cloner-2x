@@ -1,8 +1,12 @@
 import { DiscordAPIError, HTTPError, type Client, type Guild, type MessageCreateOptions, type NewsChannel, type TextChannel } from 'discord.js';
 import { icone } from '../emojis';
 import { canalPublico } from '../encomendas/canal';
+import { linkDe } from '../entregues/dados';
+import { entregaSalva } from '../entregues/registro';
 import { buscarMetodoDoPedido, lojaConfigurada } from '../loja/ereemby';
 import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
+import { recebeAqui } from '../pedidos/dados';
+import { categoriaDoNumero, numeroValido } from '../pedidos/evento';
 import type { CanalAutomatico } from '../registro/registro';
 import { repetir } from '../util/acompanhar';
 import { ENVIAR, problemaDoCanal, type PermissaoNoCanal } from '../util/canais';
@@ -57,9 +61,11 @@ interface Montada {
 	completa: MessageCreateOptions;
 	simples: () => MessageCreateOptions;
 }
-function montar(guild: Guild, canal: Canal, skin: Skin | null, d: Omit<DadosDaMensagem, 'publico' | 'imagem' | 'formato'>): Montada {
+/** Dá para confirmar a entrega daqui: o pedido chega pelos Pedidos do site deste servidor, está pago e ninguém entregou ainda. */
+const paraEntregar = (guild: Guild, c: DadosDaMensagem['conta']) => recebeAqui(guild.id) && categoriaDoNumero(c.numero) === 'robux' && numeroValido(c.numero) && c.pagamento === 'aprovado' && entregaSalva(guild.id, 'robux', c.numero)?.situacao !== 'entregue';
+function montar(guild: Guild, canal: Canal, skin: Skin | null, d: Omit<DadosDaMensagem, 'publico' | 'imagem' | 'formato' | 'link' | 'entregar'>): Montada {
 	const { url, files } = comoAnexo(guild, canal, skin);
-	const { completa, simples } = mensagemDaCompra({ ...d, publico: canalPublico(guild, canal), imagem: url, formato: lerConfig(guild.id).skin });
+	const { completa, simples } = mensagemDaCompra({ ...d, link: linkDe(guild.id, 'robux'), entregar: paraEntregar(guild, d.conta), publico: canalPublico(guild, canal), imagem: url, formato: lerConfig(guild.id).skin });
 	return { completa: files.length ? { ...completa, files } : completa, simples };
 }
 

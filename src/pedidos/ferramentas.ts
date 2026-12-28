@@ -1,5 +1,7 @@
 import type { Guild, GuildMember } from 'discord.js';
 import { icone } from '../emojis';
+import { paraAIa } from '../entregues/ferramentas';
+import { entregaSalva } from '../entregues/registro';
 import { podeAtender } from '../encomendas/canal';
 import { verEncomendas } from '../encomendas/dados';
 import { podeConsultar } from '../identificacao/dados';
@@ -17,7 +19,8 @@ import { ICONE_DO_CANAL, NOME_DO_CANAL, camposDoPedido, formaDePagamento } from 
 import { conexaoDosPedidos, lerGuardado, premiosCuidam, recebeAqui } from './dados';
 import { CATEGORIAS, NOME_DO_STATUS, categoriaDoNumero, ehConclusao, ehPremio, numeroValido, proximosStatus, type Pedido } from './evento';
 import { ID_PLP } from './ids';
-import { SEM_O_CARGO, aplicarStatus, linhaDaCompra, nomeDaCompra, podeMexer, podeVer, podeVerAlgum, procurarNaLoja } from './pedido';
+import { linhaDaCompra, nomeDaCompra, podeVer, podeVerAlgum, procurarNaLoja } from './pedido';
+import { SEM_O_CARGO, aplicarStatus, podeMexer } from './status';
 
 /** O que o Kiro faz com os pedidos do site: as mesmas conferências de cargo do painel. A chave Pix nunca passa por aqui. */
 
@@ -157,10 +160,11 @@ declararFerramentas(
 			const [p] = achados;
 			const ticket = lerGuardado(p.numero)?.ticket;
 			const conta = contaDe(p);
+			const entrega = entregaSalva(guild.id, p.categoria, p.numero);
 			const resposta = `O pedido **#${p.numero}** (${trecho(produtoDe(p), 80)}) está em ${ondeEsta(p.statusTexto)}.`;
 			return {
 				resposta,
-				dados: [`Pedido #${p.numero}, ${NOME_DO_CANAL[p.categoria]}: ${produtoDe(p)}`, ...(conta ? [conta] : []), `Status: ${p.statusTexto}`, `Valor: ${p.valor ?? 'não informado'}`, `Pagamento: ${[p.pagamento ?? 'não informado', formaDePagamento(p)].filter(Boolean).join(', ')}`, ...(quando(p) ? [`Data: ${escreverData(quando(p)!, 'dataEHora')}`] : []), `Ticket: ${ticket ? 'aberto' : 'não tem'}`, `Próximos passos possíveis: ${proximosStatus(p).map(nomeDoStatus).join(', ') || 'nenhum'}`].join('\n'),
+				dados: [`Pedido #${p.numero}, ${NOME_DO_CANAL[p.categoria]}: ${produtoDe(p)}`, ...(conta ? [conta] : []), `Status: ${p.statusTexto}`, ...(entrega ? [`Na Central de entregas: ${paraAIa(entrega)}`] : []), `Valor: ${p.valor ?? 'não informado'}`, `Pagamento: ${[p.pagamento ?? 'não informado', formaDePagamento(p)].filter(Boolean).join(', ')}`, ...(quando(p) ? [`Data: ${escreverData(quando(p)!, 'dataEHora')}`] : []), `Ticket: ${ticket ? 'aberto' : 'não tem'}`, `Próximos passos possíveis: ${proximosStatus(p).map(nomeDoStatus).join(', ') || 'nenhum'}`].join('\n'),
 				blocos: [`${camposDoPedido(p, quando(p) ?? undefined)}${ticket ? `\n${icone('ticket')} **Ticket:** <#${ticket.canalId}>` : ''}`],
 				botoes: [botao(`${ID_PLP.abrir}:${p.numero}`, 'Abrir o pedido', { emoji: icone('pedido') })],
 				registro: `pedido #${p.numero} consultado`,

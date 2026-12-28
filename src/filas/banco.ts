@@ -66,6 +66,19 @@ const VERSOES: readonly string[] = [
 		dados TEXT NOT NULL
 	) STRICT;
 	CREATE INDEX saida_do_servidor ON saida (guild, n);`,
+	// Os presentes de terceiros, e o registro na Central de entregas
+	`ALTER TABLE pedidos ADD COLUMN presente TEXT;
+	ALTER TABLE pedidos ADD COLUMN compra TEXT;
+	ALTER TABLE pedidos ADD COLUMN conferir TEXT;
+	ALTER TABLE pedidos ADD COLUMN presenteador TEXT;
+	ALTER TABLE pedidos ADD COLUMN presenteadorNome TEXT;
+	ALTER TABLE pedidos ADD COLUMN presenteado TEXT;
+	ALTER TABLE pedidos ADD COLUMN presenteadoNome TEXT;
+	ALTER TABLE pedidos ADD COLUMN transferido INTEGER;
+	ALTER TABLE pedidos ADD COLUMN transferidoPor TEXT;
+	ALTER TABLE pedidos ADD COLUMN registrar INTEGER NOT NULL DEFAULT 0;
+	CREATE UNIQUE INDEX pedidos_do_presente ON pedidos (guild, presente) WHERE presente IS NOT NULL;
+	CREATE INDEX pedidos_da_compra ON pedidos (guild, compra) WHERE compra IS NOT NULL;`,
 ];
 
 const bancos = paraCadaFila((f) => criarBanco({ nome: f.id, titulo: f.nome, versoes: VERSOES }));

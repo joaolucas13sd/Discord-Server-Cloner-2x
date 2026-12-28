@@ -4,10 +4,12 @@ import { escrito } from '../logs/registrar';
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { podeUsar } from '../permissoes';
 import { bom, ruim, segundos } from '../util/texto';
+import { explicarErro } from '../util/validacao';
 import { FLAGS_PAINEL_NOVO, botao, campo, container, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
 import { ErroDoPremio, daqui, ganhadorDo, premios, type Premio, type StatusDoPremio } from './banco';
 import { ICONE_DO_STATUS, avisarJa, avisosDo, camposDoPremio, registrar, temStatus } from './canal';
 import { ICONE_DO_PRODUTO, NOME_DO_CONTATO, NOME_DO_PRODUTO, ehTipo, formatarValor, lerChavePix, lerValor, numeroDoPremio, type TipoDePremio } from './formatos';
+import { contarACentral } from './entrega';
 import { ID_PRM, ID_PRP } from './ids';
 import { NOME_DO_STATUS, PROXIMOS, conferirDeNovo, informarContato, mudarStatus } from './regras';
 
@@ -151,6 +153,8 @@ async function mudar(i: Interacao, guild: Guild, numero: number, para: StatusDoP
 		const { premio, acontecimentos } = mudarStatus(numero, para, i.user.id, o);
 		registrar(guild, acontecimentos);
 		avisarJa(guild);
+		// O que der errado na Central não desfaz o pagamento já marcado
+		await contarACentral(guild, premio, i.member, o.nota ?? null).catch((e: unknown) => console.error(`📦 Central de entregas: não registrei um prêmio pago: ${explicarErro(e)}`));
 		return await mostrar(i, painelPremio(i.member, numero, bom(`${NOME_DO_STATUS[premio.tipo][para]}.`)));
 	} catch (e) {
 		if (e instanceof ErroDoPremio) return mostrar(i, painelPremio(i.member, numero, ruim(`não mudei: ${e.message}`)));

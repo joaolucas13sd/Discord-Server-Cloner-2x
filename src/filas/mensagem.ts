@@ -4,9 +4,9 @@ import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { caber, listaCurta, segundos } from '../util/texto';
 import { botao, container, emCodigo, encurtar, linha, separador, texto, trecho } from '../util/ui';
 import { DIA, lerConfig, perguntasDaFila } from './dados';
-import { cargosDosEntregadores } from './equipe';
+import { todosOsEntregadores } from './equipe';
 import type { Fila, Textos } from './fila';
-import { SITUACOES, idCurto, linhasDosItens, naFila, valorDe, type Pedido, type Situacao } from './pedidos';
+import { SITUACOES, idCurto, linhasDosItens, naFila, outrosDaCompra, valorDe, type Pedido, type Situacao } from './pedidos';
 
 /** O que aparece no canal do pedido: a mensagem principal, com os botões, e os avisos ao cliente. */
 
@@ -26,7 +26,12 @@ const preencher = (qual: keyof Textos, p: Pedido) => trocar(lerConfig(p.fila, p.
 function topo(p: Pedido): string {
 	if (p.situacao === 'entregue') return `${quemComprou(p)} Este pedido foi entregue.`;
 	if (p.situacao === 'cancelado') return `${quemComprou(p)} Este pedido foi cancelado.`;
+	if (p.presente && !p.transferido) {
+		const sem = p.acesso === 'tem' ? '' : `\n-# ${icone('aviso')} ${p.pessoa ? 'O presenteador não está no servidor' : 'O presenteador não conectou o Discord no site'}: alguém da administração pode identificar por ele.`;
+		return `${quemComprou(p)} Diga quem recebeu este presente, no botão **IDENTIFICAR PRESENTEADO**.${sem}`;
+	}
 	if (p.acesso === 'tem') return preencher('topo', p);
+	if (p.presente) return `${icone('aviso')} ${quemComprou(p)} não está no servidor. Quando voltar, eu libero este canal e aviso aqui.`;
 	const falta = p.pessoa ? 'não está no servidor. Quando entrar' : 'ainda não conectou o Discord no site. Quando conectar';
 	return `${icone('aviso')} ${quemComprou(p)} ${falta}, eu libero este canal e aviso aqui.`;
 }
@@ -35,7 +40,8 @@ function topo(p: Pedido): string {
 function perguntas(p: Pedido): string | null {
 	const { perguntas: padrao, garantia } = p.fila;
 	const textos = perguntasDaFila(p.fila, p.guild);
-	if (!padrao || !textos || !naFila(p.situacao)) return null;
+	// Num presente, quem responde é quem recebeu
+	if (!padrao || !textos || !naFila(p.situacao) || (p.presente && !p.transferido)) return null;
 	const semNome = p.itens.filter((x) => !x.decoracao);
 	const itens = semNome.length ? semNome : p.itens;
 	const quantas = itens.reduce((n, x) => n + x.quantidade, 0);
@@ -43,7 +49,7 @@ function perguntas(p: Pedido): string | null {
 	const faixa = listaCurta([...(faixas.size ? faixas : new Set(itens.map((x) => x.produto)))].map((x) => emCodigo(x, 40)), 3);
 	const dados = { ...dadosDo(p), faixa, quantidade: String(quantas) };
 	const escolha = textos.escolha === padrao.textos.escolha ? padrao.escolha(quantas, faixas.size) : textos.escolha;
-	const quais = caber([...(semNome.length ? [escolha] : []), ...textos.outras.split('\n')].filter(Boolean).map((q) => encurtar(trocar(q, dados), 500)), 1200);
+	const quais = caber([...(semNome.length ? [escolha] : []), ...textos.outras.split('\n').filter((q) => !p.presente || !/\bpresente\b/i.test(q))].filter(Boolean).map((q) => encurtar(trocar(q, dados), 500)), 1200);
 	return [
 		...(quais.length && textos.titulo ? [`### ${encurtar(trocar(textos.titulo, dados), 200)}`] : []),
 		...(quais.length > 1 ? quais.map((q, k) => `${k + 1}. ${q}`) : quais),
@@ -63,8 +69,50 @@ function fim(p: Pedido): string {
 	return `### ${p.fila.emoji} Entrega manual\n${linhas.map((l) => `-# ${l}`).join('\n')}`;
 }
 
+/** Só o presenteador (ou quem cuida da fila) usa: src/filas/cliques.ts confere. */
+export const botaoDoPresente = (p: Pedido) => botao(`${p.fila.equipe.presente}:${p.id}`, 'IDENTIFICAR PRESENTEADO', { estilo: ButtonStyle.Primary, emoji: '🎁' });
+
+const osBotoes = (p: Pedido) =>
+	linha(
+		...(naFila(p.situacao) ? [botao(`${p.fila.equipe.entregue}:${p.id}`, 'Já foi Entregue', { estilo: ButtonStyle.Success, emoji: icone('reestoque') })] : []),
+		botao(`${p.fila.equipe.notificar}:${p.id}`, 'Notificar comprador', { estilo: ButtonStyle.Primary }),
+		botao(`${p.fila.equipe.status}:${p.id}`, 'Atualizar status'),
+	);
+const doTeste = (p: Pedido) => (p.teste ? [`-# ${icone('teste')} Pedido de teste: não veio do site, não conta nos números e nada disso vai para lá.`] : []);
+
+/** O cartão de um presente: quem comprou, quem recebeu e, enquanto ninguém disse quem é, o botão. O valor fica com a equipe: o presenteado vê este canal. */
+function cartaoDoPresente(p: Pedido) {
+	const s = SITUACOES[p.situacao];
+	const responder = perguntas(p);
+	const falta = !p.transferido && naFila(p.situacao);
+	const outros = outrosDaCompra(p);
+	const itens = linhasDosItens(p);
+	const pessoa = (id: string | null, nome: string | null) => (id ? `<@${id}>${nome ? ` (${trecho(nome, 40)})` : ''}` : nome ? trecho(nome, 60) : null);
+	const dados = [
+		`📦 **Produto:** ${caber(itens.slice(0, MAX_ITENS).map((x) => emCodigo(x, 200)), 1000).join(', ')}`,
+		`🆔 **Pedido:** ${emCodigo(`#${p.compra ?? p.id}`, 80)}`,
+		`🎁 **Presenteador:** ${pessoa(p.presenteador, p.presenteadorNome) ?? 'não informado'}`,
+		`👤 **Presenteado:** ${pessoa(p.presenteado, p.presenteadoNome) ?? 'Ainda não identificado.'}`,
+		...(p.presenteado ? [`🪪 **Discord ID:** ${emCodigo(p.presenteado, 30)}`] : []),
+		`📅 **Data da compra:** <t:${segundos(p.aprovado)}:f>`,
+		`${s.emoji} **Status:** ${emCodigo(s.cliente, 100)}`,
+	];
+	const embaixo = [
+		...(p.transferido ? ['🟢 **Presenteado identificado com sucesso!**'] : falta ? ['Para continuar com a entrega, precisamos identificar quem recebeu este presente.'] : []),
+		...(outros ? [`-# ${icone('info')} Esta compra tem mais ${outros === 1 ? 'um pedido' : `${outros} pedidos`} na fila: cada presente tem o próprio canal.`] : []),
+		...(responder ? [responder] : []),
+		...(falta ? [] : [fim(p)]),
+		...doTeste(p),
+	];
+	return {
+		components: [texto(topo(p)), container([texto('### 🎁 ENTREGA DE PRESENTE'), separador(), texto(dados.join('\n')), separador(), ...embaixo.map((t) => texto(t)), ...(falta ? [linha(botaoDoPresente(p))] : [])], COR[p.situacao] ?? lerConfig(p.fila, p.guild).cor), osBotoes(p)],
+		flags: MessageFlags.IsComponentsV2 as const,
+	};
+}
+
 /** A mensagem principal do canal, como na referência: o texto solto, o cartão e os botões embaixo dele. */
 export function cartaoDoPedido(p: Pedido) {
+	if (p.presente) return cartaoDoPresente(p);
 	const emCima = topo(p);
 	const titulo = `### ${preencher('titulo', p)}\n-# Pedido:\n-# **#${p.id.replace(/_/g, '\\_')}**`;
 	const valor = valorDe(p);
@@ -74,7 +122,7 @@ export function cartaoDoPedido(p: Pedido) {
 	const embaixo = [
 		...(responder ? [responder] : []),
 		fim(p),
-		...(p.teste ? [`-# ${icone('teste')} Pedido de teste: não veio do site, não conta nos números e nada disso vai para lá.`] : []),
+		...doTeste(p),
 	];
 	const itens = linhasDosItens(p);
 	const sobram = MAX_LETRAS - [emCima, titulo, ...resumo, ...embaixo].join('\n').length;
@@ -84,11 +132,7 @@ export function cartaoDoPedido(p: Pedido) {
 		components: [
 			texto(emCima),
 			container([texto(titulo), separador(), texto(['**Detalhes:**', ...detalhes, ...resumo].join('\n')), ...embaixo.map((t) => texto(t))], COR[p.situacao] ?? lerConfig(p.fila, p.guild).cor),
-			linha(
-				...(naFila(p.situacao) ? [botao(`${p.fila.equipe.entregue}:${p.id}`, 'Já foi Entregue', { estilo: ButtonStyle.Success, emoji: icone('reestoque') })] : []),
-				botao(`${p.fila.equipe.notificar}:${p.id}`, 'Notificar comprador', { estilo: ButtonStyle.Primary }),
-				botao(`${p.fila.equipe.status}:${p.id}`, 'Atualizar status'),
-			),
+			osBotoes(p),
 		],
 		flags: MessageFlags.IsComponentsV2 as const,
 	};
@@ -100,12 +144,12 @@ export const marcaDoCliente = (p: Pedido) => ({ parse: [] as never[], users: p.p
 
 /** Marca os entregadores num pedido novo (null = a equipe não quer). */
 export function avisoAosEntregadores(f: Fila, guild: Guild): MessageCreateOptions | null {
-	const roles = lerConfig(f, guild.id).marcar ? cargosDosEntregadores(f, guild) : [];
+	const roles = lerConfig(f, guild.id).marcar ? todosOsEntregadores(f, guild) : [];
 	return roles.length ? soTexto(`${icone('sino')} ${roles.map((id) => `<@&${id}>`).join(' ')} Pedido novo na fila.`, { parse: [], roles }) : null;
 }
 
 /** O que falta dizer ao cliente: que ele já vê o canal, ou que o pedido foi entregue. */
-export const avisoAoCliente = (p: Pedido): MessageCreateOptions => soTexto(preencher(p.dizer === 'entregue' ? 'fim' : 'topo', p), marcaDoCliente(p));
+export const avisoAoCliente = (p: Pedido): MessageCreateOptions => soTexto(p.dizer === 'entregue' ? preencher('fim', p) : topo(p), marcaDoCliente(p));
 
 /** A mensagem que a equipe escreveu para o cliente. */
 export const notificacao = (p: Pedido, mensagem: string): MessageCreateOptions => ({

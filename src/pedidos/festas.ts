@@ -1,14 +1,13 @@
-import { icone, type NomeIcone } from '../emojis';
+import { icone } from '../emojis';
 import { escrito } from '../logs/registrar';
 import { emRobux } from '../robux/campos';
-import { comMiniatura, separador, texto, type ItemDoContainer } from '../util/ui';
-import { CAMINHO, NOME_DO_STATUS, type Pedido } from './evento';
+import type { Pedido } from './evento';
 
 /**
  * As mensagens festivas dos pedidos: quando a compra é paga, quando sai o resultado da Roleta e da Raspadinha e a cada
- * passo da entrega (cancelamento e reembolso usam o mesmo formato, sem festa). O título e a
- * frase mudam a cada mensagem: `vez` anda de um em um, e as listas têm tamanhos sem divisor em comum, então uma
- * combinação só volta depois de todas as outras. {nome} = quem jogou; {premio} = "400 Robux" ou
+ * passo da entrega (cancelamento e reembolso usam o mesmo formato, sem festa). A compra e a entrega concluída só usam estas
+ * se a equipe ligar as frases variadas; senão, dizem o texto padrão (canal.ts). `vez` anda de um em um, e as listas têm
+ * tamanhos sem divisor em comum, então uma combinação só volta depois de todas as outras. {nome} = quem jogou; {premio} = "400 Robux" ou
  * "R$ 5,00"; {item} = o pacote de Robux, a Gamepass ou, nas entregas, o prêmio; {status} = o status na loja.
  */
 
@@ -173,17 +172,19 @@ const ehPremio = (p: Pedido) => p.categoria === 'roleta' || p.categoria === 'ras
 const temPremio = (p: Pedido) => p.premio?.valor !== 0 && (p.premio?.valor != null || (p.categoria === 'raspadinha' && !!p.premio?.texto));
 
 /** O que a pessoa comprou ou ganhou. */
-const itemDe = (p: Pedido, max: number) => {
+export const itemDe = (p: Pedido, max: number) => {
 	if (ehPremio(p)) return temPremio(p) ? premioDe(p) : 'o prêmio';
 	if (p.robux?.quantidade) return emRobux(p.robux.quantidade);
 	const nome = p.categoria === 'gamepass' ? (p.gamepass?.nome ?? 'uma Gamepass') : (p.produto.nome ?? 'Robux');
 	return `${escrito(nome, max)}${p.produto.quantidade > 1 ? ` (${p.produto.quantidade} unidades)` : ''}`;
 };
 
+export const nomeDoCliente = (p: Pedido): string => (p.cliente.nome ? escrito(p.cliente.nome, 60) : p.roblox.usuario ? escrito(p.roblox.usuario, 40) : 'Alguém');
+
 /** O título e a frase desta vez, com o nome, o prêmio e o item. */
 export function falaDaFesta(p: Pedido, festa: Festa, vez: number): { titulo: string; frase: string } {
 	const { titulos, frases } = FESTAS[festa];
-	const nome = p.cliente.nome ? escrito(p.cliente.nome, 60) : p.roblox.usuario ? escrito(p.roblox.usuario, 40) : 'Alguém';
+	const nome = nomeDoCliente(p);
 	// Função no replace: um "$" no nome do cliente não pode virar comando
 	const preencher = (t: string) => t.replace(/\{nome\}/g, () => nome).replace(/\{premio\}/g, () => premioDe(p)).replace(/\{item\}/g, () => itemDe(p, 80)).replace(/\{status\}/g, () => escrito(p.statusTexto, 120));
 	return { titulo: preencher(titulos[vez % titulos.length]), frase: preencher(frases[vez % frases.length]) };
@@ -198,70 +199,17 @@ export function festaDo(p: Pedido, resultado: boolean): Festa | null {
 }
 
 /** A mensagem de cada passo da entrega. */
-const FESTA_DO_STATUS: Record<string, [Festa, NomeIcone]> = {
-	entregue: ['entregue', 'sucesso'],
-	premio_entregue: ['premioEntregue', 'sucesso'],
-	em_entrega: ['emEntrega', 'entrega'],
-	em_atendimento: ['emAtendimento', 'suporte'],
-	aguardando_entrega: ['aguardandoEntrega', 'ampulheta'],
-	ticket_aberto: ['ticketAberto', 'ticket'],
-	cancelado: ['cancelado', 'proibido'],
-	reembolsado: ['reembolsado', 'proibido'],
+const FESTA_DO_STATUS: Record<string, Festa> = {
+	entregue: 'entregue',
+	premio_entregue: 'premioEntregue',
+	em_entrega: 'emEntrega',
+	em_atendimento: 'emAtendimento',
+	aguardando_entrega: 'aguardandoEntrega',
+	ticket_aberto: 'ticketAberto',
+	cancelado: 'cancelado',
+	reembolsado: 'reembolsado',
 };
-export const festaDaEntrega = (p: Pedido): Festa => FESTA_DO_STATUS[p.status]?.[0] ?? 'andamento';
+export const festaDaEntrega = (p: Pedido): Festa => FESTA_DO_STATUS[p.status] ?? 'andamento';
 
-/** Os passos do pedido: os feitos, o de agora e os que faltam. null = o status não é um dos passos. */
-function passosDaEntrega(p: Pedido): string | null {
-	const caminho = CAMINHO[p.categoria];
-	const agora = caminho.indexOf(p.status);
-	if (agora < 0) return null;
-	const fim = agora === caminho.length - 1;
-	return caminho.map((s, k) => (k < agora || fim ? `${icone('sucesso')} ${NOME_DO_STATUS[s]}` : k === agora ? `${icone(FESTA_DO_STATUS[s]?.[1] ?? 'ampulheta')} **${NOME_DO_STATUS[s]}**` : NOME_DO_STATUS[s])).join(' → ');
-}
-
-const DAS_ENTREGAS: ReadonlySet<Festa> = new Set<Festa>([...Object.values(FESTA_DO_STATUS).map(([f]) => f), 'andamento', 'atualizado']);
-
-/** O destaque da mensagem: o prêmio ou o que foi comprado. */
-function destaqueDe(p: Pedido, festa: Festa): string | null {
-	if (festa === 'resultado') return `${icone('moedas')} Prêmio: ${premioDe(p)}`;
-	if (festa === 'raspadinhaPremiada') return `${icone('moedas')} Prêmio: ${premioDe(p)} no Pix`;
-	if (festa === 'robux' || festa === 'gamepass') return `${icone(festa === 'robux' ? 'moedas' : 'jogo')} ${itemDe(p, 200)}`;
-	if (!DAS_ENTREGAS.has(festa)) return null;
-	if (ehPremio(p)) return temPremio(p) ? `${icone('trofeu')} Prêmio: ${premioDe(p)}${p.categoria === 'raspadinha' ? ' no Pix' : ''}` : null;
-	return `${icone(p.categoria === 'robux' ? 'moedas' : 'jogo')} ${itemDe(p, 200)}`;
-}
-
-/** O começo da mensagem: o título, a frase e o destaque. `rotulo` é o nome do aviso, para a equipe achar na busca; `foto`, a imagem ao lado. */
-export function aberturaDaFesta(p: Pedido, festa: Festa, vez: number, rotulo: string, foto: Parameters<typeof comMiniatura>[1]): ItemDoContainer[] {
-	const { titulo, frase } = falaDaFesta(p, festa, vez);
-	const destaque = destaqueDe(p, festa);
-	const passos = DAS_ENTREGAS.has(festa) ? passosDaEntrega(p) : null;
-	const meio = [destaque && `### ${destaque}`, passos].filter(Boolean).join('\n');
-	return [comMiniatura(`-# ${rotulo}\n## ${titulo}\n${frase}`, foto), ...(meio ? [separador(), texto(meio)] : []), separador()];
-}
-
-/** Os dados que aparecem, cada um numa linha (o prêmio, o produto e a Gamepass já estão no destaque). */
-const LINHAS: Record<string, [NomeIcone, string]> = {
-	CLIENTE: ['usuario', 'Cliente'],
-	'USUÁRIO ROBLOX': ['jogo', 'Usuário do Roblox'],
-	CONTA: ['usuarios', 'Conta'],
-	JOGO: ['jogo', 'Jogo'],
-	LINK: ['link', 'Link'],
-	OBSERVAÇÕES: ['chat', 'Observações'],
-	'CHAVE PIX': ['chave', 'Chave Pix'],
-	PARTICIPAÇÃO: ['ticket', 'Participação'],
-	CÓDIGO: ['ticket', 'Código'],
-	'VALOR PAGO': ['dinheiro', 'Valor pago'],
-	PEDIDO: ['pedido', 'Pedido'],
-	DATA: ['calendario', 'Data'],
-	ATENDENTE: ['suporte', 'Atendente'],
-	COMPROVANTE: ['arquivo', 'Comprovante'],
-	STATUS: ['ampulheta', 'Status'],
-};
-export const dadosDaFesta = (p: Pedido, dados: [string, string][]) =>
-	dados
-		.flatMap(([rotulo, valor]) => {
-			const l = LINHAS[rotulo];
-			return l ? [`${icone((rotulo === 'STATUS' && FESTA_DO_STATUS[p.status]?.[1]) || l[0])} **${l[1]}:** ${valor}`] : [];
-		})
-		.join('\n');
+/** O prêmio que saiu. null = nenhum, ou a loja não disse. */
+export const destaqueDe = (p: Pedido): string | null => (ehPremio(p) && temPremio(p) ? `${icone('moedas')} Prêmio: ${premioDe(p)}${p.categoria === 'raspadinha' ? ' no Pix' : ''}` : null);

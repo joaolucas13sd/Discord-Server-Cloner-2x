@@ -9,7 +9,7 @@ import { plural, bom, ruim, voltarPara, segundos } from '../util/texto';
 import { COR_ATENCAO, botao, campo, canalDeTexto, container, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type Painel } from '../util/ui';
 import { api } from './api';
 import { ICONE_DO_CANAL, NOME_DO_CANAL, avisarJa, porAvisar, problemaDoCanalDePedido, testesPostados, ultimoErroDosAvisos } from './canal';
-import { ENDERECO_DA_LOJA, canalDe, conexaoDosPedidos, emAberto, estaLigado, ligarCanal, premiosCuidam, recebeAqui, receberNesteServidor, salvarCanal, salvarConexao, servidorDosPedidos, verPedidos } from './dados';
+import { ENDERECO_DA_LOJA, canalDe, conexaoDosPedidos, emAberto, estaLigado, ligarCanal, mudarFrasesVariadas, premiosCuidam, recebeAqui, receberNesteServidor, salvarCanal, salvarConexao, servidorDosPedidos, usaFrasesVariadas, verPedidos } from './dados';
 import { CANAIS, type CanalDePedido, type Categoria } from './evento';
 import { ID_PLJ, ID_PLP } from './ids';
 import { esquecerLeitura, leituraDosPedidos, lerPedidosDaLoja } from './leitura';
@@ -59,13 +59,14 @@ export function painelPedidos(member: GuildMember, aviso?: string): Painel {
 			separador(),
 			texto([`${icone(cor)} **Loja** · ${loja}`, ...(esperando ? [`-# ${icone('info')} ${plural(esperando, 'aviso ainda não saiu', 'avisos ainda não saíram')}${erro ? `: ${trecho(erro.motivo, 250)}` : '; tento sozinho em instantes'}.`] : [])].join('\n')),
 			separador(),
-			texto(CANAIS.map((q) => linhaDoCanal(guild, q)).join('\n')),
+			texto([...CANAIS.map((q) => linhaDoCanal(guild, q)), `${icone('chat')} **Frases** · ${usaFrasesVariadas(guild.id) ? 'variadas: cada compra e cada entrega tem um título e uma frase diferentes' : 'fixas: o texto padrão da Rei dos Nitros'}`].join('\n')),
 			...(recebeAqui(guild.id) && saude ? [separador(), texto(`${icone('reestoque')} **Avisos de restock** · ${saudeEmTexto(saude)}\n-# Contado pelo site <t:${segundos(saude.em)}:R>`)] : []),
 		]),
 		linha(lista(ID_PLJ.canais, ...CANAIS.map((q) => opcao(q, NOME_DO_CANAL[q], { emoji: icone(ICONE_DO_CANAL[q]), descricao: dosPremios(q) ? 'Com o módulo Prêmios' : estaLigado(guild.id, q) ? 'Ligado' : 'Desligado' }))).setPlaceholder('Escolher, desligar ou testar um canal')),
 		linha(
 			botao(`${ID_PLP.lista}:todas`, 'Pedidos', { estilo: ButtonStyle.Primary, emoji: icone('pedido'), desativado: !recebeAqui(guild.id) }),
 			botao(ID_PLJ.conexao, 'Conexão com a loja', { emoji: icone('link') }),
+			botao(ID_PLJ.frases, usaFrasesVariadas(guild.id) ? 'Usar frases fixas' : 'Usar frases variadas', { emoji: icone('chat') }),
 			voltarPara(podeUsar(member, 'configuracoes') ? ID_CFG.inicio : ID_PAINEL.inicio),
 		),
 	);
@@ -208,6 +209,11 @@ async function tratarBotao(i: Componente) {
 			ligarCanal(guild.id, qual, ligar);
 			if (ligar && recebeAqui(guild.id)) void avisarJa(guild);
 			return mostrar(i, painelCanal(guild, qual, bom(ligar ? 'Avisos ligados: valem para o que chegar a partir de agora.' : 'Avisos desligados. Os pedidos continuam sendo registrados.')));
+		}
+		case 'frases': {
+			const variar = !usaFrasesVariadas(guild.id);
+			mudarFrasesVariadas(guild.id, variar);
+			return mostrar(i, painelPedidos(i.member, bom(variar ? 'As próximas mensagens têm frases variadas.' : 'As próximas mensagens usam o texto padrão.')));
 		}
 		case 'testar':
 			if (!ehCanal(qual)) return;

@@ -1,9 +1,11 @@
-import { MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder, type MessageCreateOptions } from 'discord.js';
+import { ButtonStyle, MessageFlags, type MessageCreateOptions } from 'discord.js';
 import { icone, type NomeIcone } from '../emojis';
 import { COR_DO_LOG } from '../logs/registrar';
 import { formatarPreco, nomeDoMetodo } from '../loja/ereemby';
+import { ID_PLP } from '../pedidos/ids';
+import { montarCartao } from '../util/cartao';
 import { segundos } from '../util/texto';
-import { botaoLink, container, emCodigo, linha, maiuscula, painel, separador, texto } from '../util/ui';
+import { botao, botaoLink, emCodigo, maiuscula, painel } from '../util/ui';
 import { emRobux, linkDoPerfil } from './campos';
 import type { Compra, Conta } from './compras';
 import type { ConfigRobux } from './dados';
@@ -24,6 +26,10 @@ export interface DadosDaMensagem {
 	formato: ConfigRobux['skin'];
 	/** O exemplo do painel: diz que não é uma compra de verdade. */
 	teste?: boolean;
+	/** Para onde vai o "Adquirir também". */
+	link?: string | null;
+	/** O pedido chega pelos Pedidos do site deste servidor: dá para confirmar a entrega daqui. */
+	entregar?: boolean;
 }
 
 /** O que não veio aparece como não informado: nada é inventado. */
@@ -45,15 +51,9 @@ export function avisoDaConta(c: Pick<Conta, 'usuario' | 'oficial' | 'userId' | '
 	return c.userId ? 'este User ID não existe no Roblox' : 'não achei este usuário no Roblox';
 }
 
-function montar({ compra, conta, total, noServidor, publico, imagem, formato, teste }: DadosDaMensagem, simples: boolean): MessageCreateOptions {
+function montar({ compra, conta, total, noServidor, publico, imagem, formato, teste, link, entregar }: DadosDaMensagem, simples: boolean): MessageCreateOptions {
 	const i = (nome: NomeIcone) => (simples ? '' : `${icone(nome)} `);
 	const varias = compra.quantas > 1;
-	const topo = [
-		texto(`## Compra realizada — ${emCodigo(nomeDoRoblox(conta), 45)}`),
-		texto(`${i('cor_verde')}**Compra aprovada**${varias ? `\n${i('usuarios')}Conta ${conta.n}/${compra.quantas}` : ''}`),
-	];
-	const skin = simples ? null : imagem;
-	const legenda = `Skin de ${nomeDoRoblox(conta)} no Roblox`;
 	const cliente = publico ? null : noServidor && compra.pessoa ? `<@${compra.pessoa}>` : compra.cliente && emCodigo(compra.cliente, 60);
 	const em = segundos(compra.aprovado);
 	const avisos = [
@@ -61,30 +61,39 @@ function montar({ compra, conta, total, noServidor, publico, imagem, formato, te
 		// Quem entrega precisa saber. Num canal que todos veem, isso é assunto do cliente
 		!publico && conta.pagamento !== 'aprovado' && `${varias ? 'o pedido desta conta' : 'este pedido'} foi ${conta.pagamento} depois`,
 	].filter((x) => typeof x === 'string');
-	const itens: [string, string][] = [
-		['Usuário Roblox', `${valor(usuarioDa(conta), 40)}${conta.exibicao && conta.exibicao !== usuarioDa(conta) ? ` · ${emCodigo(conta.exibicao, 40)}` : ''}`],
-		['User ID', valor(conta.userId)],
-		['Robux comprados', valor(robuxDa(conta))],
-		['Entrega', valor(compra.via)],
-		...(varias && conta.valor === null ? [] : [['Valor à vista', valor(dinheiro(conta.valor ?? total, compra.moeda))] as [string, string]]),
-		...(varias ? [['Total do pedido', valor(dinheiro(total, compra.moeda))] as [string, string]] : []),
-		['Método de pagamento', valor(metodoDa(compra))],
-		...(publico ? [] : [['Pedido', `${valor(pedidoDa(compra))}${conta.numero !== compra.numero ? ` · ${emCodigo(conta.numero, 45)}` : ''}`] as [string, string]]),
-	];
-	const cartao = container(
-		[
-			...(skin && formato === 'lado' ? [new SectionBuilder().addTextDisplayComponents(topo).setThumbnailAccessory(new ThumbnailBuilder().setURL(skin).setDescription(legenda))] : topo),
-			...(skin && formato === 'grande' ? [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(skin).setDescription(legenda))] : []),
-			texto([`> ${i('check')}Compra de Robux realizada com êxito${cliente ? ` pelo cliente ${cliente}` : ''}!`, `> ${i('calendario')}Compra realizada em <t:${em}:d> às <t:${em}:t>.`].join('\n')),
-			separador(),
-			texto(['- **Informações da compra:**', ...itens.map(([nome, v]) => `  - **${nome}:** ${v}`), ...avisos.map((x) => `  - ${i('aviso')}**Atenção:** ${x}`)].join('\n')),
-			// O endereço sai do User ID conferido. Sem ele, não há perfil para abrir
-			...(conta.userId && conta.conferida !== 'nao_existe' ? [separador(), linha(botaoLink('Ver Perfil', linkDoPerfil(conta.userId), simples ? undefined : icone('usuario')))] : []),
-			...(teste ? [texto('-# Isto é só um teste: não é uma compra de verdade.')] : []),
+	const skin = !simples && imagem ? { url: imagem, legenda: `Skin de ${nomeDoRoblox(conta)} no Roblox` } : null;
+	const cartao = montarCartao({
+		titulo: `Compra realizada — ${emCodigo(nomeDoRoblox(conta), 45)}`,
+		destaque: `${i('cor_verde')}**Compra aprovada**${varias ? `\n${i('usuarios')}Conta ${conta.n}/${compra.quantas}` : ''}`,
+		...(formato === 'grande' ? { grande: skin, grandeNoTopo: true } : { imagem: skin }),
+		citacao: [`${i('check')}Compra de Robux realizada com êxito${cliente ? ` pelo cliente ${cliente}` : ''}!`, `${i('calendario')}Compra realizada em <t:${em}:d> às <t:${em}:t>.`],
+		blocos: [
+			{
+				titulo: 'Informações da compra',
+				linhas: [
+					['Usuário Roblox', `${valor(usuarioDa(conta), 40)}${conta.exibicao && conta.exibicao !== usuarioDa(conta) ? ` · ${emCodigo(conta.exibicao, 40)}` : ''}`],
+					['User ID', valor(conta.userId)],
+					['Robux comprados', valor(robuxDa(conta))],
+					['Entrega', valor(compra.via)],
+					...(varias && conta.valor === null ? [] : [['Valor à vista', valor(dinheiro(conta.valor ?? total, compra.moeda))] as const]),
+					...(varias ? [['Total do pedido', valor(dinheiro(total, compra.moeda))] as const] : []),
+					['Método de pagamento', valor(metodoDa(compra))],
+					...(publico ? [] : [['Pedido', `${valor(pedidoDa(compra))}${conta.numero !== compra.numero ? ` · ${emCodigo(conta.numero, 45)}` : ''}`] as const]),
+				],
+				extras: avisos.map((x) => `${i('aviso')}**Atenção:** ${x}`),
+			},
 		],
-		COR_DO_LOG.bom,
-	);
-	return { ...painel(cartao.setId(conta.marca)), flags: MessageFlags.IsComponentsV2 };
+		botoes: [
+			// Só onde a equipe atende. O clique confere o cargo e o pedido no site
+			entregar && !publico && !teste ? [botao(`${ID_PLP.entregar}:${conta.numero}`, 'Produto Entregue', { estilo: ButtonStyle.Success, emoji: simples ? undefined : icone('pacote') })] : [],
+			// O endereço sai do User ID conferido. Sem ele, não há perfil para abrir
+			[...(conta.userId && conta.conferida !== 'nao_existe' ? [botaoLink('Ver Perfil', linkDoPerfil(conta.userId), simples ? undefined : icone('usuario'))] : []), ...(link ? [botaoLink('Adquirir também', link, simples ? undefined : icone('carrinho'))] : [])],
+		],
+		rodape: teste ? ['Isto é só um teste: não é uma compra de verdade.'] : [],
+		cor: COR_DO_LOG.bom,
+		marca: conta.marca,
+	});
+	return { ...painel(cartao), flags: MessageFlags.IsComponentsV2 };
 }
 
 /** `simples` é a que vai se o Discord recusar a completa: sem ícones nem imagem. */

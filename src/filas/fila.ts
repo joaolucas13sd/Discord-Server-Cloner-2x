@@ -94,6 +94,10 @@ export interface Fila {
 		/** A `escolha` de fábrica, que acompanha quantas ele comprou e de quantas faixas. */
 		escolha: (quantas: number, faixas: number) => string;
 	} | null;
+	/** Só vira "Entregue" com a captura de tela que comprova. */
+	exigeProva: boolean;
+	/** O presente de terceiros: o emoji e o começo do nome do canal, e as palavras que dizem que o produto é desta fila. */
+	presente: { emoji: string; canal: string; palavras: string };
 	/** Dias de garantia, contados da entrega (null = a mensagem não fala disso). */
 	garantia: number | null;
 	/** O pedido de teste. */

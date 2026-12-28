@@ -31,6 +31,7 @@ import { declararInventario } from './olho/inventario';
 import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
 import { iniciarPontos, pararPontos } from './pontos/iniciar';
 import { iniciarPresentes, pararPresentes } from './presentes/canal';
+import { iniciarEntregues, pararEntregues } from './entregues/motor';
 import { iniciarRobux, pararRobux } from './robux/canal';
 import { iniciarPremios, pararPremios } from './premios/loja';
 import { iniciarPosVenda, pararPosVenda } from './posvenda/rodada';
@@ -93,6 +94,8 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'E-mails e códigos', modulo: 'emails', iniciar: (c) => (iniciarEmails(c), retomarCodigosNaTela(c)), parar: () => (pararEmails(), pararCodigosNaTela()) },
 	{ nome: 'Encomendas do site', modulo: 'encomendas', iniciar: iniciarEncomendas, parar: pararEncomendas },
 	{ nome: 'Prêmios', modulo: 'premios', iniciar: iniciarPremios, parar: pararPremios },
+	// Antes de quem entrega: abre o registro das entregas
+	{ nome: 'Central de entregas', modulo: 'entregues', iniciar: iniciarEntregues, parar: pararEntregues },
 	{ nome: 'Pedidos do site', modulo: 'pedidos', iniciar: iniciarPedidos, parar: pararPedidos },
 	{ nome: 'Reembolsos e garantias', modulo: 'solicitacoes', iniciar: iniciarSolicitacoes, parar: pararSolicitacoes },
 	{ nome: 'Notificações de restock', modulo: 'restock', iniciar: iniciarRestock, parar: pararRestock },

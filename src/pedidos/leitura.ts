@@ -4,11 +4,15 @@ import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { servidorPronto } from '../util/discord';
 import { ErroDosPedidos, api } from './api';
 import { _zerarAvisos, postarAvisos } from './canal';
+import { refazerCartoes } from './cartoes';
+import { anotarEventos } from './central';
+import { cuidarDasEntregas } from './entregue';
 import { conexaoDosPedidos, estaLigado, guardarEventos, premiosCuidam, receberNesteServidor, servidorDosPedidos } from './dados';
 import { canalDo, lerEvento, type Evento } from './evento';
 import { cuidarDosTickets } from './ticket';
 import { receberDaLoja } from '../robux/loja';
 import { repetir } from '../util/acompanhar';
+import { explicarErro } from '../util/validacao';
 
 /**
  * A leitura dos eventos. A hospedagem do bot não recebe requisições de fora, então ele busca na loja a
@@ -56,11 +60,13 @@ async function lerPaginas(guild: Guild) {
 			console.warn(`Pedidos da loja: ${estranhos} evento(s) que não conheço; deixei de lado.`);
 			void registrarEvento(guild, 'pedidos.falha', { cor: COR_DO_LOG.ruim, linhas: [['O que falhou', 'a loja mandou eventos que não conheço'], ['Quantos', String(estranhos)]] });
 		}
-		guardarEventos(eventos, (e) => {
+		const novos = guardarEventos(eventos, (e) => {
 			const canal = canalDo(e);
 			return canal && estaLigado(guild.id, canal) && !premiosCuidam(e.pedido.categoria) ? canal : null;
 		});
 		receberDaLoja(guild.id, eventos);
+		// O aviso já está guardado: um problema aqui não faz a loja mandar tudo de novo
+		await anotarEventos(guild, novos).catch((e) => console.error(`📦 Central de entregas: não anotei os avisos do site: ${explicarErro(e)}`));
 		const ids = brutos.flatMap((b) => idDe(b) ?? []);
 		if (ids.length) {
 			salvarPendencias();
@@ -104,7 +110,10 @@ export async function rodadaDosPedidos(client: Client<true>) {
 	if (!guild || !conexaoDosPedidos()) return;
 	if (Date.now() >= proxima) await lerPedidosDaLoja(client);
 	await postarAvisos(guild);
-	if (!falhas) await cuidarDosTickets(guild);
+	if (falhas) return;
+	await cuidarDosTickets(guild);
+	await cuidarDasEntregas(guild);
+	await refazerCartoes(guild);
 }
 
 let relogio: NodeJS.Timeout | null = null;

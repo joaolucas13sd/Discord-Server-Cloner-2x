@@ -1,43 +1,36 @@
 import { MessageFlags, ModalBuilder, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
 import { icone } from '../emojis';
+import { lerConfig } from '../entregues/dados';
+import { ehEntregador } from '../entregues/equipe';
+import { linkDaMensagem } from '../entregues/motor';
+import { entregaSalva, passosDo } from '../entregues/registro';
 import { escrito, registrarEvento } from '../logs/registrar';
-import { ehSuporte, podeUsar } from '../permissoes';
+import { podeUsar } from '../permissoes';
 import { podePagar } from '../premios/pagamentos';
 import { emRobux } from '../robux/campos';
-import { assumirTicket, ehDaEquipe } from '../tickets/atendimento';
-import { acharOpcao, acharPainel, verTickets, type DadosTickets } from '../tickets/dados';
 import { bom, plural, ruim, segundos } from '../util/texto';
 import { botao, campo, container, emCodigo, encurtar, linha, lista, maiuscula, mostrar, opcao, painel, rotulo, separador, texto, type Componente, type Interacao, type Painel } from '../util/ui';
-import { explicarErro } from '../util/validacao';
 import { ErroDosPedidos, api, type ConexaoDaLoja } from './api';
-import { ICONE_DO_CANAL, NOME_DO_CANAL, botoesDeStatus, camposDoPedido, corDoPedido } from './canal';
-import { conexaoDosPedidos, guardarPedido, lerGuardado, pedidoDoTicket, premiosCuidam, recebeAqui } from './dados';
-import { CATEGORIAS, NOME_DO_STATUS, categoriaDoNumero, ehCategoria, ehConclusao, ehPremio, numeroDaCompra, numeroValido, proximosStatus, type Categoria, type Pedido } from './evento';
+import { ICONE_DO_CANAL, NOME_DO_CANAL, botaoEntregue, botoesDeStatus, camposDoPedido, corDoPedido } from './canal';
+import { faltaNoPedido } from './central';
+import { conexaoDosPedidos, lerGuardado, premiosCuidam, recebeAqui } from './dados';
+import { confirmarEntrega, modalDaEntrega, pedirEntrega } from './entregue';
+import { CATEGORIAS, NOME_DO_STATUS, categoriaDoNumero, ehCategoria, ehConclusao, numeroDaCompra, numeroValido, type Categoria, type Pedido } from './evento';
 import { ID_PLJ, ID_PLP } from './ids';
-import { atualizarCartao, textoDoErro } from './ticket';
+import { SEM_O_CARGO, aplicarStatus, daLoja, podeMexer } from './status';
+import { textoDoErro } from './ticket';
 
 /**
  * Um pedido nas mãos da equipe: ver, mudar o status e consultar a chave Pix. A loja confia em quem o bot
  * diz que é o atendente, então o cargo é conferido aqui antes de cada chamada. Nada se conclui sozinho.
  */
 
-export const SEM_O_CARGO = 'você não tem o cargo para mexer nesse pedido';
 const SEM_CARGO = () => `${icone('cadeado')} ${maiuscula(SEM_O_CARGO)}.`;
 
-/** Robux e Gamepass são da equipe; prêmio em dinheiro ou Robux, só de quem cuida dos pagamentos. */
-export function podeMexer(member: GuildMember, categoria: Categoria, canalId: string | null): boolean {
-	if (ehPremio(categoria)) return podePagar(member);
-	if (podeUsar(member, 'pedidos') || ehSuporte(member)) return true;
-	if (categoria !== 'gamepass' || !canalId || !pedidoDoTicket(canalId)) return false;
-	const d = verTickets(member.guild.id) as DadosTickets | undefined;
-	const t = d?.abertos[canalId];
-	return !!t && ehDaEquipe(member, acharOpcao(acharPainel(d!, t.painelId), t.opcaoId));
-}
+/** Quem paga vê a chave. Os entregadores, só se a Central de entregas deixar; corrigir, nunca. */
+const podeVerPix = (member: GuildMember) => podePagar(member) || (lerConfig(member.guild.id).verPix && ehEntregador(member));
 export const podeVer = (member: GuildMember, categoria: Categoria) => podeUsar(member, 'pedidos') || podeMexer(member, categoria, null);
 export const podeVerAlgum = (member: GuildMember) => CATEGORIAS.some((c) => podeVer(member, c));
-
-/** O pedido como está agora na loja, pelo número ou pelo ID dela. */
-const daLoja = async (c: ConexaoDaLoja, numero: string): Promise<Pedido | null> => (await api.pedido(c, numero)).find((p) => p.numero === numero || p.idLoja === numero) ?? null;
 
 /** A resposta da loja, vazia quando ela diz que não achou. */
 async function seAchar(c: ConexaoDaLoja, numero: string): Promise<Pedido[]> {
@@ -115,6 +108,8 @@ function painelDoPedido(member: GuildMember, p: Pedido, aviso?: string): Painel 
 	const outro = premiosCuidam(p.categoria);
 	const botoes = mexe && !outro ? botoesDeStatus(p, 'p') : [];
 	const ticket = lerGuardado(p.numero)?.ticket;
+	const historia = passosDo(member.guild.id, p.numero, 8).map((x) => `-# <t:${segundos(x.em)}:f> · ${escrito(x.texto, 160)}${x.por ? ` · <@${x.por}>` : ''}`);
+	const entrega = entregaSalva(member.guild.id, p.categoria, p.numero);
 	/** Por onde achar as outras contas da mesma compra. */
 	const compra = p.robux && p.robux.contas > 1 ? [numeroDaCompra(p.numero), p.idLoja].find((x) => x && x !== p.numero && ALVO.test(x)) : null;
 	return painel(
@@ -124,14 +119,17 @@ function painelDoPedido(member: GuildMember, p: Pedido, aviso?: string): Painel 
 				separador(),
 				texto(camposDoPedido(p, p.pagoEm ?? p.criadoEm ?? undefined)),
 				...(ticket ? [texto(`${icone('ticket')} **Ticket:** <#${ticket.canalId}>`)] : []),
+				...(entrega?.situacao === 'entregue' ? [texto(`${icone('sucesso')} **Entrega:** ${entrega.quem ? `por <@${entrega.quem}>, ` : ''}<t:${segundos(entrega.em)}:f>${linkDaMensagem(entrega) ? ` · ${linkDaMensagem(entrega)}` : ''}`)] : []),
 				...(outro ? [texto(`-# ${icone('info')} O módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá, para ninguém pagar duas vezes.`)] : []),
+				...(mexe && !outro && botaoEntregue(p)?.data.disabled ? [texto(`-# ${icone('info')} **Produto Entregue** ainda não dá: ${faltaNoPedido(p) ?? 'o pedido não chegou nessa etapa'}.`)] : []),
+				...(historia.length ? [separador(), texto(['**Histórico**', ...historia].join('\n'))] : []),
 				...(p.categoria === 'gamepass' && p.status === 'aguardando_ticket' ? [texto(`-# ${icone('info')} Esperando o cliente abrir o ticket de Gamepass.`)] : []),
 			],
 			corDoPedido(p),
 		),
 		...(botoes.length ? [linha(...botoes)] : []),
 		linha(
-			...(p.categoria === 'raspadinha' && mexe ? [botao(`${ID_PLP.pix}:${p.numero}`, 'Ver chave Pix', { emoji: icone('chave') }), botao(`${ID_PLP.corrigir}:${p.numero}`, 'Corrigir chave', { emoji: icone('editar') })] : []),
+			...(p.categoria === 'raspadinha' && mexe ? [...(podeVerPix(member) ? [botao(`${ID_PLP.pix}:${p.numero}`, 'Ver chave Pix', { emoji: icone('chave') })] : []), ...(podePagar(member) ? [botao(`${ID_PLP.corrigir}:${p.numero}`, 'Corrigir chave', { emoji: icone('editar') })] : [])] : []),
 			...(compra ? [botao(`${ID_PLP.ver}:${compra}`, `Ver as ${p.robux!.contas} contas`, { emoji: icone('usuarios') })] : []),
 			botao(`${ID_PLP.ver}:${p.numero}`, 'Atualizar', { emoji: icone('repetir') }),
 			botao(`${ID_PLP.lista}:todas`, 'Todos os pedidos', { emoji: icone('pedido') }),
@@ -171,14 +169,6 @@ async function painelLista(member: GuildMember, filtro: Categoria | 'todas', avi
 }
 
 const modalBuscar = () => new ModalBuilder().setCustomId(`${ID_PLP.modal}:buscar`).setTitle('Buscar pedido').addLabelComponents(rotulo('Número do pedido', 'O número do pedido ou da compra (ROBLOX-0001), ou o ID da loja (ord_...).').setTextInputComponent(campo('numero', { obrigatorio: true, max: 80 })));
-const modalConcluir = (numero: string, status: string, onde: string) =>
-	new ModalBuilder()
-		.setCustomId(`${ID_PLP.modal}:concluir:${numero}:${status}:${onde}`)
-		.setTitle(status === 'entregue' ? 'Confirmar a entrega' : 'Confirmar o prêmio')
-		.addLabelComponents(
-			rotulo('Comprovante', 'Link ou número. Eu não entrego nem pago: só confirme depois de fazer.').setTextInputComponent(campo('comprovante', { obrigatorio: true, max: 300, dica: 'Ex: link do print, ID da transação' })),
-			rotulo('Observação', 'Opcional. Fica no histórico do pedido.').setTextInputComponent(campo('nota', { max: 200 })),
-		);
 const modalCorrigir = (numero: string) =>
 	new ModalBuilder()
 		.setCustomId(`${ID_PLP.modal}:corrigir:${numero}`)
@@ -190,46 +180,10 @@ const sussurro = (i: Interacao, t: string) => {
 	return i.deferred || i.replied ? i.followUp(m) : i.reply(m);
 };
 
-/** Dois cliques juntos no mesmo pedido: só o primeiro vale. */
-const mudando = new Set<string>();
-
-/**
- * Muda o status na loja, com o cargo conferido aqui (o Kiro também usa). Devolve o pedido como ficou, com `mudou` falso se
- * ele já tinha saído desse passo; ou o motivo de não mudar. Lança se a loja não respondeu.
- */
-export async function aplicarStatus(member: GuildMember, c: ConexaoDaLoja, numero: string, para: string, canalId: string | null, o: { comprovante?: string; nota?: string } = {}): Promise<{ pedido: Pedido; mudou: boolean } | { motivo: string }> {
-	if (mudando.has(numero)) return { motivo: 'alguém está mudando esse pedido agora mesmo' };
-	mudando.add(numero);
-	const { guild } = member;
-	try {
-		// A categoria e o status vêm da loja, na hora: o botão pode ser velho
-		const antes = await daLoja(c, numero);
-		if (!antes) return { motivo: 'a loja não encontrou esse pedido' };
-		if (!podeMexer(member, antes.categoria, canalId)) return { motivo: SEM_O_CARGO };
-		if (premiosCuidam(antes.categoria)) return { motivo: 'o módulo Prêmios está ligado e cuida deste prêmio: mude o status por lá' };
-		const guardar = async (p: Pedido) => {
-			guardarPedido(p);
-			// O pedido já mudou na loja: se só o cartão ficou para trás, ele continua marcado como velho e o relógio tenta de novo
-			await atualizarCartao(guild, p).catch((e) => console.warn(`Pedidos da loja: o cartão do pedido ${numero} fica para a próxima volta: ${explicarErro(e)}`));
-			return p;
-		};
-		if (!proximosStatus(antes).includes(para)) return { pedido: await guardar(antes), mudou: false };
-		const depois = (await api.status(c, numero, para, { id: member.id, nome: member.displayName.slice(0, 80) }, o)) ?? (await daLoja(c, numero)) ?? antes;
-		void registrarEvento(guild, 'pedidos.status', { por: member.id, linhas: [['Pedido', `#${numero}`], ['Antes', escrito(antes.statusTexto, 100)], ['Agora', escrito(depois.statusTexto, 100)], ['Comprovante', o.comprovante ? escrito(o.comprovante, 300) : null]] });
-		if (para === 'em_atendimento') {
-			const ticket = lerGuardado(numero)?.ticket?.canalId;
-			if (ticket) await assumirTicket(guild, ticket, member.id).catch((e) => console.warn(`Pedidos da loja: não assumi o ticket do pedido ${numero}: ${explicarErro(e)}`));
-		}
-		return { pedido: await guardar(depois), mudou: true };
-	} finally {
-		mudando.delete(numero);
-	}
-}
-
 /** O clique num status. A interação já foi adiada. `noTicket`: ele veio do cartão do ticket. */
-async function mudarStatus(i: Interacao, c: ConexaoDaLoja, numero: string, para: string, noTicket: boolean, o: { comprovante?: string; nota?: string } = {}) {
+async function mudarStatus(i: Interacao, c: ConexaoDaLoja, numero: string, para: string, noTicket: boolean) {
 	try {
-		const r = await aplicarStatus(i.member, c, numero, para, i.channelId, o);
+		const r = await aplicarStatus(i.member, c, numero, para, i.channelId);
 		if ('motivo' in r) return await sussurro(i, r.motivo === SEM_O_CARGO ? SEM_CARGO() : ruim(r.motivo));
 		const aviso = r.mudou ? bom(`${NOME_DO_STATUS[para]}.`) : `${icone('info')} O pedido já mudou: agora está em “${escrito(r.pedido.statusTexto, 80)}”.`;
 		return await (noTicket ? sussurro(i, aviso) : mostrar(i, painelDoPedido(i.member, r.pedido, aviso)));
@@ -293,12 +247,17 @@ async function tratarBotao(i: Componente) {
 			return abrir(i.isStringSelectMenu() ? i.values[0] : a);
 		case 'mudar':
 			if (!categoria || !podeMexer(member, categoria, i.channelId)) return sussurro(i, SEM_CARGO());
-			if (ehConclusao(para)) return i.showModal(modalConcluir(a, para, onde));
+			// Um cartão antigo: concluir agora passa pela prévia e pela confirmação
+			if (ehConclusao(para)) return pedirEntrega(i, c, a);
 			await i.deferUpdate();
 			return mudarStatus(i, c, a, para, onde === 't');
+		case 'entregar':
+		case 'confirmar':
+			if (!categoria || !podeMexer(member, categoria, i.channelId)) return sussurro(i, SEM_CARGO());
+			return acao === 'entregar' ? pedirEntrega(i, c, a) : i.showModal(modalDaEntrega(a, para, categoria === 'raspadinha'));
 		case 'pix':
 		case 'corrigir':
-			if (!categoria || !podePagar(member)) return sussurro(i, SEM_CARGO());
+			if (!categoria || !(acao === 'pix' ? podeVerPix(member) : podePagar(member))) return sussurro(i, SEM_CARGO());
 			if (acao === 'corrigir') return i.showModal(modalCorrigir(a));
 			await i.deferReply({ flags: MessageFlags.Ephemeral });
 			return comErro(i, () => verPix(i, c, a));
@@ -314,7 +273,7 @@ async function comErro(i: Interacao, f: () => Promise<unknown>) {
 }
 
 async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
-	const [, , qual, numero, status, onde] = i.customId.split(':');
+	const [, , qual, numero, modo] = i.customId.split(':');
 	const c = recebeAqui(i.guildId) ? conexaoDosPedidos() : null;
 	if (!c) return sussurro(i, ruim('a loja não está conectada neste servidor'));
 	switch (qual) {
@@ -330,12 +289,9 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 				return mostrar(i, await painelLista(i.member, 'todas', ruim(textoDoErro(e))));
 			}
 		}
-		case 'concluir': {
-			const comprovante = i.fields.getTextInputValue('comprovante').trim();
-			if (!comprovante) return sussurro(i, ruim('sem o comprovante não dá para concluir'));
-			await i.deferUpdate();
-			return mudarStatus(i, c, numero, status, onde === 't', { comprovante, nota: i.fields.getTextInputValue('nota').trim() || undefined });
-		}
+		case 'entregar':
+			if (!podeMexer(i.member, lerGuardado(numero)?.categoria ?? categoriaDoNumero(numero)!, i.channelId)) return sussurro(i, SEM_CARGO());
+			return confirmarEntrega(i, c, numero, modo);
 		case 'corrigir': {
 			if (!podePagar(i.member)) return sussurro(i, SEM_CARGO());
 			const chave = i.fields.getTextInputValue('chave').trim();

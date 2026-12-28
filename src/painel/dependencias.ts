@@ -23,6 +23,7 @@ const ICONE_DA_FUNCAO: Record<Funcao, NomeIcone> = {
 	posvenda: 'entrega',
 	streamings: 'calendario',
 	nitro: 'entrega',
+	entregues: 'pacote',
 	decoracoes: 'aparencia',
 	presentes: 'presente',
 	robux: 'moedas',

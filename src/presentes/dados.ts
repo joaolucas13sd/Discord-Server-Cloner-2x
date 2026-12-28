@@ -27,6 +27,9 @@ export interface Presente {
 	/** O curto, para a equipe ler: "RDN-Z85J4DUL". */
 	codigo: string | null;
 	produto: string;
+	/** Os IDs dele na loja, quando o site diz. */
+	produtoId?: string | null;
+	opcaoId?: string | null;
 	/** null só em presente antigo. */
 	link: string | null;
 	/** Quando foi criado ou resgatado. */

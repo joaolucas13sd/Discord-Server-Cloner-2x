@@ -31,6 +31,8 @@ export const NITRO: Fila = {
 	site: { evento: 'NITRO_ORDER', tipo: 'discord_nitro', recusa: 'nao_e_nitro' },
 	produto: null,
 	perguntas: null,
+	exigeProva: false,
+	presente: { emoji: '🎁', canal: 'presente-nitro', palavras: 'Nitro' },
 	garantia: null,
 	teste: { item: { produto: 'DISCORD NITRO', opcao: '1 MÊS', quantidade: 1 }, total: 899 },
 	entregadoresDe: null,

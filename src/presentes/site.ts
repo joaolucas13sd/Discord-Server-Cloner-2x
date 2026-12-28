@@ -1,3 +1,4 @@
+import { receberPresentes } from '../filas/presentes';
 import { criarLeitorDeAvisos } from '../pedidos/avisos-do-site';
 import { dataDe, escrita, idDoSite, objeto, pessoaDe, type Objeto } from '../pedidos/site';
 import { guardar, type Presente } from './dados';
@@ -36,6 +37,8 @@ export function lerAviso(e: Objeto): Presente | Recusa {
 		id,
 		codigo: escrita(40, presente.codigo),
 		produto,
+		produtoId: idDoSite(presente.produto_id),
+		opcaoId: idDoSite(presente.opcao_id),
 		link,
 		em,
 		valor: centavos === null ? null : { centavos: centavos as number, moeda: moeda as string },
@@ -48,6 +51,10 @@ export function lerAviso(e: Objeto): Presente | Recusa {
 	};
 }
 
-const leitor = criarLeitorDeAvisos<Presente>({ rota: 'presentes', evento: 'presentes.integracao', nome: '🎁 Presentes', ler: lerAviso, guardar: (guild, lista) => guardar(guild.id, lista) });
+const leitor = criarLeitorDeAvisos<Presente>({ rota: 'presentes', evento: 'presentes.integracao', nome: '🎁 Presentes', ler: lerAviso, guardar: (guild, lista) => {
+	guardar(guild.id, lista);
+	// Os de entrega manual também abrem um canal na fila do produto
+	receberPresentes(guild, lista);
+} });
 export const { buscar: lerDoSite, estado: estadoDoSite, buscarJa } = leitor;
 export const situacaoDoSite = (guildId: string) => leitor.situacao(guildId, 'o site ainda não manda os presentes. Confiro de novo a cada 10 minutos');

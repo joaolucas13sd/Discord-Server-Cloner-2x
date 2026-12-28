@@ -23,6 +23,7 @@ export const ehDepois = (v: string): v is Depois => Object.hasOwn(DEPOIS, v);
 export const MAX_TEXTO: Record<keyof Textos, number> = { topo: 300, titulo: 100, entrega: 600, fim: 600 };
 export const MAX_PERGUNTA: Record<keyof Perguntas, number> = { titulo: 80, escolha: 300, outras: 600 };
 
+export const MAX_PRESENTES = 300;
 export const LIMITES = { espera: [0, 10_080], apagarDepois: [0, 365], entregadores: 10, perguntas: 10 } as const;
 
 export interface ConfigDaFila {
@@ -47,6 +48,8 @@ export interface ConfigDaFila {
 	textos: Partial<Textos>;
 	/** As perguntas que ela trocou, nas filas que perguntam (vazia = não pergunto). */
 	perguntas?: Partial<Perguntas>;
+	/** As palavras dos produtos que, dados de presente, abrem um canal nesta fila (sem isto, as de fábrica; vazio = nenhum). */
+	presentes?: string;
 	/** Cor da barra do cartão enquanto o pedido espera (null = sem cor). */
 	cor: number | null;
 }
@@ -55,6 +58,7 @@ export const lerConfig = (f: Fila, guildId: string) => lerModulo(guildId, f.id, 
 export const mudarConfig = (f: Fila, guildId: string, mudar: (c: ConfigDaFila) => void) => mudarModulo(guildId, f.id, padrao, mudar);
 /** As perguntas que valem agora: as de fábrica, com o que a equipe trocou (null = esta fila não pergunta nada). */
 export const perguntasDaFila = (f: Fila, guildId: string): Perguntas | null => f.perguntas && { ...f.perguntas.textos, ...lerConfig(f, guildId).perguntas };
+export const palavrasDosPresentes = (f: Fila, guildId: string): string => lerConfig(f, guildId).presentes ?? f.presente.palavras;
 /** Os servidores com esta fila ligada. */
 export const servidoresLigados = (f: Fila) => servidoresComModulo(f.id).filter((id) => lerConfig(f, id).ativo);
 
