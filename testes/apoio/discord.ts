@@ -85,6 +85,10 @@ export function checarPainel(nome: string, p: any, op: { emojiDoUsuario?: boolea
 	ok(new Set(ids).size === ids.length, `${nome}: customIds repetidos ${ids}`);
 	ok(ids.every((id) => id.length <= 100), `${nome}: customId longo`);
 	const texto = comoJson(p);
+	// O Discord recusa a mensagem inteira se ela cita um anexo que não foi junto
+	const anexos = new Set((p.files ?? []).map((f: any) => f.name));
+	const semArquivo = [...texto.matchAll(/attachment:\/\/([^"]+)/g)].map((m) => m[1]).filter((n) => !anexos.has(n));
+	ok(!semArquivo.length, `${nome}: cita um anexo que não vai na mensagem: ${semArquivo}`);
 	if (!op.emojiDoUsuario) ok(!/[\u{1F300}-\u{1FAFF}☀-➿]/u.test(texto.replace(/<a?:\w+:\d+>/g, '')), `${nome}: tem emoji comum (deveria ser ícone)`);
 	ok(!p.allowedMentions || JSON.stringify(p.allowedMentions.parse) === '[]', `${nome}: menções liberadas`);
 	if (!vistos.has(nome)) console.log(`  ✔ ${nome}: ${total} componentes, ${textoTotal} caracteres`);

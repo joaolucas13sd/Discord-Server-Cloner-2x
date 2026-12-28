@@ -3,7 +3,6 @@ import { problema } from '../entregues/banco';
 import { lerConfig } from '../entregues/dados';
 import { destinoDe } from '../entregues/destinos';
 import { apagarPublicacao, linhasDo, linkDaMensagem, nomeNoDiscord, preparar, publicar, rascunho, registrada } from '../entregues/motor';
-import { comoArquivo } from '../entregues/imagens';
 import { anotarPasso, entregaSalva, gravar, paraALoja, registrarEntrega, verEntrega, type Entrega } from '../entregues/registro';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
@@ -61,7 +60,7 @@ export async function pedirEntrega(i: Interacao, c: ConexaoDaLoja, numero: strin
 	const semBanco = problema();
 	const { canal, falta } = !ativo || semBanco ? { canal: null, falta: null } : await destinoDe(guild, p.categoria).catch(() => ({ canal: null, falta: 'o Discord responder: tente de novo em instantes' }));
 	const nova = novaEntregaDe(guild.id, p, { quem: { id: i.user.id, nome: i.member.displayName } });
-	const { imagem, completa } = await preparar(guild, rascunho({ ...nova, usuario: await nomeNoDiscord(guild.client, nova.pessoa) }), 6000);
+	const { completa } = await preparar(guild, rascunho({ ...nova, usuario: await nomeNoDiscord(guild.client, nova.pessoa) }), 6000);
 	const onde = canal
 		? `${icone('canal')} Ao confirmar, a mensagem abaixo sai em ${canal}, e o pedido fica entregue no site.`
 		: falta
@@ -79,7 +78,7 @@ export async function pedirEntrega(i: Interacao, c: ConexaoDaLoja, numero: strin
 		texto('-# Prévia da mensagem'),
 		...(completa.components as Painel['components']),
 	);
-	return i.editReply({ ...tela, files: imagem ? [comoArquivo(imagem)] : [], attachments: [], flags: FLAGS_PAINEL });
+	return i.editReply({ ...tela, files: completa.files, attachments: [], flags: FLAGS_PAINEL });
 }
 
 // ---------- O formulário ----------
