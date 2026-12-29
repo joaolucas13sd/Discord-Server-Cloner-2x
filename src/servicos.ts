@@ -23,6 +23,7 @@ import { iniciarLeiloes, pararLeiloes } from './leilao/leiloeiro';
 import { iniciarAlteracoes, pararAlteracoes } from './logs/alteracoes';
 import { iniciarAtualizacoes, pararAtualizacoes } from './loja/atualizacoes';
 import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
+import { iniciarJogosNoTempo, pararJogosNoTempo } from './loja/jogos-tempo';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
 import { iniciarFila as iniciarFilaDeEntrega, pararFila as pararFilaDeEntrega } from './filas/rodada';
 import { FILAS } from './filas/todas';
@@ -75,6 +76,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Lock-Unlock', modulo: 'lock', iniciar: iniciarLock, parar: pararLock },
 	{ nome: 'Status do bot', iniciar: iniciarStatus, parar: pararStatus },
 	{ nome: 'Produtos', modulo: 'posts', iniciar: iniciarProdutos, parar: pararProdutos },
+	{ nome: 'Postagem automática de jogos', modulo: 'posts', iniciar: iniciarJogosNoTempo, parar: pararJogosNoTempo },
 	{ nome: 'Divulgação', modulo: 'divulgacao', iniciar: iniciarDivulgacao, parar: pararDivulgacao },
 	{ nome: 'Canal de compras', modulo: 'compras', iniciar: iniciarCompras, parar: pararCompras },
 	{ nome: 'Feedbacks do site', modulo: 'avaliacoes', iniciar: iniciarAvaliacoes, parar: pararAvaliacoes },

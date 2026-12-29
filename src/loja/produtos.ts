@@ -14,7 +14,7 @@ import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { ConfigJogos, ConfigOutros, ConfigPostagem, ConfigProdutos, ContaVista, VistosDaLoja } from '../tipos';
 import { problemaDoCanal } from '../util/canais';
-import { codigoDe, mandar, recusado, sumiu, servidorPronto } from '../util/discord';
+import { codigoDe, falhaPassageira, mandar, recusado, sumiu, servidorPronto } from '../util/discord';
 import { comTrava } from '../util/trava';
 import { canalDeTexto } from '../util/ui';
 import { explicarErro } from '../util/validacao';
@@ -33,6 +33,7 @@ import {
 import { corDaCapa } from './cor-da-capa';
 import { ErroDaLoja, buscarCatalogo, buscarLoja, lojaConfigurada, type Catalogo, type Produto, lojaNaoRespondeu } from './ereemby';
 import { ID_LOJA, MODULO_ATUALIZACOES } from './ids';
+import { MODULO_JOGOS_NO_TEMPO, anotarJogoPostado } from './jogos-tempo-dados';
 import {
 	acharItem,
 	analisarConta,
@@ -419,6 +420,7 @@ async function postarNovos(guild: Guild, cfg: ConfigJogos, v: VistosDaLoja, vist
 			postados.push(await postarJogo(canal, item, d, codigoDe('produto', canal.id, item.id)));
 			vistos.push(item.id);
 			salvarVistos(guild.id, v);
+			if (vistos === v.jogos) anotarJogoPostado(guild.id, item.id);
 		} catch (e) {
 			// O Discord recusa esse post sempre: pula ele, senão a fila trava nele
 			if (recusado(e)) vistos.push(item.id);
@@ -654,8 +656,11 @@ export function mudarProdutosAcompanhados(guild: Guild, tipo: Exclude<TipoDePost
 	});
 }
 
-/** Posta um item agora (pelo painel), fora da vez. Nos posts de Produtos, o item é o produto inteiro (id do produto). */
-export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Promise<{ ok: true; nome: string; url: string } | { erro: string }> {
+/**
+ * Posta um item agora (pelo painel ou na postagem automática), fora da vez. Nos posts de Produtos, o item é o
+ * produto inteiro (id do produto). `recusado`: o Discord não aceita esse post; `passageira`: vale tentar de novo.
+ */
+export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Promise<{ ok: true; nome: string; url: string } | { erro: string; recusado?: boolean; passageira?: boolean }> {
 	return comTrava(guild.id, async () => {
 		const cfg = lerProdutos(guild.id)[tipo];
 		const falta = problemaDoCanalDosPosts(guild, cfg);
@@ -682,6 +687,7 @@ export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Pro
 				postado = await postarJogo(canal, item, dadosDoJogo(guild, lerProdutos(guild.id)[tipo], loja));
 				const vistos = (v[tipo] ??= []);
 				if (!vistos.includes(item.id)) vistos.push(item.id);
+				if (tipo === 'jogos') anotarJogoPostado(guild.id, item.id);
 			} else {
 				const r = await postarConta(canal, item, cat, dadosDoPost(guild, cfg, loja));
 				postado = r.postado;
@@ -694,7 +700,7 @@ export function postarAgora(guild: Guild, tipo: TipoDePost, itemId: string): Pro
 				}
 			}
 		} catch (e) {
-			return { erro: explicarErro(e) };
+			return { erro: explicarErro(e), recusado: recusado(e), passageira: falhaPassageira(e) };
 		}
 		salvarVistos(guild.id, v);
 		anotar(guild, tipo, { postados: [postado], erro: null });
@@ -708,7 +714,8 @@ const juntar = (lista: string[]) => (lista.length > 1 ? `${lista.slice(0, -1).jo
 /** Linha do painel principal. */
 export function resumoProdutos(guild: Guild): string {
 	const c = verModulo<ConfigProdutos>(guild.id, MODULO_PRODUTOS);
-	const ligados = [c?.outros?.ativo && 'Produtos', c?.jogos?.ativo && 'Jogos', c?.contas?.ativo && 'Contas'].filter((x): x is string => !!x);
+	const jogos = c?.jogos?.ativo || verModulo<{ ativo?: boolean }>(guild.id, MODULO_JOGOS_NO_TEMPO)?.ativo;
+	const ligados = [c?.outros?.ativo && 'Produtos', jogos && 'Jogos', c?.contas?.ativo && 'Contas'].filter((x): x is string => !!x);
 	const atualizacoes = !!verModulo<{ ativo?: boolean }>(guild.id, MODULO_ATUALIZACOES)?.ativo;
 	if (!ligados.length) return atualizacoes ? 'atualizações do site ligadas' : 'desligados';
 	return `posts de ${juntar(atualizacoes ? [...ligados, 'atualizações do site'] : ligados)} ligados`;

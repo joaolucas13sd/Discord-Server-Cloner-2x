@@ -120,3 +120,14 @@ export const MODAL_DIV = {
 	cor: 'div:m:cor',
 	textos: 'div:m:textos',
 } as const;
+
+/** customIds da postagem automática de jogos ("jgt:"): mesma permissão dos Produtos. */
+export const ID_JGT = {
+	abrir: 'jgt:abrir',
+	ligar: 'jgt:ligar',
+	intervalo: 'jgt:intervalo',
+	quantidade: 'jgt:quantidade',
+	postar: 'jgt:postar',
+} as const;
+
+export const MODAL_JGT = { intervalo: 'jgt:m:intervalo' } as const;

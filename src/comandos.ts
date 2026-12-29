@@ -54,6 +54,7 @@ import * as estoque from './estoque/comando';
 import * as leiloes from './leilao/comando';
 import * as atualizacoes from './loja/atualizacoes-painel';
 import * as divulgacao from './loja/divulgacao-painel';
+import * as jogosNoTempo from './loja/jogos-tempo-painel';
 import * as produtos from './loja/painel';
 import { comoAutor } from './logs/autor';
 import { registrarNegado } from './logs/negado';
@@ -113,6 +114,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	produtos,
 	atualizacoes,
 	divulgacao,
+	jogosNoTempo,
 	compras,
 	avaliacoes,
 	vendas,
@@ -192,6 +194,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	prod: ['produtos'],
 	atu: ['produtos'],
 	div: ['produtos'],
+	jgt: ['produtos'],
 	cmp: ['produtos'],
 	avs: ['produtos'],
 	vnd: ['produtos'],

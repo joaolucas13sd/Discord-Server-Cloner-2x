@@ -5,6 +5,7 @@ import { definirCanalDasAtualizacoes, definirCargoDasAtualizacoes } from './atua
 import { lerDivulgacao } from './divulgacao';
 import { definirCanalDaDivulgacao, definirCargoDaDivulgacao } from './divulgacao-painel';
 import { ID_ATU, ID_DIV, ID_PROD, MODULO_ATUALIZACOES, MODULO_DIVULGACAO } from './ids';
+import { MODULO_JOGOS_NO_TEMPO, lerJogosNoTempo } from './jogos-tempo-dados';
 import { definirCanalDosPosts, definirCargoDosPosts } from './painel';
 import { TIPOS_DE_POST, lerProdutos, type TipoDePost } from './produtos';
 
@@ -44,7 +45,7 @@ declararModulo({
 				nome: `Canal dos posts de ${TIPOS[t].nome}`,
 				descricao: `Um post para ${TIPOS[t].oQue}.`,
 				emoji: TIPOS[t].emoji,
-				obrigatorio: c[t].ativo,
+				obrigatorio: c[t].ativo || (t === 'jogos' && lerJogosNoTempo(guild.id).ativo),
 				ids: soIds(c[t].canalId),
 				salvar: ([id]) => definirCanalDosPosts(guild, t, id ?? null),
 			}),
@@ -67,10 +68,18 @@ declararModulo({
 				),
 			),
 		},
+		{
+			dados: MODULO_JOGOS_NO_TEMPO,
+			campos: { ativo: 'Postagem automática de jogos', intervaloMin: 'Postagem automática de jogos: intervalo (minutos)', quantidade: 'Postagem automática de jogos: quantos por vez' },
+		},
 	],
 	problemas: (guild: Guild) => {
 		const c = lerProdutos(guild.id);
-		return TIPOS_DE_POST.flatMap((t) => (c[t].ativo ? erroGuardado(c[t].ultimoErro, `posts de ${TIPOS[t].nome}`) : []));
+		const tempo = lerJogosNoTempo(guild.id);
+		return [
+			...TIPOS_DE_POST.flatMap((t) => (c[t].ativo ? erroGuardado(c[t].ultimoErro, `posts de ${TIPOS[t].nome}`) : [])),
+			...(tempo.ativo ? erroGuardado(tempo.ultimoErro, 'postagem automática de jogos') : []),
+		];
 	},
 });
 

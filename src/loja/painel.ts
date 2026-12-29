@@ -99,8 +99,9 @@ import {
 } from './brawl';
 import { ID_VND } from '../vendas/ids';
 import { situacaoDasVendas } from '../vendas/vendas';
-import { ID_ATU, ID_DIV, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
+import { ID_ATU, ID_DIV, ID_JGT, ID_LOJA, ID_PROD, MODAL_PROD } from './ids';
 import { acharItem, codigoDoItem, imagemDoJogo, itensDaLoja, itensDoProduto, nomeDaConta, siglaDaLoja, temEstoque, type ItemDaLoja } from './itens';
+import { situacaoDosJogosNoTempo } from './jogos-tempo';
 import { cartaoMinecraft, cartaoPronto, pedidoDoCartao } from './minecraft';
 import {
 	INTERVALO_PRODUTOS,
@@ -333,6 +334,14 @@ export function painelTipo(guild: Guild, tipo: TipoDePost, aviso?: string): Pain
 		texto(topo.join('\n')),
 		separador(),
 		secao(status, acao),
+		...(tipo === 'jogos'
+			? [
+					secao(
+						`${icone('cronometro')} **Postagem automática** · ${situacaoDosJogosNoTempo(guild.id)}\n-# De tempos em tempos, um jogo da loja sai no canal sozinho, mesmo sem jogo novo.`,
+						botao(ID_JGT.abrir, 'Abrir', { estilo: ButtonStyle.Primary, emoji: icone('seta_direita') }),
+					),
+				]
+			: []),
 		separador(),
 		texto(`${icone('canal')} **Canal dos posts**`),
 		linha(canal),

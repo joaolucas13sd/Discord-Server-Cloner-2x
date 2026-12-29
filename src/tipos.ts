@@ -312,6 +312,22 @@ export interface ConfigDivulgacao {
 	ultimoErro: { em: number; motivo: string; vezes?: number } | null;
 }
 
+/** A postagem automática de jogos: de tempos em tempos, jogos da loja saem no canal dos posts de Jogos. */
+export interface ConfigJogosNoTempo {
+	ativo: boolean;
+	/** De quantos em quantos minutos. */
+	intervaloMin: number;
+	/** Quantos jogos saem a cada vez. */
+	quantidade: number;
+	/** Quando sai a próxima (null = desligada). */
+	proxima: number | null;
+	ultima: number | null;
+	/** Os jogos já postados (ids de produto ou de variação), do mais antigo para o mais novo. */
+	postados: string[];
+	/** `vezes`: quantas tentativas seguidas não deram certo. */
+	ultimoErro: { em: number; motivo: string; vezes?: number } | null;
+}
+
 /** Uma conta acompanhada: o estoque visto por último e o post dela que está à venda no canal. */
 export interface ContaVista {
 	qtd: number;
