@@ -15,7 +15,7 @@ import { ICONE_DO_PRODUTO, NOME_DO_PRODUTO, TIPOS, ehTipo, formatarValor, lerVal
 import { ID_PRM, ID_PRP } from './ids';
 import { leituraDosPremios, lerLojaJa, reconhecerPedido } from './loja';
 import { painelLista as painelPagamentos, somaAberta } from './pagamentos';
-import { NOME_DA_CHAVE, ativarChave, codigoCompleto, editarValor, lerLista, reabastecer, removerChave, tirarFalha, type Acontecimento, type LinhaLida } from './regras';
+import { NOME_DA_CHAVE, ativarChave, chavesLivres, codigoCompleto, editarValor, lerLista, reabastecer, removerChave, removerChaves, tirarFalha, type Acontecimento, type LinhaLida } from './regras';
 import { reprocessarFalha } from './site';
 
 /**
@@ -207,6 +207,7 @@ function painelChaves(tipo: TipoDePremio, filtro: Filtro, pagina: number, aviso?
 		linha(
 			botao(`${ID_PRM.chaves}:${tipo}:${filtro}:${n - 1}`, 'Anterior', { emoji: icone('voltar'), desativado: n <= 0 }),
 			botao(`${ID_PRM.chaves}:${tipo}:${filtro}:${n + 1}`, 'Próxima', { emoji: icone('seta_direita'), desativado: n >= paginas - 1 }),
+			botao(`${ID_PRM.limpar}:${tipo}`, 'Remover todas', { estilo: ButtonStyle.Danger, emoji: icone('lixeira'), desativado: !chavesLivres(todas, tipo).length }),
 			voltarPara(`${ID_PRM.estoque}:${tipo}`),
 		),
 	);
@@ -567,6 +568,35 @@ async function tratarBotao(i: Componente) {
 		case 'removersim': {
 			const tipo = acharChave(numero)?.tipo ?? 'pix';
 			return mostrar(i, painelChaves(tipo, 'todas', 0, tentar(guild, () => removerChave(numero, i.user.id), `${numeroDaChave(numero)} removida.`)));
+		}
+		case 'limpar': {
+			if (!ehTipo(a)) return;
+			const livres = chavesLivres(premios().chaves, a);
+			if (!livres.length) return mostrar(i, painelChaves(a, 'todas', 0, ruim('não há chave para remover')));
+			const presas = chavesDo(a).length - livres.length;
+			return mostrar(
+				i,
+				painelConfirmar({
+					titulo: `Remover ${livres.length === 1 ? 'a chave' : `as ${livres.length} chaves`} de ${NOME_DO_PRODUTO[a]}?`,
+					emoji: icone('lixeira'),
+					emojiVoltar: icone('voltar'),
+					linhas: [
+						`Elas somam ${formatarValor(a, livres.reduce((s, k) => s + k.valor, 0))} e ainda não saíram em nenhum prêmio. Não dá para desfazer: para voltar, só cadastrando de novo.`,
+						...(presas ? [`${plural(presas, 'chave que já está num prêmio continua', 'chaves que já estão num prêmio continuam')} aqui, com o histórico.`] : []),
+						'Isto não mexe na loja: se os códigos ainda estão no estoque do site, tire de lá também.',
+					],
+					sim: { id: `${ID_PRM.limparSim}:${a}:${Math.max(...livres.map((k) => k.numero))}`, rotulo: 'Remover todas' },
+					nao: { id: `${ID_PRM.chaves}:${a}:todas:0` },
+				}),
+			);
+		}
+		case 'limparsim': {
+			const ate = Number(b);
+			if (!ehTipo(a) || !Number.isInteger(ate)) return;
+			// Só até a mais nova que a pessoa viu: o que alguém cadastrou nesse meio-tempo fica
+			const r = removerChaves(a, ate, i.user.id);
+			registrar(guild, r.acontecimentos);
+			return mostrar(i, painelChaves(a, 'todas', 0, r.removidas ? bom(`Removi ${plural(r.removidas, 'chave', 'chaves')} de ${NOME_DO_PRODUTO[a]}.`) : ruim('não há mais chave para remover')));
 		}
 		case 'codigo': {
 			const k = acharChave(numero);

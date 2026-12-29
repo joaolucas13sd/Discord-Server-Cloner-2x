@@ -37,6 +37,8 @@ A chave é o código que a loja entrega ao cliente: cadastre aqui os mesmos cód
 
 Editar o valor nunca muda um prêmio já vendido.
 
+Para esvaziar o estoque de uma vez: **Ver chaves** → **Remover todas**. O bot pergunta antes e tira só as que ainda não saíram; as que já estão num prêmio ficam, com o histórico. Isto não mexe no estoque da loja: tire os códigos de lá também.
+
 ## Pagamentos e entregas
 
 O aviso da compra tem o botão **Abrir pagamento**. Lá aparecem o cliente, a chave Pix escondida, o valor, o pedido, a chave premiada, a data e o status. **Ver chave Pix** mostra a chave inteira só para quem clicou.

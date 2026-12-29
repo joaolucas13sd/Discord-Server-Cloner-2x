@@ -24,6 +24,10 @@ export const ID_PRM = {
 	/** + ":<número>" */
 	remover: 'prm:remover',
 	removerSim: 'prm:removersim',
+	/** Todas as que ainda não saíram: + ":<tipo>" */
+	limpar: 'prm:limpar',
+	/** + ":<tipo>:<número da mais nova que a pessoa viu>" */
+	limparSim: 'prm:limparsim',
 	codigo: 'prm:codigo',
 	/** + ":<tipo>" */
 	reabastecer: 'prm:reabastecer',

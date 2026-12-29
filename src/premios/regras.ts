@@ -19,7 +19,7 @@ import {
 	type StatusDoPremio,
 } from './banco';
 import { cifrar, decifrar } from '../util/cofre';
-import { NOME_DO_CONTATO, contatoEscondido, finalDoCodigo, formatarValor, lerCodigo, lerContato, lerValor, numeroDaChave, numeroDoPremio, type TipoDePremio } from './formatos';
+import { NOME_DO_PRODUTO, NOME_DO_CONTATO, contatoEscondido, finalDoCodigo, formatarValor, lerCodigo, lerContato, lerValor, numeroDaChave, numeroDoPremio, type TipoDePremio } from './formatos';
 
 /**
  * As regras dos prêmios. O valor é sempre o cadastrado na chave: o que o site mostrou só serve para
@@ -232,6 +232,22 @@ export function removerChave(numero: number, por: string): Acontecimento[] {
 		mover(e, agora, por, `removida do estoque (final ${c.final}, ${formatarValor(c.tipo, c.valor)})`, numero);
 		return [{ canal: 'estoque' as const, titulo: 'Chave removida', tom: 'atencao' as const, por, linhas: [['Chave', descrever(c)], ['Valor', formatarValor(c.tipo, c.valor)]] as [string, string][] }];
 	}) ?? [];
+}
+
+/** As chaves que "Remover todas" tira: as que nunca saíram num prêmio. `ate`: só as cadastradas até esse número. */
+export const chavesLivres = (chaves: readonly Chave[], tipo: TipoDePremio, ate = Infinity): Chave[] => chaves.filter((c) => c.tipo === tipo && c.premio === null && c.numero <= ate);
+
+/** Tira de uma vez todas as chaves de um produto que ainda não saíram. As que já estão num prêmio ficam, com o histórico. */
+export function removerChaves(tipo: TipoDePremio, ate: number, por: string): { removidas: number; acontecimentos: Acontecimento[] } {
+	return transacao((e, agora) => {
+		const saem = new Set(chavesLivres(e.chaves, tipo, ate));
+		if (!saem.size) return SEM_MUDANCA;
+		const total = formatarValor(tipo, [...saem].reduce((s, c) => s + c.valor, 0));
+		e.chaves = e.chaves.filter((c) => !saem.has(c));
+		mover(e, agora, por, `removeu ${saem.size} ${saem.size === 1 ? 'chave' : 'chaves'} do estoque de uma vez (${total})`);
+		const linhas: [string, string][] = [['Produto', NOME_DO_PRODUTO[tipo]], ['Chaves removidas', String(saem.size)], ['Valor somado', total]];
+		return { removidas: saem.size, acontecimentos: [{ canal: 'estoque' as const, titulo: 'Chaves removidas', tom: 'atencao' as const, por, linhas }] };
+	}) ?? { removidas: 0, acontecimentos: [] };
 }
 
 // ---------- Compras ----------

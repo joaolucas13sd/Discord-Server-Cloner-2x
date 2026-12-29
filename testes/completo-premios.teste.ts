@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PermissionsBitField } from 'discord.js';
-import { BOT_ID, DONO, SRC, banco, botaoDe, campos, canal, cargo, checagens, checarModal, checarPainel, clicar, client, conferir, criarServidor, errosNoConsole, falhas, idsDe, igual, membro, menusDe, ok, registro, textos } from './apoio/discord';
+import { BOT_ID, DONO, SRC, banco, botaoDe, botoesDe, campos, canal, cargo, checagens, checarModal, checarPainel, clicar, client, conferir, criarServidor, errosNoConsole, falhas, idsDe, igual, membro, menusDe, ok, registro, textos } from './apoio/discord';
 
 const R = SRC;
 const permissoes = require(`${SRC}/permissoes`);
@@ -386,6 +386,35 @@ setInterval(() => {}, 1000);
 	checarPainel('histórico do estoque', x.ultimo);
 	ok(/removida do estoque/.test(x.texto), 'a remoção fica no histórico');
 	checarPainel('chaves', (await clicar(G, 'botao', `${ID_PRM.chaves}:pix:todas:0`, gestor)).ultimo);
+
+	console.log('Remover todas');
+	const doTipo = (t: string) => B.premios().chaves.filter((k: any) => k.tipo === t);
+	RG.reabastecer('robux', RG.lerLista('robux', 'RN-TODA-0001 100\nRN-TODA-0002 200\nRN-TODA-0003 300', null).novas, gestor.id);
+	RG.reabastecer('pix', RG.lerLista('pix', 'PX-FICA-6262 5', null).novas, gestor.id);
+	const [pixAntes, premiosAntes] = [JSON.stringify(doTipo('pix')), JSON.stringify(premios())];
+	const presas = doTipo('robux').filter((k: any) => k.premio !== null);
+	const livres = doTipo('robux').length - presas.length;
+	ok(presas.length > 0 && livres >= 3, 'há chaves usadas e livres', [presas.length, livres]);
+	const antesDoSim = async () => {
+		x = await clicar(G, 'botao', `${ID_PRM.limpar}:robux`, gestor);
+		checarPainel('remover todas', x.ultimo);
+		return botoesDe(x.ultimo)[0].custom_id as string;
+	};
+	const sim = await antesDoSim();
+	ok(x.texto.includes(String(livres)) && doTipo('robux').length === presas.length + livres, 'pergunta antes, com a quantidade, sem tirar nada', x.texto);
+	// Outra pessoa cadastra uma chave antes do "sim"
+	RG.reabastecer('robux', RG.lerLista('robux', 'RN-NOVA-7171 400', null).novas, gestor.id);
+	x = await clicar(G, 'botao', sim, gestor);
+	igual(doTipo('robux').map((k: any) => k.numero).sort(), [...presas.map((k: any) => k.numero), chaveDe('7171')?.numero].sort(), 'saem todas as livres; ficam as usadas e a que chegou depois');
+	igual([JSON.stringify(doTipo('pix')), JSON.stringify(premios())], [pixAntes, premiosAntes], 'as da Raspadinha e os prêmios não mudam');
+	ok(x.texto.includes(`Removi ${livres} chaves`), 'diz quantas saíram', x.texto);
+	await clicar(G, 'botao', await antesDoSim(), gestor);
+	igual(doTipo('robux').length, presas.length, 'de novo: sai a que faltava');
+	x = await clicar(G, 'botao', `${ID_PRM.chaves}:robux:todas:0`, gestor);
+	ok(botaoDe(x.ultimo, `${ID_PRM.limpar}:robux`).disabled, 'sem chave livre, o botão fica apagado');
+	x = await clicar(G, 'botao', sim, gestor);
+	ok(/não há mais chave/i.test(x.texto) && doTipo('robux').length === presas.length, 'um "sim" antigo não tira mais nada', x.texto);
+	ok(/removeu \d+ chaves do estoque de uma vez/.test((await clicar(G, 'botao', `${ID_PRM.historico}:robux:0`, gestor)).texto), 'fica no histórico do estoque');
 
 	// ---------- Site ----------
 	console.log('Worker: resgate');
