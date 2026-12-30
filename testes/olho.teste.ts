@@ -423,6 +423,16 @@ conferir('olho de deus', async () => {
 	const { memoriaEmUso } = require(`${SRC}/olho/memoria`);
 	const MB = 1024 * 1024;
 	igual(memoriaEmUso(arquivos({ 'memory.max': `${100 * MB}\n`, 'memory.current': `${95 * MB}\n`, 'memory.stat': `anon ${60 * MB}\nfile ${30 * MB}\ninactive_file ${23 * MB}\n` })) / MB, 72, 'contêiner novo (cgroup v2): sem o cache parado');
+	igual(memoriaEmUso(arquivos({ 'memory.max': `${5120 * MB}\n`, 'memory.current': `${95 * MB}\n`, 'memory.stat': `inactive_file ${20 * MB}\n` })) / MB, 75, 'um plano de 5 GB também é um limite de plano');
+	const comLimite = (n: number) => {
+		const antes = process.constrainedMemory;
+		process.constrainedMemory = () => n;
+		const lido = require(`${SRC}/olho/verificacoes`).limiteDeMemoria();
+		process.constrainedMemory = antes;
+		return lido;
+	};
+	igual(comLimite(5120 * MB), 5120 * MB, 'a vigia da memória reconhece o limite de 5 GB');
+	igual(comLimite(64 * 1024 * MB), null, 'a memória da máquina inteira não é o limite do plano');
 	igual(memoriaEmUso(arquivos({ 'memory/memory.limit_in_bytes': `${100 * MB}`, 'memory/memory.usage_in_bytes': `${90 * MB}`, 'memory/memory.stat': `inactive_file 5\ntotal_inactive_file ${20 * MB}\n` })) / MB, 70, 'contêiner antigo (cgroup v1)');
 	igual(memoriaEmUso(arquivos({ 'memory.max': 'max\n', 'memory.current': `${900 * MB}`, '/proc/self/status': 'VmRSS:\t 130000 kB\nRssAnon:\t 61440 kB\nRssFile:\t 67536 kB\nRssShmem:\t 1024 kB\n' })) / MB, 61, 'sem limite no contêiner: só a memória do próprio bot, sem os arquivos do programa');
 	igual(memoriaEmUso(arquivos({ 'memory/memory.limit_in_bytes': '9223372036854771712', 'memory/memory.usage_in_bytes': `${900 * MB}`, '/proc/self/status': 'RssAnon:\t 51200 kB\n' })) / MB, 50, 'um limite gigante é a máquina inteira, e não o plano');

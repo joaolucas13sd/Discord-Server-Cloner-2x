@@ -12,7 +12,7 @@ import { verDados, type Achado, type Gravidade } from './dados';
 import { diagnosticarErro } from './diagnostico';
 import { integracoesUsadas } from './integracoes';
 import { inventario } from './inventario';
-import { memoriaEmUso } from './memoria';
+import { MAX_PLANO, memoriaEmUso } from './memoria';
 import { limpar, resumoDe, type Evidencia, type TipoDaFalha } from './sinais';
 import { estadoDoSite, ultimaDoSite } from './site';
 
@@ -113,7 +113,7 @@ export function limiteDeMemoria(): number | null {
 	const doAmbiente = Number(process.env.MEMORIA_MB);
 	if (doAmbiente > 0) return doAmbiente * 1024 * 1024;
 	const n = process.constrainedMemory?.() ?? 0;
-	return n > 0 && n <= 4 * 1024 ** 3 ? n : null;
+	return n > 0 && n <= MAX_PLANO ? n : null;
 }
 export interface Medida {
 	memoria: number;

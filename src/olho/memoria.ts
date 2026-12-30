@@ -7,7 +7,7 @@ import fs from 'node:fs';
 
 const PASTA = '/sys/fs/cgroup';
 /** Acima disto não é o limite de um plano, e sim a memória da máquina inteira. */
-const MAX_PLANO = 4 * 1024 ** 3;
+export const MAX_PLANO = 16 * 1024 ** 3;
 
 export type LerArquivo = (caminho: string) => string | null;
 const doDisco: LerArquivo = (caminho) => {
