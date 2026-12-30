@@ -331,6 +331,22 @@ As mensagens com **Abrir pedido**, dos [Pedidos do site](#pedidos-do-site), cont
 
 Os números e as posições são sempre os do site. O que ele precisa mandar está em [`docs/afiliados-site.md`](docs/afiliados-site.md): enquanto ele não tiver essas rotas, nenhuma DM sai, e o painel avisa.
 
+#### Saques
+**Configurações → Afiliados → Saques** leva cada saque pedido no site para um canal privado, com os botões da equipe. Vem desligado, com um botão só dele; ao ligar, o bot cria o canal `💸・saques-afiliados`.
+
+- **A mensagem:** o afiliado, o ID do saque, o valor, o tipo e a chave Pix, e a data. Uma por saque, que muda junto com ele.
+- **APROVAR SAQUE:** aceita o pedido. Não marca como pago.
+- **PAGAMENTO REALIZADO:** só depois de aprovar. Pede o valor que você transferiu, e ele precisa ser o do saque. O bot não faz Pix.
+- **REJEITAR SAQUE:** pede o motivo, que vai na DM do afiliado, e o site devolve o valor ao saldo dele.
+- **O site confirma tudo:** o saque só muda quando o site aceita. Se ele estiver fora do ar, a mensagem mostra que espera, os botões travam, e o bot insiste sozinho com o mesmo ID. Se ele não aceitar, o saque fica como estava, e a equipe vê o motivo.
+- **Sem repetir:** de dois cliques juntos, vale o primeiro. Um saque pago, rejeitado ou cancelado não muda mais.
+- **DM:** o afiliado recebe uma a cada mudança. As que não chegaram aparecem no painel, em **Repetir as DMs**.
+- **Quem pode:** só a administração. Para liberar outro cargo, use **os saques dos afiliados** em Configurações → Cargos: ele passa a ver o canal e a usar os botões. Quem cuida só dos afiliados não vê os saques.
+- **A chave Pix:** aparece inteira só na mensagem do canal, e some quando o saque termina. No disco fica cifrada até lá. Se outra pessoa conseguir ver o canal, o bot para de postar nele e avisa.
+- **Ver os saques:** a lista e o histórico de cada um, com quem fez o quê e quando.
+
+O que o site precisa mandar está em [`docs/saques-site.md`](docs/saques-site.md): enquanto ele não tiver essas rotas, nenhum saque chega, e o painel avisa.
+
 ### Níveis de clientes
 **Configurações → Níveis de clientes** dá um cargo ao cliente conforme o total que ele já gastou no site, e desenha o perfil dele. Vem desligado; ao ligar, o bot cria o canal privado `🏆・logs-clientes`.
 

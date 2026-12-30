@@ -43,6 +43,19 @@ export async function tirarAcesso(canal: ComPermissoes, id: string, motivo: stri
 }
 
 /**
+ * Os cargos de `quer` passam a ver o canal, e saem os que eu coloquei antes (`meus`) e não estão mais na lista. Quem entrou
+ * de outro jeito fica como está. Devolve a nova lista dos meus, ou null se nada mudou.
+ */
+export async function acertarCargos(canal: ComPermissoes & Pick<GuildChannel, 'permissionsFor'>, quer: readonly string[], meus: readonly string[], permissoes: readonly bigint[], motivo: string): Promise<string[] | null> {
+	const novos = quer.filter((id) => !canal.permissionsFor(id)?.has(P.ViewChannel));
+	const sairam = meus.filter((id) => !quer.includes(id));
+	if (!novos.length && !sairam.length) return null;
+	for (const id of novos) await darAcesso(canal, id, OverwriteType.Role, permissoes, motivo);
+	for (const id of sairam) await tirarAcesso(canal, id, motivo);
+	return [...new Set([...meus.filter((id) => !sairam.includes(id)), ...novos])];
+}
+
+/**
  * Leva o canal para outra categoria, sem mexer em quem o vê. O `setParent` do discord.js manda também o nome (vazio), e por
  * isso fica preso junto, até 10 minutos, quando o Discord está segurando uma troca de nome deste canal.
  */

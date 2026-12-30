@@ -22,5 +22,24 @@ export const ID_AFL = {
 	cargo: 'afl:cargo',
 } as const;
 
+/** customIds dos saques (função "saques"). Os três primeiros são os da mensagem do canal, seguidos de ":<ID do saque>". */
+export const ID_SAQ = {
+	aprovar: 'saq:aprovar',
+	/** Abre a confirmação, e é também o formulário dela. */
+	pagar: 'saq:pagar',
+	rejeitar: 'saq:rejeitar',
+	inicio: 'saq:inicio',
+	ligar: 'saq:ligar',
+	/** O menu do canal. */
+	canal: 'saq:canal',
+	criarCanal: 'saq:criarcanal',
+	/** Seguido de ":<filtro>:<página>". */
+	lista: 'saq:lista',
+	/** O menu da lista abre um saque: o valor é o ID dele. */
+	ver: 'saq:ver',
+	repetir: 'saq:repetir',
+	atualizar: 'saq:atualizar',
+} as const;
+
 /** O botão VER PERFIL da DM: + ":<servidor>". Mostra sempre os dados de quem clicou. */
 export const ID_AFDM = 'afdm:perfil';

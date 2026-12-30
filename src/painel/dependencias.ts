@@ -30,6 +30,7 @@ const ICONE_DA_FUNCAO: Record<Funcao, NomeIcone> = {
 	esgotados: 'estoque',
 	robux: 'moedas',
 	afiliados: 'trofeu',
+	saques: 'dinheiro',
 	niveis: 'diamante',
 	olho: 'olho',
 	kiro: 'cerebro',

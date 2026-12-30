@@ -35,6 +35,7 @@ export type Funcao =
 	| 'esgotados'
 	| 'robux'
 	| 'afiliados'
+	| 'saques'
 	| 'niveis'
 	| 'olho'
 	| 'kiro'
@@ -78,6 +79,8 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	robux: { nome: 'as compras de Robux', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra quanto cada afiliado fatura e ganha
 	afiliados: { nome: 'os Afiliados', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
+	// Vê a chave Pix dos afiliados e aprova, paga e rejeita os saques: separado de quem só cuida dos afiliados
+	saques: { nome: 'os saques dos afiliados', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra quanto cada cliente gastou e escolhe os cargos que ele ganha
 	niveis: { nome: 'os Níveis de clientes', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra as falhas por dentro e autoriza correções

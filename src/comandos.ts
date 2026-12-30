@@ -75,6 +75,7 @@ import * as sorteioDiario from './sorteios/diario-painel';
 import * as esgotados from './esgotados/painel';
 import * as presentes from './presentes/painel';
 import * as afiliados from './afiliados/painel';
+import * as saques from './afiliados/saques-painel';
 import { tratarDmDeAfiliado } from './afiliados/perfil';
 import * as niveisComandos from './niveis/comandos';
 import * as niveis from './niveis/painel';
@@ -151,6 +152,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	esgotados,
 	robux,
 	afiliados,
+	saques,
 	niveis,
 	entregues,
 	filas,
@@ -227,6 +229,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	esg: ['esgotados'],
 	rbx: ['robux'],
 	afl: ['afiliados'],
+	saq: ['saques'],
 	niv: ['niveis'],
 	nitro: ['nitro'],
 	decoracoes: ['decoracoes'],
@@ -346,7 +349,7 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 const MODULO_DO_PREFIXO: Record<string, string> = {
 	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
-	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', afdm: 'afiliados', nvdm: 'niveis', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', ipl: 'impulsos', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', afdm: 'afiliados', saq: 'afiliados', nvdm: 'niveis', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', ipl: 'impulsos', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
 const MODULO_DO_COMANDO: Record<string, string> = { entregas: 'entregues', auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', perfil: 'niveis', perfil_afiliado: 'afiliados', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', decoracoes: 'decoracoes', impulsos: 'impulsos', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 

@@ -9,14 +9,14 @@ import { guardarAvisos, type AvisoDeVenda } from './vendas';
  * cada um. As respostas também vêm assinadas. O contrato está em docs/afiliados-site.md.
  */
 
-const ROTA = 'afiliados';
-const DIA = 86_400_000;
+export const ROTA = 'afiliados';
+export const DIA = 86_400_000;
 /** R$ 1 bilhão: passou disso, é engano. */
 const MAX_VALOR = 100_000_000_000;
 
-const vazio = (v: unknown) => v === null || v === undefined || v === '';
-const centavos = (v: unknown): number | null => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_VALOR ? (v as number) : null);
-const moedaDe = (v: unknown): string | null => (vazio(v) ? 'BRL' : typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : null);
+export const vazio = (v: unknown) => v === null || v === undefined || v === '';
+export const centavos = (v: unknown): number | null => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_VALOR ? (v as number) : null);
+export const moedaDe = (v: unknown): string | null => (vazio(v) ? 'BRL' : typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : null);
 
 // ---------- Os avisos ----------
 

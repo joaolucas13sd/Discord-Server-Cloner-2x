@@ -16,10 +16,11 @@ import { explicarErro } from '../util/validacao';
 import { abrir, problema } from './banco';
 import { canalDosRegistros, prepararCanal } from './canal';
 import { MAX_NIVEIS, MAX_NOME, guardarNiveis, lerConfig, mudarConfig, nivelDe, nivelPorId, novoIdDeNivel, type Nivel } from './dados';
-import { ID_AFL } from './ids';
+import { ID_AFL, ID_SAQ } from './ids';
 import { dmDeTeste, marcaDaVenda } from './mensagem';
 import { rodadaDosAfiliados } from './motor';
 import { telaDoPerfil } from './perfil';
+import { resumoDosSaques } from './saques-painel';
 import { buscarJa, situacaoDoSite } from './site';
 import { conferirTodos, contar, listarVendas, quemE, repetirFalhas, totalDeVendas, type VendaNaLista } from './vendas';
 
@@ -68,6 +69,7 @@ export function painelAfiliados(member: GuildMember, aviso?: string): Painel {
 					`${icone('canal')} **Registros** · ${canal ?? 'nenhum canal'}`,
 					`${icone('coroa')} **Cargos** · ${plural(c.niveis.length, 'faixa', 'faixas')}, ${comCargo ? `${comCargo.toLocaleString('pt-BR')} com cargo do Discord` : 'nenhuma com cargo do Discord'}${c.doSite ? ' · lista do site' : ''}`,
 					...(semBanco ? [] : [numeros(guild.id)]),
+					`${icone('moedas')} **Saques** · ${resumoDosSaques(guild)}`,
 					...problemas.map((p) => `-# ${icone('aviso')} ${maiuscula(p)}.`),
 				].join('\n'),
 			),
@@ -82,6 +84,7 @@ export function painelAfiliados(member: GuildMember, aviso?: string): Painel {
 		linha(
 			canal ? botao(`${ID_LOG.ver}:afiliados`, 'Canal de registros', { emoji: icone('logs') }) : botao(ID_AFL.criarCanal, 'Criar o canal', { emoji: icone('canal') }),
 			...(!semBanco && contar(guild.id).falhas ? [botao(ID_AFL.repetir, 'Tentar de novo', { emoji: icone('repetir') })] : []),
+			botao(ID_SAQ.inicio, 'Saques', { emoji: icone('moedas'), desativado: !podeUsar(member, 'saques') }),
 			botao(ID_AFL.atualizar, 'Atualizar', { emoji: icone('repetir') }),
 			voltarPara(podeUsar(member, 'configuracoes') ? ID_CFG.inicio : ID_PAINEL.inicio),
 		),

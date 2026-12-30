@@ -6,6 +6,8 @@ Enquanto o site não tiver estas rotas, o painel do bot avisa e tenta de novo a 
 
 É a mesma conexão das outras filas: mesmo endereço, mesmo `BOT_SEGREDO` e a mesma assinatura das rotas `/v1/bot/...`. Nada de URL do bot nem de segredo novo: é o bot que busca, a cada 30 segundos.
 
+Os saques têm o próprio documento: [saques-site.md](saques-site.md).
+
 ## O que fazer no site
 
 1. Quando uma venda feita pelo link de um afiliado for **aprovada**, pôr um aviso `affiliate.sale.approved` na fila. Um aviso por venda, só depois do pagamento confirmado.

@@ -111,8 +111,8 @@ export async function autorizar(f: FerramentaDeclarada, quem: Pick<QuemPede, 'gu
 
 // ---------- Onde o resultado aparece ----------
 
-/** O nível de quem pode menos entre todos os que veem o canal. `menos` = cargos que não contam (os liberados para aquilo). */
-export function audienciaDe(canal: GuildBasedChannel, menos: readonly string[] = []): Nivel {
+/** O nível de quem pode menos entre todos os que veem o canal. `menos` = cargos que não contam (os liberados para aquilo); `liberada` = a pessoa que entrou pelo nome também é. */
+export function audienciaDe(canal: GuildBasedChannel, menos: readonly string[] = [], liberada: (pessoa: string) => boolean = () => false): Nivel {
 	const base = canal.isThread() ? canal.parent : canal;
 	if (!base) return 5;
 	const { guild } = base;
@@ -124,7 +124,7 @@ export function audienciaDe(canal: GuildBasedChannel, menos: readonly string[] =
 		audiencia = Math.max(audiencia, nivelDoCargo(cargo)) as Nivel;
 	}
 	// Alguém que entrou pelo nome, e não por um cargo
-	const convidado = [...base.permissionOverwrites.cache.values()].some((o) => o.type === OverwriteType.Member && o.allow.has(PermissionFlagsBits.ViewChannel) && !guild.members.cache.get(o.id)?.user.bot && o.id !== guild.client.user.id);
+	const convidado = [...base.permissionOverwrites.cache.values()].some((o) => o.type === OverwriteType.Member && o.allow.has(PermissionFlagsBits.ViewChannel) && !guild.members.cache.get(o.id)?.user.bot && o.id !== guild.client.user.id && !liberada(o.id));
 	return convidado ? 5 : audiencia;
 }
 

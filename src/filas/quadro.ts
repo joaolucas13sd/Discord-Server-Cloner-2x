@@ -1,9 +1,9 @@
-import { ButtonStyle, DiscordAPIError, MessageFlags, OverwriteType, PermissionFlagsBits, RESTJSONErrorCodes, type Guild, type NewsChannel, type TextChannel } from 'discord.js';
+import { ButtonStyle, DiscordAPIError, MessageFlags, PermissionFlagsBits, RESTJSONErrorCodes, type Guild, type NewsChannel, type TextChannel } from 'discord.js';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { canalQueServe, criarCanal, visivelParaTodos } from '../painel/canais-automaticos';
 import type { CanalAutomatico } from '../registro/registro';
-import { darAcesso, tirarAcesso } from '../util/canal-privado';
+import { acertarCargos } from '../util/canal-privado';
 import { acharNoCanal, apagarMensagem, codigoDe, esperaDaTentativa, mandar } from '../util/discord';
 import { bom, caber, plural, ruim, segundos } from '../util/texto';
 import { comTrava } from '../util/trava';
@@ -147,14 +147,8 @@ export async function prepararQuadro(f: Fila, i: Componente): Promise<string | n
 
 /** Quem entrega precisa ver o canal para usar os botões. Só tiro o acesso que eu mesmo dei. */
 async function acertarQuemVe(f: Fila, guild: Guild, canal: TextChannel | NewsChannel) {
-	const quer = cargosQueVeem(f, guild);
-	const meus = lerConfig(f, guild.id).quadroCargos ?? [];
-	const novos = quer.filter((id) => !canal.permissionsFor(id)?.has(P.ViewChannel));
-	const sairam = meus.filter((id) => !quer.includes(id));
-	if (!novos.length && !sairam.length) return;
-	for (const id of novos) await darAcesso(canal, id, OverwriteType.Role, DE_QUEM_ENTREGA, f.nome);
-	for (const id of sairam) await tirarAcesso(canal, id, f.nome);
-	mudarConfig(f, guild.id, (c) => void (c.quadroCargos = [...new Set([...meus.filter((id) => !sairam.includes(id)), ...novos])]));
+	const meus = await acertarCargos(canal, cargosQueVeem(f, guild), lerConfig(f, guild.id).quadroCargos ?? [], DE_QUEM_ENTREGA, f.nome);
+	if (meus) mudarConfig(f, guild.id, (c) => void (c.quadroCargos = meus));
 }
 
 // ---------- Mandar e editar ----------

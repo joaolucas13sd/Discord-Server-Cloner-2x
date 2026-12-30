@@ -21,7 +21,7 @@ conferir('afiliados: painel', async () => {
 	const tela = (nome: string, r: any): string => {
 		checarPainel(nome, r.ultimo);
 		igual(r.ultimo.allowedMentions, { parse: [] }, `${nome}: não menciona ninguém`);
-		igual(idsDe(r.ultimo).filter((id) => !/^(?:afl:|cfg:inicio$|painel:inicio$|log:ver:afiliados$)/.test(id)), [], `${nome}: todos os botões são daqui`);
+		igual(idsDe(r.ultimo).filter((id) => !/^(?:afl:|saq:inicio$|cfg:inicio$|painel:inicio$|log:ver:afiliados$)/.test(id)), [], `${nome}: todos os botões são daqui`);
 		return textos(r.ultimo).replace(/ /g, ' ');
 	};
 	const config = () => D.lerConfig(g.id);

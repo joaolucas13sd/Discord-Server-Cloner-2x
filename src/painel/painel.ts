@@ -74,7 +74,7 @@ export const DESTINOS = {
 	filas: ['nitro', 'decoracoes', 'impulsos'],
 	icones: null,
 	// Quem só cuida dos e-mails, das encomendas, dos pedidos ou dos prêmios entra direto no painel deles
-	configuracoes: ['configuracoes', 'emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'esgotados', 'robux', 'afiliados', 'niveis', 'entregues', 'olho', 'solicitacoes', 'premios', 'premios_pagamentos'],
+	configuracoes: ['configuracoes', 'emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'esgotados', 'robux', 'afiliados', 'saques', 'niveis', 'entregues', 'olho', 'solicitacoes', 'premios', 'premios_pagamentos'],
 } as const satisfies Record<string, readonly Funcao[] | null>;
 export type Destino = keyof typeof DESTINOS;
 

@@ -24,6 +24,11 @@ export interface ConfigAfiliados {
 	/** As recompensas do site, em centavos e em ordem; null = ele não mandou, e valem as de fábrica. */
 	metas: number[] | null;
 	erroDoCargo: { em: number; motivo: string } | null;
+	/** Os saques têm o próprio botão de ligar. Desligados, os pedidos esperam no site. */
+	saquesAtivo: boolean;
+	saquesCanal: string | null;
+	/** Os cargos que eu coloquei no canal dos saques: só destes eu tiro o acesso. */
+	saquesCargos: string[];
 }
 
 const NO_COMECO: readonly (readonly [string, string, number])[] = [
@@ -35,7 +40,7 @@ const NO_COMECO: readonly (readonly [string, string, number])[] = [
 	['elite', 'Afiliado Elite', 1_000_000],
 	['lenda', 'Afiliado Lenda', 10_000_000],
 ];
-const padrao = (): ConfigAfiliados => ({ ativo: false, niveis: NO_COMECO.map(([id, nome, reais]) => ({ id, nome, minimo: reais * 100, cargoId: null })), doSite: false, metas: null, erroDoCargo: null });
+const padrao = (): ConfigAfiliados => ({ ativo: false, niveis: NO_COMECO.map(([id, nome, reais]) => ({ id, nome, minimo: reais * 100, cargoId: null })), doSite: false, metas: null, erroDoCargo: null, saquesAtivo: false, saquesCanal: null, saquesCargos: [] });
 export const lerConfig = (guildId: string) => lerModulo(guildId, MODULO_AFILIADOS, padrao);
 export const mudarConfig = (guildId: string, mudar: (c: ConfigAfiliados) => void) => mudarModulo(guildId, MODULO_AFILIADOS, padrao, mudar);
 export const servidoresComAfiliados = () => servidoresComModulo(MODULO_AFILIADOS).filter((id) => lerConfig(id).ativo);

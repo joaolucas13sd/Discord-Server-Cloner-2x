@@ -11,6 +11,7 @@ import { servidoresComAfiliados } from './dados';
 import { dmDaConquista, dmDaVenda, marcaDaConquista, marcaDaVenda, type Conquista } from './mensagem';
 import { guardarNumeros } from './numeros';
 import { consultarPerfil, lerDoSite } from './site';
+import { rodadaDosSaques } from './saques-motor';
 import { avisosNaHora, quemE, verAviso, verPerfil, verVenda, type Aviso, type Perfil } from './vendas';
 
 /** O relógio dos afiliados: lê as vendas, pede os números novos ao site e manda as DMs. Tudo está no banco: um reinício continua de onde parou. */
@@ -85,8 +86,9 @@ let relogios: NodeJS.Timeout[] = [];
 export function iniciarAfiliados(client: Client<true>) {
 	pararAfiliados();
 	if (!abrir()) console.error(`❌ Afiliados: não consegui abrir o banco (${problema()}). As vendas esperam no site; o resto do bot funciona.`);
-	relogios = [repetir('Afiliados', () => rodadaDosAfiliados(client), A_CADA), repetir('Afiliados: banco', () => ((problema() && !abrir()) || copiarDoDia()), 60 * MINUTO)];
+	relogios = [repetir('Afiliados', () => rodadaDosAfiliados(client), A_CADA), repetir('Saques dos afiliados', () => rodadaDosSaques(client), A_CADA), repetir('Afiliados: banco', () => ((problema() && !abrir()) || copiarDoDia()), 60 * MINUTO)];
 	void rodadaDosAfiliados(client);
+	void rodadaDosSaques(client);
 }
 export function pararAfiliados() {
 	for (const r of relogios) clearInterval(r);
