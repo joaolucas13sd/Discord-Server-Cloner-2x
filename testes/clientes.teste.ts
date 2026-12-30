@@ -352,6 +352,26 @@ conferir('integração com a Rei dos Nitros', async () => {
 	await no(t, 'lista', 'idt:escolher', duda, { values: ['0'] });
 	ok(/#1020/.test(txt(t)) && /idt:entregue/.test(txt(t)) && !/conteudo-secreto/.test(txt(t)), 'cartão com o número do site e o botão do produto entregue da loja', txt(t));
 	ok(/conteudo-secreto/.test((await no(t, 'botao', 'idt:entregue', dono)).texto) && !/conteudo-secreto/.test((await no(t, 'botao', 'idt:entregue', sup)).texto), 'o conteúdo só para administradores');
+	// Robux em pacotes: a loja vendeu 1× 100 e 2× 20, e o site mostra um item só, "140 Robux"
+	const pacotes: any = { ...naEreemby('ord_abc3', '100 Robux', false), amount_total: 644, line_items: [{ id: 'li_1', name: '100 Robux', unit_amount: 460, quantity: 1, deliveries: [] }, { id: 'li_2', name: '20 Robux', unit_amount: 92, quantity: 2, deliveries: [] }] };
+	loja.pedidos.push(pacotes);
+	conta(duda.id, 'Duda', [ped(1022, ['140 Robux'], { id: 'ord_abc3' })]);
+	api.esquecerClientes();
+	t = await abrir(duda);
+	x = await no(t, 'lista', 'idt:escolher', duda, { values: ['0'] });
+	ok(!/não existe mais/.test(x.texto) && /140 Robux/.test(x.texto) && /140 Robux/.test(txt(t)) && idf.verAndamento(G.id, t.canalId).escolhida?.pedido === 'ord_abc3', 'a compra em pacotes abre, com o nome que o site mostra', x.texto);
+	ok(/140 Robux/.test((await no(t, 'botao', 'idt:atualizar', duda), txt(t))), 'e Atualizar continua achando');
+	pacotes.payment_status = 'refunded';
+	const juntos = () => pedido.carregarCompra(G.id, 'ord_abc3', 'it-140 Robux', de('140 Robux'));
+	s = await juntos();
+	igual([s.fonte, s.compra.itens.length, s.status], ['site', 1, 'cancelado'], 'vale o pagamento que a loja registrou');
+	api.esquecerClientes();
+	est.fora = true;
+	ok(await erroDe(juntos), 'com o site fora, conta a falha em vez de dizer que o pedido não existe');
+	zerar();
+	conta(duda.id, 'Duda', []);
+	api.esquecerClientes();
+	igual(await juntos(), null, 'e, se o site não tem mais o pedido, aí sim ele não existe');
 	delete site[caio.id];
 	api.esquecerClientes();
 	idf.cadastrarEmail(G.id, caio.id, 'fulano@exemplo.com');

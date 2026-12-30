@@ -98,7 +98,19 @@ function acharItem(c: CompraDetalhada, itemId: string | undefined, nome?: string
 	return c.itens.find((x) => x.id === itemId) ?? (nome === undefined ? undefined : c.itens.length === 1 ? c.itens[0] : c.itens.find((x) => igual(x.nome) === igual(nome)));
 }
 
-async function procurar(pedidoId: string, de: DoCliente | undefined): Promise<{ compra: CompraDetalhada; numero: string | null; fonte: 'loja' | 'site' } | null> {
+interface Achada {
+	compra: CompraDetalhada;
+	numero: string | null;
+	fonte: 'loja' | 'site';
+}
+
+/** O pedido na API do site. O status decide o atendimento: nunca uso o que estava na memória. */
+async function procurarNoSite(pedidoId: string, de: DoCliente): Promise<Achada | null> {
+	const p = (await buscarFicha(de.guild, de.donoId, { fresco: true })).pedidos.find((x) => x.id === pedidoId);
+	return p ? { compra: comoDaLoja(p, de.donoId), numero: p.numero, fonte: 'site' } : null;
+}
+
+async function procurar(pedidoId: string, de: DoCliente | undefined): Promise<Achada | null> {
 	const noSite = de && integracaoAqui(de.guild.id) ? de : null;
 	let falhaDaLoja: unknown = null;
 	if (!noSite || (lojaConfigurada() && daEreemby(pedidoId))) {
@@ -113,9 +125,7 @@ async function procurar(pedidoId: string, de: DoCliente | undefined): Promise<{ 
 	}
 	if (!noSite) return null;
 	try {
-		// O status decide o atendimento: nunca uso o que estava na memória
-		const p = (await buscarFicha(noSite.guild, noSite.donoId, { fresco: true })).pedidos.find((x) => x.id === pedidoId);
-		return p ? { compra: comoDaLoja(p, noSite.donoId), numero: p.numero, fonte: 'site' } : null;
+		return await procurarNoSite(pedidoId, noSite);
 	} catch (e) {
 		throw falhaDaLoja ?? e;
 	}
@@ -126,9 +136,16 @@ async function procurar(pedidoId: string, de: DoCliente | undefined): Promise<{ 
  * também a API do site: para os pedidos que a loja não conhece e para quando ela está fora.
  */
 export async function carregarCompra(guildId: string, pedidoId: string, itemId?: string, de?: DoCliente): Promise<SituacaoDaCompra | null> {
-	const achada = await procurar(pedidoId, de);
+	let achada = await procurar(pedidoId, de);
+	let item = achada ? acharItem(achada.compra, itemId, de?.nome) : undefined;
+	// O site junta num item só o que a loja vendeu em pacotes ("140 Robux" são 1× 100 e 2× 20 na loja): vale o item do
+	// site, com o pagamento que a loja registrou
+	if (achada?.fonte === 'loja' && !item && de && integracaoAqui(de.guild.id)) {
+		const doSite = await procurarNoSite(pedidoId, de);
+		item = doSite ? acharItem(doSite.compra, itemId, de.nome) : undefined;
+		if (doSite && item) achada = { ...doSite, compra: { ...doSite.compra, pagamento: achada.compra.pagamento } };
+	}
 	const compra = achada?.compra;
-	const item = compra && acharItem(compra, itemId, de?.nome);
 	if (!achada || !compra || !item) return null;
 	const daLoja = situacaoDaEntrega(compra, item);
 	const doServico = await noServicoDePedidos(guildId, compra, item).catch(() => null);
