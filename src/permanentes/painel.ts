@@ -7,7 +7,7 @@ import { FLAGS_PAINEL, botao, botaoLink, campo, canalDeTexto, container, encurta
 import { explicarErro } from '../util/validacao';
 import { apagarLinha, linhaDaMensagem, linhaPorId, linhasDe, problema, voltasDe, type ArquivoGuardado, type Linha, type Situacao } from './banco';
 import { interativos } from './copia';
-import { cuidarDasMensagens, porQueNaoGuardar, registrarPermanente, situacaoAgora, sincronizar } from './registro';
+import { cuidarDasMensagens, porQueNaoGuardar, registrarPermanente, semVolta, situacaoAgora, sincronizar } from './registro';
 import { oQueFalta, restaurarMensagens, type ResultadoDasMensagens } from './restaurar';
 
 /** Proteção → Backup → Mensagens: o que está guardado, o que falta nos canais, e trazer de volta. */
@@ -22,7 +22,7 @@ const NA_LISTA: Record<Situacao, { icone: Parameters<typeof icone>[0]; nome: str
 const tipoDe = (l: Linha) => (l.tipo === 'painel' ? 'Painel' : 'Anúncio');
 
 /** O que falta vem primeiro; depois, do mais novo para o mais antigo. */
-const emOrdem = (guild: Guild): Linha[] => linhasDe(guild.id).sort((a, b) => Number(situacaoAgora(guild, a) === 'no_ar') - Number(situacaoAgora(guild, b) === 'no_ar') || b.criada - a.criada);
+const emOrdem = (guild: Guild): Linha[] => linhasDe(guild.id).filter((l) => !semVolta(l)).sort((a, b) => Number(situacaoAgora(guild, a) === 'no_ar') - Number(situacaoAgora(guild, b) === 'no_ar') || b.criada - a.criada);
 
 export function telaMensagens(guild: Guild, { aviso, pagina = 0 }: { aviso?: string; pagina?: number } = {}): Painel {
 	sincronizar(guild);

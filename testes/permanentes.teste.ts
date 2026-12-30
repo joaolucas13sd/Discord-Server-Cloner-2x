@@ -452,6 +452,22 @@ conferir(
 			igual(reg.registrarPermanente(errado, { canalId: avisos.id, mensagemId: novoId() }), null, 'um problema ao guardar nunca vira um erro de quem enviou');
 		}
 
+		{
+			// Apagada antes de eu ter uma cópia: não aparece como algo que dá para trazer, nem vira falha
+			const { g, c, dono } = await montar();
+			const some = await c.conversa.send({ content: 'já foi' });
+			db.criarLinha({ guild: g.id, modulo: 'anuncios', chave: 'x', nome: 'Post de antes', tipo: 'anuncio', livre: 1, mensagem: some.id, canal: c.conversa.id, criada: 1 });
+			await c.conversa.messages.delete(some.id);
+			await cuidar(g, true);
+			igual([linhaDe(g, /Post de antes/).situacao, oQueFalta(g).apagados.length], ['apagada', 0], 'uma apagada antes da primeira cópia não conta como algo a trazer');
+			ok(!/Post de antes/.test((await clicar(g, 'botao', 'bkp:mensagens', dono)).texto), 'nem aparece na lista');
+			const r = await restaurar(g, { apagados: true });
+			igual([r.mensagens, r.paineis, r.falhas], [0, 0, []], 'nem vira uma falha na restauração');
+			db.mudarLinha(linhaDe(g, /ticket/i).id, { conteudo: null, copiada: null });
+			await apagarMensagem(g, c.abrir, c.abrir.mensagens[0].id);
+			igual([oQueFalta(g).paineis.length, (await restaurar(g)).paineis, c.abrir.mensagens.length], [1, 1, 1], 'mas um painel sem cópia volta: o módulo dele sabe refazer');
+		}
+
 		// ---------- 10. A cópia, peça por peça ----------
 		{
 			const { comIdsNovos, semArquivos, semIcones, guardarArquivos, limparArquivos } = mod('permanentes/copia');

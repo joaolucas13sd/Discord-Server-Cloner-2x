@@ -12,7 +12,7 @@ import { explicarErro } from '../util/validacao';
 import { modulosDeclarados } from '../registro/registro';
 import { acharLinha, anotarVolta, apagarLinha, criarLinha, linhaDaMensagem, linhasDe, mudarLinha, mudarSituacao, type ArquivoGuardado, type Linha, type TipoDaMensagem } from './banco';
 import { caminhoDoArquivo, comIdsNovos, interativos, semArquivos, semIcones, type Conteudo } from './copia';
-import { declaradas, sincronizar, situacaoAgora } from './registro';
+import { declaradas, semVolta, sincronizar, situacaoAgora } from './registro';
 
 /**
  * Traz de volta as mensagens permanentes que faltam: primeiro os anúncios, depois os painéis. O que ainda está no canal
@@ -120,6 +120,7 @@ async function escolher(guild: Guild, p: PedidoDasMensagens, vezes: readonly Vez
 			continue;
 		}
 		const comOCanal = v.linha?.situacao === 'perdida' || canal.createdTimestamp > SnowflakeUtil.timestampFrom(v.mensagemId);
+		if (v.linha && semVolta(v.linha) && !p.so) continue;
 		const quer = comOCanal || !!p.so || (!p.soRecriados && (v.tipo === 'painel' || !!p.apagados));
 		if (quer) voltar.push({ v, canal });
 		else if (v.linha) mudarSituacao(v.linha, 'apagada');
@@ -290,6 +291,6 @@ async function restaurar(guild: Guild, p: PedidoDasMensagens): Promise<Resultado
 
 /** O que está faltando agora, sem publicar nada: painéis, anúncios que foram embora com o canal e anúncios apagados à mão. */
 export function oQueFalta(guild: Guild): { paineis: Linha[]; perdidos: Linha[]; apagados: Linha[] } {
-	const quais = (tipo: TipoDaMensagem, ...situacoes: Linha['situacao'][]) => linhasDe(guild.id).filter((l) => l.tipo === tipo && situacoes.includes(situacaoAgora(guild, l)));
+	const quais = (tipo: TipoDaMensagem, ...situacoes: Linha['situacao'][]) => linhasDe(guild.id).filter((l) => l.tipo === tipo && situacoes.includes(situacaoAgora(guild, l)) && !semVolta(l));
 	return { paineis: quais('painel', 'apagada', 'perdida'), perdidos: quais('anuncio', 'perdida'), apagados: quais('anuncio', 'apagada') };
 }

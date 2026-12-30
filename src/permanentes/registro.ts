@@ -51,6 +51,9 @@ export function declaradas(guild: Guild): { itens: Declarada[]; comErro: Set<str
 
 export const temQuemRefaca = (l: Pick<Linha, 'modulo'>): boolean => !!modulosDeclarados().find((m) => m.id === l.modulo)?.permanentes?.refazer;
 
+/** Foi apagada antes de eu ter uma cópia, e nenhum módulo sabe refazer: não há o que oferecer nem o que tentar. */
+export const semVolta = (l: Linha): boolean => l.situacao === 'apagada' && !l.conteudo && (!!l.livre || !temQuemRefaca(l));
+
 /** O canal como está agora, com a categoria dele: se um dia ele faltar em todos os backups, volta daqui. */
 function doCanal(guild: Guild, canalId: string): Pick<Linha, 'canalNome' | 'categoria' | 'canalSalvo'> | null {
 	const canal = guild.channels.cache.get(canalId);

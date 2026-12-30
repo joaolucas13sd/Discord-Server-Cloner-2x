@@ -73,7 +73,7 @@ Os painéis, os anúncios e os posts que o bot mantém nos canais ficam num regi
 
 **Depois de publicar**, o módulo passa a usar o número da mensagem nova, e os links e menções das outras mensagens que apontavam para o canal ou para a mensagem de antes são trocados. Os botões não dependem do número da mensagem. No fim, o bot lê cada uma no canal e confere se todo botão e menu tem quem responda. O relatório mostra quantos respondem e, para cada falha, o canal, a mensagem e o motivo.
 
-As cópias são feitas segundos depois de a mensagem ser enviada ou editada, e conferidas uma vez por dia. Limites: 300 anúncios por servidor (passou disso, o mais antigo sai do registro, não do canal), 25 MB por arquivo e 150 MB no total.
+As cópias são feitas segundos depois de a mensagem ser enviada ou editada, e conferidas uma vez por dia. Uma mensagem apagada antes da primeira cópia não tem como voltar, e não aparece na lista. Limites: 300 anúncios por servidor (passou disso, o mais antigo sai do registro, não do canal), 25 MB por arquivo e 150 MB no total.
 
 Um sistema novo entra com poucas linhas: veja `permanentes` em [`docs/modulos.md`](modulos.md#mensagens-permanentes).
 
