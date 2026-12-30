@@ -50,6 +50,27 @@ Com isso o módulo já aparece em **Cargos**, **Canais**, **Registros**, no **Di
 - **Só certas pessoas mudam**: `trancado` devolve o motivo, e o menu aparece desativado para as outras.
 - **`alteracoes` é uma lista do que pode aparecer.** Nunca ponha chaves, tokens, senhas nem dados de clientes. Contadores e IDs de mensagens também ficam fora.
 
+## Mensagens permanentes
+
+Se o módulo mantém uma mensagem num canal (um painel, uma vitrine), declare em `permanentes`. Com isso ela é copiada, aparece em **Backup → Mensagens** e volta numa restauração, sem escrever nada no backup:
+
+```ts
+	permanentes: {
+		// As que estão publicadas agora. `chave` é fixa: é a mesma depois de publicar de novo
+		listar: (guild) => lerCashback(guild.id).paineis.map((p) => ({ chave: p.id, nome: `Cashback: ${p.nome}`, tipo: 'painel', canalId: p.canalId, mensagemId: p.mensagemId })),
+		// Publica de novo com os dados de agora, guarda o número novo e devolve onde ficou.
+		// { erro } = não deu; null = o módulo não tem mais essa mensagem
+		refazer: async (guild, chave, canalId) => publicarPainel(guild, chave, canalId),
+	},
+```
+
+- **Sem `refazer`**, a mensagem volta da cópia, e `trocar(guild, antiga, nova)` recebe o número novo para o módulo guardar.
+- `refazer` pode receber uma mensagem que o módulo já esqueceu (o canal sumiu): por isso o `canalId` vem junto.
+- **`livre: true`** é para o que vale por si depois de publicado (um post, um anúncio): continua no registro mesmo que o módulo pare de listar.
+- Uma mensagem que nenhum módulo mantém entra com `registrarPermanente(guild, { canalId, mensagemId, nome })`, logo depois de enviar.
+- Os botões não podem depender do número da mensagem: ponha no `customId` o que o clique precisa saber.
+- **Não declare** registros, pedidos, entregas nem nada com dados de clientes: publicar de novo criaria um registro em dobro.
+
 ## Registrar um evento
 
 ```ts

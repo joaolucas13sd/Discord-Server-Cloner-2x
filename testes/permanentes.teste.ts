@@ -152,6 +152,7 @@ conferir(
 			const novo = c.abrir.mensagens[0];
 			ok(novo.id !== velho && ticket().mensagemId === novo.id && ticket().canalId === c.abrir.id, 'os tickets passam a usar a mensagem nova');
 			igual([linhaDe(g, /ticket/i).mensagem, linhaDe(g, /ticket/i).original, linhaDe(g, /ticket/i).situacao], [novo.id, velho, 'no_ar'], 'o registro também, e lembra qual foi a primeira');
+			igual(linhaDe(g, /ticket/i).copiada, null, 'a cópia dele é lida de novo na próxima volta');
 			// O botão funciona
 			const abrir = idsDe(novo.p).find((x: string) => x.startsWith('tkt:abrir:'))!;
 			const clique = await clicar(g, 'botao', abrir, cliente, { channelId: c.abrir.id, mensagem: novo });
@@ -180,6 +181,15 @@ conferir(
 			await esperar(15);
 			ok(!linhaDe(g, /ticket/i), 'um painel excluído pela equipe sai do registro');
 			igual([(await restaurar(g, { apagados: true })).paineis, c.abrir.mensagens.length], [0, 0], 'e não volta');
+
+			// Apagado à mão, e depois a equipe excluiu o painel: não há o que trazer, e isso não é uma falha
+			tickets.salvarTickets(g.id, { ...tickets.lerTickets(g.id), paineis: [{ ...tickets.painelPadrao('p2', 'Outro'), canalId: c.abrir.id }] });
+			await mod('tickets/paineis').enviarPainel(g, 'p2');
+			await cuidar(g);
+			await apagarMensagem(g, c.abrir, ticket().mensagemId);
+			tickets.salvarTickets(g.id, { ...tickets.lerTickets(g.id), paineis: [] });
+			r = await restaurar(g);
+			igual([r.paineis, r.falhas, linhaDe(g, /Outro/), c.abrir.mensagens.length], [0, [], undefined, 0], 'um painel que o módulo não tem mais sai do registro sem virar falha');
 
 			// Um módulo que já tinha esquecido a mensagem apagada também consegue de volta
 			const { lerConfig } = mod('estoque/dados');
@@ -213,6 +223,8 @@ conferir(
 			igual([novoAbrir.length, novoRegras.length, novoAnuncios.length, novoSorteios.length, novidades.length], [1, 1, 1, 1, 1], 'os canais voltam, inclusive o que foi feito depois do backup');
 			igual([novidades[0].parentId, novidades[0].topic, novidades[0].mensagens.map((m: any) => m.content)], [c.cat.id, 'Só novidades', ['Chegou produto novo']], 'esse volta como era, com a mensagem dele');
 			igual([doBot(novoAbrir[0]).length, doBot(novoRegras[0]).length, doBot(novoAnuncios[0]).length, doBot(novoSorteios[0]).length], [1, 1, 1, 1], 'cada mensagem volta para o canal dela, uma vez');
+			const numeros = (n: any) => BigInt(n[0].mensagens[0].id);
+			ok([novoRegras, novoAnuncios, novidades].every((n) => [novoAbrir, novoSorteios].every((p) => numeros(n) < numeros(p))), 'primeiro as mensagens, depois os painéis');
 			// Os links e as menções apontam para o que existe agora
 			const [aviso] = novoAnuncios[0].mensagens;
 			const novaRegra = novoRegras[0].mensagens[0];
@@ -241,14 +253,23 @@ conferir(
 		}
 		{
 			// O canal some e o bot recria sozinho: o painel vem junto
-			const { g, c, ticket, anuncio } = await montar();
+			const { g, c, ticket, anuncio, dono } = await montar();
 			mod('backup/config').mudarConfigDoBackup(g.id, (x: any) => (x.automatico = true));
 			await fazerBackup(g, DONO);
 			await apagarMensagem(g, c.anuncios, anuncio.id);
+			await apagarMensagem(g, c.estoque, c.estoque.mensagens[0].id);
 			await apagarCanal(g, c.abrir);
 			await mod('backup/monitor').cuidarDoServidor(g, false);
 			const [novo] = porNome(g, 'abrir-ticket');
-			igual([doBot(novo ?? { mensagens: [] }).length, ticket().mensagemId, c.anuncios.mensagens.length], [1, novo?.mensagens[0]?.id, 0], 'quando o bot recria um canal sozinho, o painel dele volta junto, e o que foi apagado à mão em outro canal não');
+			igual([doBot(novo ?? { mensagens: [] }).length, ticket().mensagemId, c.anuncios.mensagens.length, c.estoque.mensagens.length], [1, novo?.mensagens[0]?.id, 0, 0], 'quando o bot recria um canal sozinho, o painel dele volta junto, e o que foi apagado à mão em outro canal não');
+			// Pelo botão, com o que foi apagado à mão
+			const chave = `${g.id}:${backup.lerBackup(g.id).n}`;
+			const antes = await clicar(g, 'lista', 'bkp:escolher', dono, { values: [chave] });
+			tela('Backup confirmar com apagados', antes.ultimo);
+			ok(/1 anúncio apagado à mão fica de fora/.test(antes.texto) && botaoDe(antes.ultimo, `bkp:confirmar-msg:${chave}`)?.label === 'Restaurar com os apagados (1)', 'a confirmação conta o anúncio apagado à mão e deixa escolher', antes.texto);
+			const r = await clicar(g, 'botao', `bkp:confirmar-msg:${chave}`, dono);
+			igual([c.anuncios.mensagens.length, c.estoque.mensagens.length], [1, 1], 'com os apagados: o anúncio e o painel voltam');
+			ok(/Mensagens restauradas: \*\*1\*\*/.test(r.texto) && /Painéis reconstruídos: \*\*1\*\*/.test(r.texto), 'e o relatório conta os dois', r.texto);
 		}
 
 		// ---------- 5. Falhas, e o bot que cai no meio ----------
@@ -436,9 +457,9 @@ conferir(
 			const { comIdsNovos, semArquivos, semIcones, guardarArquivos, limparArquivos } = mod('permanentes/copia');
 			const [a, b, x, y] = ['811111111111111111', '822222222222222222', '911111111111111111', '922222222222222222'];
 			const trocas = new Map([[a, x], [b, y]]);
-			const c = comIdsNovos({ content: `<#${a}> <@&${b}> https://discord.com/channels/1${a.slice(1)}/${a}/${b}`, embeds: [], components: [{ type: 2, custom_id: `tkt:abrir:${a}`, label: 'x' }], flags: 0 }, trocas);
+			const c = comIdsNovos({ content: `<#${a}> <@&${b}> https://discord.com/channels/1${a.slice(1)}/${a}/${b}`, embeds: [], components: [{ type: 2, custom_id: a, label: 'x' }], flags: 0 }, trocas);
 			ok(c.content.startsWith(`<#${x}> <@&${y}> `) && c.content.endsWith(`/${x}/${y}`), 'canais, cargos e links de mensagens recebem os números novos', c.content);
-			igual(c.components[0].custom_id, `tkt:abrir:${a}`, 'o código de um botão nunca muda: é ele que faz o botão funcionar');
+			igual(c.components[0].custom_id, a, 'o código de um botão nunca muda: é ele que faz o botão funcionar');
 
 			const foto = (nome: string) => ({ media: { url: `attachment://${nome}` } });
 			const v2 = { content: '', embeds: [{ title: 'T', thumbnail: { url: 'attachment://perdida.png' }, image: { url: 'attachment://boa.png' } }], components: [{ type: 17, components: [{ type: 12, items: [foto('perdida.png'), foto('boa.png')] }, { type: 12, items: [foto('perdida.png')] }, { type: 9, components: [{ type: 10, content: 'texto do lado' }], accessory: { type: 11, ...foto('perdida.png') } }, { type: 13, file: { url: 'attachment://perdida.png' } }] }], flags: 0 };
