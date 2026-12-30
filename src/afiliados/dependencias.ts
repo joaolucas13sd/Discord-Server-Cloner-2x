@@ -4,7 +4,7 @@ import { MODULO_AFILIADOS, lerConfig } from './dados';
 import { ID_AFL } from './ids';
 import { definirCargoDaFaixa } from './painel';
 import { CANAL_DOS_SAQUES, definirCanalDosSaques, problemaDoCanalDosSaques } from './saques-canal';
-import { estadoDosSaques } from './saques-site';
+import { estadoDosSaques } from './saques-leitor';
 import { estadoDoSite } from './site';
 
 declararModulo({

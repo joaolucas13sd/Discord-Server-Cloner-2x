@@ -4,7 +4,7 @@ import { criarBanco } from '../util/banco';
  * Os afiliados: data/afiliados.db (src/util/banco.ts). Uma linha por venda, uma por afiliado (os últimos números que o site
  * mandou), uma por conquista e uma por DM. Não entra aqui e-mail, documento nem nada de quem comprou.
  *
- * Os saques têm as próprias tabelas. A chave Pix fica cifrada, só até o saque terminar; depois sobra um pedaço dela, que
+ * Os saques têm as próprias tabelas. A chave Pix nunca é gravada, nem cifrada: só o pedaço escondido que o site manda, que
  * não serve para pagar.
  */
 
@@ -133,6 +133,8 @@ const VERSOES: readonly string[] = [
 		UNIQUE (guild, saque, situacao)
 	) STRICT;
 	CREATE INDEX saques_avisos_por_estado ON saques_avisos (guild, estado, proxima);`,
+	`ALTER TABLE saques DROP COLUMN chave;
+	ALTER TABLE saques DROP COLUMN devolvido;`,
 ];
 
 export const { abrir, fechar, problema, todos, um, rodar, transacao, copiarDoDia } = criarBanco({ nome: 'afiliados', titulo: 'Afiliados', versoes: VERSOES });

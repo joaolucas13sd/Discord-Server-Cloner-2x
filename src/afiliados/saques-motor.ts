@@ -9,7 +9,8 @@ import { MODULO_AFILIADOS, lerConfig } from './dados';
 import { dmDoSaque, marcaDoSaque } from './mensagem';
 import { SITUACOES, comeceiDm, dmsNaHora, fecharDm, passosDo, registrarSaque, verDm, verSaque } from './saques';
 import { rodadaDoCanal } from './saques-canal';
-import { contarDecisoes, lerSaques } from './saques-site';
+import { lerSaques } from './saques-leitor';
+import { contarDecisoes } from './saques-site';
 
 /** O relógio dos saques: lê os pedidos, conta as decisões ao site, atualiza o canal e manda as DMs. Tudo está no banco: um reinício continua de onde parou. */
 

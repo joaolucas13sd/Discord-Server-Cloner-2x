@@ -6,20 +6,22 @@ import { COR_DO_LOG, escrito, registrarEvento, verMensagem } from '../logs/regis
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { podeUsar } from '../permissoes';
 import { bom, caber, plural, ruim, segundos, voltarPara } from '../util/texto';
-import { TIPOS_DE_CANAL, botao, campo, container, linha, lista, maiuscula, opcao, painel, responder, rotulo, segurar, separador, texto, valorDoCampo, type Interacao, type Painel } from '../util/ui';
+import { TIPOS_DE_CANAL, botao, campo, container, emCodigo, linha, lista, maiuscula, opcao, painel, responder, rotulo, segurar, separador, texto, valorDoCampo, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { abrir, problema } from './banco';
 import { lerConfig, mudarConfig } from './dados';
 import { ID_AFL, ID_SAQ } from './ids';
-import { FILTROS, SITUACOES, TIPOS_DE_CHAVE, chaveDo, contarSaques, decidir, decisoesJa, dmDo, emAberto, impedeDecidir, listarSaques, numeroDo, passosDo, quantosSaques, repetirDms, valorDo, verSaque, type Decisao, type Filtro, type PassoDoSaque, type Saque } from './saques';
+import { FILTROS, SITUACOES, TIPOS_DE_CHAVE, contarSaques, decidir, decisoesJa, dmDo, emAberto, impedeDecidir, listarSaques, numeroDo, passosDo, quantosSaques, repetirDms, valorDo, verSaque, type Decisao, type Filtro, type PassoDoSaque, type Saque } from './saques';
 import { canalDosSaques, definirCanalDosSaques, mostrarSaque, prepararCanalDosSaques, problemaDoCanalDosSaques } from './saques-canal';
 import { rodadaDosSaques } from './saques-motor';
-import { buscarSaquesJa, contarDecisao, situacaoDosSaques } from './saques-site';
+import { buscarSaquesJa, situacaoDosSaques } from './saques-leitor';
+import { chaveDoSaque, contarDecisao } from './saques-site';
 import { quemE } from './vendas';
 
 /** Os botões da mensagem de cada saque e o painel deles (/painel → Configurações → Afiliados → Saques). Quem chega aqui já passou pela função "saques" (src/comandos.ts). */
 
-const MAX_MOTIVO = 500;
+/** O limite do site. */
+const MAX_MOTIVO = 300;
 const SEM_BANCO = () => `o banco dos afiliados não abriu (${problema()})`;
 const so = (t: string): Painel => painel(container([texto(t)]));
 
@@ -108,7 +110,7 @@ function painelLista(guildId: string, filtro: Filtro, pagina: number): Painel {
 }
 
 function passo(p: PassoDoSaque): string {
-	const quem = p.por ? `<@${p.por}>` : p.tipo === 'situacao' ? `no painel do site${p.porNome ? ` (${escrito(p.porNome, 80)})` : ''}` : null;
+	const quem = p.por ? `<@${p.por}>` : p.tipo === 'situacao' ? `no painel do site` : null;
 	const nome = p.situacao ? SITUACOES[p.situacao].nome : '';
 	const oQue = { recebido: '💸 Saque solicitado', situacao: `${p.situacao && SITUACOES[p.situacao].emoji} ${nome}`, recusa: `${icone('aviso')} O site não aceitou “${nome}”`, alerta: `${icone('aviso')} Atenção` }[p.tipo];
 	return `<t:${segundos(p.em)}:f> · **${oQue}**${quem ? ` · ${quem}` : ''}${p.texto ? `\n-# ${escrito(p.texto, 500)}` : ''}`;
@@ -129,7 +131,7 @@ function painelSaque(s: Saque): Painel {
 					`${emoji} **${nome}**${s.quer ? `, esperando o site confirmar: ${SITUACOES[s.quer].nome.toLowerCase()}` : ''}`,
 					`**Afiliado:** ${quemE(s)}`,
 					`**Valor:** ${valorDo(s)}`,
-					`**Chave Pix:** ${s.chaveTipo ? `${TIPOS_DE_CHAVE[s.chaveTipo][0]}, ` : ''}${s.chaveCurta ?? 'não informada'}`,
+					`**Chave Pix:** ${s.chaveTipo ? `${TIPOS_DE_CHAVE[s.chaveTipo][0]}, ` : ''}${s.chaveCurta ? emCodigo(s.chaveCurta, 140) : 'não informada'}`,
 					...(daDm ? [`**DM ao afiliado:** ${daDm}${dm.erro ? ` (${escrito(dm.erro, 200)})` : ''}`] : []),
 					...(s.mensagem && s.canal ? [verMensagem(s.guild, s.canal, s.mensagem)] : []),
 				].join('\n'),
@@ -146,19 +148,19 @@ function painelSaque(s: Saque): Painel {
 const modalPago = (s: Saque) =>
 	new ModalBuilder()
 		.setCustomId(`${ID_SAQ.pagar}:${s.id}`)
-		.setTitle('Confirmar o pagamento')
+		.setTitle(`Já fez o Pix de ${valorDo(s)}?`.slice(0, 45))
 		.addLabelComponents(rotulo('Quanto você transferiu?', 'Só confirme depois de fazer o Pix. O bot não transfere nada.').setTextInputComponent(campo('valor', { obrigatorio: true, max: 20, dica: `Ex.: ${valorDigitavel(s.valor)}` })));
 const modalRejeitar = (s: Saque) =>
 	new ModalBuilder()
 		.setCustomId(`${ID_SAQ.rejeitar}:${s.id}`)
 		.setTitle('Rejeitar o saque')
-		.addLabelComponents(rotulo('Motivo', 'O afiliado recebe este texto na DM. Não rejeite se o Pix já foi feito.').setTextInputComponent(campo('motivo', { longo: true, obrigatorio: true, max: MAX_MOTIVO, dica: 'Ex.: a chave Pix não foi encontrada' })));
+		.addLabelComponents(rotulo('Motivo', 'O afiliado lê este texto na DM e no site. Não rejeite se o Pix já foi feito.').setTextInputComponent(campo('motivo', { longo: true, obrigatorio: true, max: MAX_MOTIVO, dica: 'Ex.: a chave Pix não foi encontrada' })));
 
 const miolo = (t: string) => t.toLowerCase().replace(/[^a-z0-9@]/g, '');
 
 /** Guarda a decisão, conta ao site e só diz que valeu se ele confirmou. */
 async function fazer(i: Interacao, s: Saque, para: Decisao, motivo: string | null = null): Promise<void> {
-	await segurar(i);
+	if (!i.deferred) await segurar(i);
 	const impede = decidir(i.guildId, s.id, para, { id: i.user.id, nome: i.member.displayName }, motivo);
 	if (impede) {
 		await mostrarSaque(i.guild, s.id);
@@ -170,12 +172,14 @@ async function fazer(i: Interacao, s: Saque, para: Decisao, motivo: string | nul
 	const feito = {
 		aprovado: 'Aprovei o saque. O pagamento ainda não está feito: transfira o Pix e toque em **PAGAMENTO REALIZADO**.',
 		pago: 'Registrei o pagamento.',
-		rejeitado: agora.devolvido === s.valor ? `Rejeitei o saque, e o site devolveu ${valorDo(s)} ao saldo do afiliado.` : 'Rejeitei o saque, mas o site não confirmou a devolução do saldo. Confira no painel do site.',
+		rejeitado: 'Rejeitei o saque.',
 	}[para];
 	const naDm = s.pessoa ? ' O afiliado recebe a DM em instantes.' : ' Ele não conectou o Discord no site: avise por outro meio.';
 	const aviso =
 		agora.situacao === para
-			? bom(`${feito}${naDm}`)
+			? agora.recusa
+				? ruim(agora.recusa)
+				: bom(`${feito}${naDm}`)
 			: agora.quer
 				? `${icone('relogio')} Guardei, mas o site não confirmou ainda. Tento sozinho até dar certo, e o saque só muda quando ele confirmar.${para === 'pago' ? ' **Não pague de novo.**' : ''}`
 				: ruim(agora.recusa ?? 'o saque mudou enquanto isso: confira a mensagem dele');
@@ -203,7 +207,8 @@ async function decisao(i: Interacao, para: Decisao, id: string): Promise<unknown
 	}
 	const motivo = valorDoCampo(i, 'motivo').trim();
 	if (!motivo) return responder(i, so(ruim('escreva o motivo da rejeição. Nada mudou')));
-	const chave = chaveDo(s);
+	await segurar(i);
+	const chave = await chaveDoSaque(i.guild, s);
 	// O motivo vai para a DM, os registros e o histórico: a chave não pode ir junto
 	if (chave && miolo(motivo).includes(miolo(chave))) return responder(i, so(ruim('não escreva a chave Pix no motivo: ele fica nos registros. Nada mudou')));
 	return fazer(i, s, para, motivo);

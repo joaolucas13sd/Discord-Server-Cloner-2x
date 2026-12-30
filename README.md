@@ -337,15 +337,15 @@ Os números e as posições são sempre os do site. O que ele precisa mandar est
 - **A mensagem:** o afiliado, o ID do saque, o valor, o tipo e a chave Pix, e a data. Uma por saque, que muda junto com ele.
 - **APROVAR SAQUE:** aceita o pedido. Não marca como pago.
 - **PAGAMENTO REALIZADO:** só depois de aprovar. Pede o valor que você transferiu, e ele precisa ser o do saque. O bot não faz Pix.
-- **REJEITAR SAQUE:** pede o motivo, que vai na DM do afiliado, e o site devolve o valor ao saldo dele.
-- **O site confirma tudo:** o saque só muda quando o site aceita. Se ele estiver fora do ar, a mensagem mostra que espera, os botões travam, e o bot insiste sozinho com o mesmo ID. Se ele não aceitar, o saque fica como estava, e a equipe vê o motivo.
-- **Sem repetir:** de dois cliques juntos, vale o primeiro. Um saque pago, rejeitado ou cancelado não muda mais.
+- **REJEITAR SAQUE:** pede o motivo, que o afiliado lê na DM e no site. O saldo é com o site.
+- **O site confirma tudo:** o saque só muda quando o site aceita. Se ele estiver fora do ar, a mensagem mostra que espera, os botões travam, e o bot insiste sozinho. Se ele não aceitar, o saque fica como estava, e a equipe vê o motivo. O que mudar no painel do site muda aqui também.
+- **Sem repetir:** de dois cliques juntos, vale o primeiro. Um saque pago ou rejeitado não muda mais. Se ele já estava pago no site quando alguém registrou o pagamento aqui, a mensagem avisa para conferir se o Pix não saiu duas vezes.
 - **DM:** o afiliado recebe uma a cada mudança. As que não chegaram aparecem no painel, em **Repetir as DMs**.
 - **Quem pode:** só a administração. Para liberar outro cargo, use **os saques dos afiliados** em Configurações → Cargos: ele passa a ver o canal e a usar os botões. Quem cuida só dos afiliados não vê os saques.
-- **A chave Pix:** aparece inteira só na mensagem do canal, e some quando o saque termina. No disco fica cifrada até lá. Se outra pessoa conseguir ver o canal, o bot para de postar nele e avisa.
+- **A chave Pix:** aparece inteira só na mensagem do canal, e some quando o saque termina. O bot não a grava: se reiniciar, pergunta de novo ao site. Se outra pessoa conseguir ver o canal, o bot para de postar nele e avisa, e os saques esperam no site.
 - **Ver os saques:** a lista e o histórico de cada um, com quem fez o quê e quando.
 
-O que o site precisa mandar está em [`docs/saques-site.md`](docs/saques-site.md): enquanto ele não tiver essas rotas, nenhum saque chega, e o painel avisa.
+O que o site manda está em [`docs/saques-site.md`](docs/saques-site.md).
 
 ### Níveis de clientes
 **Configurações → Níveis de clientes** dá um cargo ao cliente conforme o total que ele já gastou no site, e desenha o perfil dele. Vem desligado; ao ligar, o bot cria o canal privado `🏆・logs-clientes`.

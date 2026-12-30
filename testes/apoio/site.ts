@@ -81,6 +81,8 @@ export const site = {
 	saques: new Map<string, Reg>(),
 	/** O que o bot contou dos saques e o site aceitou, uma vez cada */
 	decisoes: [] as Reg[],
+	/** O erro que afiliados/saques/status devolve */
+	recusarSaque: null as null | [number, string, string],
 	/** Troca campos da resposta de afiliados/saques/status */
 	forcarSaque: null as Reg | null,
 	/** A lista de cargos que o site manda; null = não manda */
@@ -189,10 +191,10 @@ function confirmar(filas: readonly string[], { ids, recusados }: any) {
 }
 const saudeDa = (fila: string) => ({ pendentes: site.avisosDe[fila].length, recusados: site.recusadosDe[fila].length });
 /** As três rotas de uma fila de avisos (docs/streamings-site.md, docs/presentes-site.md e docs/olho-de-deus-site.md). */
-const filaDeAvisos = (fila: string, rota = fila): Record<string, (d: any) => any> => ({
-	[`${rota}/eventos/pegar`]: ({ limite }) => ({ eventos: site.avisosDe[fila].slice(0, Math.min(10, limite)) }),
-	[`${rota}/eventos/confirmar`]: (d) => confirmar([fila], d),
-	[`${rota}/saude`]: () => saudeDa(fila),
+const filaDeAvisos = (fila: string): Record<string, (d: any) => any> => ({
+	[`${fila}/eventos/pegar`]: ({ limite }) => ({ eventos: site.avisosDe[fila].slice(0, Math.min(10, limite)) }),
+	[`${fila}/eventos/confirmar`]: (d) => confirmar([fila], d),
+	[`${fila}/saude`]: () => saudeDa(fila),
 });
 
 // ---------- Os afiliados (docs/afiliados-site.md) ----------
@@ -240,52 +242,64 @@ export function estornar(afiliado: string, venda: string) {
 
 // ---------- Os saques dos afiliados (docs/saques-site.md) ----------
 let nSaque = 10_249;
-const avisoDeSaque = (tipo: 'requested' | 'updated', s: Reg) => {
-	const { afiliado, pix, situacao, motivo, atualizado_em, responsavel, saldo_devolvido_centavos, ...saque } = s;
-	const a = site.afiliados.get(afiliado)!;
-	return { id: `asv_${hex()}`, tipo: `affiliate.withdrawal.${tipo}`, criado_em: iso(), afiliado: { id: afiliado, discord_id: a.discord_id, nome: a.nome }, saque: { ...saque, pix, ...(tipo === 'updated' && { situacao, motivo, atualizado_em, responsavel, ...(saldo_devolvido_centavos !== undefined && { saldo_devolvido_centavos }) }) } };
+const esconde = (c: string) => `${c.slice(0, 2)}***${c.slice(-4)}`;
+/** O saque como o site mostra: a chave inteira só vai enquanto ele está aberto. */
+const verSaqueNoSite = (s: Reg, comChave = true) => {
+	const a = site.afiliados.get(s.afiliado)!;
+	const { afiliado, pix, ...resto } = s;
+	const aberto = ['aguardando_aprovacao', 'aprovado'].includes(s.situacao);
+	return { afiliado: { id: afiliado, discord_id: a.discord_id, nome: a.nome }, saque: { ...resto, pix: pix && { tipo: pix.tipo, chave: comChave && aberto ? pix.chave : null, escondida: esconde(pix.chave) } } };
 };
+const avisoDeSaque = (tipo: 'requested' | 'updated', s: Reg) => ({ id: `afw_${tipo === 'requested' ? s.id : hex()}`, tipo: `affiliate.withdrawal.${tipo}`, criado_em: iso(), ...verSaqueNoSite(s, tipo === 'requested') });
 /** O afiliado pede um saque no site: o valor sai do disponível e fica reservado. */
-export function pedirSaque(afiliado: string, valor: number, pix: Reg | null, mais: Reg = {}) {
+export function pedirSaque(afiliado: string, valor: number, pix: Reg, mais: Reg = {}) {
 	const saldo = site.saldos.get(afiliado)!;
 	if (saldo.disponivel < valor) throw new Error('sem saldo');
 	saldo.disponivel -= valor;
 	saldo.reservado += valor;
-	const s: Reg = { id: `SAQ${++nSaque}`, afiliado, valor_centavos: valor, moeda: 'BRL', pix, solicitado_em: iso(), situacao: 'aguardando', ...mais };
+	const s: Reg = { id: `SAQ-${++nSaque}`, afiliado, valor_centavos: valor, moeda: 'BRL', situacao: 'aguardando_aprovacao', solicitado_em: iso(), aprovado_em: null, pago_em: null, rejeitado_em: null, motivo: null, pix, ...mais };
 	site.saques.set(s.id, s);
 	const aviso = avisoDeSaque('requested', s);
 	site.avisosDe.saques.push(aviso);
 	return aviso;
 }
-const DEPOIS_DO_SAQUE: Record<string, string[]> = { aguardando: ['aprovado', 'pago', 'rejeitado', 'cancelado'], aprovado: ['pago', 'rejeitado', 'cancelado'] };
-/** A situação e o saldo mudam juntos. */
-function moverSaque(s: Reg, situacao: string, mais: Reg) {
-	if (!DEPOIS_DO_SAQUE[s.situacao]?.includes(situacao)) throw falha(409, 'situacao_invalida', `Este saque já está ${s.situacao}.`);
+const DEPOIS_DO_SAQUE: Record<string, string[]> = { aguardando_aprovacao: ['aprovado', 'rejeitado'], aprovado: ['pago', 'rejeitado'] };
+/** A situação e o saldo mudam juntos. false = já estava assim. */
+function moverSaque(s: Reg, situacao: string, motivo: string | null): boolean {
+	if (s.situacao === situacao) return false;
+	if (!DEPOIS_DO_SAQUE[s.situacao]?.includes(situacao)) throw falha(409, 'situacao', `Este saque já está ${s.situacao}.`);
 	const saldo = site.saldos.get(s.afiliado)!;
-	const devolve = situacao === 'rejeitado' || situacao === 'cancelado';
-	if (devolve || situacao === 'pago') saldo.reservado -= s.valor_centavos;
-	if (devolve) saldo.disponivel += s.valor_centavos;
-	Object.assign(s, { situacao, ...(devolve && { saldo_devolvido_centavos: s.valor_centavos }), ...mais });
+	if (situacao !== 'aprovado') saldo.reservado -= s.valor_centavos;
+	if (situacao === 'rejeitado') saldo.disponivel += s.valor_centavos;
+	Object.assign(s, { situacao, motivo, [`${situacao}_em`]: iso() });
+	return true;
 }
 /** A equipe mexe pelo painel do site: o bot fica sabendo por um aviso. */
-export function mudarSaqueNoSite(id: string, situacao: string, mais: Reg = {}) {
+export function mudarSaqueNoSite(id: string, situacao: string, op: { motivo?: string; semAviso?: boolean } = {}) {
 	const s = site.saques.get(id)!;
-	moverSaque(s, situacao, { atualizado_em: iso(), responsavel: { nome: 'Equipe do site' }, ...mais });
-	const aviso = avisoDeSaque('updated', s);
-	site.avisosDe.saques.push(aviso);
-	return aviso;
+	moverSaque(s, situacao, op.motivo ?? null);
+	if (!op.semAviso) site.avisosDe.saques.push(avisoDeSaque('updated', s));
 }
-const statusDoSaque = (d: Reg) => {
-	const s = site.saques.get(d.saque_id);
-	if (!s) throw falha(404, 'saque_nao_encontrado', 'Não existe um saque com esse ID.');
-	if (!/^asq_[\w-]{10,60}$/.test(d.id) || !['aprovado', 'pago', 'rejeitado'].includes(d.situacao) || !d.responsavel?.discord_id || Number.isNaN(Date.parse(d.em))) throw falha(400, 'dados', 'Dados inválidos.');
-	if (d.valor_centavos !== s.valor_centavos) throw falha(409, 'valor_diferente', 'O valor não é o deste saque.');
-	// A mesma decisão de novo: responde igual, sem mexer no saldo outra vez
-	if (!site.decisoes.some((x) => x.id === d.id)) {
-		moverSaque(s, d.situacao, { motivo: d.motivo, atualizado_em: d.em });
-		site.decisoes.push(d);
-	}
-	return { saque: { id: s.id, situacao: s.situacao, valor_centavos: s.valor_centavos, ...(s.saldo_devolvido_centavos !== undefined && { saldo_devolvido_centavos: s.saldo_devolvido_centavos }), ...site.forcarSaque } };
+const rotasDosSaques: Record<string, (d: any) => any> = {
+	// A situação é sempre a de agora, mesmo num aviso que esperou
+	'afiliados/saques/pegar': ({ limite }) => ({ eventos: site.avisosDe.saques.slice(0, Math.min(20, limite)).map((e) => (site.saques.has(e.saque.id) && !e.fixo ? { ...e, ...verSaqueNoSite(site.saques.get(e.saque.id)!, e.tipo.endsWith('requested')) } : e)) }),
+	'afiliados/saques/confirmar': (d) => confirmar(['saques'], d),
+	'afiliados/saques/ver'({ id }) {
+		const s = site.saques.get(id);
+		if (!s) throw falha(404, 'saque_nao_encontrado', 'Não existe um saque com esse ID.');
+		return verSaqueNoSite(s);
+	},
+	'afiliados/saques/status'(d) {
+		if (site.recusarSaque) throw falha(...site.recusarSaque);
+		const s = site.saques.get(d.saque_id);
+		if (!s) throw falha(404, 'saque_nao_encontrado', 'Não existe um saque com esse ID.');
+		if (!['aprovado', 'pago', 'rejeitado'].includes(d.situacao)) throw falha(400, 'situacao_invalida', 'Situação inválida.');
+		if (typeof d.motivo !== 'string' || d.motivo.length > 300 || (d.situacao === 'rejeitado' && !d.motivo)) throw falha(400, 'motivo', 'Motivo inválido.');
+		if (!d.atendente?.id || !d.atendente.nome) throw falha(400, 'atendente', 'Falta quem fez.');
+		const mudou = moverSaque(s, d.situacao, d.motivo || null);
+		if (mudou) site.decisoes.push(d);
+		return { ok: true, mudou, saque: { ...verSaqueNoSite(s).saque, ...site.forcarSaque } };
+	},
 };
 
 /** As filas de entrega, pelo nome no site. As rotas são as da de Nitro, e cada chamada diz de qual fala (docs/fila-de-nitro-site.md e docs/fila-de-decoracoes-site.md). */
@@ -472,8 +486,7 @@ export const rotas: Record<string, (d: any) => any> = {
 	...filaDeAvisos('presentes'),
 	...filaDeAvisos('olho'),
 	...filaDeAvisos('afiliados'),
-	...filaDeAvisos('saques', 'afiliados/saques'),
-	'afiliados/saques/status': statusDoSaque,
+	...rotasDosSaques,
 	'afiliados/perfil': ({ discord_id, afiliado_id }) => ({ perfil: perfilDeAfiliado(discord_id, afiliado_id), ...(site.niveisDeAfiliado && { niveis: site.niveisDeAfiliado }) }),
 	...filasDeEntrega,
 	'olho/saude': () => ({ pendentes: site.avisosDe.olho.length, recusados: site.recusadosDe.olho.length, ultima_auditoria_em: site.auditadoEm, vivo_em: iso() }),

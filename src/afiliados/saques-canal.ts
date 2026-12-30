@@ -14,7 +14,8 @@ import { explicarErro } from '../util/validacao';
 import { problema } from './banco';
 import { lerConfig, mudarConfig } from './dados';
 import { ID_SAQ } from './ids';
-import { SITUACOES, TIPOS_DE_CHAVE, adiarCartao, chaveConfere, chaveDo, emAberto, mostrei, numeroDo, paraMostrar, passosDo, perderMensagens, registrarSaque, semMensagem, valorDo, verSaque, type PassoDoSaque, type Saque } from './saques';
+import { chaveDoSaque } from './saques-site';
+import { SITUACOES, TIPOS_DE_CHAVE, adiarCartao, chaveConfere, emAberto, mostrei, mostreiSemChave, numeroDo, paraMostrar, passosDo, perderMensagens, registrarSaque, semMensagem, valorDo, verSaque, type PassoDoSaque, type Saque, type SituacaoDoSaque } from './saques';
 
 /**
  * O canal privado dos saques: uma mensagem para cada um, que muda junto com ele, com os botões da equipe. É o único lugar
@@ -27,26 +28,26 @@ export const CANAL_DOS_SAQUES: CanalAutomatico = { nome: 'saques-afiliados', emo
 // ---------- A mensagem ----------
 
 const quando = (em: number) => `<t:${segundos(em)}:f>`;
-const quem = (p: Pick<PassoDoSaque, 'por' | 'porNome'>) => (p.por ? `<@${p.por}>` : `a equipe, no painel do site${p.porNome ? ` (${escrito(p.porNome, 80)})` : ''}`);
-const FEITO: Record<string, string> = { aprovado: '🟢 **Aprovado por:**', pago: '💸 **Pagamento registrado por:**', rejeitado: '🔴 **Rejeitado por:**', cancelado: '⚫ **Cancelado:**' };
+const quem = (p: PassoDoSaque) => (p.por ? `<@${p.por}>` : 'a equipe, no painel do site');
+const FEITO: Partial<Record<SituacaoDoSaque, string>> = { aprovado: '🟢 **Aprovado por:**', pago: '💸 **Pagamento registrado por:**', rejeitado: '🔴 **Rejeitado por:**' };
 
 const linhaDoId = (id: string) => `🆔 **ID do saque:** ${numeroDo(id)}`;
 
-function linhasDaChave(s: Saque): string[] {
+/** `chave`: null = o site não mandou uma que sirva; undefined = não consegui perguntar. */
+function linhasDaChave(s: Saque, chave: string | null | undefined): string[] {
 	const tipo = `🏦 **Tipo de chave:** ${s.chaveTipo ? TIPOS_DE_CHAVE[s.chaveTipo][0] : 'não informado'}`;
-	if (!emAberto(s.situacao)) return [tipo, `🔑 **Chave Pix:** ${s.chaveCurta ? `${s.chaveCurta} (escondida: o saque terminou)` : 'não informada'}`];
-	const chave = chaveDo(s);
-	if (!chave) return [tipo, `🔑 **Chave Pix:** ${s.chave ? 'não consegui abrir a chave guardada. Veja no painel do site' : 'o site não mandou. Veja no painel do site'}`];
+	if (!emAberto(s.situacao)) return [tipo, `🔑 **Chave Pix:** ${s.chaveCurta ? `${emCodigo(s.chaveCurta, 140)} (escondida: o saque terminou)` : 'não informada'}`];
+	if (!chave) return [tipo, `🔑 **Chave Pix:** ${chave === null ? 'o site não mandou uma que eu possa mostrar. Veja no painel do site' : 'o site não respondeu agora. Tento de novo sozinho'}`];
 	return [tipo, `🔑 **Chave Pix:** ${emCodigo(chave, 140)}`, ...(chaveConfere(s.chaveTipo, chave) ? [] : [`-# ${icone('aviso')} Esta chave não parece ser do tipo informado. Confirme com o afiliado antes de pagar.`])];
 }
 
-export function cartaoDoSaque(s: Saque) {
+function cartaoDoSaque(s: Saque, chave: string | null | undefined) {
 	const { emoji, nome, titulo } = SITUACOES[s.situacao];
 	const afiliado = [s.pessoa ? `<@${s.pessoa}>` : null, s.nome && escrito(s.nome, 80)].filter(Boolean).join(' · ') || emCodigo(s.afiliado, 60);
 	const passos = passosDo(s).filter((p) => p.tipo === 'situacao' && p.situacao);
-	const andamento = passos.flatMap((p) => [`${FEITO[p.situacao!]} ${p.situacao === 'cancelado' && !p.por ? 'no site' : quem(p)} · ${quando(p.em)}`, ...(p.texto ? [`📝 **Motivo:** ${escrito(p.texto, 500)}`] : [])]);
+	const andamento = passos.flatMap((p) => [`${FEITO[p.situacao!]} ${quem(p)} · ${quando(p.em)}`, ...(p.texto ? [`📝 **Motivo:** ${escrito(p.texto, 500)}`] : [])]);
 	const travado = !!s.quer;
-	const cor = s.situacao === 'pago' ? COR_DO_LOG.bom : s.situacao === 'rejeitado' || s.situacao === 'cancelado' ? COR_DO_LOG.ruim : undefined;
+	const cor = s.situacao === 'pago' ? COR_DO_LOG.bom : s.situacao === 'rejeitado' ? COR_DO_LOG.ruim : undefined;
 	return {
 		components: [
 			container(
@@ -59,7 +60,7 @@ export function cartaoDoSaque(s: Saque) {
 							`💬 **Discord ID:** ${s.pessoa ? emCodigo(s.pessoa, 20) : 'não conectou no site'}`,
 							linhaDoId(s.id),
 							`💰 **Valor solicitado:** ${valorDo(s)}`,
-							...linhasDaChave(s),
+							...linhasDaChave(s, chave),
 							`📅 **Solicitado em:** ${quando(s.pedido)}`,
 						].join('\n'),
 					),
@@ -68,7 +69,6 @@ export function cartaoDoSaque(s: Saque) {
 						[
 							`${emoji} **Status:** ${nome}.`,
 							...caber(andamento, 1600),
-							...(s.situacao === 'rejeitado' ? [s.devolvido === s.valor ? `↩️ **Saldo:** ${valorDo(s)} de volta para o afiliado, confirmado pelo site` : `${icone('aviso')} **Saldo:** o site não confirmou a devolução. Confira no painel do site.`] : []),
 							...(s.quer ? [`⏳ <@${s.querPor}> marcou **${SITUACOES[s.quer].nome}** ${quando(s.querEm!)}. Só vale quando o site confirmar: tento sozinho até dar certo.${s.quer === 'pago' ? ' **Não pague de novo.**' : ''}`] : []),
 							...(s.recusa ? [`${icone('aviso')} ${s.recusa}`] : []),
 						].join('\n'),
@@ -79,8 +79,9 @@ export function cartaoDoSaque(s: Saque) {
 			...(emAberto(s.situacao)
 				? [
 						linha(
-							botao(`${ID_SAQ.aprovar}:${s.id}`, 'APROVAR SAQUE', { estilo: ButtonStyle.Success, emoji: '🟢', desativado: travado || s.situacao !== 'aguardando' }),
-							botao(`${ID_SAQ.pagar}:${s.id}`, 'PAGAMENTO REALIZADO', { estilo: ButtonStyle.Primary, emoji: '💸', desativado: travado || s.situacao !== 'aprovado' }),
+							s.situacao === 'aguardando'
+								? botao(`${ID_SAQ.aprovar}:${s.id}`, 'APROVAR SAQUE', { estilo: ButtonStyle.Success, emoji: '🟢', desativado: travado })
+								: botao(`${ID_SAQ.pagar}:${s.id}`, 'PAGAMENTO REALIZADO', { estilo: ButtonStyle.Primary, emoji: '💸', desativado: travado }),
 							botao(`${ID_SAQ.rejeitar}:${s.id}`, 'REJEITAR SAQUE', { estilo: ButtonStyle.Danger, emoji: '🔴', desativado: travado }),
 						),
 					]
@@ -148,40 +149,47 @@ export const mostrarSaque = (guild: Guild, id: string): Promise<void> =>
 		const canal = canalDosSaques(guild);
 		let s = canal ? verSaque(guild.id, id) : null;
 		if (!canal || !s) return;
-		const aberto = emAberto(s.situacao);
-		const editavel = !!s.mensagem && (s.canal === canal.id || !aberto);
 		try {
-			// Um canal que outras pessoas passaram a ver não recebe nada novo, mas a chave que está nele precisa poder sumir
-			if (impede(guild, canal) && !(editavel && !aberto)) return;
-			if (s.mensagem && s.canal !== canal.id && aberto) {
-				// O canal agora é outro: a mensagem antiga tem a chave, e não pode ficar para trás
-				await apagarMensagem(guild.client, s.canal!, s.mensagem);
-				semMensagem(s);
-				s = verSaque(guild.id, id)!;
-			}
-			const cartao = { ...cartaoDoSaque(s), allowedMentions: { parse: [] } };
-			const onde = s.mensagem ? canalDeTexto(guild, s.canal) : canal;
-			// O canal da mensagem de um saque que já terminou foi apagado: não sobrou nada para mudar
-			if (!onde) return mostrei(s, canal.id, null);
-			// A que mandei, mas não deu tempo de guardar qual era. A linha do ID aparece em todas, aberto ou não, e um registro no mesmo canal não a tem
-			const mensagem = s.mensagem ?? (await acharNoCanal(onde, linhaDoId(s.id), s.recebido));
-			if (mensagem) {
-				try {
-					await onde.messages.edit(mensagem, cartao);
-					return mostrei(s, onde.id, mensagem);
-				} catch (e) {
-					if (!(e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownMessage)) throw e;
-					// Apagaram a mensagem: um saque aberto ganha outra; um que terminou, não
-					if (!aberto) return mostrei(s, onde.id, null);
-				}
-			}
-			const nova = await mandar(onde, cartao, { codigo: codigoDe('saque', guild.id, id, onde.id, mensagem) });
-			mostrei(s, onde.id, nova.id);
+			// A chave não fica guardada. Perguntar ao site também me conta se ele mudou de situação
+			const chave = emAberto(s.situacao) ? await chaveDoSaque(guild, s) : null;
+			s = verSaque(guild.id, id)!;
+			await postar(guild, canal, s, chave);
 		} catch (e) {
 			adiarCartao(s, Date.now() + esperaDaTentativa(s.cartaoVezes + 1));
 			if (!s.cartaoVezes) registrarSaque(guild, 'saque_falha', s, { cor: COR_DO_LOG.ruim, linhas: [['O que houve', `não consegui atualizar a mensagem do saque: ${explicarErro(e)}`], ['Tento de novo', 'sozinho, daqui a pouco']] });
 		}
 	});
+
+async function postar(guild: Guild, canal: TextChannel | NewsChannel, s: Saque, chave: string | null | undefined): Promise<void> {
+	const aberto = emAberto(s.situacao);
+	// Um canal que outras pessoas passaram a ver não recebe nada novo, mas a chave que está nele precisa poder sumir
+	if (impede(guild, canal) && !(s.mensagem && !aberto)) return;
+	let conhecida = s.mensagem;
+	if (conhecida && s.canal !== canal.id && aberto) {
+		// O canal agora é outro: a mensagem antiga tem a chave, e não pode ficar para trás
+		await apagarMensagem(guild.client, s.canal!, conhecida);
+		semMensagem(s);
+		conhecida = null;
+	}
+	const onde = conhecida ? canalDeTexto(guild, s.canal) : canal;
+	// O canal da mensagem de um saque que já terminou foi apagado: não sobrou nada para mudar
+	if (!onde) return mostrei(s, canal.id, null);
+	const cartao = { ...cartaoDoSaque(s, chave), allowedMentions: { parse: [] } };
+	const saiu = (mensagem: string) => (chave === undefined ? mostreiSemChave(s, onde.id, mensagem, Date.now() + esperaDaTentativa(s.cartaoVezes + 1)) : mostrei(s, onde.id, mensagem));
+	// A que mandei, mas não deu tempo de guardar qual era. A linha do ID aparece em todas, aberto ou não, e um registro no mesmo canal não a tem
+	const mensagem = conhecida ?? (await acharNoCanal(onde, linhaDoId(s.id), s.recebido));
+	if (mensagem) {
+		try {
+			await onde.messages.edit(mensagem, cartao);
+			return saiu(mensagem);
+		} catch (e) {
+			if (!(e instanceof DiscordAPIError && e.code === RESTJSONErrorCodes.UnknownMessage)) throw e;
+			// Apagaram a mensagem: um saque aberto ganha outra; um que terminou, não
+			if (!aberto) return mostrei(s, onde.id, null);
+		}
+	}
+	saiu((await mandar(onde, cartao, { codigo: codigoDe('saque', guild.id, s.id, onde.id, mensagem) })).id);
+}
 
 /** Apagaram a mensagem de um saque em aberto: mando de novo. */
 export async function aoApagarSaques(guild: Guild, canalId: string, mensagens: readonly string[]): Promise<void> {

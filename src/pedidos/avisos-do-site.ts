@@ -10,7 +10,7 @@ import { chamarRota, faltaDoSite, idDoSite, lerTotais, objeto, objetos, total, t
 
 /**
  * As filas de avisos que o site guarda para o bot, pela conexão assinada dos Pedidos do site: compras de streaming,
- * presentes... Todas têm as mesmas três rotas (`<rota>/eventos/pegar`, `<rota>/eventos/confirmar` e `<rota>/saude`).
+ * presentes... Quase todas têm as mesmas três rotas (`<rota>/eventos/pegar`, `<rota>/eventos/confirmar` e `<rota>/saude`).
  * Cada módulo só diz como ler um aviso e o que guardar.
  *
  * As mesmas rotas podem atender mais de uma fila (as de entrega). Aí as que estão ligadas vão numa chamada só, cada uma com a
@@ -25,6 +25,8 @@ const MAX_VEZES = 20;
 interface Rotas {
 	/** O começo delas: "streamings". */
 	rota: string;
+	/** Os nomes das rotas, quando não são os de sempre. `saude: null` = o site não tem essa. */
+	caminhos?: { pegar: string; confirmar: string; saude: string | null };
 	/** De quanto em quanto tempo busco (sem isto, uma vez por minuto). */
 	ritmo?: { avisos: number };
 	/** O site também assina as respostas destas rotas: sem a assinatura certa, não leio nada. */
@@ -43,15 +45,15 @@ interface Fila<T> {
 	pronta?(guildId: string): boolean;
 	/** Confere o aviso inteiro. Um texto é o motivo da recusa, e volta para o site. */
 	ler(aviso: Objeto): T | string;
-	/** Guarda os aceitos. Repetir um aviso não pode mudar nada. */
-	guardar(guild: Guild, aceitos: T[]): void;
+	/** Guarda os aceitos. Repetir um aviso não pode mudar nada. Os que devolver não são confirmados: o site manda de novo. */
+	guardar(guild: Guild, aceitos: T[]): void | Promise<readonly T[]>;
 }
 
 /** O site respondeu com um erro que pode ser de uma fila só. Sem resposta, com o segredo errado, sem a rota ou com pedidos demais, é de todas. */
 const podeSerDeUma = (e: unknown) => e instanceof ErroDosPedidos && (e.status ? ![401, 404, 429].includes(e.status) : e.codigo !== 'rede');
 
 /** Um leitor para cada fila destas rotas, na mesma ordem. A primeira é a que o site manda quando o bot não diz qual quer. */
-export function criarLeitoresDeAvisos<T extends object>({ rota, ritmo: passo = ritmo, respostaAssinada }: Rotas, filas: readonly Fila<T>[]) {
+export function criarLeitoresDeAvisos<T extends object>({ rota, caminhos = { pegar: 'eventos/pegar', confirmar: 'eventos/confirmar', saude: 'saude' }, ritmo: passo = ritmo, respostaAssinada }: Rotas, filas: readonly Fila<T>[]) {
 	const leitores = filas.map((fila) => ({
 		fila,
 		estado: {
@@ -106,7 +108,7 @@ export function criarLeitoresDeAvisos<T extends object>({ rota, ritmo: passo = r
 	async function pegar(vao: Set<Leitor>): Promise<Objeto[]> {
 		// A primeira sozinha é pedida sem dizer o nome, como era antes de existirem outras
 		const sozinha = vao.size === 1 && vao.has(primeira);
-		const resposta = objeto(await chamar('POST', 'eventos/pegar', { limite: POR_VEZ, ...(sozinha ? {} : { filas: [...vao].map(nomeDa) }) }));
+		const resposta = objeto(await chamar('POST', caminhos.pegar, { limite: POR_VEZ, ...(sozinha ? {} : { filas: [...vao].map(nomeDa) }) }));
 		if (!sozinha) {
 			// Sem dizer quais atendeu, é um site de antes das outras filas
 			const atendidas = Array.isArray(resposta.filas) ? resposta.filas : [nomeDa(primeira)];
@@ -122,7 +124,7 @@ export function criarLeitoresDeAvisos<T extends object>({ rota, ritmo: passo = r
 	}
 
 	/** Guarda os avisos de uma fila, e diz o que contar ao site sobre eles. */
-	function receber({ fila }: Leitor, guild: Guild, eventos: Objeto[]) {
+	async function receber({ fila }: Leitor, guild: Guild, eventos: Objeto[]) {
 		const ids: string[] = [];
 		const recusados: { id: string; motivo: string }[] = [];
 		const aceitos: T[] = [];
@@ -137,8 +139,8 @@ export function criarLeitoresDeAvisos<T extends object>({ rota, ritmo: passo = r
 			}
 		}
 		if (eventos.length && !ids.length && !recusados.length) throw new Error('o site mandou avisos sem ID');
-		if (aceitos.length) fila.guardar(guild, aceitos);
-		return { ids, recusados };
+		const esperam = (aceitos.length && (await fila.guardar(guild, aceitos))) || [];
+		return { ids: ids.filter((_, n) => !esperam.includes(aceitos[n])), recusados, esperam: esperam.length };
 	}
 
 	/** Lê tudo o que o site guarda para estas filas. A que dá errado sai de `vao`, e as outras seguem. */
@@ -152,11 +154,11 @@ export function criarLeitoresDeAvisos<T extends object>({ rota, ritmo: passo = r
 				// Um aviso de uma fila que eu não pedi fica como está: não é desta
 				const dela = leitores.length === 1 ? eventos : eventos.filter((e) => (e.fila ?? nomeDa(primeira)) === nomeDa(x));
 				try {
-					const r = receber(x, guild, dela);
+					const r = await receber(x, guild, dela);
 					ids.push(...r.ids);
 					recusados.set(x, r.recusados);
-					// O limite vale para cada fila: a que veio cheia pode ter mais
-					tem ||= dela.length >= POR_VEZ;
+					// O limite vale para cada fila: a que veio cheia pode ter mais. Com algum esperando, viriam os mesmos
+					tem ||= dela.length >= POR_VEZ && !r.esperam;
 				} catch (e) {
 					deuErrado(x, guild, e);
 					vao.delete(x);
@@ -167,7 +169,7 @@ export function criarLeitoresDeAvisos<T extends object>({ rota, ritmo: passo = r
 				// O site só esquece um aviso depois que ele está no disco
 				salvarPendencias();
 				if (problemaAoSalvar()) throw new Error('não consigo gravar no disco: não confirmo os avisos');
-				await chamar('POST', 'eventos/confirmar', { ids, recusados: todos });
+				await chamar('POST', caminhos.confirmar, { ids, recusados: todos });
 			}
 			for (const [x, r] of recusados) {
 				if (!r.length) continue;
@@ -181,9 +183,9 @@ export function criarLeitoresDeAvisos<T extends object>({ rota, ritmo: passo = r
 	/** Os números da fila no site, de tempos em tempos. Sem eles, sigo igual. */
 	async function verSaude(x: Leitor) {
 		const { estado } = x;
-		if (Date.now() < estado.proximaSaude) return;
+		if (!caminhos.saude || Date.now() < estado.proximaSaude) return;
 		estado.proximaSaude = Date.now() + ritmo.saude;
-		const resposta = objeto(await chamar('GET', 'saude', x === primeira ? {} : { fila: nomeDa(x) }).catch(() => ({})));
+		const resposta = objeto(await chamar('GET', caminhos.saude, x === primeira ? {} : { fila: nomeDa(x) }).catch(() => ({})));
 		const t = lerTotais(resposta);
 		estado.saude = { pendentes: total(t, 'pendentes'), recusados: total(t, 'recusados'), resposta };
 	}

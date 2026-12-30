@@ -100,7 +100,7 @@ conferir('saques: painel', async () => {
 	x = await cl(g, 'lista', 'saq:ver', paga, { efemera: true, values: [ids[0]] });
 	t = tela('Saques historico', x, { emojiDoUsuario: true });
 	ok(/Saque solicitado/.test(t) && t.includes(`<@${paga.id}>`) && /Chave errada/.test(t) && /DM ao afiliado:\*\* enviada/.test(t) && !comoJson(x.ultimo).includes(CHAVE), 'o histórico tem quem fez, o motivo e a DM, sem a chave inteira', t);
-	x = await cl(g, 'lista', 'saq:ver', paga, { efemera: true, values: ['SAQ0'] });
+	x = await cl(g, 'lista', 'saq:ver', paga, { efemera: true, values: ['SAQ-0'] });
 	ok(/Não achei esse saque/.test(textos(x.ultimo)), 'um que não existe volta para o começo');
 	// Um histórico comprido continua cabendo
 	for (let n = 0; n < 40; n++) B.rodar("INSERT INTO saques_historico (guild, saque, tipo, texto, em) VALUES (?, ?, 'alerta', ?, ?)", g.id, ids[2], `aviso ${n} ${'x'.repeat(200)}`, Date.now());

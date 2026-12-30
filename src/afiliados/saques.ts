@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Guild } from 'discord.js';
 import { formatarPreco } from '../loja/ereemby';
 import { COR_DO_LOG, escrito, registrarEvento, type Registro } from '../logs/registrar';
-import { esconderPix, lerChavePix, type TipoDaChavePix } from '../premios/formatos';
-import { cifrar, decifrar } from '../util/cofre';
+import { lerChavePix, type TipoDaChavePix } from '../premios/formatos';
 import { emCodigo } from '../util/ui';
 import { rodar, todos, transacao, um } from './banco';
 import { quemE } from './vendas';
@@ -14,21 +13,19 @@ import { quemE } from './vendas';
  * (saques-site.ts). O bot nunca faz Pix.
  */
 
-export type SituacaoDoSaque = 'aguardando' | 'aprovado' | 'pago' | 'rejeitado' | 'cancelado';
+export type SituacaoDoSaque = 'aguardando' | 'aprovado' | 'pago' | 'rejeitado';
 export type Decisao = 'aprovado' | 'pago' | 'rejeitado';
 export const SITUACOES: Record<SituacaoDoSaque, { emoji: string; nome: string; titulo: string }> = {
 	aguardando: { emoji: '🟡', nome: 'Aguardando aprovação', titulo: 'NOVA SOLICITAÇÃO DE SAQUE' },
 	aprovado: { emoji: '🔵', nome: 'Aprovado, aguardando o pagamento', titulo: 'SAQUE APROVADO' },
 	pago: { emoji: '🟢', nome: 'Pagamento realizado', titulo: 'SAQUE PAGO' },
 	rejeitado: { emoji: '🔴', nome: 'Rejeitado', titulo: 'SAQUE REJEITADO' },
-	cancelado: { emoji: '⚫', nome: 'Cancelado no site', titulo: 'SAQUE CANCELADO' },
 };
-export const ehSituacao = (s: unknown): s is SituacaoDoSaque => typeof s === 'string' && Object.hasOwn(SITUACOES, s);
 
-/** O que a equipe pode decidir pelo Discord. Pago, rejeitado e cancelado não mudam mais. */
-const DECISOES: Record<SituacaoDoSaque, readonly Decisao[]> = { aguardando: ['aprovado', 'rejeitado'], aprovado: ['pago', 'rejeitado'], pago: [], rejeitado: [], cancelado: [] };
-/** O que o painel do site também pode contar: por lá dá para pagar sem passar pela aprovação, e o afiliado pode desistir. */
-const DO_SITE: Record<SituacaoDoSaque, readonly SituacaoDoSaque[]> = { aguardando: ['aprovado', 'pago', 'rejeitado', 'cancelado'], aprovado: ['pago', 'rejeitado', 'cancelado'], pago: [], rejeitado: [], cancelado: [] };
+/** O que a equipe pode decidir pelo Discord. Pago e rejeitado não mudam mais. */
+const DECISOES: Record<SituacaoDoSaque, readonly Decisao[]> = { aguardando: ['aprovado', 'rejeitado'], aprovado: ['pago', 'rejeitado'], pago: [], rejeitado: [] };
+/** A ordem delas: um aviso que demorou a chegar não faz um saque voltar atrás. */
+const PASSO: Record<SituacaoDoSaque, number> = { aguardando: 0, aprovado: 1, pago: 2, rejeitado: 2 };
 export const emAberto = (s: SituacaoDoSaque) => DECISOES[s].length > 0;
 
 /** Os tipos de chave, como o site escreve. */
@@ -45,19 +42,15 @@ export interface Saque {
 	valor: number;
 	moeda: string;
 	chaveTipo: TipoDeChave | null;
-	/** Cifrada; null quando o saque termina (ou se o site não mandou). */
-	chave: string | null;
-	/** Um pedaço dela, para reconhecer depois. */
+	/** A chave Pix escondida, como o site manda. A inteira nunca é gravada. */
 	chaveCurta: string | null;
 	pedido: number;
 	recebido: number;
 	situacao: SituacaoDoSaque;
 	mudou: number;
-	/** Quanto o site disse que devolveu ao saldo do afiliado. */
-	devolvido: number | null;
 	/** O que a equipe decidiu e o site ainda não confirmou. */
 	quer: Decisao | null;
-	/** Sempre o mesmo a cada tentativa: o site não faz a mesma mudança duas vezes. */
+	/** De qual decisão é a resposta que chegou do site. */
 	querId: string | null;
 	querPor: string | null;
 	querNome: string | null;
@@ -99,19 +92,17 @@ export interface AvisoDoSaque {
 
 /** O que o site mandou, já conferido (saques-site.ts). */
 export interface AvisoDeSaque {
-	tipo: 'pedido' | 'mudou';
 	id: string;
 	afiliado: { id: string; nome: string | null; pessoa: string | null };
 	valor: number;
 	moeda: string;
-	chave: { tipo: TipoDeChave; chave: string } | null;
+	pix: { tipo: TipoDeChave | null; chave: string | null; escondida: string | null };
 	pedido: number;
-	/** Só nos que mudaram: o que aconteceu no painel do site. */
+	aprovado: number | null;
+	/** A de agora: um pedido que esperou pode chegar já terminado. */
 	situacao: SituacaoDoSaque;
 	em: number;
 	motivo: string | null;
-	por: { id: string | null; nome: string | null } | null;
-	devolvido: number | null;
 }
 
 /** Uma mudança mais antiga que isto só é guardada: um acúmulo não enche a DM de ninguém. */
@@ -125,9 +116,14 @@ export const numeroDo = (id: string) => emCodigo(`#${id}`, 62);
 
 // ---------- A chave Pix ----------
 
-const lugarDaChave = (guild: string, id: string) => `saque:${guild}:${id}`;
-/** A chave inteira, só para a mensagem do canal privado. Nunca vai para registro, histórico, DM nem erro. */
-export const chaveDo = (s: Pick<Saque, 'guild' | 'id' | 'chave'>) => decifrar(s.chave, lugarDaChave(s.guild, s.id));
+/** As dos saques em aberto, só na memória. Depois de um reinício, pergunto ao site (saques-site.ts). null = ele não mandou uma que sirva. */
+const chaves = new Map<string, string | null>();
+const lugarDaChave = (s: Pick<Saque, 'guild' | 'id'>) => `${s.guild}:${s.id}`;
+/** A chave inteira, só para a mensagem do canal privado. Nunca vai para o disco, registro, histórico, DM nem erro. undefined = não sei. */
+export const chaveNaMemoria = (s: Pick<Saque, 'guild' | 'id'>) => chaves.get(lugarDaChave(s));
+export const lembrarChave = (s: Pick<Saque, 'guild' | 'id'>, chave: string | null) => void chaves.set(lugarDaChave(s), chave);
+/** Como se eu tivesse reiniciado (testes). */
+export const _esquecerChaves = () => chaves.clear();
 /** A chave parece ser do tipo que o afiliado escolheu? */
 export const chaveConfere = (tipo: TipoDeChave | null, chave: string) => !!tipo && lerChavePix(chave)?.tipo === TIPOS_DE_CHAVE[tipo][1];
 
@@ -147,43 +143,37 @@ export const registrarSaque = (guild: Guild, evento: 'saque' | 'saque_falha', s:
 const LIMPAR_DECISAO = 'quer = NULL, querId = NULL, querPor = NULL, querNome = NULL, querMotivo = NULL, querEm = NULL, querVezes = 0, querProxima = 0';
 
 interface Mudanca {
-	para: SituacaoDoSaque;
+	para: Decisao;
 	em: number;
-	por: { id: string | null; nome: string | null } | null;
+	/** Quem decidiu por aqui; null = foi no painel do site. */
+	por: { id: string; nome: string | null } | null;
 	motivo: string | null;
-	devolvido: number | null;
-	/** Decidido aqui; sem isto, veio do painel do site. */
-	daqui: boolean;
 }
+const quemQuis = (s: Saque) => ({ id: s.querPor!, nome: s.querNome });
 
-/** O site confirmou: a situação muda, a DM entra na fila e, no fim, a chave Pix é apagada. */
+/** O site confirmou: a situação muda, a DM entra na fila e, no fim, esqueço a chave Pix. */
 function aplicar(guild: Guild, s: Saque, m: Mudanca): void {
-	const fim = !emAberto(m.para);
 	const agora = Date.now();
 	// Uma decisão que ficou para trás (o painel do site foi mais rápido) sai daqui, para o site não a receber depois
-	rodar(`UPDATE saques SET situacao = ?, mudou = ?, devolvido = ?, recusa = NULL, versao = versao + 1, chave = CASE WHEN ? THEN NULL ELSE chave END, ${LIMPAR_DECISAO} WHERE guild = ? AND id = ?`, m.para, m.em, m.devolvido, fim ? 1 : 0, s.guild, s.id);
+	rodar(`UPDATE saques SET situacao = ?, mudou = ?, recusa = NULL, versao = versao + 1, ${LIMPAR_DECISAO} WHERE guild = ? AND id = ?`, m.para, m.em, s.guild, s.id);
+	if (!emAberto(m.para)) chaves.delete(lugarDaChave(s));
 	anotar(s.guild, s.id, { tipo: 'situacao', situacao: m.para, por: m.por?.id, porNome: m.por?.nome, texto: m.motivo, em: m.em });
 	// A DM de antes, se ainda não saiu, já não conta a verdade
 	rodar("UPDATE saques_avisos SET estado = 'sem_aviso', erro = 'o saque mudou antes de ela sair' WHERE guild = ? AND saque = ? AND estado IN ('esperando', 'falhou')", s.guild, s.id);
-	if (m.para !== 'cancelado' && m.para !== 'aguardando') {
-		const antiga = m.em < agora - DIAS_DO_AVISO * 86_400_000;
-		rodar('INSERT INTO saques_avisos (guild, saque, situacao, criado, estado, erro) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', s.guild, s.id, m.para, agora, antiga || !s.pessoa ? 'sem_aviso' : 'esperando', s.pessoa ? (antiga ? 'a mudança já era antiga quando chegou' : null) : SEM_DISCORD);
-	}
-	const semSaldo = m.para === 'rejeitado' && m.devolvido !== s.valor;
+	const antiga = m.em < agora - DIAS_DO_AVISO * 86_400_000;
+	rodar('INSERT INTO saques_avisos (guild, saque, situacao, criado, estado, erro) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', s.guild, s.id, m.para, agora, antiga || !s.pessoa ? 'sem_aviso' : 'esperando', s.pessoa ? (antiga ? 'a mudança já era antiga quando chegou' : null) : SEM_DISCORD);
 	registrarSaque(guild, 'saque', s, {
 		titulo: `${SITUACOES[m.para].emoji} ${SITUACOES[m.para].nome}`,
-		cor: m.para === 'rejeitado' || m.para === 'cancelado' ? COR_DO_LOG.ruim : COR_DO_LOG.bom,
-		...(m.daqui ? { por: m.por?.id ?? null } : {}),
+		cor: m.para === 'rejeitado' ? COR_DO_LOG.ruim : COR_DO_LOG.bom,
+		...(m.por ? { por: m.por.id } : {}),
 		linhas: [
-			['Onde', m.daqui ? null : `no painel do site${m.por?.nome ? `, por ${escrito(m.por.nome, 80)}` : ''}`],
+			['Onde', m.por ? null : 'no painel do site'],
 			['Antes', SITUACOES[s.situacao].nome],
 			['Quando', `<t:${Math.floor(m.em / 1000)}:f>`],
 			['Motivo', m.motivo && escrito(m.motivo, 500)],
-			['Saldo', m.para === 'rejeitado' ? (semSaldo ? 'o site não confirmou a devolução. Confira no painel do site' : 'devolvido ao afiliado, confirmado pelo site') : null],
-			['Discord', s.pessoa || m.para === 'cancelado' ? null : `${SEM_DISCORD}: ele não recebe a DM`],
+			['Discord', s.pessoa ? null : `${SEM_DISCORD}: ele não recebe a DM`],
 		],
 	});
-	if (semSaldo) anotar(s.guild, s.id, { tipo: 'alerta', texto: 'O site não confirmou a devolução do saldo.', em: agora });
 }
 
 const alertar = (guild: Guild, s: Saque, texto: string) => {
@@ -192,12 +182,15 @@ const alertar = (guild: Guild, s: Saque, texto: string) => {
 };
 
 /** O site mandou o mesmo saque com outro valor, outro dono ou outra chave? */
-function mudouOPedido(s: Saque, a: AvisoDeSaque): boolean {
-	const chave = chaveDo(s);
-	return a.valor !== s.valor || a.moeda !== s.moeda || a.afiliado.id !== s.afiliado || (!!chave && !!a.chave && a.chave.chave !== chave);
+const mudouOPedido = (s: Saque, a: AvisoDeSaque) => a.valor !== s.valor || a.moeda !== s.moeda || a.afiliado.id !== s.afiliado || (!!s.chaveCurta && !!a.pix.escondida && a.pix.escondida !== s.chaveCurta);
+
+/** Um texto que a equipe precisa ver na mensagem do saque, além do registro. */
+function avisarNoCartao(guild: Guild, s: Saque, texto: string) {
+	rodar('UPDATE saques SET recusa = ?, versao = versao + 1 WHERE guild = ? AND id = ?', texto, s.guild, s.id);
+	alertar(guild, s, texto);
 }
 
-/** Guarda os avisos do site. Um que já chegou não muda nada: cada saque tem uma linha só, e uma mensagem só. */
+/** Guarda o que o site disse dos saques. Um que já chegou não muda nada: cada saque tem uma linha só, e uma mensagem só. */
 export function guardarSaques(guild: Guild, avisos: readonly AvisoDeSaque[]): void {
 	const agora = Date.now();
 	transacao(() => {
@@ -205,29 +198,32 @@ export function guardarSaques(guild: Guild, avisos: readonly AvisoDeSaque[]): vo
 			let s = verSaque(guild.id, a.id);
 			if (!s) {
 				rodar(
-					"INSERT INTO saques (guild, id, afiliado, pessoa, nome, valor, moeda, chaveTipo, chave, chaveCurta, pedido, recebido, situacao, mudou) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?)",
-					guild.id, a.id, a.afiliado.id, a.afiliado.pessoa, a.afiliado.nome, a.valor, a.moeda, a.chave?.tipo ?? null, a.chave && cifrar(a.chave.chave, lugarDaChave(guild.id, a.id)), a.chave && esconderPix(a.chave.chave), a.pedido, agora, a.pedido,
+					"INSERT INTO saques (guild, id, afiliado, pessoa, nome, valor, moeda, chaveTipo, chaveCurta, pedido, recebido, situacao, mudou) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?)",
+					guild.id, a.id, a.afiliado.id, a.afiliado.pessoa, a.afiliado.nome, a.valor, a.moeda, a.pix.tipo, a.pix.escondida, a.pedido, agora, a.pedido,
 				);
 				anotar(guild.id, a.id, { tipo: 'recebido', situacao: 'aguardando', em: a.pedido });
 				s = verSaque(guild.id, a.id)!;
 				registrarSaque(guild, 'saque', s, { titulo: '💸 Nova solicitação de saque', linhas: [['Solicitado em', `<t:${Math.floor(a.pedido / 1000)}:f>`]] });
 			} else if (mudouOPedido(s, a)) {
 				// Fica o que chegou primeiro: trocar o valor ou a chave de um saque que a equipe já viu é perigoso
+				lembrarChave(s, null);
 				alertar(guild, s, 'O site mandou este saque de novo com o valor, o afiliado ou a chave diferentes. Não troquei nada: confira no painel do site antes de pagar.');
 				continue;
 			}
-			if (a.tipo !== 'mudou' || a.situacao === s.situacao) continue;
-			if (!DO_SITE[s.situacao].includes(a.situacao)) {
+			if (a.pix.chave && emAberto(s.situacao)) lembrarChave(s, a.pix.chave);
+			if (a.situacao === s.situacao || a.situacao === 'aguardando') continue;
+			if (PASSO[a.situacao] <= PASSO[s.situacao]) {
+				// Uma situação de antes é só um aviso atrasado. Dois finais diferentes, não
+				if (emAberto(a.situacao)) continue;
 				alertar(guild, s, `O site diz que este saque está em “${SITUACOES[a.situacao].nome}”, mas aqui ele já terminou em “${SITUACOES[s.situacao].nome}”. Confira no painel do site.`);
 				continue;
 			}
+			if (s.situacao === 'aguardando' && a.situacao !== 'aprovado' && a.aprovado) anotar(s.guild, s.id, { tipo: 'situacao', situacao: 'aprovado', em: a.aprovado });
 			const minha = s.quer === a.situacao;
-			aplicar(guild, s, { para: a.situacao, em: a.em, por: minha ? { id: s.querPor, nome: s.querNome } : a.por, motivo: minha ? s.querMotivo : a.motivo, devolvido: a.devolvido, daqui: minha });
+			aplicar(guild, s, { para: a.situacao, em: a.em, por: minha ? quemQuis(s) : null, motivo: minha ? s.querMotivo : a.motivo });
 			if (s.quer !== 'pago' || minha) continue;
 			// O Pix pode ter saído: isto não pode passar em silêncio
-			const texto = `<@${s.querPor}> tinha registrado o pagamento deste saque, mas no site ele ficou em “${SITUACOES[a.situacao].nome}”. Confira no painel do site.`;
-			rodar('UPDATE saques SET recusa = ?, versao = versao + 1 WHERE guild = ? AND id = ?', texto, s.guild, s.id);
-			alertar(guild, s, texto);
+			avisarNoCartao(guild, s, `<@${s.querPor}> tinha registrado o pagamento deste saque, mas no site ele ficou em “${SITUACOES[a.situacao].nome}”. Confira no painel do site.`);
 		}
 	});
 }
@@ -256,28 +252,30 @@ export function decidir(guildId: string, id: string, para: Decisao, quem: { id: 
 	});
 }
 
-/** O site aceitou a decisão. */
-export function siteConfirmou(guild: Guild, id: string, querId: string, devolvido: number | null): void {
+/** O site aceitou a decisão. `jaEstava` = alguém tinha feito o mesmo no painel do site, antes. */
+export function siteConfirmou(guild: Guild, id: string, querId: string, jaEstava: boolean): void {
 	transacao(() => {
 		const s = verSaque(guild.id, id);
-		if (s?.quer && s.querId === querId) aplicar(guild, s, { para: s.quer, em: s.querEm!, por: { id: s.querPor, nome: s.querNome }, motivo: s.querMotivo, devolvido, daqui: true });
+		if (!s?.quer || s.querId !== querId) return;
+		aplicar(guild, s, { para: s.quer, em: s.querEm!, por: jaEstava ? null : quemQuis(s), motivo: s.querMotivo });
+		if (jaEstava && s.quer === 'pago') avisarNoCartao(guild, s, `Este saque já estava pago no painel do site quando <@${s.querPor}> registrou o pagamento. Confira se o Pix não foi feito duas vezes.`);
 	});
 }
 
 /** O site entendeu e não aceitou: o saque fica como estava, e a equipe vê o motivo. */
-export function siteRecusou(guild: Guild, id: string, querId: string, motivo: string): void {
+export function siteRecusou(guild: Guild, id: string, querId: string, motivo: string, semSaldo = false): void {
 	transacao(() => {
 		const s = verSaque(guild.id, id);
 		if (!s?.quer || s.querId !== querId) return;
 		const texto = `O site não aceitou “${SITUACOES[s.quer].nome}”: ${escrito(motivo, 300)}`;
-		const doPago = s.quer === 'pago' ? ' O Pix já foi feito? Não pague de novo: confira este saque no painel do site.' : '';
-		rodar(`UPDATE saques SET recusa = ?, versao = versao + 1, ${LIMPAR_DECISAO} WHERE guild = ? AND id = ?`, `${texto.replace(/[.\s]+$/, '')}.${doPago}`, guild.id, id);
+		const conselho = s.quer === 'pago' ? ' O Pix já foi feito? Não pague de novo: confira este saque no painel do site.' : semSaldo ? ' Você pode rejeitar este saque.' : '';
+		rodar(`UPDATE saques SET recusa = ?, versao = versao + 1, ${LIMPAR_DECISAO} WHERE guild = ? AND id = ?`, `${texto.replace(/[.\s]+$/, '')}.${conselho}`, guild.id, id);
 		anotar(guild.id, id, { tipo: 'recusa', situacao: s.quer, por: s.querPor, porNome: s.querNome, texto: motivo, em: Date.now() });
-		registrarSaque(guild, 'saque_falha', s, { titulo: 'O site não aceitou uma decisão', por: s.querPor, cor: COR_DO_LOG.ruim, linhas: [['Decisão', SITUACOES[s.quer].nome], ['Motivo', escrito(motivo, 400)], ['Atenção', doPago.trim() || null]] });
+		registrarSaque(guild, 'saque_falha', s, { titulo: 'O site não aceitou uma decisão', por: s.querPor, cor: COR_DO_LOG.ruim, linhas: [['Decisão', SITUACOES[s.quer].nome], ['Motivo', escrito(motivo, 400)], ['O que fazer', conselho.trim() || null]] });
 	});
 }
 
-/** Não sei se chegou: tento de novo mais tarde, com o mesmo ID. */
+/** Não sei se chegou: tento de novo mais tarde. */
 export const adiarDecisao = (guildId: string, id: string, querId: string, proxima: number) => void rodar('UPDATE saques SET querVezes = querVezes + 1, querProxima = ? WHERE guild = ? AND id = ? AND querId = ?', proxima, guildId, id, querId);
 
 // ---------- O que o relógio procura ----------
@@ -289,6 +287,8 @@ export const decisoesNaHora = (guildId: string) => todos<Saque>('SELECT * FROM s
 export const paraMostrar = (guildId: string, canal: string) =>
 	todos<Saque>("SELECT * FROM saques WHERE guild = ? AND cartaoProxima <= ? AND (mostrada < versao OR (situacao IN ('aguardando', 'aprovado') AND canal IS NOT ?)) ORDER BY pedido LIMIT 25", guildId, Date.now(), canal);
 export const mostrei = (s: Saque, canal: string, mensagem: string | null) => void rodar('UPDATE saques SET canal = ?, mensagem = ?, mostrada = ?, cartaoVezes = 0, cartaoProxima = 0 WHERE guild = ? AND id = ?', canal, mensagem, s.versao, s.guild, s.id);
+/** A mensagem saiu, mas sem a chave: tento completar mais tarde. */
+export const mostreiSemChave = (s: Saque, canal: string, mensagem: string, proxima: number) => void rodar('UPDATE saques SET canal = ?, mensagem = ?, mostrada = ?, cartaoVezes = cartaoVezes + 1, cartaoProxima = ? WHERE guild = ? AND id = ?', canal, mensagem, s.versao - 1, proxima, s.guild, s.id);
 export const adiarCartao = (s: Saque, proxima: number) => void rodar('UPDATE saques SET cartaoVezes = cartaoVezes + 1, cartaoProxima = ? WHERE guild = ? AND id = ?', proxima, s.guild, s.id);
 export const semMensagem = (s: Saque) => void rodar('UPDATE saques SET mensagem = NULL, canal = NULL WHERE guild = ? AND id = ?', s.guild, s.id);
 
