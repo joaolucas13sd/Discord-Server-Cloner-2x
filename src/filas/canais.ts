@@ -18,9 +18,11 @@ import { DIA, filaDoCanal, lerConfig, mudarConfig, outraNaCategoria } from './da
 import { cargosQueVeem } from './equipe';
 import type { Fila } from './fila';
 import { avisoAoCliente, avisoAosEntregadores, cartaoDoPedido, marcaDoCliente, semSegredos } from './mensagem';
-import { SITUACOES, anotar, avisarSite, comCanal, conferirCargos, esquecerTeste, gravar, idCurto, linhasDosItens, naFila, pedidoDoCanal, perderCanal, perderMensagem, refazer, valorDe, verPedido, type Pedido } from './pedidos';
+import { SITUACOES, anotar, avisarSite, comCanal, conferirCargos, esquecerTeste, gravar, idCurto, linhasDosItens, naFila, pedidoDoCanal, perderCanal, perderMensagem, perderNoQuadro, refazer, valorDe, verPedido, type Pedido } from './pedidos';
 import { conferirEntrega } from './presentes';
+import { rodadaDoQuadro, tirarDoQuadro } from './quadro';
 import { registrar } from './registros';
+import { FILAS } from './todas';
 
 /**
  * O canal de cada pedido. O banco diz como ele deve estar (o canal, quem vê, a mensagem, em que categoria), e `arrumar`
@@ -355,6 +357,7 @@ export const apagarTeste = (f: Fila, guild: Guild, id: string): Promise<void> =>
 	if (canal) apagando.add(canal.id);
 	try {
 		await canal?.delete(`${f.nome}: pedido de teste`);
+		await tirarDoQuadro(guild, p);
 		if (!problemaDaCentral()) apagarProvas(guild.id, f.id, p.id);
 		esquecerTeste(p);
 	} finally {
@@ -376,8 +379,10 @@ export async function aoApagarCanal(guild: Guild, canalId: string): Promise<void
 	await arrumar(p.fila, guild, p.id);
 }
 
-/** Alguém apagou a mensagem principal: mando de novo. */
+/** Alguém apagou a mensagem principal, ou a do canal da equipe: mando de novo, se o pedido ainda espera. */
 export async function aoApagarMensagens(guild: Guild, canalId: string, mensagens: readonly string[]): Promise<void> {
+	const doQuadro = FILAS.find((f) => f.quadro && lerConfig(f, guild.id).quadroId === canalId);
+	if (doQuadro && !bancoDa(doQuadro).problema() && perderNoQuadro(doQuadro, guild.id, mensagens)) await rodadaDoQuadro(doQuadro, guild);
 	const p = pedidoDaqui(guild, canalId);
 	if (!p?.mensagem || !mensagens.includes(p.mensagem)) return;
 	perderMensagem(p);

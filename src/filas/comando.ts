@@ -9,7 +9,7 @@ import type { Fila } from './fila';
 import { NA_PAGINA, listar, pedidoDoCanal, procurar, verPedido } from './pedidos';
 import { emUmaLinha, painelFila, painelPedido } from './telas';
 
-/** /nitro e /decoracoes: os entregadores abrem a fila, ou um pedido dela. Confere aqui quem usa: eles não têm a função da fila. */
+/** /nitro, /decoracoes e /impulsos: os entregadores abrem a fila, ou um pedido dela. Confere aqui quem usa: eles não têm a função da fila. */
 export const comandoDaFila = (f: Fila) => ({
 	data: new SlashCommandBuilder()
 		.setName(f.comando.nome)

@@ -5,7 +5,7 @@ import type { NomeIcone } from '../emojis';
  * registro, a publicação, a DM, o histórico e o painel já servem para ele.
  */
 
-export const CATEGORIAS = ['robux', 'gamepass', 'roleta', 'raspadinha', 'nitro', 'decoracoes'] as const;
+export const CATEGORIAS = ['robux', 'gamepass', 'roleta', 'raspadinha', 'nitro', 'decoracoes', 'impulsos'] as const;
 export type Categoria = (typeof CATEGORIAS)[number];
 export const ehCategoria = (v: unknown): v is Categoria => CATEGORIAS.includes(v as Categoria);
 
@@ -20,8 +20,8 @@ export interface Produto {
 	topico: { emoji: string; nome: string };
 	/** O botão de comprar, e para onde ele vai se a equipe não trocar. */
 	comprar: { rotulo: string; link: string };
-	/** O que vai na publicação: a skin do Roblox, o comprovante, o banner do Nitro ou a captura de tela. */
-	imagem: 'skin' | 'comprovante' | 'nitro' | 'prova';
+	/** O que vai na publicação: a skin do Roblox, o comprovante, o banner do Nitro, a captura de tela ou nenhuma. */
+	imagem: 'skin' | 'comprovante' | 'nitro' | 'prova' | 'nenhuma';
 	/** Quem entrega pode anexar o print do envio: ele sai na publicação, no lugar do cartão desenhado. */
 	print?: true;
 	/** A DM ao cliente já vem ligada: o site não avisa a entrega destes. */
@@ -58,6 +58,15 @@ export const PRODUTOS: Record<Categoria, Produto> = {
 		topico: { emoji: '🎨', nome: 'entregas-decoração' },
 		comprar: { rotulo: 'Comprar também', link: 'https://www.reidosnitros.com.br/product/1786937484424577648129901144/114412' },
 		imagem: 'prova',
+		dm: true,
+	},
+	impulsos: {
+		nome: 'Impulsos Discord',
+		icone: 'foguete',
+		origem: 'manual',
+		topico: { emoji: '🚀', nome: 'impulsos-entregues' },
+		comprar: { rotulo: 'Comprar também', link: 'https://www.reidosnitros.com.br' },
+		imagem: 'nenhuma',
 		dm: true,
 	},
 };

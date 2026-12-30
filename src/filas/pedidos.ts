@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { formatarPreco } from '../loja/ereemby';
 import type { Valor } from '../util/banco';
-import { quantoTempo } from '../util/texto';
+import { plural, quantoTempo } from '../util/texto';
 import { bancoDa } from './banco';
 import { DIA, MINUTO, esperaAntesDeGuardar, guardarCanais, lerConfig } from './dados';
 import type { Fila, Item } from './fila';
@@ -43,8 +43,13 @@ export interface PedidoDoSite {
 	/** Em centavos. */
 	total: number | null;
 	moeda: string;
+	/** O convite do servidor do cliente, e quantos impulsos são. Só nas filas que entregam num servidor. */
+	servidor?: string | null;
+	impulsos?: number | null;
+	/** Como a entrega está no painel do site, e quando ele disse. */
+	entrega?: { situacao: Situacao; em: number } | null;
 }
-export interface Pedido extends Omit<PedidoDoSite, 'motivo'> {
+export interface Pedido extends Omit<PedidoDoSite, 'motivo' | 'entrega' | 'servidor' | 'impulsos'> {
 	/** A fila dele. */
 	fila: Fila;
 	guild: string;
@@ -56,6 +61,17 @@ export interface Pedido extends Omit<PedidoDoSite, 'motivo'> {
 	encerrado: number | null;
 	/** Quem cuida (ou cuidou) da entrega. */
 	entregador: string | null;
+	/** Quem começou a entrega, e quando. */
+	iniciador: string | null;
+	iniciado: number | null;
+	servidor: string | null;
+	/** O primeiro convite que o site mandou: ele pode mudar depois. */
+	servidorNaCompra: string | null;
+	impulsos: number | null;
+	/** A última mudança feita no Discord, e a situação que o site conhece. */
+	mexido: number;
+	noSite: Situacao | null;
+	noSiteEm: number;
 	canal: string | null;
 	mensagem: string | null;
 	/** O que a mensagem mostra agora, resumido: igual, não preciso editar. */
@@ -98,6 +114,13 @@ export interface Pedido extends Omit<PedidoDoSite, 'motivo'> {
 	transferidoPor: string | null;
 	/** A entrega (ou a volta dela) ainda não está na Central de entregas. */
 	registrar: boolean;
+	/** A mensagem no canal da equipe, o canal dela, o que ela mostra e as falhas seguidas. */
+	quadro: string | null;
+	quadroCanal: string | null;
+	quadroCartao: string | null;
+	quadroFeito: string | null;
+	quadroVezes: number;
+	quadroProxima: number;
 }
 
 type Linha = Omit<Pedido, 'fila' | 'itens' | 'cargos' | 'pago' | 'arquivado' | 'teste' | 'registrar'> & { itens: string; cargos: string; pago: number; arquivado: number; teste: number; registrar: number };
@@ -108,7 +131,7 @@ const DA_FILA = `situacao IN (${NA_FILA.map((s) => `'${s}'`).join(', ')})`;
 export const verPedido = (f: Fila, guildId: string, id: string): Pedido | null => varios(f, 'guild = ? AND id = ?', guildId, id)[0] ?? null;
 export const pedidoDoCanal = (f: Fila, guildId: string, canalId: string): Pedido | null => varios(f, 'guild = ? AND canal = ?', guildId, canalId)[0] ?? null;
 
-type Campos = Partial<Pick<Pedido, 'canal' | 'mensagem' | 'cartao' | 'acesso' | 'sair' | 'cargos' | 'dizer' | 'arquivado' | 'criacoes' | 'feito' | 'vezes' | 'proxima' | 'erro' | 'guardar' | 'apagar' | 'conferir' | 'registrar'>>;
+type Campos = Partial<Pick<Pedido, 'canal' | 'mensagem' | 'cartao' | 'acesso' | 'sair' | 'cargos' | 'dizer' | 'arquivado' | 'criacoes' | 'feito' | 'vezes' | 'proxima' | 'erro' | 'guardar' | 'apagar' | 'conferir' | 'registrar' | 'quadro' | 'quadroCanal' | 'quadroCartao' | 'quadroFeito' | 'quadroVezes' | 'quadroProxima'>>;
 const paraGravar = (v: Campos[keyof Campos]): Valor => (Array.isArray(v) ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : (v ?? null));
 /** Grava o que mudou no canal, e devolve o pedido com isso. A situação só muda por `mudarSituacao`. */
 export function gravar(p: Pedido, campos: Campos): Pedido {
@@ -187,6 +210,9 @@ export const historicoDe = (p: Pick<Pedido, 'fila' | 'guild' | 'id'>, pagina: nu
 
 // ---------- Mudar a situação ----------
 
+const EM_ANDAMENTO: readonly Situacao[] = ['em_atendimento', 'em_entrega'];
+const emAndamento = (s: Situacao) => EM_ANDAMENTO.includes(s);
+
 /** Para onde um pedido pode ir. O que já terminou só volta com quem cuida da fila (src/filas/equipe.ts). */
 const DESTINOS: Record<Situacao, readonly Situacao[]> = {
 	aguardando: ['em_atendimento', 'em_entrega', 'problema', 'entregue', 'cancelado'],
@@ -199,8 +225,10 @@ const DESTINOS: Record<Situacao, readonly Situacao[]> = {
 /** Se o pagamento voltou para o cliente, o pedido não volta para a fila. */
 export const destinosDe = (p: Pedido): readonly Situacao[] => (p.pago ? DESTINOS[p.situacao] : []);
 
-function situar(p: Pedido, para: Situacao, motivo: string | null, texto: string, por: string | null = null) {
+/** `noPainel` = a equipe mudou pelo painel do site: não sei quem foi. */
+function situar(p: Pedido, para: Situacao, motivo: string | null, texto: string, por: string | null = null, noPainel = false) {
 	const agora = Date.now();
+	const comecou = por !== null && EM_ANDAMENTO.includes(para) && p.iniciador !== por;
 	const fim = !naFila(para);
 	const dados: Record<string, Valor> = {
 		situacao: para,
@@ -212,7 +240,10 @@ function situar(p: Pedido, para: Situacao, motivo: string | null, texto: string,
 		dizer: para === 'entregue' ? 'entregue' : null,
 		registrar: Number(!p.teste && (p.registrar || para === 'entregue' || p.situacao === 'entregue')),
 		// Quem mexeu por último cuida; devolver para a fila deixa sem ninguém. O site não cuida de nada
-		entregador: para === 'aguardando' ? null : (por ?? p.entregador),
+		entregador: para === 'aguardando' || (noPainel && para === 'entregue') ? null : (por ?? p.entregador),
+		iniciador: para === 'aguardando' ? null : comecou ? por : p.iniciador,
+		iniciado: para === 'aguardando' ? null : comecou ? agora : p.iniciado,
+		mexido: por ? agora : p.mexido,
 		// Um canal que volta dos finalizados: o cliente precisa voltar a escrever nele
 		acesso: !fim && p.arquivado && p.acesso === 'tem' ? 'falta' : p.acesso,
 	};
@@ -238,57 +269,86 @@ export function mudarSituacao(f: Fila, guildId: string, id: string, para: Situac
 
 // ---------- O que o site manda ----------
 
-export type Recebido = 'novo' | 'mudou' | 'cancelado' | 'depois' | 'repetido';
+export type Recebido = 'novo' | 'mudou' | 'cancelado' | 'depois' | 'situacao' | 'repetido';
 /**
  * Guarda o que o site mandou. Um aviso repetido não muda nada, e um pedido não pago nunca entra na fila. 'cancelado' = o
- * pagamento voltou; 'depois' = voltou, mas o pedido já estava entregue.
+ * pagamento voltou; 'depois' = voltou, mas o pedido já estava entregue; 'situacao' = a equipe mudou pelo painel do site.
  */
 export function receber(f: Fila, guildId: string, x: PedidoDoSite, teste = false): Recebido {
-	const { rodar, transacao } = bancoDa(f);
-	return transacao(() => {
-		const agora = Date.now();
-		const antes = verPedido(f, guildId, x.id);
-		const itens = JSON.stringify(x.itens);
-		if (!antes) {
-			// Um cancelamento que chega antes da compra também fica: a compra atrasada (sequência menor) não abre nada
-			const dados: Record<string, Valor> = {
-				guild: guildId, id: x.id, sequencia: x.sequencia, situacao: x.pago ? 'aguardando' : 'cancelado', motivo: x.pago ? null : x.motivo, pago: Number(x.pago), pessoa: x.pessoa, cliente: x.cliente,
-				itens, total: x.total, moeda: x.moeda, aprovado: x.aprovado, criado: agora, mudou: agora, encerrado: x.pago ? null : agora, teste: Number(teste),
-			};
-			const nomes = Object.keys(dados);
-			rodar(`INSERT INTO pedidos (${nomes.join(', ')}) VALUES (${nomes.map(() => '?').join(', ')})`, ...Object.values(dados));
-			anotar({ fila: f, guild: guildId, id: x.id }, 'recebido', !x.pago ? `O site avisou antes da compra: ${x.motivo}` : teste ? 'Pedido de teste criado' : 'Pagamento aprovado: o site mandou o pedido');
-			return x.pago ? 'novo' : 'repetido';
-		}
-		if (x.sequencia <= antes.sequencia) return 'repetido';
-		// Num presente, quem comprou é o presenteador: o atendimento que já passou para o presenteado não volta
-		const { presente, transferido } = antes;
-		const dono = transferido ? antes.pessoa : (x.pessoa ?? (presente ? antes.pessoa : null));
-		const trocou = dono !== antes.pessoa;
-		const comprador = presente ? (x.pessoa ?? antes.presenteador) : null;
-		rodar(
-			`UPDATE pedidos SET sequencia = ?, pago = ?, pessoa = ?, sair = ?, acesso = ?, cliente = ?, itens = ?, total = ?, moeda = ?, aprovado = ?, mudou = ?, presenteador = ?, presenteadorNome = ?, conferir = NULL, ${REFAZER} WHERE guild = ? AND id = ?`,
-			x.sequencia, Number(x.pago), dono, trocou ? comMais(antes.sair, antes.pessoa) : antes.sair, trocou ? 'falta' : antes.acesso, transferido ? antes.cliente : x.cliente, itens, x.total, x.moeda, x.aprovado || antes.aprovado, agora,
-			comprador, presente ? (x.cliente ?? antes.presenteadorNome) : null, guildId, x.id,
-		);
-		// O presente chegou antes do pedido: só agora o site conhece este, e precisa saber como ele está
-		if (antes.sequencia < 0) avisarSite(verPedido(f, guildId, x.id)!, 'aguardando');
-		if (comprador !== antes.presenteador) anotar(antes, 'presente', `O Discord do presenteador no site agora é <@${comprador}>`);
-		else if (trocou) anotar(antes, 'cliente', x.pessoa ? `O Discord do cliente no site agora é <@${x.pessoa}>` : 'O cliente desconectou o Discord no site');
-		if (x.pago === antes.pago) return 'mudou';
-		const depois = verPedido(f, guildId, x.id)!;
-		if (x.pago) {
-			if (antes.situacao === 'cancelado') situar(depois, 'aguardando', null, 'O site confirmou o pagamento de novo');
-			return 'mudou';
-		}
-		if (antes.situacao === 'entregue') {
-			anotar(antes, 'site', `Depois da entrega, o site avisou: ${x.motivo}`);
-			return 'depois';
-		}
-		if (antes.situacao === 'cancelado') return 'mudou';
-		situar(depois, 'cancelado', x.motivo, `Cancelado pelo site: ${x.motivo}`);
-		return 'cancelado';
+	return bancoDa(f).transacao(() => {
+		const r = guardarDoSite(f, guildId, x, teste);
+		const p = r !== 'repetido' && x.entrega ? verPedido(f, guildId, x.id) : null;
+		return p && mudouNoPainel(p, x.entrega!) ? 'situacao' : r;
 	});
+}
+
+const mesmaSituacao = (a: Situacao | null, b: Situacao) => a === b || (!!a && emAndamento(a) && emAndamento(b));
+/**
+ * O aviso traz a situação do painel do site. Só vale como mudança se for outra que a última que o site conhecia, e se ninguém
+ * mexeu aqui depois dela: a daqui ainda vai chegar lá, e o site também fica com a mais nova.
+ */
+function mudouNoPainel(p: Pedido, { situacao, em }: NonNullable<PedidoDoSite['entrega']>): boolean {
+	if (em < p.mexido) return false;
+	// A mesma de antes não é uma mudança, nem deixa mais velha a daqui que o site ainda vai receber
+	if (mesmaSituacao(p.noSite, situacao)) return false;
+	bancoDa(p.fila).rodar('UPDATE pedidos SET noSite = ?, noSiteEm = ? WHERE guild = ? AND id = ?', situacao, em, p.guild, p.id);
+	if (!p.pago || mesmaSituacao(p.situacao, situacao)) return false;
+	const motivo = situacao === 'problema' ? 'informado no painel do site' : situacao === 'cancelado' ? 'cancelado no painel do site' : null;
+	situar(p, situacao, motivo, `${SITUACOES[p.situacao].nome} → ${SITUACOES[situacao].nome}, pelo painel do site`, null, true);
+	return true;
+}
+
+/** O convite chegou, ou é outro. */
+function anotarServidor(antes: Pedido, novo: string | null | undefined) {
+	if (novo && novo !== antes.servidor) anotar(antes, 'cliente', antes.servidor ? `O convite do servidor mudou: ${antes.servidor} → ${novo}` : `O convite do servidor chegou: ${novo}`);
+}
+
+function guardarDoSite(f: Fila, guildId: string, x: PedidoDoSite, teste: boolean): Recebido {
+	const { rodar } = bancoDa(f);
+	const agora = Date.now();
+	const antes = verPedido(f, guildId, x.id);
+	const itens = JSON.stringify(x.itens);
+	if (!antes) {
+		// Um cancelamento que chega antes da compra também fica: a compra atrasada (sequência menor) não abre nada
+		const dados: Record<string, Valor> = {
+			guild: guildId, id: x.id, sequencia: x.sequencia, situacao: x.pago ? 'aguardando' : 'cancelado', motivo: x.pago ? null : x.motivo, pago: Number(x.pago), pessoa: x.pessoa, cliente: x.cliente,
+			itens, total: x.total, moeda: x.moeda, aprovado: x.aprovado, criado: agora, mudou: agora, encerrado: x.pago ? null : agora, teste: Number(teste),
+			servidor: x.servidor ?? null, servidorNaCompra: x.servidor ?? null, impulsos: x.impulsos ?? null,
+		};
+		const nomes = Object.keys(dados);
+		rodar(`INSERT INTO pedidos (${nomes.join(', ')}) VALUES (${nomes.map(() => '?').join(', ')})`, ...Object.values(dados));
+		anotar({ fila: f, guild: guildId, id: x.id }, 'recebido', !x.pago ? `O site avisou antes da compra: ${x.motivo}` : teste ? 'Pedido de teste criado' : ['Pagamento aprovado: o site mandou o pedido', x.impulsos && plural(x.impulsos, 'impulso', 'impulsos'), x.servidor].filter(Boolean).join(' · '));
+		return x.pago ? 'novo' : 'repetido';
+	}
+	if (x.sequencia <= antes.sequencia) return 'repetido';
+	// Num presente, quem comprou é o presenteador: o atendimento que já passou para o presenteado não volta
+	const { presente, transferido } = antes;
+	const dono = transferido ? antes.pessoa : (x.pessoa ?? (presente ? antes.pessoa : null));
+	const trocou = dono !== antes.pessoa;
+	const comprador = presente ? (x.pessoa ?? antes.presenteador) : null;
+	rodar(
+		`UPDATE pedidos SET sequencia = ?, pago = ?, pessoa = ?, sair = ?, acesso = ?, cliente = ?, itens = ?, total = ?, moeda = ?, aprovado = ?, mudou = ?, presenteador = ?, presenteadorNome = ?, conferir = NULL, servidor = COALESCE(?, servidor), servidorNaCompra = COALESCE(servidorNaCompra, ?), impulsos = COALESCE(?, impulsos), ${REFAZER} WHERE guild = ? AND id = ?`,
+		x.sequencia, Number(x.pago), dono, trocou ? comMais(antes.sair, antes.pessoa) : antes.sair, trocou ? 'falta' : antes.acesso, transferido ? antes.cliente : x.cliente, itens, x.total, x.moeda, x.aprovado || antes.aprovado, agora,
+		comprador, presente ? (x.cliente ?? antes.presenteadorNome) : null, x.servidor ?? null, x.servidor ?? null, x.impulsos ?? null, guildId, x.id,
+	);
+	anotarServidor(antes, x.servidor);
+	// O presente chegou antes do pedido: só agora o site conhece este, e precisa saber como ele está
+	if (antes.sequencia < 0) avisarSite(verPedido(f, guildId, x.id)!, 'aguardando');
+	if (comprador !== antes.presenteador) anotar(antes, 'presente', `O Discord do presenteador no site agora é <@${comprador}>`);
+	else if (trocou) anotar(antes, 'cliente', x.pessoa ? `O Discord do cliente no site agora é <@${x.pessoa}>` : 'O cliente desconectou o Discord no site');
+	if (x.pago === antes.pago) return 'mudou';
+	const depois = verPedido(f, guildId, x.id)!;
+	if (x.pago) {
+		if (antes.situacao === 'cancelado') situar(depois, 'aguardando', null, 'O site confirmou o pagamento de novo');
+		return 'mudou';
+	}
+	if (antes.situacao === 'entregue') {
+		anotar(antes, 'site', `Depois da entrega, o site avisou: ${x.motivo}`);
+		return 'depois';
+	}
+	if (antes.situacao === 'cancelado') return 'mudou';
+	situar(depois, 'cancelado', x.motivo, `Cancelado pelo site: ${x.motivo}`);
+	return 'cancelado';
 }
 
 // ---------- Presentes ----------
@@ -401,6 +461,8 @@ export function avisarSite(p: Pedido, anterior: Situacao, quem: { id: string; no
 }
 export const proximoAviso = (f: Fila, guildId: string) => bancoDa(f).um<{ n: number; pedido: string; dados: string }>('SELECT n, pedido, dados FROM saida WHERE guild = ? ORDER BY n LIMIT 1', guildId);
 export const tirarDaSaida = (f: Fila, n: number) => bancoDa(f).rodar('DELETE FROM saida WHERE n = ?', n);
+/** O site recebeu esta mudança. A que ele já tinha pode ser mais nova. */
+export const siteSabe = (f: Fila, guildId: string, id: string, situacao: Situacao, em: number) => void bancoDa(f).rodar('UPDATE pedidos SET noSite = ?, noSiteEm = ? WHERE guild = ? AND id = ? AND noSiteEm <= ?', situacao, em, guildId, id, em);
 export const quantosNaSaida = (f: Fila, guildId: string) => bancoDa(f).um<{ n: number }>('SELECT COUNT(*) AS n FROM saida WHERE guild = ?', guildId)?.n ?? 0;
 
 // ---------- O que falta fazer ----------
@@ -409,6 +471,13 @@ export const quantosNaSaida = (f: Fila, guildId: string) => bancoDa(f).um<{ n: n
 export const paraArrumar = (f: Fila, guildId: string) => varios(f, `guild = ? AND versao <> feito AND proxima <= ? AND (canal IS NOT NULL OR ${DA_FILA}) ORDER BY aprovado LIMIT 25`, guildId, Date.now());
 /** As entregas que a Central ainda não registrou. */
 export const paraRegistrar = (f: Fila, guildId: string) => varios(f, 'guild = ? AND registrar = 1 ORDER BY mudou LIMIT 10', guildId);
+/** O que a mensagem no canal da equipe precisa mostrar: a versão do pedido e o canal dele. */
+export const versaoNoQuadro = (p: Pick<Pedido, 'versao' | 'canal'>) => `${p.versao}:${p.canal ?? ''}`;
+/** Os que faltam no canal da equipe, os que mudaram e os que ficaram num canal antigo. Quem já terminou não entra depois. */
+export const paraOQuadro = (f: Fila, guildId: string, canalId: string) =>
+	varios(f, `guild = ? AND quadroProxima <= ? AND ((${DA_FILA} AND (quadro IS NULL OR quadroCanal <> ?)) OR (quadro IS NOT NULL AND quadroCanal = ? AND quadroFeito IS NOT versao || ':' || COALESCE(canal, ''))) ORDER BY aprovado LIMIT 10`, guildId, Date.now(), canalId, canalId);
+/** Alguém apagou estas mensagens do canal da equipe. Devolve quantos pedidos perderam a deles. */
+export const perderNoQuadro = (f: Fila, guildId: string, mensagens: readonly string[]) => bancoDa(f).rodar(`UPDATE pedidos SET quadroCartao = NULL, quadroFeito = NULL WHERE guild = ? AND quadro IN (${mensagens.map(() => '?').join(', ')})`, guildId, ...mensagens);
 /** Os terminados cujo canal já pode ser arquivado ou apagado. */
 export const paraGuardar = (f: Fila, guildId: string) => varios(f, `guild = ? AND canal IS NOT NULL AND NOT ${DA_FILA} AND proxima <= ? AND (guardar <= ? OR apagar <= ?) ORDER BY encerrado LIMIT 10`, guildId, Date.now(), Date.now(), Date.now());
 export const comCanal = (f: Fila, guildId: string) => varios(f, 'guild = ? AND canal IS NOT NULL', guildId);

@@ -30,6 +30,7 @@ export const contarACentral = (f: Fila, guild: Guild, id: string): Promise<void>
 				compra: p.compra,
 				origem: 'manual',
 				produto: linhasDosItens(p).join(', '),
+				quantidade: p.impulsos,
 				valor: p.total,
 				moeda: p.moeda,
 				dados: { compradoEm: p.aprovado },

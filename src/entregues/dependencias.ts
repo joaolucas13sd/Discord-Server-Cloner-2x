@@ -44,7 +44,7 @@ declararModulo({
 		];
 	},
 	logs: [
-		{ id: 'confirmada', nome: 'Entrega confirmada', descricao: 'O produto, o pedido, o cliente, quem entregou e o comprovante. Os do Nitro e das Decorações saem nos registros da fila deles.', emoji: 'sucesso', sempreGuarda: true },
+		{ id: 'confirmada', nome: 'Entrega confirmada', descricao: 'O produto, o pedido, o cliente, quem entregou e o comprovante. Os do Nitro, das Decorações e dos Impulsos saem nos registros da fila deles.', emoji: 'sucesso', sempreGuarda: true },
 		{ id: 'falha', nome: 'Entrega que não foi publicada', descricao: 'O motivo, uma vez só, e quando ela finalmente sai. Tento de novo sozinho.', emoji: 'aviso', sempreGuarda: true },
 		{ id: 'dm', nome: 'DM que não chegou', descricao: 'O cliente está com as DMs fechadas ou saiu do servidor. A entrega continua valendo.', emoji: 'email', sempreGuarda: true },
 		{ id: 'corrigida', nome: 'Entrega corrigida pela equipe', descricao: 'Quem publicou de novo, apagou, reenviou a DM ou desfez o registro, e o motivo.', emoji: 'editar', sempreGuarda: true },

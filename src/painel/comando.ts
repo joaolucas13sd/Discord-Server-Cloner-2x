@@ -23,6 +23,7 @@ import { painelKiro } from '../kiro/painel';
 import { painelAuth } from '../auth/painel';
 import { painelDasFilas } from '../filas/acompanhar';
 import { DECORACOES } from '../filas/decoracoes';
+import { IMPULSOS } from '../filas/impulsos';
 import { NITRO } from '../filas/nitro';
 import { painelDosAjustes } from '../filas/painel';
 import { painelOlho } from '../olho/painel';
@@ -118,6 +119,8 @@ async function tratarPainel(i: Componente) {
 			return trocar(painelDosAjustes(NITRO, i.member));
 		case 'decoracoes':
 			return trocar(painelDosAjustes(DECORACOES, i.member));
+		case 'impulsos':
+			return trocar(painelDosAjustes(IMPULSOS, i.member));
 		case 'filas':
 			return trocar(painelDasFilas(i.member));
 		case 'icones':

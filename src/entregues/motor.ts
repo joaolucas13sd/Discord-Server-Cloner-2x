@@ -49,6 +49,8 @@ async function imagemDa(client: Client<true>, e: Publicavel, prazo?: number): Pr
 			const bytes = lerProva(e.prova);
 			return bytes && { nome: `comprovacao.${e.prova!.split('.').pop()}`, bytes, certa: true };
 		}
+		case 'nenhuma':
+			return null;
 	}
 }
 
@@ -231,7 +233,7 @@ export async function publicarTeste(guild: Guild, c: Categoria, pessoa: { id: st
 	const agora = Date.now();
 	const doRoblox = PRODUTOS[c].imagem === 'skin';
 	const exemplo: Publicavel = {
-		guild: guild.id, categoria: c, pedido: 'EXEMPLO', compra: null, produto: c === 'gamepass' ? 'Gamepass de exemplo' : PRODUTOS[c].nome, quantidade: c === 'robux' || c === 'roleta' ? 1000 : null, valor: 1000, moeda: 'BRL',
+		guild: guild.id, categoria: c, pedido: 'EXEMPLO', compra: null, produto: c === 'gamepass' ? 'Gamepass de exemplo' : PRODUTOS[c].nome, quantidade: c === 'robux' || c === 'roleta' ? 1000 : c === 'impulsos' ? 14 : null, valor: 1000, moeda: 'BRL',
 		dados: {
 			teste: true,
 			compradoEm: agora,
@@ -247,7 +249,7 @@ export async function publicarTeste(guild: Guild, c: Categoria, pessoa: { id: st
 	const p = await preparar(guild, exemplo);
 	await acordar(canal);
 	await comVersaoSimples(p.completa, p.simples, (x) => canal.send(x));
-	return { canal: canal.id, imagem: p.imagem?.certa ?? c === 'decoracoes' };
+	return { canal: canal.id, imagem: p.imagem?.certa ?? ['prova', 'nenhuma'].includes(PRODUTOS[c].imagem) };
 }
 
 // ---------- O relógio ----------

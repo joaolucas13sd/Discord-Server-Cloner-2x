@@ -8,6 +8,7 @@ import { arrumar, conferirCanais, guardar } from './canais';
 import { lerConfig, servidoresLigados } from './dados';
 import type { Fila } from './fila';
 import { atualizarCanais, mudarPresenca, paraArrumar, paraGuardar, paraRegistrar, servidoresComPedidos } from './pedidos';
+import { rodadaDoQuadro } from './quadro';
 import { lerDoSite, mandarAvisos } from './site';
 import { paraCadaFila } from './todas';
 
@@ -37,6 +38,7 @@ export async function rodadaDaFila(f: Fila, client: Client<true>): Promise<void>
 				() => (lerConfig(f, id).ativo ? lerDoSite(f, guild) : undefined),
 				() => conferirCanais(f, guild),
 				() => cuidarDe(f, guild, paraArrumar(f, id).map((p) => p.id), arrumar),
+				() => rodadaDoQuadro(f, guild),
 				() => cuidarDe(f, guild, paraGuardar(f, id).map((p) => p.id), guardar),
 				() => cuidarDe(f, guild, paraRegistrar(f, id).map((p) => p.id), contarACentral),
 				() => mandarAvisos(f, guild),

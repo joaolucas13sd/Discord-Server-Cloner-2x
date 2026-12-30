@@ -15,6 +15,8 @@ const linhasDoPedido = (p: Pedido): Linhas => [
 	['Presenteador', p.presente && (p.presenteador ? `<@${p.presenteador}>${p.presenteadorNome ? ` (${escrito(p.presenteadorNome, 80)})` : ''}` : p.presenteadorNome ? `${escrito(p.presenteadorNome, 80)}, sem Discord conectado no site` : 'sem Discord conectado no site')],
 	['Presenteado', p.presente && (p.presenteado ? `<@${p.presenteado}>` : 'ainda não identificado')],
 	['Produto', escrito(linhasDosItens(p).join(', '), 400)],
+	['Impulsos', p.impulsos],
+	['Servidor', p.servidor],
 	['Valor', valorDe(p)],
 	['Canal', p.canal && `<#${p.canal}>`],
 	['Entregador', p.entregador && `<@${p.entregador}>`],

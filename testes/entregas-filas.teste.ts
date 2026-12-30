@@ -84,7 +84,7 @@ conferir('entregas das filas', async () => {
 		g.members.me.roles.botRole.permissions = new (require('discord.js').PermissionsBitField)(g.members.me.roles.botRole.permissions.bitfield | P.SendMessagesInThreads | P.CreatePublicThreads);
 		x = await toque('ent:sozinho', admin);
 		tela('Central ligada, com as filas', x.ultimo);
-		igual([forum.posts.length, mod('entregues/dados').lerConfig(g.id).ativo], [6, true], 'agora sim');
+		igual([forum.posts.length, mod('entregues/dados').lerConfig(g.id).ativo], [7, true], 'agora sim');
 	}
 	const saiu = (c: string): any[] => g.channels.cache.get(mod('entregues/dados').lerConfig(g.id).destinos[c]).mensagens.slice(1);
 	igual([saiu('decoracoes').length, E('decoracoes', d1).publicacao], [0, 'nao'], 'o que foi entregue antes não é publicado sozinho');

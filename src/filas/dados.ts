@@ -50,6 +50,9 @@ export interface ConfigDaFila {
 	perguntas?: Partial<Perguntas>;
 	/** As palavras dos produtos que, dados de presente, abrem um canal nesta fila (sem isto, as de fábrica; vazio = nenhum). */
 	presentes?: string;
+	/** O canal com uma mensagem para cada pedido, nas filas que têm um, e os cargos que eu pus nele. */
+	quadroId?: string | null;
+	quadroCargos?: string[];
 	/** Cor da barra do cartão enquanto o pedido espera (null = sem cor). */
 	cor: number | null;
 }

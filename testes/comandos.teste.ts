@@ -12,7 +12,7 @@ const TODOS = Object.keys(pessoas) as Nome[];
 /** Dono do servidor, Administrador do Discord e Cargo de Administrador do bot. */
 const ADMINS: Nome[] = ['dona', 'adm', 'gerente'];
 const { ana } = pessoas;
-const NEGADO = /não tem permissão para usar|não tem acesso ao painel|só para os administradores|Só administradores fecham|não pode usar o \/entregar|só os entregadores (?:do Nitro|das Decorações de Perfil)/i;
+const NEGADO = /não tem permissão para usar|não tem acesso ao painel|só para os administradores|Só administradores fecham|não pode usar o \/entregar|só os entregadores (?:do Nitro|das Decorações de Perfil|dos Impulsos)/i;
 
 /** O comando, as opções, quem pode (como está no README), o que essa pessoa vê e a função que libera o comando para um cargo. */
 const COMANDOS: [string, any, Nome[], RegExp, string | null][] = [
@@ -37,6 +37,8 @@ const COMANDOS: [string, any, Nome[], RegExp, string | null][] = [
 	['nitro', { pedido: 'AM-nao-existe' }, ADMINS, /não achei nenhum pedido/i, 'nitro'],
 	['decoracoes', {}, ADMINS, /FILA DE ENTREGAS DAS DECORAÇÕES DE PERFIL/, 'decoracoes'],
 	['decoracoes', { pedido: 'AM-nao-existe' }, ADMINS, /não achei nenhum pedido/i, 'decoracoes'],
+	['impulsos', {}, ADMINS, /FILA DE ENTREGAS DOS IMPULSOS DISCORD/, 'impulsos'],
+	['impulsos', { pedido: 'AM-nao-existe' }, ADMINS, /não achei nenhum pedido/i, 'impulsos'],
 	['entregas', {}, ADMINS, /Central de entregas/, 'entregues'],
 	['close_all_tickets', {}, ADMINS, /nenhum ticket aberto/, null],
 	['backup', { sub: 'status' }, ['dona', 'adm'], /Backup do servidor/, null],
@@ -66,7 +68,7 @@ async function usar(guild: any, commandName: string, opcoes: any, quem: any) {
 	// O perfil de cliente é uma imagem sozinha, sem painel
 	if (r.ultimo.files?.length && !r.ultimo.components?.length) return { r, t: '[imagem]' };
 	// O 📺 das streamings, os 🟡 das filas de entrega e o perfil de afiliado vieram do modelo do dono da loja
-	checarPainel(onde, r.ultimo, { emojiDoUsuario: ['streaming', 'nitro', 'decoracoes', 'perfil_afiliado'].includes(commandName) });
+	checarPainel(onde, r.ultimo, { emojiDoUsuario: ['streaming', 'nitro', 'decoracoes', 'impulsos', 'perfil_afiliado'].includes(commandName) });
 	const t = textos(r.ultimo);
 	ok(t.trim() && !/Algo deu errado|undefined|\[object|NaN/.test(t), `${onde}: o texto está inteiro`, t);
 	return { r, t };

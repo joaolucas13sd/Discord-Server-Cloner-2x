@@ -3,8 +3,8 @@ import type { Fila } from './fila';
 import { paraCadaFila } from './todas';
 
 /**
- * O banco de cada fila: data/nitro.db, data/decoracoes.db (src/util/banco.ts). São iguais por dentro e separados: um estragado
- * não para a outra fila. Cada pedido é uma linha só, então o mesmo pedido nunca abre dois canais na mesma fila. Não entra aqui
+ * O banco de cada fila: data/nitro.db, data/decoracoes.db, data/impulsos.db (src/util/banco.ts). São iguais por dentro e separados: um estragado
+ * não para as outras filas. Cada pedido é uma linha só, então o mesmo pedido nunca abre dois canais na mesma fila. Não entra aqui
  * e-mail, telefone, documento nem o que foi entregue.
  */
 
@@ -79,6 +79,21 @@ const VERSOES: readonly string[] = [
 	ALTER TABLE pedidos ADD COLUMN registrar INTEGER NOT NULL DEFAULT 0;
 	CREATE UNIQUE INDEX pedidos_do_presente ON pedidos (guild, presente) WHERE presente IS NOT NULL;
 	CREATE INDEX pedidos_da_compra ON pedidos (guild, compra) WHERE compra IS NOT NULL;`,
+	// Os impulsos num servidor do cliente, quem começou a entrega, o que o site sabe dela e a mensagem no canal da equipe
+	`ALTER TABLE pedidos ADD COLUMN servidor TEXT;
+	ALTER TABLE pedidos ADD COLUMN servidorNaCompra TEXT;
+	ALTER TABLE pedidos ADD COLUMN impulsos INTEGER;
+	ALTER TABLE pedidos ADD COLUMN iniciador TEXT;
+	ALTER TABLE pedidos ADD COLUMN iniciado INTEGER;
+	ALTER TABLE pedidos ADD COLUMN mexido INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE pedidos ADD COLUMN noSite TEXT;
+	ALTER TABLE pedidos ADD COLUMN noSiteEm INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE pedidos ADD COLUMN quadro TEXT;
+	ALTER TABLE pedidos ADD COLUMN quadroCanal TEXT;
+	ALTER TABLE pedidos ADD COLUMN quadroCartao TEXT;
+	ALTER TABLE pedidos ADD COLUMN quadroFeito TEXT;
+	ALTER TABLE pedidos ADD COLUMN quadroVezes INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE pedidos ADD COLUMN quadroProxima INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 const bancos = paraCadaFila((f) => criarBanco({ nome: f.id, titulo: f.nome, versoes: VERSOES }));

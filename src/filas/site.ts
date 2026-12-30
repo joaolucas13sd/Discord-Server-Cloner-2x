@@ -11,7 +11,7 @@ import { explicarErro } from '../util/validacao';
 import { bancoDa } from './banco';
 import { DIA, lerConfig } from './dados';
 import type { Fila, Item } from './fila';
-import { SITUACOES, anotar, proximoAviso, quantosNaSaida, receber, tirarDaSaida, verPedido, type PedidoDoSite, type Situacao } from './pedidos';
+import { SITUACOES, anotar, ehSituacao, proximoAviso, quantosNaSaida, receber, siteSabe, tirarDaSaida, verPedido, type PedidoDoSite, type Situacao } from './pedidos';
 import { linhasDoTipo, registrar, registrarNaFila } from './registros';
 import { FILAS, paraCadaFila } from './todas';
 
@@ -19,7 +19,7 @@ import { FILAS, paraCadaFila } from './todas';
  * A conversa com o site, pela conexão assinada dos Pedidos do site: os pedidos que ele manda para cada fila e as mudanças que o
  * bot conta de volta. As respostas também são assinadas. As rotas são as mesmas para todas, e as filas ligadas vão numa busca
  * só; cada uma só aceita os próprios eventos, e um problema numa não para a outra. Os contratos estão em
- * docs/fila-de-nitro-site.md e docs/fila-de-decoracoes-site.md.
+ * docs/fila-de-nitro-site.md, docs/fila-de-decoracoes-site.md e docs/fila-de-impulsos-site.md.
  */
 
 /** A de Nitro veio primeiro, e as rotas ficaram com o nome dela. */
@@ -46,6 +46,22 @@ function lerItem(v: Record<string, unknown>): Item | null {
 	// Texto do cliente: numa linha só, porque vai também no assunto do canal
 	const decoracao = typeof v.decoracao === 'string' ? escrita(120, v.decoracao.replace(/\s+/g, ' ')) : null;
 	return { produto, opcao: escrita(80, v.opcao), quantidade: v.quantidade, ...(decoracao && { decoracao }) };
+}
+
+/** Só um convite do Discord vira link na mensagem; qualquer outra coisa conta como não informado. */
+function lerConvite(v: unknown): string | null {
+	const codigo = typeof v === 'string' ? /^https:\/\/discord\.gg\/([\w-]{2,64})$/i.exec(v.trim())?.[1] : null;
+	return codigo ? `https://discord.gg/${codigo}` : null;
+}
+const MAX_IMPULSOS = 100_000;
+
+/** O que só as filas de um servidor e as que mudam no painel do site trazem. */
+function lerExtras(f: Fila, e: Record<string, unknown>): Pick<PedidoDoSite, 'servidor' | 'impulsos' | 'entrega'> {
+	const situacao = String(objeto(e.entrega).situacao);
+	return {
+		...(f.servidor && { servidor: lerConvite(e.servidor), impulsos: inteiroEntre(e.impulsos, 1, MAX_IMPULSOS) ? e.impulsos : null }),
+		...(f.site.mudaLa && { entrega: ehSituacao(situacao) ? { situacao, em: dataDe(e.criado_em) ?? Date.now() } : null }),
+	};
 }
 
 /** Confere cada campo do aviso. O que não serve para esta fila volta para o site com o motivo (um texto), e nunca abre um canal. */
@@ -83,14 +99,16 @@ export function lerAviso(f: Fila, e: Record<string, unknown>): PedidoDoSite | st
 		itens: itens as Item[],
 		total,
 		moeda,
+		...lerExtras(f, e),
 	};
 }
 
 function guardar(f: Fila, guild: Guild, pedidos: PedidoDoSite[]) {
 	const recebidos = bancoDa(f).transacao(() => pedidos.map((x) => ({ x, r: receber(f, guild.id, x) })));
 	for (const { x, r } of recebidos) {
-		const p = r === 'cancelado' || r === 'depois' ? verPedido(f, guild.id, x.id) : null;
-		if (p) void registrar(guild, 'status', p, { titulo: r === 'depois' ? 'Devolvido depois da entrega' : 'Cancelado pelo site', cor: COR_DO_LOG.ruim, linhas: [['Motivo', x.motivo]] });
+		const p = ['cancelado', 'depois', 'situacao'].includes(r) ? verPedido(f, guild.id, x.id) : null;
+		if (p && r === 'situacao') void registrar(guild, p.situacao === 'entregue' ? 'entregue' : 'status', p, { titulo: 'Mudou pelo painel do site', linhas: [['Situação', `**${SITUACOES[p.situacao].nome}**`]] });
+		else if (p) void registrar(guild, 'status', p, { titulo: r === 'depois' ? 'Devolvido depois da entrega' : 'Cancelado pelo site', cor: COR_DO_LOG.ruim, linhas: [['Motivo', x.motivo]] });
 	}
 }
 
@@ -135,6 +153,7 @@ export async function mandarAvisos(f: Fila, guild: Guild): Promise<void> {
 			const dados = JSON.parse(a.dados) as Record<string, unknown>;
 			try {
 				await chamarRota('POST', `${ROTA}/status`, dados, { respostaAssinada: true });
+				siteSabe(f, guild.id, a.pedido, dados.situacao as Situacao, Date.parse(String(dados.em)));
 			} catch (e) {
 				if (!recusou(e)) throw e;
 				const qual = SITUACOES[dados.situacao as Situacao].nome;

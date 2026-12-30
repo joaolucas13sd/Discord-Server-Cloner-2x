@@ -22,6 +22,7 @@ O bot precisa de **Criar tópicos públicos** (ou **Criar posts**, num fórum), 
 | Raspadinha Pix | `🎟️・entregas-raspadinha-pix` | O registro do Pix, em imagem | **Produto Entregue**, na compra | desligada |
 | Discord Nitro | `💎・entregas-discord-nitro` | O banner, com o avatar e o usuário do cliente | **Já foi Entregue**, no canal da fila | ligada |
 | Decoração de Perfil | `🎨・entregas-decoração` | A captura de tela enviada pela equipe | **Já foi Entregue**, no canal da fila | ligada |
+| Impulsos Discord | `🚀・impulsos-entregues` | A quantidade e o valor, sem o convite do servidor | **PEDIDO ENTREGUE** ou **Já foi Entregue**, na fila | ligada |
 
 A DM e o link do botão de comprar mudam no painel, produto por produto.
 

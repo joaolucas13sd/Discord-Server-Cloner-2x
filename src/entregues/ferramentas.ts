@@ -32,7 +32,7 @@ declararFerramentas(
 	{
 		id: 'minhas_entregas_recebidas',
 		nome: 'Entregas que recebi',
-		paraQue: 'os pedidos da própria pessoa que a equipe já entregou: Robux, Gamepass, Roleta, Raspadinha, Nitro e Decoração de Perfil',
+		paraQue: 'os pedidos da própria pessoa que a equipe já entregou: Robux, Gamepass, Roleta, Raspadinha, Impulsos Discord, Nitro e Decoração de Perfil',
 		emoji: 'pacote',
 		categoria: 'consulta',
 		nivel: 5,

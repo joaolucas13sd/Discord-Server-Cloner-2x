@@ -112,7 +112,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Compras de Robux', modulo: 'robux', iniciar: iniciarRobux, parar: pararRobux },
 	{ nome: 'Afiliados', modulo: 'afiliados', iniciar: iniciarAfiliados, parar: pararAfiliados },
 	{ nome: 'Níveis de clientes', modulo: 'niveis', iniciar: iniciarNiveis, parar: pararNiveis },
-	// Fila de Nitro e Fila de Decorações de Perfil: cada uma liga, falha e para sozinha
+	// Filas de Nitro, de Decorações de Perfil e de Impulsos: cada uma liga, falha e para sozinha
 	...FILAS.map((f): Servico => ({ nome: f.nome, modulo: f.id, iniciar: (c) => iniciarFilaDeEntrega(f, c), parar: () => pararFilaDeEntrega(f) })),
 	// Depois de quem recebe: busca no Worker o que o site mandou
 	{ nome: 'Fila do site', modulo: 'encomendas', iniciar: iniciarFila, parar: pararFila },

@@ -1,6 +1,6 @@
 /**
- * customIds das filas de entrega. O painel ("nitro:", "decoracoes:") é de quem tem a função da fila; os botões do canal do
- * pedido e as telas da equipe ("ntr:", "dcr:") são dos entregadores: cada clique confere quem é (src/filas/equipe.ts).
+ * customIds das filas de entrega. O painel ("nitro:", "decoracoes:", "impulsos:") é de quem tem a função da fila; os botões do canal do
+ * pedido e as telas da equipe ("ntr:", "dcr:", "ipl:") são dos entregadores: cada clique confere quem é (src/filas/equipe.ts).
  */
 
 export const idsDoPainel = (p: string) => ({
@@ -10,6 +10,8 @@ export const idsDoPainel = (p: string) => ({
 	ligar: `${p}:ligar`,
 	/** O menu com os cargos dos entregadores. */
 	cargos: `${p}:cargos`,
+	/** O menu do canal com uma mensagem para cada pedido. */
+	quadro: `${p}:quadro`,
 	/** O menu do que acontece com o canal no fim. */
 	depois: `${p}:depois`,
 	ajustes: `${p}:ajustes`,
@@ -24,6 +26,10 @@ export const idsDoPainel = (p: string) => ({
 /** Todos levam o ID do pedido no fim: "ntr:entregue:<pedido>". */
 export const idsDaEquipe = (p: string) => ({
 	prefixo: `${p}:`,
+	/** Começar (ou retomar) a entrega. */
+	iniciar: `${p}:iniciar`,
+	/** Abre o formulário do motivo. */
+	problema: `${p}:problema`,
 	entregue: `${p}:entregue`,
 	entregueSim: `${p}:entregue-sim`,
 	/** A captura de tela que comprova a entrega: abre o formulário, e ele volta com este mesmo ID. */

@@ -40,7 +40,7 @@ conferir('presentes de terceiros', async () => {
 	meu.permissions = new P(meu.permissions.bitfield | P.Flags.SendMessagesInThreads | P.Flags.CreatePublicThreads);
 	const forum = canal(g, novoId(), '✅・pedidos-entregues', ChannelType.GuildForum);
 	await cl(g, 'botao', 'ent:sozinho', admin);
-	igual(forum.posts.length, 6, 'a Central está ligada');
+	igual(forum.posts.length, 7, 'a Central está ligada');
 	await cl(g, 'botao', 'prs:ligar', admin);
 	ok(mod('presentes/dados').lerConfig(g.id).ativo, 'os avisos de presentes estão ligados');
 	const F = { nitro: nit.NITRO, decoracoes: dec.DECORACOES } as const;

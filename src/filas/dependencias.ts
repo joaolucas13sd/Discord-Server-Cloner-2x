@@ -5,6 +5,7 @@ import { LIMITES, lerConfig } from './dados';
 import { cargosDosEntregadores } from './equipe';
 import type { Fila } from './fila';
 import { definirCategoria, definirEntregadores, problemasDaFila } from './painel';
+import { definirQuadro, problemaDoQuadro, quadroAutomatico } from './quadro';
 import { estadoDoSite, falhaDosAvisos } from './site';
 import { FILAS } from './todas';
 
@@ -31,6 +32,26 @@ function categoria(f: Fila, guild: Guild, qual: keyof typeof CATEGORIAS): CanalD
 	};
 }
 
+/** O canal da equipe com uma mensagem para cada pedido, nas filas que têm um. */
+function quadro(f: Fila, guild: Guild): CanalDeclarado[] {
+	const automatico = quadroAutomatico(f);
+	if (!automatico) return [];
+	const { ativo, quadroId } = lerConfig(f, guild.id);
+	return [
+		{
+			id: 'quadro',
+			nome: `Entregas: ${f.curto}`,
+			descricao: 'Uma mensagem para cada pedido, com os botões da entrega. Só a equipe pode ver.',
+			emoji: f.icone,
+			vazio: 'nenhum: os pedidos só aparecem nos canais deles',
+			ids: soIds(quadroId ?? null),
+			salvar: ([novo]) => definirQuadro(f, guild, novo ?? null),
+			problema: ativo && quadroId ? problemaDoQuadro(f, guild) : null,
+			automatico,
+		},
+	];
+}
+
 for (const f of FILAS) {
 	declararModulo({
 		id: f.id,
@@ -52,7 +73,7 @@ for (const f of FILAS) {
 				salvar: (ids) => definirEntregadores(f, guild, ids),
 			},
 		],
-		canais: (guild) => [categoria(f, guild, 'pendentes'), categoria(f, guild, 'finalizados')],
+		canais: (guild) => [...quadro(f, guild), categoria(f, guild, 'pendentes'), categoria(f, guild, 'finalizados')],
 		logs: [
 			{ id: 'novo', nome: 'Pedido novo na fila', descricao: 'O pedido, o cliente, o produto, o valor e o canal criado.', emoji: 'pedido' },
 			{ id: 'status', nome: 'Mudança de situação', descricao: 'Quem mudou, de qual situação para qual, e o motivo.', emoji: 'editar', sempreGuarda: true },
@@ -75,6 +96,7 @@ for (const f of FILAS) {
 					assumirAoEscrever: 'Assumir ao escrever',
 					categoriaId: 'Categoria dos pendentes',
 					arquivoId: 'Categoria dos finalizados',
+					quadroId: 'Canal da equipe',
 					depois: 'Depois da entrega',
 					espera: 'Minutos até arquivar',
 					apagarDepois: 'Dias até apagar os arquivados',

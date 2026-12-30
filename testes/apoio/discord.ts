@@ -158,7 +158,12 @@ export const client: any = {
 		},
 	},
 	rest: {
-		delete: async () => {},
+		delete: async (rota = '') => {
+			const [, canal, mensagem] = /^\/channels\/(\d+)\/messages\/(\d+)$/.exec(rota) ?? [];
+			const lista = [...client.guilds.cache.values()].map((g) => g.channels.cache.get(canal)).find(Boolean)?.mensagens;
+			const n = lista?.findIndex((m: any) => m.id === mensagem) ?? -1;
+			if (n >= 0) lista.splice(n, 1);
+		},
 		post: async () => ({}),
 		patch: async (rota: string, { body }: any = {}) => {
 			const id = /^\/channels\/(\d+)$/.exec(rota)?.[1];

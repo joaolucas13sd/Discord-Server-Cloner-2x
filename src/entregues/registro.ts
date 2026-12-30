@@ -267,6 +267,7 @@ export const FILTROS = {
 	raspadinha: { nome: 'Raspadinha Pix', onde: "categoria = 'raspadinha'" },
 	nitro: { nome: 'Discord Nitro', onde: "categoria = 'nitro'" },
 	decoracoes: { nome: 'Decoração de Perfil', onde: "categoria = 'decoracoes'" },
+	impulsos: { nome: 'Impulsos Discord', onde: "categoria = 'impulsos'" },
 	desfeitas: { nome: 'Desfeitas', onde: "situacao = 'desfeita'" },
 } as const;
 export type Filtro = keyof typeof FILTROS;

@@ -4,7 +4,7 @@ import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { formatarPreco, nomeDoMetodo } from '../loja/ereemby';
 import { emRobux, linkDoPerfil } from '../robux/campos';
 import { montarCartao, type Cartao, type ImagemDoCartao } from '../util/cartao';
-import { segundos } from '../util/texto';
+import { plural, segundos } from '../util/texto';
 import { botaoLink, container, emCodigo, maiuscula, painel, texto, trecho } from '../util/ui';
 import { linkDe } from './dados';
 import { PRODUTOS } from './produtos';
@@ -106,8 +106,18 @@ function daDecoracao(e: ParaMostrar, i: Icone): Partes {
 	};
 }
 
-const MODELOS = { robux: doRoblox, gamepass: doRoblox, roleta: doRoblox, raspadinha: daRaspadinha, nitro: doNitro, decoracoes: daDecoracao } as const;
-const LEGENDA = { skin: 'Skin do cliente no Roblox', comprovante: 'Registro da entrega do Pix, com os dados pessoais censurados', nitro: 'Banner do Discord Nitro ativado', prova: 'Captura de tela da decoração no perfil' } as const;
+/** O servidor impulsionado não aparece: o link é do cliente. */
+function dosImpulsos(e: ParaMostrar, i: Icone): Partes {
+	return {
+		titulo: `${i('foguete')}IMPULSOS DISCORD ENTREGUES!`,
+		destaque: `${i('cor_verde')}**Produto entregue**`,
+		citacao: [`${i('check')}Os impulsos de ${clienteDe(e)} foram entregues com sucesso!`],
+		blocos: [{ titulo: 'Informações da entrega', linhas: [['Cliente', clienteDe(e)], ['Produto', 'Impulsos Discord'], ['Quantidade', valor(e.quantidade ? plural(e.quantidade, 'impulso', 'impulsos') : null)], ['Valor pago', valor(dinheiro(e))], ['Pedido', valor(`#${e.pedido}`)], ...daEntrega(e, i)] }],
+	};
+}
+
+const MODELOS = { robux: doRoblox, gamepass: doRoblox, roleta: doRoblox, raspadinha: daRaspadinha, nitro: doNitro, decoracoes: daDecoracao, impulsos: dosImpulsos } as const;
+const LEGENDA = { skin: 'Skin do cliente no Roblox', comprovante: 'Registro da entrega do Pix, com os dados pessoais censurados', nitro: 'Banner do Discord Nitro ativado', prova: 'Captura de tela da decoração no perfil', nenhuma: '' } as const;
 
 /** A imagem que vai junto: o endereço dela (o anexo) e se é a do cliente. */
 export interface ImagemDaEntrega {

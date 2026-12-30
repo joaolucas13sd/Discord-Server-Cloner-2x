@@ -3,7 +3,7 @@ import type { idsDaEquipe, idsDoPainel } from './ids';
 
 /**
  * As filas de entrega manual. Cada compra aprovada no site abre um canal privado, com o cliente e os entregadores. O motor é
- * um só, o desta pasta, e cada fila é uma definição destas (nitro.ts, decoracoes.ts), com os próprios ajustes, banco,
+ * um só, o desta pasta, e cada fila é uma definição destas (nitro.ts, decoracoes.ts, impulsos.ts), com os próprios ajustes, banco,
  * categorias, canais, botões e registros: o que acontece numa nunca mexe na outra. As rotas do site são as mesmas, e cada
  * aviso diz de que fila é.
  *
@@ -41,7 +41,7 @@ export interface Perguntas {
 
 export interface Fila {
 	/** O nome do módulo: os ajustes, a função, o banco (data/<id>.db), os registros e as travas. Nunca muda. */
-	id: 'nitro' | 'decoracoes';
+	id: 'nitro' | 'decoracoes' | 'impulsos';
 	/** O nome nas Configurações, no console e no motivo das mudanças do Discord. */
 	nome: string;
 	/** O que ela entrega, na tela que mostra todas. */
@@ -75,7 +75,7 @@ export interface Fila {
 	textos: Textos;
 	/** O exemplo do formulário de "Notificar comprador". */
 	exemplo: string;
-	/** O contrato com o site (docs/fila-de-nitro-site.md e docs/fila-de-decoracoes-site.md). */
+	/** O contrato com o site (docs/fila-de-nitro-site.md, docs/fila-de-decoracoes-site.md e docs/fila-de-impulsos-site.md). */
 	site: {
 		/** O começo dos eventos: "NITRO_ORDER" + "_PAID", "_UPDATED" e "_CANCELLED". */
 		evento: string;
@@ -83,6 +83,8 @@ export interface Fila {
 		tipo: string;
 		/** O motivo de recusa quando nenhum item é. */
 		recusa: string;
+		/** A equipe também muda a situação pelo painel do site, e ele conta aqui. */
+		mudaLa?: true;
 	};
 	/** O tipo de produto, escrito antes do nome dele e em todos os registros; `jaDiz` acha o nome que já começa com ele (null = o nome do produto basta). */
 	produto: { tipo: string; jaDiz: RegExp } | null;
@@ -91,9 +93,15 @@ export interface Fila {
 		textos: Perguntas;
 		/** O nome da `escolha` no formulário. */
 		rotulo: string;
+		/** A explicação dela no formulário, quando não é a de um item sem nome. */
+		quando?: string;
 		/** A `escolha` de fábrica, que acompanha quantas ele comprou e de quantas faixas. */
 		escolha: (quantas: number, faixas: number) => string;
 	} | null;
+	/** A entrega é num servidor do cliente: o pedido traz o convite e quantos impulsos são. */
+	servidor?: true;
+	/** O canal privado com uma mensagem para cada pedido, onde a equipe também entrega (src/filas/quadro.ts). */
+	quadro?: { emoji: string; nome: string; titulo: string };
 	/** Só vira "Entregue" com a captura de tela que comprova. */
 	exigeProva: boolean;
 	/** O presente de terceiros: o emoji e o começo do nome do canal, e as palavras que dizem que o produto é desta fila. */
@@ -101,7 +109,7 @@ export interface Fila {
 	/** Dias de garantia, contados da entrega (null = a mensagem não fala disso). */
 	garantia: number | null;
 	/** O pedido de teste. */
-	teste: { item: Item; total: number };
+	teste: { item: Item; total: number; servidor?: { convite: string; impulsos: number } };
 	/** Ligada pela primeira vez sem entregadores, começa com os desta fila. */
 	entregadoresDe: Fila | null;
 }

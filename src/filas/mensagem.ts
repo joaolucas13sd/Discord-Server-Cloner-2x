@@ -6,6 +6,7 @@ import { botao, container, emCodigo, encurtar, linha, separador, texto, trecho }
 import { DIA, lerConfig, perguntasDaFila } from './dados';
 import { todosOsEntregadores } from './equipe';
 import type { Fila, Textos } from './fila';
+import { conviteDe, quantosImpulsos } from './quadro';
 import { SITUACOES, idCurto, linhasDosItens, naFila, outrosDaCompra, valorDe, type Pedido, type Situacao } from './pedidos';
 
 /** O que aparece no canal do pedido: a mensagem principal, com os botões, e os avisos ao cliente. */
@@ -15,7 +16,7 @@ const MAX_ITENS = 10;
 /** O Discord aceita 4.000 letras por mensagem: a lista dos itens fica com o que sobrar, até a metade. */
 const MAX_LETRAS = 3900, MAX_LISTA = 2000;
 
-export const quemComprou = (p: Pick<Pedido, 'pessoa' | 'cliente'>) => (p.pessoa ? `<@${p.pessoa}>` : `**${trecho(p.cliente ?? 'O cliente', 80)}**`);
+export const quemComprou = (p: Pick<Pedido, 'pessoa' | 'cliente'>) => (p.pessoa ? `<@${p.pessoa}>` : `**${escrito(p.cliente ?? 'O cliente', 80)}**`);
 
 /** Os dados do pedido que entram nos textos da equipe, no lugar de {cliente}, {pedido} e {produto}. */
 const dadosDo = (p: Pedido) => ({ cliente: quemComprou(p), pedido: `#${p.id}`, produto: escrito(linhasDosItens(p).join(', '), 200) });
@@ -36,20 +37,25 @@ function topo(p: Pedido): string {
 	return `${icone('aviso')} ${quemComprou(p)} ${falta}, eu libero este canal e aviso aqui.`;
 }
 
+/** O servidor que recebe os impulsos, nas filas que entregam num. */
+const doServidor = (p: Pedido): string[] => (p.fila.servidor ? [`🚀 **Quantidade:** ${quantosImpulsos(p)}`, `🔗 **Servidor:** ${conviteDe(p)}`] : []);
+
 /** O que a equipe precisa que o cliente responda no canal, enquanto o pedido espera (null = esta fila não pergunta nada). */
 function perguntas(p: Pedido): string | null {
 	const { perguntas: padrao, garantia } = p.fila;
 	const textos = perguntasDaFila(p.fila, p.guild);
 	// Num presente, quem responde é quem recebeu
 	if (!padrao || !textos || !naFila(p.situacao) || (p.presente && !p.transferido)) return null;
+	// Quem entrega num servidor só precisa do convite
+	const falta = p.fila.servidor ? !p.servidor : p.itens.some((x) => !x.decoracao);
 	const semNome = p.itens.filter((x) => !x.decoracao);
 	const itens = semNome.length ? semNome : p.itens;
 	const quantas = itens.reduce((n, x) => n + x.quantidade, 0);
 	const faixas = new Set(itens.flatMap((x) => x.opcao ?? []));
 	const faixa = listaCurta([...(faixas.size ? faixas : new Set(itens.map((x) => x.produto)))].map((x) => emCodigo(x, 40)), 3);
-	const dados = { ...dadosDo(p), faixa, quantidade: String(quantas) };
+	const dados = { ...dadosDo(p), faixa, quantidade: String(p.impulsos ?? quantas) };
 	const escolha = textos.escolha === padrao.textos.escolha ? padrao.escolha(quantas, faixas.size) : textos.escolha;
-	const quais = caber([...(semNome.length ? [escolha] : []), ...textos.outras.split('\n').filter((q) => !p.presente || !/\bpresente\b/i.test(q))].filter(Boolean).map((q) => encurtar(trocar(q, dados), 500)), 1200);
+	const quais = caber([...(falta ? [escolha] : []), ...textos.outras.split('\n').filter((q) => !p.presente || !/\bpresente\b/i.test(q))].filter(Boolean).map((q) => encurtar(trocar(q, dados), 500)), 1200);
 	return [
 		...(quais.length && textos.titulo ? [`### ${encurtar(trocar(textos.titulo, dados), 200)}`] : []),
 		...(quais.length > 1 ? quais.map((q, k) => `${k + 1}. ${q}`) : quais),
@@ -90,6 +96,7 @@ function cartaoDoPresente(p: Pedido) {
 	const pessoa = (id: string | null, nome: string | null) => (id ? `<@${id}>${nome ? ` (${trecho(nome, 40)})` : ''}` : nome ? trecho(nome, 60) : null);
 	const dados = [
 		`📦 **Produto:** ${caber(itens.slice(0, MAX_ITENS).map((x) => emCodigo(x, 200)), 1000).join(', ')}`,
+		...doServidor(p),
 		`🆔 **Pedido:** ${emCodigo(`#${p.compra ?? p.id}`, 80)}`,
 		`🎁 **Presenteador:** ${pessoa(p.presenteador, p.presenteadorNome) ?? 'não informado'}`,
 		`👤 **Presenteado:** ${pessoa(p.presenteado, p.presenteadoNome) ?? 'Ainda não identificado.'}`,
@@ -117,7 +124,8 @@ export function cartaoDoPedido(p: Pedido) {
 	const titulo = `### ${preencher('titulo', p)}\n-# Pedido:\n-# **#${p.id.replace(/_/g, '\\_')}**`;
 	const valor = valorDe(p);
 	const s = SITUACOES[p.situacao];
-	const resumo = ['', ...(valor ? [`**Total:** ${emCodigo(valor, 40)}`] : []), `**Status:** ${s.emoji} ${emCodigo(s.cliente, 100)}`];
+	const daCompra = p.fila.servidor ? [...doServidor(p), ...(p.cliente ? [`👤 **Cliente:** ${escrito(p.cliente, 80)}`] : []), `📅 **Data:** <t:${segundos(p.aprovado)}:f>`] : [];
+	const resumo = [...(daCompra.length ? ['', ...daCompra] : []), '', ...(valor ? [`**Total:** ${emCodigo(valor, 40)}`] : []), `**Status:** ${s.emoji} ${emCodigo(s.cliente, 100)}`];
 	const responder = perguntas(p);
 	const embaixo = [
 		...(responder ? [responder] : []),

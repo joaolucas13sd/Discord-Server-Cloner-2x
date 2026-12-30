@@ -17,6 +17,7 @@ Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência 
 | `/cargo_cliente` | Mostra se um cliente tem direito ao cargo de cliente, sincroniza e mostra o histórico. Só administradores |
 | `/nitro` | A fila de entregas do Discord Nitro, ou um pedido dela: `/nitro pedido:ID`. Só os entregadores e quem cuida da fila |
 | `/decoracoes` | A fila de entregas das Decorações de Perfil, ou um pedido dela. Só os entregadores dela e quem cuida dela |
+| `/impulsos` | A fila de entregas dos Impulsos Discord, ou um pedido dela. Só os entregadores dela e quem cuida dela |
 | `/entregas` | A Central de entregas: os pedidos para entregar e as entregas feitas. Os entregadores veem as próprias; os administradores, tudo |
 | `/close_all_tickets` | Fecha todos os tickets abertos, depois de confirmar. Só administradores |
 | `/backup` | Backup do servidor: `criar`, `restaurar`, `historico`, `verificar`, `status`, `comparar` e `configurar`. Só o dono do servidor e administradores |
@@ -231,32 +232,35 @@ Passo a passo: [`docs/entregas-e-feedback.md`](docs/entregas-e-feedback.md).
 
 O nome e o e-mail ficam cifrados no disco e fora do backup do servidor.
 
-### Filas de entrega: Discord Nitro e Decorações de Perfil
-Cada compra aprovada no site abre um canal privado, com o cliente e os entregadores. São duas filas iguais e separadas: cada uma tem os próprios pedidos, canais, entregadores, textos e registros, e o que acontece numa não mexe na outra. As duas vêm desligadas.
+### Filas de entrega: Discord Nitro, Decorações de Perfil e Impulsos Discord
+Cada compra aprovada no site abre um canal privado, com o cliente e os entregadores. São três filas iguais e separadas: cada uma tem os próprios pedidos, canais, entregadores, textos e registros, e o que acontece numa não mexe nas outras. Todas vêm desligadas.
 
-| | Discord Nitro | Decorações de Perfil |
-|---|---|---|
-| Onde ligar | **/painel → Fila de Nitro** | **/painel → Decorações de Perfil** |
-| Comando | `/nitro` | `/decoracoes` |
-| Canal | `🕕・lorena・am-b25b4a1b` | `🎨・lorena・ord-b25b4a1b` |
-| Categoria | `📂 FILA DE ESPERA` | `🎨 DECORAÇÕES DE PERFIL` |
-| Finalizados | `📁 PEDIDOS FINALIZADOS` | `📁 DECORAÇÕES FINALIZADAS` |
-| O que o site manda | [`docs/fila-de-nitro-site.md`](docs/fila-de-nitro-site.md) | [`docs/fila-de-decoracoes-site.md`](docs/fila-de-decoracoes-site.md) |
+| | Discord Nitro | Decorações de Perfil | Impulsos Discord |
+|---|---|---|---|
+| Onde ligar | **/painel → Fila de Nitro** | **/painel → Decorações de Perfil** | **/painel → Impulsos Discord** |
+| Comando | `/nitro` | `/decoracoes` | `/impulsos` |
+| Canal | `🕕・lorena・am-b25b4a1b` | `🎨・lorena・ord-b25b4a1b` | `🚀・lorena・ord-b25b4a1b` |
+| Categoria | `📂 FILA DE ESPERA` | `🎨 DECORAÇÕES DE PERFIL` | `🚀 IMPULSOS DISCORD` |
+| Finalizados | `📁 PEDIDOS FINALIZADOS` | `📁 DECORAÇÕES FINALIZADAS` | `📁 IMPULSOS FINALIZADOS` |
+| O que o site manda | [`docs/fila-de-nitro-site.md`](docs/fila-de-nitro-site.md) | [`docs/fila-de-decoracoes-site.md`](docs/fila-de-decoracoes-site.md) | [`docs/fila-de-impulsos-site.md`](docs/fila-de-impulsos-site.md) |
 
-O bot acha as categorias pelo nome ou cria. Uma categoria de uma fila não serve para a outra.
+O bot acha as categorias pelo nome ou cria. Uma categoria de uma fila não serve para as outras.
 
 - **Quem vê o canal:** o cliente daquele pedido, os cargos de entregador, os administradores e o bot. O cliente é o do login com o Discord no site. Se ele não conectou, ou não está no servidor, o canal fica só com a equipe e é liberado sozinho depois.
 - **Já foi Entregue:** pede a confirmação, guarda quem entregou e quando, muda a mensagem, avisa o cliente e o site, publica na [Central de entregas](#central-de-entregas) e arquiva o canal.
+- **Canal da equipe** (só nos impulsos): ao ligar, o bot cria `🚀・entregas-impulsos`, que só a equipe vê, com uma mensagem para cada pedido: cliente, quantidade, valor, convite do servidor, data e situação. **INICIAR ENTREGA** põe o pedido no nome de quem tocou primeiro, **PEDIDO ENTREGUE** pede a confirmação e **INFORMAR PROBLEMA** abre um formulário com o motivo. A mesma mensagem muda até o fim. Num canal que todo o servidor vê, o bot não posta nada.
+- **Mudança pelo painel do site** (só nos impulsos): o que a equipe muda em `/painel/impulsos`, no site, também muda no Discord. Vale a mudança mais nova.
+- **Convite do servidor** (só nos impulsos): se ele não chegou, o canal pede ao cliente. O bot mostra o convite, mas nunca entra no servidor nem impulsiona sozinho.
 - **Captura obrigatória** (só nas decorações): sem uma captura de tela da decoração aplicada, o pedido não fica como entregue. O bot confere a imagem, mostra a prévia e deixa trocar.
 - **Presentes:** quando alguém compra um presente destes produtos no site, o bot abre o canal da fila com quem comprou, que toca em **IDENTIFICAR PRESENTEADO** e escolhe a pessoa. Ela vira a cliente do pedido e entra no canal, e quem comprou sai. A transferência acontece uma vez só; depois dela, só a administração corrige. Em **Ajustes**, no painel da fila, ficam as palavras que dizem quais produtos entram. Precisa dos [Logs de presentes](#logs-de-presentes) ligados.
 - **Notificar comprador:** abre um formulário e manda a mensagem no canal, marcando só o cliente.
 - **Atualizar status:** em atendimento, em processo de entrega, problema, cancelado, e o histórico do pedido. Quando um entregador escreve no canal, o pedido passa sozinho para "em atendimento" (dá para desligar em **Ajustes**).
 - **Depois da entrega:** arquivar na categoria dos finalizados (o padrão: o cliente vê, mas não escreve), arquivar e tirar o cliente, deixar como está ou apagar. Antes de apagar, a conversa vai para os registros. O Discord aceita até 500 canais por servidor: em **Ajustes** dá para apagar os arquivados depois de alguns dias.
 - **A fila:** o comando ou **Abrir a fila** mostra quantos aguardam, estão em andamento, com problema e entregues, quanto cada um espera e os mais antigos primeiro.
-- **As duas juntas:** **/painel → Filas de entrega** mostra os números de cada uma, separados, e abre qualquer lista. Cada pessoa só vê as filas em que entrega.
-- **Entregadores das decorações:** ao ligar pela primeira vez, a fila começa com os do Nitro, se você ainda não escolheu outros. Depois disso, cada uma tem os seus.
+- **Todas juntas:** **/painel → Filas de entrega** mostra os números de cada uma, separados, e abre qualquer lista. Cada pessoa só vê as filas em que entrega.
+- **Entregadores das decorações e dos impulsos:** ao ligar pela primeira vez, a fila começa com os do Nitro, se você ainda não escolheu outros. Depois disso, cada uma tem os seus.
 - **Qual decoração:** o cliente compra uma faixa de preço, e não uma decoração certa. A mensagem do canal pede a print da escolhida na loja do Discord e pergunta se é presente, mostra a faixa para a equipe conferir e avisa que ninguém pede a senha. Se o site já mandar o nome da decoração, a print não é pedida.
-- **Perguntas** (só nas decorações): muda o título, a pergunta da decoração e as outras, uma por linha (até 10). `{faixa}` e `{quantidade}` dizem o que o cliente comprou, e os dados de **Textos e cor** também valem. Um campo vazio não aparece. O aviso da senha e da garantia fica sempre embaixo, e o bot recusa uma pergunta que peça senha ou código de acesso.
+- **Perguntas** (nas decorações e nos impulsos): muda o título, a pergunta da decoração ou do convite e as outras, uma por linha (até 10). `{faixa}` e `{quantidade}` dizem o que o cliente comprou, e os dados de **Textos e cor** também valem. Um campo vazio não aparece. O aviso da senha e da garantia fica sempre embaixo, e o bot recusa uma pergunta que peça senha ou código de acesso.
 - **Garantia:** a mensagem das decorações diz que são 7 dias e, depois da entrega, até quando vale.
 - **Textos e cor:** o que a mensagem do canal diz, com `{cliente}`, `{pedido}` e `{produto}`. Ao salvar os textos ou as perguntas, os canais abertos mudam em instantes, e **Voltar ao padrão** desfaz tudo.
 - **Pedido de teste:** cria um canal com você no lugar do cliente, sem avisar o site.
@@ -1145,7 +1149,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Administração de streamings (painel, canal e `/streaming`) | **Administrador**, ou os cargos com a função **administração de streamings** |
 | Fila de entregas do Nitro: ajustes, reabrir um pedido e criar um teste | **Administrador**, ou os cargos com a função **fila de entregas do Nitro** |
 | Fila das Decorações de Perfil: o mesmo | **Administrador**, ou os cargos com a função **fila de entregas das Decorações de Perfil** |
-| Entregar os pedidos de uma fila (`/nitro`, `/decoracoes` e os botões do canal) | Os mesmos, e os cargos de entregador escolhidos no painel dela |
+| Entregar os pedidos de uma fila (`/nitro`, `/decoracoes`, `/impulsos` e os botões do canal) | Os mesmos, e os cargos de entregador escolhidos no painel dela |
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
 | Estoque esgotado e o botão Editar estoque | **Administrador**, ou os cargos com a função **alertas de estoque esgotado** (ligar: só o dono do bot) |
 | Compras de Robux (painel, lista e mandar uma mensagem de novo) | **Administrador**, ou os cargos com a função **compras de Robux**. No Kiro, só os administradores consultam as compras de todos |

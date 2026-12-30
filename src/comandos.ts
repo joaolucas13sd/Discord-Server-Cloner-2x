@@ -94,7 +94,7 @@ import { interacaoPerdida } from './util/discord';
 import { FLAGS_PAINEL_NOVO, type Interacao } from './util/ui';
 import { explicarErro } from './util/validacao';
 
-/** /nitro e /decoracoes. */
+/** /nitro, /decoracoes e /impulsos. */
 const comandosDasFilas = FILAS.map(comandoDaFila);
 /** Todos os comandos de barra do bot. */
 const comandos = [painel, authPublico, authComando, kiroComando, anuncio, boasVindas, agendamentos, dm, entregas, entreguesComando, niveisComandos.perfil, niveisComandos.perfilDeAfiliado, niveisComandos.cliente, clientesCargo, streaming, ...comandosDasFilas, fecharTodos, backupComando, ...pontosCliente.comandosDosPontos];
@@ -230,6 +230,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	niv: ['niveis'],
 	nitro: ['nitro'],
 	decoracoes: ['decoracoes'],
+	impulsos: ['impulsos'],
 	odd: ['olho'],
 	kia: ['kiro'],
 	auth: ['auth'],
@@ -281,6 +282,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	// Filas de entrega: os botões do canal do pedido, a fila e a tela que mostra todas (conferem se é entregador)
 	ntr: 'publico',
 	dcr: 'publico',
+	ipl: 'publico',
 	filas: 'publico',
 	// Central de entregas: os ajustes são dos administradores, e o resto é dos entregadores (confere a cada clique)
 	ent: 'publico',
@@ -344,9 +346,9 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 const MODULO_DO_PREFIXO: Record<string, string> = {
 	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
-	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', afdm: 'afiliados', nvdm: 'niveis', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
+	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', afdm: 'afiliados', nvdm: 'niveis', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', ipl: 'impulsos', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
-const MODULO_DO_COMANDO: Record<string, string> = { entregas: 'entregues', auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', perfil: 'niveis', perfil_afiliado: 'afiliados', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', decoracoes: 'decoracoes', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
+const MODULO_DO_COMANDO: Record<string, string> = { entregas: 'entregues', auth: 'auth', verificar: 'auth', kiro: 'kiro', entregar: 'entregas', cliente: 'clientes', perfil: 'niveis', perfil_afiliado: 'afiliados', cargo_cliente: 'clientes', streaming: 'streamings', nitro: 'nitro', decoracoes: 'decoracoes', impulsos: 'impulsos', dm: 'dm', close_all_tickets: 'tickets', backup: 'backup', loja: 'pontos', extrato: 'pontos', ranking: 'pontos' };
 
 /** O que a pessoa usou, sem nenhum ID: "/painel" ou "tkt:fechar". */
 function usoDaInteracao(i: Interaction): { chave: string; contexto: Contexto } {

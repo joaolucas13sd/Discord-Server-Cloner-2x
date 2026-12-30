@@ -1,4 +1,4 @@
-import { FileUploadBuilder, ModalBuilder, type Message } from 'discord.js';
+import { FileUploadBuilder, ModalBuilder, StringSelectMenuBuilder, type Message } from 'discord.js';
 import { problema as problemaDaCentral } from '../entregues/banco';
 import { comoArquivo } from '../entregues/imagens';
 import { LIMITE_DA_PROVA, confirmarProva, lerProva, provaDo, receberProva } from '../entregues/provas';
@@ -8,7 +8,7 @@ import { FUNCOES } from '../permissoes';
 import { buscarMembro } from '../util/membros';
 import { bom, ruim } from '../util/texto';
 import { explicarErro } from '../util/validacao';
-import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, campo, container, linha, painel, responder, rotulo, segurar, texto, valorDoCampo, type Interacao, type Painel } from '../util/ui';
+import { FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, campo, container, linha, opcao, painel, responder, rotulo, segurar, texto, valorDoCampo, type Interacao, type Painel } from '../util/ui';
 import { faltaIdentificar, mudar, notificar, recriarCanal, transferirPresente } from './acoes';
 import { bancoDa } from './banco';
 import { apagarTeste } from './canais';
@@ -19,7 +19,7 @@ import { SITUACOES, ehFiltro, ehSituacao, impedeTransferir, naFila, pedidoDoCana
 import { painelDaEntrega, painelDaProva, painelDoPresenteado, painelFila, painelHistorico, painelPedido } from './telas';
 import { FILAS } from './todas';
 
-/** Os botões do canal do pedido e das telas da equipe ("ntr:", "dcr:"). Cada clique confere quem é, no servidor, e se o pedido ainda existe na fila do botão. */
+/** Os botões do canal do pedido e das telas da equipe ("ntr:", "dcr:", "ipl:"). Cada clique confere quem é, no servidor, e se o pedido ainda existe na fila do botão. */
 
 const MAX = { mensagem: 1500, motivo: 500 };
 const so = (t: string): Painel => painel(container([texto(t)]));
@@ -33,11 +33,28 @@ const modalDaMensagem = (f: Fila, id: string) =>
 		.setTitle('Notificar comprador')
 		.addLabelComponents(rotulo('Mensagem', 'Vai no canal do pedido, marcando só o cliente. Fica registrado quem mandou.').setTextInputComponent(campo('mensagem', { longo: true, obrigatorio: true, max: MAX.mensagem, dica: f.exemplo })));
 
+/** Onde está o problema de uma entrega num servidor. Vai no começo do motivo. */
+const ONDE = {
+	link: ['Link do servidor', 'O convite venceu, não abre ou é de outro servidor'],
+	entrega: ['Entrega', 'Não consegui impulsionar o servidor'],
+	outro: ['Outro', 'Qualquer outra dificuldade'],
+} as const;
+const campoOnde = () => rotulo('Onde está o problema?').setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('onde').addOptions(Object.entries(ONDE).map(([id, [nome, descricao]]) => opcao(id, nome, { descricao }))));
+function lerOnde(i: Interacao): string {
+	try {
+		const [onde] = i.isModalSubmit() ? i.fields.getStringSelectValues('onde') : [];
+		return onde && Object.hasOwn(ONDE, onde) && onde !== 'outro' ? `${ONDE[onde as keyof typeof ONDE][0]}: ` : '';
+	} catch {
+		return '';
+	}
+}
+
 const modalDoMotivo = (f: Fila, id: string, para: Situacao) =>
 	new ModalBuilder()
 		.setCustomId(`${f.equipe.motivo}:${para}:${id}`)
 		.setTitle(para === 'cancelado' ? 'Cancelar o pedido' : 'Problema na entrega')
 		.addLabelComponents(
+			...(f.servidor && para === 'problema' ? [campoOnde()] : []),
 			rotulo('Motivo', para === 'cancelado' ? 'Não devolve o dinheiro: o reembolso é feito na loja. Só a equipe e o site veem.' : 'O que aconteceu. Só a equipe e o site veem.').setTextInputComponent(campo('motivo', { longo: true, obrigatorio: true, max: MAX.motivo })),
 		);
 
@@ -110,6 +127,15 @@ async function tratar(f: Fila, i: Interacao): Promise<unknown> {
 	};
 
 	switch (acao) {
+		case ID.iniciar: {
+			const com = p.situacao === 'em_atendimento' && p.entregador !== member.id ? p.entregador : null;
+			if (!naFila(p.situacao)) return ver(ruim(`esse pedido já está como **${SITUACOES[p.situacao].nome}**`));
+			if (com && !podeCuidar(f, member, i.memberPermissions)) return ver(ruim(`<@${com}> já está com esse pedido`));
+			return fazer('em_entrega', p.situacao === 'problema' ? 'Entrega retomada, no seu nome.' : 'Entrega iniciada, no seu nome.');
+		}
+		case ID.problema:
+			if (!naFila(p.situacao) || p.situacao === 'problema') return ver(ruim(`esse pedido já está como **${SITUACOES[p.situacao].nome}**`));
+			return i.isModalSubmit() ? undefined : i.showModal(modalDoMotivo(f, id, 'problema'));
 		case ID.entregue:
 		case ID.prova:
 			return entregar(acao === ID.prova);
@@ -138,7 +164,7 @@ async function tratar(f: Fila, i: Interacao): Promise<unknown> {
 		case ID.motivo: {
 			const motivo = i.isModalSubmit() ? valorDoCampo(i, 'motivo').trim() : '';
 			if (!ehSituacao(x) || !motivo) return ver(ruim('não mudei: escreva o motivo'));
-			return fazer(x, x === 'cancelado' ? 'Cancelei. O dinheiro não volta sozinho: se for o caso, faça o reembolso na loja.' : 'Registrei o problema. O pedido continua na fila.', motivo);
+			return fazer(x, x === 'cancelado' ? 'Cancelei. O dinheiro não volta sozinho: se for o caso, faça o reembolso na loja.' : 'Registrei o problema. O pedido continua na fila.', x === 'problema' ? `${lerOnde(i)}${motivo}` : motivo);
 		}
 		case ID.historico:
 			return responder(i, painelHistorico(p, Number(y) || 0));

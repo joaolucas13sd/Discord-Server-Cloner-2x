@@ -10,6 +10,7 @@ import { podeCuidar } from './equipe';
 import type { Fila } from './fila';
 import { notificacao, semSegredos } from './mensagem';
 import { SITUACOES, anotar, esperaDe, mudarSituacao, osDeTeste, pedirCanal, receber, receberPresente, transferir, verPedido, type Pedido, type Situacao } from './pedidos';
+import { mostrarNoQuadro } from './quadro';
 import { registrar } from './registros';
 import { mandarAvisos } from './site';
 
@@ -19,7 +20,7 @@ const COR: Partial<Record<Situacao, number>> = { problema: COR_DO_LOG.atencao, e
 
 /** Leva a mudança para o canal, para a Central de entregas e para o site. Já está no banco: o que falhar agora, o relógio repete. */
 async function levarAdiante(f: Fila, guild: Guild, id: string): Promise<void> {
-	await Promise.all([arrumar(f, guild, id).then(() => guardar(f, guild, id)), contarACentral(f, guild, id), mandarAvisos(f, guild)]);
+	await Promise.all([arrumar(f, guild, id).then(() => guardar(f, guild, id)), mostrarNoQuadro(f, guild, id), contarACentral(f, guild, id), mandarAvisos(f, guild)]);
 }
 const emSegundoPlano = (f: Fila, guild: Guild, id: string) => void levarAdiante(f, guild, id).catch((e: unknown) => console.warn(`${f.emoji} ${f.nome}: não consegui levar uma mudança adiante:`, explicarErro(e)));
 
@@ -102,7 +103,8 @@ export async function criarTeste(f: Fila, guild: Guild, quem: GuildMember, prese
 	for (const p of osDeTeste(f, guild.id)) await apagarTeste(f, guild, p.id);
 	const id = `teste-${randomBytes(4).toString('hex')}`;
 	if (presente) receberPresente(f, guild.id, { id, pedido: null, item: f.teste.item, produto: '/', em: Date.now(), valor: { centavos: f.teste.total, moeda: 'BRL' }, comprador: { nome: quem.user.username, discord: quem.id } }, true);
-	else receber(f, guild.id, { id, sequencia: 1, pago: true, motivo: null, aprovado: Date.now(), pessoa: quem.id, cliente: quem.displayName, itens: [f.teste.item], total: f.teste.total, moeda: 'BRL' }, true);
+	else receber(f, guild.id, { id, sequencia: 1, pago: true, motivo: null, aprovado: Date.now(), pessoa: quem.id, cliente: quem.displayName, itens: [f.teste.item], total: f.teste.total, moeda: 'BRL', servidor: f.teste.servidor?.convite, impulsos: f.teste.servidor?.impulsos }, true);
 	await arrumar(f, guild, id);
+	await mostrarNoQuadro(f, guild, id);
 	return { id, erro: verPedido(f, guild.id, id)?.erro ?? null };
 }

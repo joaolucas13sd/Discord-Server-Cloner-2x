@@ -70,7 +70,8 @@ export const DESTINOS = {
 	auth: ['auth'],
 	nitro: ['nitro'],
 	decoracoes: ['decoracoes'],
-	filas: ['nitro', 'decoracoes'],
+	impulsos: ['impulsos'],
+	filas: ['nitro', 'decoracoes', 'impulsos'],
 	icones: null,
 	// Quem só cuida dos e-mails, das encomendas, dos pedidos ou dos prêmios entra direto no painel deles
 	configuracoes: ['configuracoes', 'emails', 'encomendas', 'pedidos', 'identificacao', 'restock', 'posvenda', 'streamings', 'presentes', 'esgotados', 'robux', 'afiliados', 'niveis', 'entregues', 'olho', 'solicitacoes', 'premios', 'premios_pagamentos'],

@@ -5,7 +5,7 @@ import { abrirATodos, semPermissao } from './apoio/robux';
 import { calma, cl, mod, servidor, tela } from './apoio/entregas';
 
 const D = mod('entregues/dados'), E = mod('entregues/registro'), PN = mod('entregues/painel');
-const CATEGORIAS = ['robux', 'gamepass', 'roleta', 'raspadinha', 'nitro', 'decoracoes'];
+const CATEGORIAS = ['robux', 'gamepass', 'roleta', 'raspadinha', 'nitro', 'decoracoes', 'impulsos'];
 
 conferir('o painel da Central de entregas', async () => {
 	const s = await servidor('770000000000000091');
@@ -21,7 +21,7 @@ conferir('o painel da Central de entregas', async () => {
 	// ---------- Desligada, sem nada escolhido ----------
 	let x = await toque('ent:inicio');
 	tela('Central sem nada', x.ultimo);
-	ok(/desligadas: as entregas ficam só no registro/.test(t(x)) && /Canal principal\*\* · nenhum/.test(t(x)) && (t(x).match(/falta escolher o tópico/g) ?? []).length === 6, 'começa desligada, dizendo o que falta de cada produto', t(x));
+	ok(/desligadas: as entregas ficam só no registro/.test(t(x)) && /Canal principal\*\* · nenhum/.test(t(x)) && (t(x).match(/falta escolher o tópico/g) ?? []).length === 7, 'começa desligada, dizendo o que falta de cada produto', t(x));
 	igual([PN.resumoDosEntregues(g.id), PN.problemasDaCentral(g)], ['desligada', []], 'desligada, nada disso é um problema');
 	x = await cl(g, 'botao', 'ent:inicio', entregador, { efemera: true });
 	ok(/não tem permissão/i.test(x.texto + t(x)), 'sem o cargo escolhido, o entregador ainda não abre', x.texto);
@@ -45,10 +45,10 @@ conferir('o painel da Central de entregas', async () => {
 	const jaTinha = await forum.threads.create({ name: '💎・entregas-discord-nitro', message: { content: 'oi' } });
 	x = await toque('ent:sozinho');
 	tela('Central configurada', x.ultimo);
-	ok(/criei 5 tópicos/.test(t(x)) && /usei 1 tópico que já existia/.test(t(x)) && cfg().destinos.nitro === jaTinha.id, 'cria os que faltam, e usa o que já existia', t(x));
+	ok(/criei 6 tópicos/.test(t(x)) && /usei 1 tópico que já existia/.test(t(x)) && cfg().destinos.nitro === jaTinha.id, 'cria os que faltam, e usa o que já existia', t(x));
 	igual([cfg().ativo, cfg().canalId, cfg().entregadores], [true, forum.id, [cEntregador.id]], 'acha o canal e o cargo, e liga');
 	igual(Object.keys(cfg().destinos).sort(), [...CATEGORIAS].sort(), 'cada produto tem o seu tópico');
-	igual(new Set(Object.values(cfg().destinos)).size, 6, 'e nenhum é repetido');
+	igual(new Set(Object.values(cfg().destinos)).size, 7, 'e nenhum é repetido');
 	const quantos = g.channels.cache.size;
 	await toque('ent:sozinho');
 	igual(g.channels.cache.size, quantos, 'de novo: não cria nada');

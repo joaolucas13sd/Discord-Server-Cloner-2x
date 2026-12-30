@@ -66,12 +66,14 @@ export const site = {
 	semFila: '',
 	/** O site de antes da fila de decorações: não olha `filas` nem `fila`, e responde sempre pela de Nitro */
 	semDecoracoes: false,
-	/** A fila de entrega ('nitro' ou 'decoracoes') que quebra o site: toda chamada que fala dela dá erro 500 */
+	/** O site que já tem as decorações, mas ainda não a fila de impulsos. */
+	semImpulsos: false,
+	/** A fila de entrega ('nitro', 'decoracoes' ou 'impulsos') que quebra o site: toda chamada que fala dela dá erro 500 */
 	quebraCom: '',
-	avisosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [], afiliados: [] } as Record<string, Reg[]>,
+	avisosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [], impulsos: [], afiliados: [] } as Record<string, Reg[]>,
 	/** olho/saude: a última auditoria que o site fez */
 	auditadoEm: null as string | null,
-	recusadosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [], afiliados: [] } as Record<string, Reg[]>,
+	recusadosDe: { streamings: [], presentes: [], olho: [], nitro: [], decoracoes: [], impulsos: [], afiliados: [] } as Record<string, Reg[]>,
 	/** Quem é afiliado, com as vendas que valem. Os números e os rankings saem daqui */
 	afiliados: new Map<string, { discord_id: string | null; nome: string | null; vendas: { id: string; valor: number; comissao: number; em: number }[]; nivel_id?: string }>(),
 	/** A lista de cargos que o site manda; null = não manda */
@@ -81,7 +83,7 @@ export const site = {
 	/** As respostas das filas de entrega e dos afiliados saem assinadas. 'sem', 'errada', 'velha' e 'outra' (a de outro pedido) imitam quem finge ser o site */
 	assinarResposta: 'certa' as 'certa' | 'sem' | 'errada' | 'velha' | 'outra',
 	/** O que o bot contou dos pedidos de cada fila de entrega, na ordem em que chegou */
-	mudancasDe: { nitro: [], decoracoes: [] } as Record<string, Reg[]>,
+	mudancasDe: { nitro: [], decoracoes: [], impulsos: [] } as Record<string, Reg[]>,
 	/** Recusa a mudança com este erro: { status, erro } */
 	recusarMudanca: null as null | { status: number; erro: string },
 };
@@ -230,12 +232,12 @@ export function estornar(afiliado: string, venda: string) {
 }
 
 /** As filas de entrega, pelo nome no site. As rotas são as da de Nitro, e cada chamada diz de qual fala (docs/fila-de-nitro-site.md e docs/fila-de-decoracoes-site.md). */
-const DE_ENTREGA = new Map([['discord_nitro', 'nitro'], ['profile_decoration', 'decoracoes']]);
+const DE_ENTREGA = new Map([['discord_nitro', 'nitro'], ['profile_decoration', 'decoracoes'], ['discord_boost', 'impulsos']]);
 /** Os pedidos que o site já mandou em cada fila: só deles ele aceita uma mudança. */
-const mandados: Record<string, Set<string>> = { nitro: new Set(), decoracoes: new Set() };
+const mandados: Record<string, Set<string>> = { nitro: new Set(), decoracoes: new Set(), impulsos: new Set() };
 /** Sem dizer qual, é a de Nitro. O site antigo nem olha. */
 function filaDaChamada(nome: unknown) {
-	const fila = nome === undefined || site.semDecoracoes ? 'nitro' : DE_ENTREGA.get(String(nome));
+	const fila = nome === undefined || site.semDecoracoes ? 'nitro' : site.semImpulsos && nome === 'discord_boost' ? null : DE_ENTREGA.get(String(nome));
 	if (!fila) throw falha(400, 'fila_invalida', 'Não conheço esta fila.');
 	if (fila === site.quebraCom) throw falha(500, 'interno', 'x');
 	return fila;
@@ -250,7 +252,7 @@ const filasDeEntrega: Record<string, (d: any) => any> = {
 		};
 		if (filas === undefined || site.semDecoracoes) return { eventos: da() };
 		if (!Array.isArray(filas)) throw falha(400, 'formato', '`filas` precisa ser uma lista.');
-		const atendidas = filas.filter((x) => DE_ENTREGA.has(x));
+		const atendidas = filas.filter((x) => DE_ENTREGA.has(x) && !(site.semImpulsos && x === 'discord_boost'));
 		return { filas: atendidas, eventos: atendidas.flatMap((fila) => da(fila).map((e) => ({ ...e, fila }))) };
 	},
 	'nitro/eventos/confirmar': (d) => confirmar([...DE_ENTREGA.values()], d),

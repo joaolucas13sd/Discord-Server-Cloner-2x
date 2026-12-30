@@ -4,16 +4,17 @@ import { publicaSozinha } from '../entregues/registro';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito } from '../logs/registrar';
 import { caber, quantoTempo, segundos, voltarPara } from '../util/texto';
-import { botao, botaoLink, container, emCodigo, encurtar, linha, lista, opcao, painel, painelConfirmar, separador, texto, trecho, type Painel } from '../util/ui';
+import { botao, botaoLink, container, emCodigo, encurtar, linha, lista, opcao, painel, painelConfirmar, separador, texto, type Painel } from '../util/ui';
 import { podeCuidar, podeEntregar } from './equipe';
 import type { Fila } from './fila';
 import { ID_FILAS } from './ids';
 import { FILTROS, NA_PAGINA, NO_HISTORICO, SITUACOES, contar, destinosDe, esperaDe, historicoDe, iconeDoHistorico, idCurto, impedeTransferir, linhasDosItens, listar, naFila, valorDe, type Filtro, type Pedido } from './pedidos';
+import { conviteDe, quantosImpulsos } from './quadro';
 import { FILAS } from './todas';
 
 /** As telas da equipe: a fila, um pedido e o histórico dele. Só aparecem para quem clicou. */
 
-const quem = (p: Pedido) => (p.pessoa ? `<@${p.pessoa}>` : p.cliente ? trecho(p.cliente, 40) : 'sem Discord');
+const quem = (p: Pedido) => (p.pessoa ? `<@${p.pessoa}>` : p.cliente ? escrito(p.cliente, 40) : 'sem Discord');
 /** Um pedido numa linha sem formatação, para os menus. */
 export const emUmaLinha = (p: Pedido) => encurtar(`${idCurto(p)} · ${linhasDosItens(p).join(', ')}${p.cliente ? ` · ${p.cliente}` : ''}`, 100);
 
@@ -87,12 +88,13 @@ export function painelPedido(member: GuildMember, p: Pedido, aviso?: string): Pa
 				[
 					`${s.emoji} **Situação** · ${s.nome}${p.motivo ? `: ${escrito(p.motivo, 300)}` : ''}`,
 					`${icone('ampulheta')} **${pendente ? 'Espera há' : 'Levou'}** · ${esperaDe(p)}`,
-					...(p.presente ? [`${icone('presente')} **Presente de** · ${p.presenteador ? `<@${p.presenteador}>` : trecho(p.presenteadorNome ?? 'não informado', 60)}`] : []),
-					`${icone('usuario')} **${!p.presente ? 'Cliente' : p.transferido ? 'Presenteado' : 'Presenteado ainda não identificado, falo com'}** · ${quem(p)}${p.pessoa && p.cliente ? ` (${trecho(p.cliente, 60)})` : ''}${p.pessoa && pendente ? ` · ${ACESSO[p.acesso]}` : ''}`,
+					...(p.presente ? [`${icone('presente')} **Presente de** · ${p.presenteador ? `<@${p.presenteador}>` : escrito(p.presenteadorNome ?? 'não informado', 60)}`] : []),
+					`${icone('usuario')} **${!p.presente ? 'Cliente' : p.transferido ? 'Presenteado' : 'Presenteado ainda não identificado, falo com'}** · ${quem(p)}${p.pessoa && p.cliente ? ` (${escrito(p.cliente, 60)})` : ''}${p.pessoa && pendente ? ` · ${ACESSO[p.acesso]}` : ''}`,
 					`${icone('pacote')} **Produto** · ${escrito(linhasDosItens(p).join(', '), 400)}`,
+					...(p.fila.servidor ? [`${icone('foguete')} **Impulsos** · ${quantosImpulsos(p)}`, `${icone('link')} **Servidor** · ${conviteDe(p)}${p.servidorNaCompra && p.servidorNaCompra !== p.servidor ? ` (na compra: ${p.servidorNaCompra})` : ''}`] : []),
 					...(valor ? [`${icone('dinheiro')} **Total** · ${valor}`] : []),
 					`${icone('canal')} **Canal** · ${p.canal ? `<#${p.canal}>` : pendente ? 'ainda não existe' : 'não existe mais'}`,
-					`${icone('suporte')} **Entregador** · ${p.entregador ? `<@${p.entregador}>` : 'ninguém ainda'}`,
+					`${icone('suporte')} **Entregador** · ${p.entregador ? `<@${p.entregador}>` : p.situacao === 'entregue' ? 'a equipe, no painel do site' : 'ninguém ainda'}${p.iniciador && p.iniciador !== p.entregador ? ` · começou com <@${p.iniciador}>` : ''}`,
 					`${icone('sucesso')} **Pagamento aprovado** · <t:${segundos(p.aprovado)}:f>`,
 					...(p.encerrado ? [`${icone('check')} **Encerrado** · <t:${segundos(p.encerrado)}:f>`] : []),
 					...(p.pago ? [] : [`${icone('aviso')} O site avisou que esse pagamento foi devolvido ou cancelado.`]),

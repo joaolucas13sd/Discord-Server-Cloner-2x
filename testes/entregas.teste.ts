@@ -91,10 +91,10 @@ conferir('entregas dos pedidos do site', async () => {
 		const x = await s.centralLigada();
 		tela('Central ligada', x.ultimo);
 		const nomes = s.forum.posts.map((p: any) => p.name);
-		igual(nomes, ['💰・entregas-robux', '🎮・entregas-gamepass', '💸・entregas-roleta-robux', '🎟️・entregas-raspadinha-pix', '💎・entregas-discord-nitro', '🎨・entregas-decoração'], 'cria um tópico por produto no fórum que já existia');
+		igual(nomes, ['💰・entregas-robux', '🎮・entregas-gamepass', '💸・entregas-roleta-robux', '🎟️・entregas-raspadinha-pix', '💎・entregas-discord-nitro', '🎨・entregas-decoração', '🚀・impulsos-entregues'], 'cria um tópico por produto no fórum que já existia');
 		igual([mod('entregues/dados').lerConfig(g.id).ativo, mod('entregues/dados').lerConfig(g.id).entregadores], [true, [s.cEntregador.id]], 'liga e acha o cargo Entregador');
 		await s.centralLigada();
-		igual(s.forum.posts.length, 6, 'de novo: não repete os tópicos');
+		igual(s.forum.posts.length, 7, 'de novo: não repete os tópicos');
 	}
 
 	// ---------- Robux: o fluxo inteiro ----------

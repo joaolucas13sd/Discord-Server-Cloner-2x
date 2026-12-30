@@ -29,6 +29,7 @@ export type Funcao =
 	| 'streamings'
 	| 'nitro'
 	| 'decoracoes'
+	| 'impulsos'
 	| 'entregues'
 	| 'presentes'
 	| 'esgotados'
@@ -67,6 +68,7 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	// As filas de entrega: vê todos os canais dela e muda os ajustes. Os entregadores têm os próprios cargos (src/filas/equipe.ts)
 	nitro: { nome: 'a fila de entregas do Nitro', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	decoracoes: { nome: 'a fila de entregas das Decorações de Perfil', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
+	impulsos: { nome: 'a fila de entregas dos Impulsos Discord', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Escolhe onde as entregas aparecem e quem entrega, e corrige registros
 	entregues: { nome: 'a Central de entregas', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra o link que resgata o presente e o e-mail do cliente

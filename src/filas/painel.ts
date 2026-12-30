@@ -1,10 +1,10 @@
-import { ButtonStyle, CheckboxBuilder, ModalBuilder, RoleSelectMenuBuilder, type Guild, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
+import { ButtonStyle, ChannelSelectMenuBuilder, CheckboxBuilder, ModalBuilder, RoleSelectMenuBuilder, type Guild, type GuildMember, type ModalSubmitInteraction } from 'discord.js';
 import { icone } from '../emojis';
 import { ID_LOG } from '../logs/ids';
 import { COR_DO_LOG } from '../logs/registrar';
 import { ID_PAINEL } from '../painel/ids';
 import { bom, plural, ruim, voltarPara } from '../util/texto';
-import { botao, campo, container, encurtar, lerInteiro, linha, lista, maiuscula, marcado, mostrar, opcao, painel, rotulo, separador, texto, trecho, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
+import { TIPOS_DE_CANAL, botao, campo, canalDeTexto, container, encurtar, lerInteiro, linha, lista, maiuscula, marcado, mostrar, opcao, painel, rotulo, separador, texto, trecho, valorDoCampo, type Componente, type Interacao, type Painel } from '../util/ui';
 import { corHex, explicarErro, lerCorHex } from '../util/validacao';
 import { criarTeste } from './acoes';
 import { bancoDa } from './banco';
@@ -15,13 +15,14 @@ import { cargosDosEntregadores, todosOsEntregadores } from './equipe';
 import type { Fila, Perguntas, Textos } from './fila';
 import { contar, mudarPrazoDosArquivados, refazerPendentes, verPedido } from './pedidos';
 import { lerPalavras } from './presentes';
+import { definirQuadro, prepararQuadro, problemaDoQuadro } from './quadro';
 import { registrarNaFila } from './registros';
 import { rodadaDaFila } from './rodada';
 import { buscarJa, situacaoDoSite } from './site';
 import { numerosDaFila, painelPedido } from './telas';
 import { FILAS } from './todas';
 
-/** O painel de cada fila (/painel → Fila de Nitro, /painel → Decorações de Perfil). */
+/** O painel de cada fila (/painel → Fila de Nitro, /painel → Decorações de Perfil, /painel → Impulsos Discord). */
 
 /** O Discord aceita 500 canais por servidor: aviso antes. */
 const PERTO_DO_LIMITE = 450;
@@ -41,10 +42,12 @@ export function problemasDaFila(f: Fila, guild: Guild): string[] {
 	const falta = faltaParaOsCanais(guild);
 	const canais = guild.channels.cache.size;
 	const comErro = banco ? 0 : contar(f, guild.id).comErro;
+	const quadro = c.ativo ? problemaDoQuadro(f, guild) : null;
 	return [
 		...(banco ? [`o banco dos pedidos não abriu (${banco})`] : []),
 		...(falta.length ? [`falta ao bot a permissão ${falta.join(', ')}`] : []),
 		...(todosOsEntregadores(f, guild).length ? [] : ['nenhum cargo de entregador escolhido: só os administradores veem os canais']),
+		...(quadro ? [quadro] : []),
 		...(comErro ? [`${plural(comErro, 'pedido está', 'pedidos estão')} com um problema no canal: abra a fila`] : []),
 		...(canais >= PERTO_DO_LIMITE && c.depois !== 'apagar' ? [`o servidor tem ${canais} dos 500 canais que o Discord permite: apague os arquivados antigos em **Ajustes**`] : []),
 	];
@@ -58,6 +61,7 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 	const [minutos, dias] = [c.espera, c.apagarDepois];
 	const depois = `${DEPOIS[c.depois].nome}${c.depois === 'manter' ? '' : minutos ? ` · ${plural(minutos, 'minuto', 'minutos')} depois` : c.depois === 'apagar' ? ' · 10 minutos depois' : ' · na hora'}${dias && c.depois !== 'apagar' && c.depois !== 'manter' ? ` · os arquivados somem em ${plural(dias, 'dia', 'dias')}` : ''}`;
 	const cargos = cargosDosEntregadores(f, guild);
+	const quadro = canalDeTexto(guild, c.quadroId ?? null);
 	const daCentral = todosOsEntregadores(f, guild).filter((id) => !cargos.includes(id));
 	const presentes = lerPalavras(palavrasDosPresentes(f, guild.id));
 	const categoria = (id: string | null, nome: string) => (id && guild.channels.cache.has(id) ? `<#${id}>` : `**${nome}**, que eu crio sozinho`);
@@ -79,6 +83,7 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 				[
 					`${icone(!c.ativo ? 'pausar' : problemas.length || !site.bom ? 'aviso' : 'ligar')} **Fila** · ${c.ativo ? 'ligada' : 'desligada: os pedidos novos esperam no site'}`,
 					`${icone('link')} **Site** · ${site.texto}`,
+					...(f.quadro ? [`${icone('canal')} **Canal da equipe** · ${quadro ? `<#${quadro.id}>` : c.ativo ? 'nenhum' : `**${f.quadro.emoji}・${f.quadro.nome}**, que eu crio ao ligar`}`] : []),
 					`${icone('arquivo')} **Pendentes** · ${categoria(c.categoriaId, f.categorias.fila)}`,
 					`${icone('pacote')} **Finalizados** · ${categoria(c.arquivoId, f.categorias.arquivo)}`,
 					`${icone('historico')} **Depois da entrega** · ${depois}`,
@@ -90,6 +95,7 @@ export function painelDosAjustes(f: Fila, member: GuildMember, aviso?: string): 
 			),
 			...(bancoDa(f).problema() ? [] : [separador(), texto(numerosDaFila(f, guild.id))]),
 			linha(new RoleSelectMenuBuilder().setCustomId(f.painel.cargos).setPlaceholder('Cargos dos entregadores').setMinValues(0).setMaxValues(LIMITES.entregadores).setDefaultRoles(cargos)),
+			...(f.quadro ? [linha(new ChannelSelectMenuBuilder().setCustomId(f.painel.quadro).setPlaceholder('Canal da equipe').setChannelTypes(...TIPOS_DE_CANAL).setMinValues(0).setMaxValues(1).setDefaultChannels(quadro ? [quadro.id] : []))] : []),
 			linha(lista(f.painel.depois, ...Object.entries(DEPOIS).map(([id, d]) => opcao(id, d.nome, { descricao: d.descricao, padrao: id === c.depois }))).setPlaceholder('Depois da entrega')),
 		]),
 		linha(
@@ -145,12 +151,13 @@ async function ligar(f: Fila, i: Componente): Promise<string> {
 	const herdou = herdarEntregadores(f, guild);
 	mudarConfig(f, guild.id, (c) => Object.assign(c, { ativo: true, desde: c.desde ?? Date.now() }));
 	registrarAjuste(f, guild, i.user.id, `fila ligada${herdou ? `, com os ${herdou.entregadores}` : ''}`, COR_DO_LOG.bom);
+	const quadro = await prepararQuadro(f, i);
 	buscarJa(f);
 	await rodadaDaFila(f, i.client);
 	const site = situacaoDoSite(f, guild.id);
 	const cargos = cargosDosEntregadores(f, guild);
 	const entregam = herdou ? `Comecei com os ${herdou.entregadores}: ${cargos.map((id) => `<@&${id}>`).join(' ')}. Troque no menu se aqui forem outros.` : cargos.length ? null : 'Escolha os cargos dos entregadores no menu.';
-	return [bom('Liguei.'), ...(site.bom ? [] : [`${icone('info')} Site: ${site.texto}.`]), ...(entregam ? [`${icone('info')} ${entregam}`] : [])].join('\n');
+	return [bom('Liguei.'), ...(quadro ? [quadro] : []), ...(site.bom ? [] : [`${icone('info')} Site: ${site.texto}.`]), ...(entregam ? [`${icone('info')} ${entregam}`] : [])].join('\n');
 }
 
 async function testar(f: Fila, i: Componente, presente: boolean): Promise<Painel> {
@@ -202,11 +209,11 @@ function modalDosTextos(f: Fila, guildId: string) {
 
 const CAMPOS_DAS_PERGUNTAS = ['titulo', 'escolha', 'outras'] as const satisfies readonly (keyof Perguntas)[];
 
-function modalDasPerguntas(f: Fila, guildId: string, { textos, rotulo: qual }: NonNullable<Fila['perguntas']>) {
+function modalDasPerguntas(f: Fila, guildId: string, { textos, rotulo: qual, quando }: NonNullable<Fila['perguntas']>) {
 	const agora = { ...textos, ...lerConfig(f, guildId).perguntas };
 	const explicacao: Record<keyof Perguntas, [string, string]> = {
 		titulo: ['Título', 'Fica em cima das perguntas. Vazio = sem título.'],
-		escolha: [qual, 'Só quando ele não disse na compra. Valem {faixa} e {quantidade}. Vazio = não pergunto.'],
+		escolha: [qual, quando ?? 'Só quando ele não disse na compra. Valem {faixa} e {quantidade}. Vazio = não pergunto.'],
 		outras: ['Outras perguntas', 'Uma por linha, em todo pedido. Nunca peça senha. Vazio = nenhuma.'],
 	};
 	return new ModalBuilder()
@@ -283,6 +290,14 @@ async function tratarDaqui(f: Fila, i: Interacao): Promise<unknown> {
 			if (!i.isRoleSelectMenu()) return;
 			const aviso = definirEntregadores(f, i.guild, i.values);
 			registrarAjuste(f, i.guild, i.user.id, `entregadores: ${cargosDosEntregadores(f, i.guild).map((id) => `<@&${id}>`).join(' ') || 'nenhum'}`);
+			return inicio(aviso);
+		}
+		case ID.quadro: {
+			if (!f.quadro || !i.isChannelSelectMenu()) return inicio();
+			const antes = lerConfig(f, i.guildId).quadroId ?? null;
+			const aviso = definirQuadro(f, i.guild, i.values[0] ?? null);
+			const agora = lerConfig(f, i.guildId).quadroId ?? null;
+			if (agora !== antes) registrarAjuste(f, i.guild, i.user.id, `canal da equipe: ${agora ? `<#${agora}>` : 'nenhum'}`);
 			return inicio(aviso);
 		}
 		case ID.depois: {
