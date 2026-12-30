@@ -15,6 +15,7 @@ export const ID_COD = {
 } as const;
 
 export const ID_EML = {
+	/** eml:inicio[:<página do menu de caixas>] */
 	inicio: 'eml:inicio',
 	ligar: 'eml:ligar',
 	/** Menu com as caixas. */
@@ -31,6 +32,8 @@ export const ID_EML = {
 	conectar: 'eml:conectar',
 	/** eml:com:<google|microsoft|site> */
 	com: 'eml:com',
+	/** Vários links de uma vez: eml:varios[:<serviço>] */
+	varios: 'eml:varios',
 	colar: 'eml:colar',
 	jaAutorizei: 'eml:pronto',
 	cancelar: 'eml:cancelar',

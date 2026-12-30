@@ -6,7 +6,7 @@ import { PROVEDORES, comecarCaixa, esquecerCaixa } from './monitor';
 import { ErroDoEmail, type ProvedorId, type Tokens } from './provedores/comum';
 import { VOLTA_DO_GOOGLE, enderecoDoGmail, linkDoGoogle, novoVerificador, trocarCodigoDoGoogle } from './provedores/google';
 import { conferirLoginDaMicrosoft, pedirCodigoDaMicrosoft, type CodigoDeLogin } from './provedores/microsoft';
-import { lerLinkDoSite, olharSite, site } from './provedores/site';
+import { lerLinkDoSite, olharSite, site, type ItemDaLista } from './provedores/site';
 import { servicoDoRemetente } from './servicos';
 
 /**
@@ -140,22 +140,24 @@ function guardar(guild: Guild, userId: string, c: Comecada, tokens: Tokens & { r
 	return { situacao: 'pronta', caixaId: id, endereco };
 }
 
-export type ResultadoDoSite = { caixaId: string; aviso: string | null } | { erro: string };
+/** `esperar`: o site pediu para eu parar um pouco. */
+type ErroDoLink = { erro: string; esperar?: boolean };
+export type ResultadoDoSite = { caixaId: string; aviso: string | null; /** A caixa não existia. */ nova: boolean } | ErroDoLink;
 
 /** Confere o link lendo a caixa. O erro sai pronto para mostrar, sem o link. */
-async function conferirLink(colado: string): Promise<{ link: string; mensagens: Awaited<ReturnType<typeof olharSite>> } | { erro: string }> {
+async function conferirLink(colado: string): Promise<{ link: string; mensagens: Awaited<ReturnType<typeof olharSite>> } | ErroDoLink> {
 	const lido = lerLinkDoSite(colado);
 	if ('erro' in lido) return lido;
 	try {
 		return { link: lido.link, mensagens: await olharSite(lido.link) };
 	} catch (e) {
 		if (!(e instanceof ErroDoEmail)) throw e;
-		return { erro: e.message };
+		return { erro: e.message, esperar: e.tipo === 'limite' };
 	}
 }
 
-/** Um formulário só: conecta a caixa do link (ou usa a que já existe) e cadastra a conta nela. */
-export async function conectarPeloLink(guild: Guild, userId: string, o: { link: string; servicoId: string; endereco: string }): Promise<ResultadoDoSite> {
+/** Um formulário só: conecta a caixa do link (ou usa a que já existe) e cadastra a conta nela. `calado`: quem chamou registra. */
+export async function conectarPeloLink(guild: Guild, userId: string, o: { link: string; servicoId: string; endereco: string }, { calado = false } = {}): Promise<ResultadoDoSite> {
 	const { servicoId, endereco } = o;
 	const conferir = () => {
 		const erro = erroDaConta(lerEmails(guild.id), servicoId, endereco);
@@ -197,9 +199,58 @@ export async function conectarPeloLink(guild: Guild, userId: string, o: { link: 
 		auditar(x, userId, `Adicionou a conta ${nomeDoServico(x, servicoId)} (${endereco}) na caixa ${acharCaixa(x, id)!.endereco}`);
 	});
 	comecarCaixa(id, null);
+	if (calado) return { caixaId: id, aviso, nova: !mesma };
 	if (!mesma) void registrarEvento(guild, 'emails.caixa', { cor: COR_DO_LOG.bom, por: userId, linhas: [['O que mudou', 'caixa conectada'], ['Caixa', escrito(endereco, 80)], ['Provedor', site.nome]] });
 	void registrarEvento(guild, 'emails.config', { por: userId, linhas: [['O que mudou', 'conta adicionada'], ['Conta', escrito(nomeDoServico(d, servicoId), 40)], ['Caixa', escrito(mesma?.nome ?? endereco, 60)]] });
-	return { caixaId: id, aviso };
+	return { caixaId: id, aviso, nova: !mesma };
+}
+
+export const MAX_LINKS_POR_VEZ = 25;
+const AO_MESMO_TEMPO = 3;
+
+/** O que aconteceu com cada e-mail da lista. */
+export interface ItemConectado {
+	endereco: string;
+	situacao: 'pronto' | 'aviso' | 'ja' | 'erro';
+	motivo: string | null;
+}
+
+/** Vários e-mails do mesmo serviço, cada um com o seu link. Um que falha não segura os outros. */
+export async function conectarVarios(guild: Guild, userId: string, servicoId: string, lista: readonly ItemDaLista[]): Promise<ItemConectado[]> {
+	const feitos: ItemConectado[] = [];
+	const unicos = lista.filter((x, n) => lista.findIndex((y) => y.endereco === x.endereco) === n);
+	let caixasNovas = 0;
+	let parar = false;
+	const um = async ({ endereco, link }: ItemDaLista): Promise<ItemConectado> => {
+		if (!link) return { endereco, situacao: 'erro', motivo: 'não achei o link deste e-mail na lista' };
+		if (verEmails(guild.id)?.caixas.some((c) => c.contas.some((k) => k.servicoId === servicoId && k.endereco === endereco))) return { endereco, situacao: 'ja', motivo: null };
+		if (parar) return { endereco, situacao: 'erro', motivo: 'o site da caixa pediu para esperar: mande de novo daqui a alguns minutos' };
+		const r = await conectarPeloLink(guild, userId, { link, servicoId, endereco }, { calado: true });
+		if ('erro' in r) {
+			if (r.esperar) parar = true;
+			return { endereco, situacao: 'erro', motivo: r.erro };
+		}
+		if (r.nova) caixasNovas++;
+		return { endereco, situacao: r.aviso ? 'aviso' : 'pronto', motivo: r.aviso };
+	};
+	let proximo = 0;
+	const trabalhar = async () => {
+		while (proximo < unicos.length) {
+			const n = proximo++;
+			feitos[n] = await um(unicos[n]);
+		}
+	};
+	await Promise.all(Array.from({ length: AO_MESMO_TEMPO }, trabalhar));
+	const novos = feitos.filter((x) => x.situacao === 'pronto' || x.situacao === 'aviso');
+	if (novos.length) {
+		const quais = novos.slice(0, 10).map((x) => escrito(x.endereco, 60)).join(', ') + (novos.length > 10 ? ` e mais ${novos.length - 10}` : '');
+		void registrarEvento(guild, caixasNovas ? 'emails.caixa' : 'emails.config', {
+			cor: COR_DO_LOG.bom,
+			por: userId,
+			linhas: [['O que mudou', `${novos.length} ${novos.length === 1 ? 'conta adicionada' : 'contas adicionadas'} por lista`], ['Serviço', escrito(nomeDoServico(verEmails(guild.id), servicoId), 40)], ['Contas', quais], ['Caixas novas', String(caixasNovas)]],
+		});
+	}
+	return feitos;
 }
 
 /** Troca o link de uma caixa que já existe: as contas e os pedidos ligados ficam. */
@@ -218,7 +269,7 @@ export async function trocarLink(guild: Guild, userId: string, caixaId: string, 
 	});
 	comecarCaixa(caixaId, null);
 	void registrarEvento(guild, 'emails.caixa', { cor: COR_DO_LOG.bom, por: userId, linhas: [['O que mudou', 'caixa reconectada'], ['Caixa', escrito(caixa.endereco, 80)], ['Provedor', site.nome]] });
-	return { caixaId, aviso: null };
+	return { caixaId, aviso: null, nova: false };
 }
 
 /** Tira a caixa, as contas, os pedidos ligados e a autorização (aqui e no provedor, quando ele deixa). */

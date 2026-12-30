@@ -53,11 +53,26 @@ Alguns fornecedores dão só um link para ver a caixa no site deles. O bot lê a
 - **Gmail**: abra o link, entre e autorize. O navegador vai para uma página `127.0.0.1` que não abre: é o esperado. Copie o endereço inteiro da barra e cole em **Colar o endereço**.
 - **Outlook**: abra a página da Microsoft, digite o código curto que o bot mostra, autorize e toque em **Já autorizei**.
 - **Link do site**: escolha o serviço, escreva o e-mail da conta e cole o link da caixa. O bot confere o link, conecta a caixa e já cadastra a conta. Outra conta na mesma caixa: use o mesmo link.
-  - A senha da conta não é necessária e o bot não pede.
-  - Quem tem o link lê a caixa. O bot guarda o link cifrado, fora do backup, e não mostra de novo. Não mande o link para clientes.
-  - O site não informa se a assinatura do e-mail foi conferida (nas outras caixas o bot exige). Aqui valem o remetente e o filtro da própria caixa.
-  - A caixa é lida a cada 3 minutos, e a cada poucos segundos enquanto um cliente espera um código.
-  - Se o fornecedor trocar o link, use **Reconectar** na caixa: as contas e os pedidos ligados ficam.
+- **Vários links**: vários e-mails do mesmo serviço de uma vez, cada um com o seu link. Escolha o serviço e cole a lista, um por linha:
+
+  ```
+  conta1@email.com:https://hdbsoftware.com.br/email/conta1
+  conta2@email.com:https://hdbsoftware.com.br/email/conta2
+  ```
+
+  - São até 25 por vez e 50 caixas por servidor. Também dá para separar por espaço na mesma linha.
+  - O bot confere cada link e mostra o que entrou, o que precisa de atenção e o que não entrou, com o motivo. Um link errado não segura os outros.
+  - Mandar a mesma lista de novo não duplica nada: quem já estava cadastrado é pulado.
+  - Se a lista tiver a senha no meio (`e-mail:senha:link`), ela é ignorada e não fica guardada.
+  - O mesmo formulário abre em **Mais e-mails**, dentro da caixa ou da conta, com o serviço já escolhido.
+
+O que vale para as caixas por link:
+
+- A senha da conta não é necessária e o bot não pede.
+- Quem tem o link lê a caixa. O bot guarda o link cifrado, fora do backup, e não mostra de novo. Não mande o link para clientes.
+- O site não informa se a assinatura do e-mail foi conferida (nas outras caixas o bot exige). Aqui valem o remetente e o filtro da própria caixa.
+- A caixa é lida a cada 3 minutos, e a cada poucos segundos enquanto um cliente espera um código.
+- Se o fornecedor trocar o link, use **Reconectar** na caixa: as contas e os pedidos ligados ficam.
 
 ## 3. Cadastrar as contas
 

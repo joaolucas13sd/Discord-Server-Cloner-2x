@@ -29,6 +29,52 @@ export function lerLinkDoSite(colado: string): { link: string } | { erro: string
 	return conta ? { link: `https://${SITE}/email/${conta}` } : { erro: `falta o nome da conta no link: ele é assim: ${EXEMPLO_DE_LINK}` };
 }
 
+export interface ItemDaLista {
+	endereco: string;
+	/** null = não achei o link deste e-mail, ou a linha tem mais de um e-mail para o mesmo link. */
+	link: string | null;
+}
+
+/**
+ * Uma lista colada de `e-mail:link`: um por linha, ou vários na mesma linha separados por espaço.
+ * O que vier entre o e-mail e o link (a senha, em algumas listas) é ignorado e nunca volta para a tela.
+ */
+export function lerListaDeLinks(colada: string): { itens: ItemDaLista[]; linksSemEmail: number; sobrou: boolean } {
+	const itens: ItemDaLista[] = [];
+	let linksSemEmail = 0;
+	let sobrou = false;
+	/** O e-mail que veio sozinho na linha: o link pode estar na de baixo. */
+	let sozinho: string | null = null;
+	const soltar = () => {
+		if (sozinho) itens.push({ endereco: sozinho, link: null });
+		sozinho = null;
+	};
+	const emails = (t: string) => [...t.matchAll(/[^\s@<>",;|:/]+@[\w.-]+\.[a-z]{2,24}/gi)];
+	for (const linha of colada.split(/\r?\n/)) {
+		let lido = 0;
+		for (const l of linha.matchAll(/(?:https?:\/\/|(?:www\.)?hdbsoftware\.com\.br\/)[^\s,;|]+/gi)) {
+			const antes = linha.slice(lido, l.index);
+			lido = l.index + l[0].length;
+			const achados = emails(antes);
+			if (achados.length) {
+				soltar();
+				const [e] = achados;
+				itens.push({ endereco: e[0].toLowerCase(), link: achados.length === 1 ? l[0] : null });
+				if (/[\p{L}\d]/u.test(antes.slice(e.index + e[0].length))) sobrou = true;
+			} else if (sozinho) {
+				itens.push({ endereco: sozinho, link: l[0] });
+				sozinho = null;
+			} else linksSemEmail++;
+		}
+		const resto = emails(linha.slice(lido));
+		if (!resto.length) continue;
+		soltar();
+		sozinho = resto[0][0].toLowerCase();
+	}
+	soltar();
+	return { itens, linksSemEmail, sobrou };
+}
+
 async function pedir(link: string, rota: string): Promise<Record<string, unknown> | null> {
 	const lido = lerLinkDoSite(link);
 	if ('erro' in lido) throw new ErroDoEmail('o link desta caixa não vale mais', 'reconectar');

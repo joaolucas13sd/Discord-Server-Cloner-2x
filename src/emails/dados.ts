@@ -13,7 +13,7 @@ export const MODULO_EMAILS = 'emails';
 const MODULO_APPS = 'emails_app';
 const MODULO_TOKENS = 'emails_tokens';
 
-export const MAX_CAIXAS = 25;
+export const MAX_CAIXAS = 50;
 export const MAX_CONTAS = 25;
 export const MAX_VINCULOS = 1000;
 const MAX_HISTORICO = 400;

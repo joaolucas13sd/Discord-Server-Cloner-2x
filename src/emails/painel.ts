@@ -18,6 +18,7 @@ import {
 	lerInteiro,
 	linha,
 	lista,
+	maiuscula,
 	marcado,
 	mostrar,
 	opcao,
@@ -32,7 +33,7 @@ import {
 	type ItemDoContainer,
 	type Painel,
 } from '../util/ui';
-import { cancelarConexao, comecarConexao, conectarPeloLink, conexaoComecada, removerCaixa, terminarComGoogle, terminarComMicrosoft, trocarLink, type Resultado } from './conectar';
+import { MAX_LINKS_POR_VEZ, cancelarConexao, comecarConexao, conectarPeloLink, conectarVarios, conexaoComecada, removerCaixa, terminarComGoogle, terminarComMicrosoft, trocarLink, type ItemConectado, type Resultado } from './conectar';
 import {
 	MAX_CAIXAS,
 	MAX_CONTAS,
@@ -61,7 +62,7 @@ import { ID_EML } from './ids';
 import { desligarPedido, ligarPedido } from './ligar';
 import { PROVEDORES, lerCaixa, ultimaLeitura } from './monitor';
 import { ErroDoEmail, type ProvedorId } from './provedores/comum';
-import { EXEMPLO_DE_LINK } from './provedores/site';
+import { EXEMPLO_DE_LINK, lerListaDeLinks } from './provedores/site';
 import { MAX_SERVICOS, descreverTamanhos, ehPronto, lerDominios, lerPalavras, lerTamanhos, type Servico } from './servicos';
 
 /**
@@ -75,11 +76,13 @@ import { MAX_SERVICOS, descreverTamanhos, ehPronto, lerDominios, lerPalavras, le
 const POR_PAGINA = 8;
 const SO_ADMIN = () => `${icone('cadeado')} Só o dono do servidor e quem tem a permissão **Administrador** muda isto.`;
 const SO_DONO = () => `${icone('cadeado')} Só o dono do bot configura os aplicativos: eles valem para o bot inteiro.`;
-const paginas = (total: number) => Math.max(1, Math.ceil(total / POR_PAGINA));
-const pagina = (p: unknown, total: number) => Math.min(paginas(total) - 1, Math.max(0, Number(p) || 0));
-const setas = (id: (p: number) => string, p: number, total: number) => [
+/** Um menu do Discord tem até 25 opções. */
+const NO_MENU = 25;
+const paginas = (total: number, por = POR_PAGINA) => Math.max(1, Math.ceil(total / por));
+const pagina = (p: unknown, total: number, por = POR_PAGINA) => Math.min(paginas(total, por) - 1, Math.max(0, Math.trunc(Number(p)) || 0));
+const setas = (id: (p: number) => string, p: number, total: number, por = POR_PAGINA) => [
 	botao(id(p - 1), 'Anterior', { emoji: icone('voltar'), desativado: p <= 0 }),
-	botao(id(p + 1), 'Próxima', { emoji: icone('seta_direita'), desativado: p >= paginas(total) - 1 }),
+	botao(id(p + 1), 'Próxima', { emoji: icone('seta_direita'), desativado: p >= paginas(total, por) - 1 }),
 ];
 
 const ESTADOS = { ok: ['sucesso', 'conectada'], reconectar: ['sem_link', 'precisa reconectar'], falha: ['aviso', 'com falha'] } as const;
@@ -102,7 +105,7 @@ export function resumoDosEmails(guildId: string): string {
 	return `${d.ativo ? 'monitorando' : 'pausado ·'} ${plural(d.caixas.length, 'caixa', 'caixas')}${ruins ? ` · ${ruins} com problema` : ''}`;
 }
 
-export function painelEmails(member: GuildMember, aviso?: string): Painel {
+export function painelEmails(member: GuildMember, aviso?: string, qual: unknown = 0): Painel {
 	const d = lerEmails(member.guild.id);
 	const admin = ehAdministrador(member);
 	const agora = Date.now();
@@ -132,14 +135,18 @@ export function painelEmails(member: GuildMember, aviso?: string): Painel {
 		const linhas = ordem.slice(0, 8).map((c) => `**${trecho(c.nome, 50)}** · ${PROVEDORES[c.provedor].nome} · ${plural(c.contas.length, 'conta', 'contas')}\n-# ${situacaoDaCaixa(d, c)}`);
 		if (d.caixas.length > 8) linhas.push(`-# …e mais ${d.caixas.length - 8} no menu.`);
 		itens.push(texto(linhas.join('\n')));
+		const p = pagina(qual, d.caixas.length, NO_MENU);
+		const total = paginas(d.caixas.length, NO_MENU);
+		const servicos = (c: Readonly<Caixa>) => [...new Set(c.contas.map((k) => nomeDoServico(d, k.servicoId)))].join(', ') || 'sem contas';
 		itens.push(
 			linha(
 				lista(
 					ID_EML.caixas,
-					...d.caixas.slice(0, 25).map((c) => opcao(c.id, encurtar(c.nome, 90), { emoji: icone('email'), descricao: `${encurtar(c.endereco, 60)} · ${plural(c.contas.length, 'conta', 'contas')}` })),
-				).setPlaceholder('Abrir uma caixa'),
+					...d.caixas.slice(p * NO_MENU, (p + 1) * NO_MENU).map((c) => opcao(c.id, encurtar(c.nome, 90), { emoji: icone('email'), descricao: encurtar(`${c.nome === c.endereco ? '' : `${encurtar(c.endereco, 60)} · `}${servicos(c)}`, 95) })),
+				).setPlaceholder(total > 1 ? `Abrir uma caixa (página ${p + 1} de ${total})` : 'Abrir uma caixa'),
 			),
 		);
+		if (total > 1) itens.push(linha(...setas((n) => `${ID_EML.inicio}:${n}`, p, d.caixas.length, NO_MENU)));
 	} else {
 		itens.push(
 			texto(
@@ -188,6 +195,7 @@ function telaConectar(aviso?: string): Painel {
 					`${icone('email')} **Gmail** e Google Workspace${falta('google')}`,
 					`${icone('email')} **Outlook**, Hotmail e Microsoft 365${falta('microsoft')}`,
 					`${icone('link')} **Link do site**: a caixa que o fornecedor da conta mostra em ${EXEMPLO_DE_LINK.replace('https://', '').replace(/[^/]+$/, '…')}`,
+					`${icone('mais')} **Vários links**: vários e-mails do mesmo serviço de uma vez, cada um com o seu link`,
 					'',
 					`-# ${icone('cadeado')} No Gmail e no Outlook, o dono da caixa autoriza na página do Google ou da Microsoft, só para leitura, e pode tirar a autorização quando quiser. Eu nunca peço nem guardo a senha.`,
 					`-# ${icone('info')} A conta usa um e-mail de outro provedor? Configure nele o encaminhamento automático para um Gmail ou Outlook e conecte esse.`,
@@ -197,6 +205,7 @@ function telaConectar(aviso?: string): Painel {
 				botao(`${ID_EML.com}:google`, 'Gmail', { estilo: ButtonStyle.Primary, desativado: !tem.google }),
 				botao(`${ID_EML.com}:microsoft`, 'Outlook', { estilo: ButtonStyle.Primary, desativado: !tem.microsoft }),
 				botao(`${ID_EML.com}:site`, 'Link do site', { estilo: ButtonStyle.Primary, emoji: icone('link') }),
+				botao(ID_EML.varios, 'Vários links', { estilo: ButtonStyle.Primary, emoji: icone('mais') }),
 				voltarPara(ID_EML.inicio),
 			),
 		]),
@@ -224,6 +233,36 @@ const modalSite = (d: DadosDosEmails, caixa?: Readonly<Caixa>) =>
 		rotulo('Link da caixa de e-mail', 'Quem tem o link lê a caixa: ele fica cifrado e não aparece mais.').setTextInputComponent(campo('link', { max: 200, obrigatorio: true, dica: EXEMPLO_DE_LINK })),
 		autorizo(),
 	);
+
+/** Mais de um e-mail do mesmo serviço, cada um com o seu link. */
+const modalVarios = (d: DadosDosEmails, servicoId?: string) =>
+	modal('varios', 'Adicionar vários e-mails').addLabelComponents(
+		rotulo('Serviço', 'De qual streaming são estas contas. Vale para a lista inteira.').setStringSelectMenuComponent(escolherServico(d, servicoId)),
+		rotulo('E-mails e links', `Um por linha: o e-mail, dois-pontos e o link dele. Até ${MAX_LINKS_POR_VEZ} por vez, sem a senha.`).setTextInputComponent(campo('lista', { longo: true, max: 4000, obrigatorio: true, dica: `conta1@email.com:${EXEMPLO_DE_LINK.replace(/[^/]+$/, 'conta1')}` })),
+		autorizo(),
+	);
+
+function telaVarios(d: DadosDosEmails, servicoId: string, feitos: readonly ItemConectado[], avisos: readonly string[]): Painel {
+	const grupos = new Map<string, string[]>();
+	const titulos = { pronto: 'Conectados', ja: 'Já estavam cadastrados (para trocar o link, use **Reconectar** na caixa)' };
+	const por = (s: ItemConectado['situacao']) => feitos.filter((x) => x.situacao === s);
+	for (const x of [...por('erro'), ...por('aviso'), ...por('pronto'), ...por('ja')]) {
+		const motivo = maiuscula(x.motivo ?? '');
+		const titulo = x.situacao === 'erro' ? `${icone('proibido')} **Não entrou:** ${motivo}` : x.situacao === 'aviso' ? `${icone('aviso')} **Entrou, mas confira:** ${motivo}` : `${icone(x.situacao === 'ja' ? 'info' : 'sucesso')} **${titulos[x.situacao]}**`;
+		grupos.set(titulo, [...(grupos.get(titulo) ?? []), trecho(x.endereco, 60)]);
+	}
+	const entraram = feitos.filter((x) => x.situacao === 'pronto' || x.situacao === 'aviso').length;
+	const linhas = [...grupos].flatMap(([titulo, emails]) => [titulo, ...emails.map((e) => `${icone('seta')} ${e}`)]);
+	return painel(
+		container([
+			texto([`## ${icone('email')} ${trecho(nomeDoServico(d, servicoId), 40)}: ${entraram} de ${plural(feitos.length, 'e-mail adicionado', 'e-mails adicionados')}`, ...avisos].join('\n')),
+			separador(),
+			texto(caber(linhas, 3000).join('\n')),
+			...(entraram ? [separador(), texto(`-# ${icone('info')} Cada link novo virou uma caixa. Agora ligue o pedido de cada cliente: abra a caixa ou use **Painel Staff → Conta e códigos** no ticket dele.`)] : []),
+		]),
+		linha(botao(`${ID_EML.varios}:${servicoId}`, 'Adicionar mais', { estilo: ButtonStyle.Success, emoji: icone('mais') }), voltarPara(ID_EML.inicio)),
+	);
+}
 
 const modalConectar = (p: ProvedorId, caixa?: Readonly<Caixa>) =>
 	modal(`conectar:${p}:${caixa?.id ?? ''}`, `${caixa ? 'Reconectar' : 'Conectar'} ${PROVEDORES[p].nome}`).addLabelComponents(
@@ -325,6 +364,7 @@ function telaCaixa(member: GuildMember, caixaId: string, aviso?: string): Painel
 		container(itens),
 		linha(
 			botao(`${ID_EML.contaNova}:${c.id}`, 'Adicionar conta', { estilo: ButtonStyle.Success, emoji: icone('mais'), desativado: !admin || c.contas.length >= MAX_CONTAS }),
+			...(c.provedor === 'site' ? [botao(`${ID_EML.varios}:${c.contas[0]?.servicoId ?? ''}`, 'Mais e-mails', { emoji: icone('link'), desativado: !admin })] : []),
 			botao(`${ID_EML.testar}:${c.id}`, 'Testar agora', { emoji: icone('teste'), desativado: !c.contas.length }),
 			botao(`${ID_EML.ativar}:${c.id}`, c.ativa ? 'Pausar' : 'Ativar', { emoji: icone(c.ativa ? 'pausar' : 'ligar'), desativado: !admin }),
 			botao(`${ID_EML.renomear}:${c.id}`, 'Renomear', { emoji: icone('editar'), desativado: !admin }),
@@ -370,6 +410,7 @@ function telaConta(member: GuildMember, contaId: string, aviso?: string): Painel
 		]),
 		linha(
 			botao(`${ID_EML.ligarPedido}:${conta.id}`, 'Ligar pedido', { estilo: ButtonStyle.Success, emoji: icone('link') }),
+			botao(`${ID_EML.varios}:${conta.servicoId}`, 'Mais e-mails', { emoji: icone('mais'), desativado: !admin }),
 			botao(`${ID_EML.contaEditar}:${conta.id}`, 'Editar', { emoji: icone('editar'), desativado: !admin }),
 			botao(`${ID_EML.contaRemover}:${conta.id}`, 'Remover', { estilo: ButtonStyle.Danger, emoji: icone('lixeira'), desativado: !admin }),
 			voltarPara(`${ID_EML.caixa}:${caixa.id}`),
@@ -707,11 +748,11 @@ async function ligarNoTicket(i: Componente, pedido: string, contaId: string) {
 /** O que só o dono do servidor e o Administrador podem usar. */
 const DE_ADMIN = new Set<string>(
 	[
-		ID_EML.ligar, ID_EML.ativar, ID_EML.renomear, ID_EML.reconectar, ID_EML.remover, ID_EML.removerSim, ID_EML.conectar, ID_EML.com, ID_EML.colar, ID_EML.jaAutorizei, ID_EML.cancelar,
+		ID_EML.ligar, ID_EML.ativar, ID_EML.renomear, ID_EML.reconectar, ID_EML.remover, ID_EML.removerSim, ID_EML.conectar, ID_EML.com, ID_EML.varios, ID_EML.colar, ID_EML.jaAutorizei, ID_EML.cancelar,
 		ID_EML.contaNova, ID_EML.contaEditar, ID_EML.contaRemover, ID_EML.contaRemoverSim, ID_EML.servicoNovo, ID_EML.servicoEditar, ID_EML.servicoVoltar, ID_EML.regras,
 	].map((id) => id.split(':')[1]),
 );
-const MODAIS_DE_ADMIN = new Set(['conectar', 'site', 'colar', 'conta', 'contaed', 'renomear', 'servico', 'regras']);
+const MODAIS_DE_ADMIN = new Set(['conectar', 'site', 'varios', 'colar', 'conta', 'contaed', 'renomear', 'servico', 'regras']);
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {
 	if (!i.customId.startsWith('eml:')) return false;
@@ -731,7 +772,7 @@ async function tratarBotao(i: Componente) {
 
 	switch (id) {
 		case ID_EML.inicio:
-			return mostrar(i, painelEmails(member));
+			return mostrar(i, painelEmails(member, undefined, a));
 		case ID_EML.ligar: {
 			const ativo = mudarEmails(guildId, (x) => {
 				x.ativo = !x.ativo;
@@ -801,6 +842,9 @@ async function tratarBotao(i: Componente) {
 			if (a === 'site' && i.isButton()) return i.showModal(modalSite(d));
 			if ((a !== 'google' && a !== 'microsoft') || !i.isButton()) return mostrar(i, telaConectar());
 			return i.showModal(modalConectar(a));
+		case ID_EML.varios:
+			if (!i.isButton()) return;
+			return i.showModal(modalVarios(d, a));
 		case ID_EML.colar:
 			if (!i.isButton()) return;
 			return i.showModal(modal('colar', 'Colar o endereço').addLabelComponents(rotulo('Endereço da página que não abriu', 'Começa com http://127.0.0.1:53682').setTextInputComponent(campo('endereco', { longo: true, max: 2000, obrigatorio: true }))));
@@ -978,6 +1022,22 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			const r = a ? await trocarLink(guild, i.user.id, a, ler('link')) : await conectarPeloLink(guild, i.user.id, { link: ler('link'), servicoId: i.fields.getStringSelectValues('servico')[0] ?? '', endereco: ler('endereco').toLowerCase() });
 			if ('erro' in r) return voltar(ruim(r.erro));
 			return mostrar(i, telaCaixa(member, r.caixaId, [bom(a ? 'Link trocado.' : 'Caixa conectada e conta cadastrada. Agora ligue o pedido do cliente: abra a conta aqui embaixo ou use **Painel Staff → Conta e códigos** no ticket dele.'), ...(r.aviso ? [ruim(r.aviso)] : [])].join('\n')));
+		}
+		case 'varios': {
+			if (!marcado(i, 'autorizo')) return mostrar(i, telaConectar(ruim('marque que você é o dono das caixas ou tem a autorização deles')));
+			const servicoId = i.fields.getStringSelectValues('servico')[0] ?? '';
+			const { itens, linksSemEmail, sobrou } = lerListaDeLinks(ler('lista'));
+			if (!itens.length) return mostrar(i, telaConectar(ruim(`não achei nenhum e-mail na lista. Cada linha é assim: conta1@email.com:${EXEMPLO_DE_LINK.replace(/[^/]+$/, 'conta1')}`)));
+			await i.deferUpdate();
+			const feitos = await conectarVarios(guild, i.user.id, servicoId, itens.slice(0, MAX_LINKS_POR_VEZ));
+			return mostrar(
+				i,
+				telaVarios(lerEmails(guildId), servicoId, feitos, [
+					...(itens.length > MAX_LINKS_POR_VEZ ? [ruim(`são até ${MAX_LINKS_POR_VEZ} por vez: ${plural(itens.length - MAX_LINKS_POR_VEZ, 'ficou', 'ficaram')} de fora. Mande o resto em **Adicionar mais**`)] : []),
+					...(linksSemEmail ? [ruim(`${plural(linksSemEmail, 'link veio', 'links vieram')} sem o e-mail na frente e não ${linksSemEmail === 1 ? 'entrou' : 'entraram'}`)] : []),
+					...(sobrou ? [`-# ${icone('info')} Havia mais texto entre o e-mail e o link. Não guardei: a senha não é necessária.`] : []),
+				]),
+			);
 		}
 		case 'colar':
 			await i.deferUpdate();

@@ -673,6 +673,58 @@ setInterval(() => {}, 1000);
 		await eml('Tela da caixa do site', `${ID_EML.caixa}:${sx.id}`);
 		r = await eml('Remover a caixa do site', `${ID_EML.removerSim}:${sx.id}`);
 		ok(!doSite().length && dadosE.lerAutorizacao(sx.id) === null && /link continua funcionando/.test(r.texto), 'remover apaga o link daqui e avisa que ele segue valendo no site');
+
+		console.log('Vários links');
+		const L = (n: string) => `https://hdbsoftware.com.br/email/${n}`;
+		const lista = (t: string) => { const x = site.lerListaDeLinks(t); return [x.itens.map((k: any) => [k.endereco, k.link]), x.linksSemEmail, x.sobrou]; };
+		const par = [['ana1@hotmail.com', L('ana1')], ['bia2@outlook.com', L('bia2')]];
+		igual(lista(`ana1@hotmail.com:${L('ana1')} bia2@outlook.com:${L('bia2')}`), [par, 0, false], 'dois na mesma linha, separados por espaço');
+		igual(lista(`Ana1@Hotmail.com:${L('ana1')}\r\n\r\nbia2@outlook.com : ${L('bia2')}\n`), [par, 0, false], 'um por linha');
+		igual(lista(`ana1@hotmail.com | hdbsoftware.com.br/email/ana1, bia2@outlook.com;${L('bia2')};`), [[['ana1@hotmail.com', 'hdbsoftware.com.br/email/ana1'], par[1]], 0, false], 'outros separadores e link sem https');
+		igual(lista(`ana1@hotmail.com\n${L('ana1')}\nbia2@outlook.com\n${L('bia2')}`), [par, 0, false], 'o link na linha de baixo');
+		igual(lista(`ana1@hotmail.com:Senha#9:${L('ana1')}`), [[par[0]], 0, true], 'lista com senha: a senha fica de fora');
+		igual(lista(`ana1@hotmail.com:x@senha.com:${L('ana1')}`), [[['ana1@hotmail.com', null]], 0, true], 'dois e-mails para um link: não adivinho');
+		igual(lista(`ana1@hotmail.com\nbia2@outlook.com:${L('bia2')}\n${L('caio')}\ndani@x.com`), [[['ana1@hotmail.com', null], par[1], ['dani@x.com', null]], 1, false], 'e-mail sem link não pega o link do outro');
+		igual(lista('nada aqui'), [[], 0, false], 'sem e-mail nenhum');
+
+		const vinda = (n: string, para: string) => (caixasDoSite[n] = [msg('trx.mail2.disneyplus.com', para, 'Seu código de acesso único para o Disney+', 'Seu código: 111222', { em: Date.now() - 3 * 60 * MIN })]);
+		const varios = (t: string, extra: any = {}, quem: any = dono) => clicar(g, 'modal', `${ID_EML.modal}:varios`, quem, { campos: { servico: ['disney'], lista: t, autorizo: true, ...extra } });
+		r = await eml('Conectar com vários', ID_EML.conectar);
+		ok(botaoDe(r.ultimo, ID_EML.varios) && !botaoDe(r.ultimo, ID_EML.varios).disabled, 'o botão Vários links');
+		r = await eml('Modal de vários', `${ID_EML.varios}:netflix`);
+		const campos = r.modal.toJSON().components;
+		ok(campos.length === 3 && campos[0].component.options.find((o: any) => o.default)?.value === 'netflix', 'formulário: serviço já escolhido, lista e autorização', campos);
+		const antesDaLista = contar('hdbsoftware');
+		ok(/permissão \*\*Administrador\*\*/.test(JSON.stringify((await varios(`ana1@hotmail.com:${L('ana1')}`, {}, daEquipe)).respostas)), 'só o Administrador manda a lista');
+		ok(/tem a autorização deles/.test((await varios(`ana1@hotmail.com:${L('ana1')}`, { autorizo: false })).texto), 'sem a declaração, não conecta');
+		ok(/não achei nenhum e-mail/i.test((await varios('oi')).texto) && !doSite().length && contar('hdbsoftware') === antesDaLista, 'lista sem e-mail: explica, sem abrir o site');
+		for (const [n, e] of [['ana1', 'ana1@hotmail.com'], ['bia2', 'bia2@outlook.com'], ['junto', 'eva@x.com']]) vinda(n, e);
+		r = await varios(`ana1@hotmail.com:${L('ana1')} bia2@outlook.com:${L('bia2')}\ncaio@x.com:${L('nao-existe')}\ndani@x.com:https://golpe.com/email/x\nzeca@x.com\neva@x.com:SenhaSecreta1:${L('junto')}\nfabi@x.com:${L('junto')}\nana1@hotmail.com:${L('ana1')}`);
+		checarPainel('Resultado da lista', r.ultimo);
+		const dela = (e: string) => dadosE.lerEmails(G).caixas.find((c: any) => c.contas.some((k: any) => k.endereco === e));
+		ok(/4 de 7 e-mails adicionados/.test(r.texto) && doSite().length === 3 && doSite().every((c: any) => c.contas.every((k: any) => k.servicoId === 'disney')), 'os certos entram no mesmo serviço, os errados não seguram os outros', r.texto);
+		ok(dadosE.lerAutorizacao(dela('ana1@hotmail.com').id) === L('ana1') && dadosE.lerAutorizacao(dela('bia2@outlook.com').id) === L('bia2') && dela('eva@x.com').id === dela('fabi@x.com').id, 'cada e-mail com o seu link; o mesmo link vira uma caixa só');
+		ok(/Não achou esta caixa|não achou esta caixa/.test(r.texto) && /só sei ler caixas do site/i.test(r.texto) && /não achei o link/i.test(r.texto) && /foram para outro e-mail/.test(r.texto), 'diz o motivo de cada um', r.texto);
+		await esperar(30);
+		const visivel = r.texto + JSON.stringify(dadosE.lerEmails(G)) + cru();
+		ok(!/SenhaSecreta1|email\/(ana1|bia2|junto|nao-existe)/.test(visivel) && !chamadas.some((c) => c.url.includes('golpe.com')), 'nem a senha nem os links aparecem na tela, na auditoria e no disco');
+		const antesDeRepetir = contar('hdbsoftware');
+		r = await varios(`ana1@hotmail.com:${L('ana1')}\nbia2@outlook.com:${L('bia2')}`);
+		ok(/Já estavam cadastrados/.test(r.texto) && doSite().length === 3 && contar('hdbsoftware') === antesDeRepetir, 'a mesma lista de novo: não duplica nem abre o site');
+		await varios(`ana1@hotmail.com:${L('ana1')}`, { servico: ['netflix'] });
+		ok(doSite().length === 3 && dela('ana1@hotmail.com').contas.length === 2, 'o mesmo e-mail em outro serviço usa a mesma caixa');
+		Object.assign(est, { site: 429, siteCorpo: {}, siteCab: {} });
+		const antesDoLimite = contar('hdbsoftware');
+		r = await varios(Array.from({ length: 30 }, (_, k) => `lim${k}@x.com:${L(`lim${k}`)}`).join('\n'));
+		est.site = 200;
+		ok(/pediu para esperar/i.test(r.texto) && contar('hdbsoftware') - antesDoLimite <= 3 && /5 ficaram de fora/i.test(r.texto) && /0 de 25 e-mails/.test(r.texto) && doSite().length === 3, 'o site pediu para esperar: paro de insistir; e são 25 por vez', r.texto);
+		checarPainel('Lista cheia', r.ultimo);
+		const daAna = dela('ana1@hotmail.com');
+		r = await eml('Caixa com Mais e-mails', `${ID_EML.caixa}:${daAna.id}`);
+		ok(botaoDe(r.ultimo, `${ID_EML.varios}:disney`), 'na caixa: Mais e-mails, com o serviço dela');
+		r = await eml('Conta com Mais e-mails', `${ID_EML.conta}:${daAna.contas[1].id}`);
+		ok(botaoDe(r.ultimo, `${ID_EML.varios}:netflix`), 'na conta também');
+		for (const c of doSite()) await clicar(g, 'botao', `${ID_EML.removerSim}:${c.id}`, dono);
 	}
 
 	// ---------- As outras telas ----------
@@ -732,12 +784,15 @@ setInterval(() => {}, 1000);
 
 	// Muitas caixas e contas: as telas cabem
 	dadosE.mudarEmails(G, (x: any) => {
-		x.caixas = Array.from({ length: 25 }, (_, k) => ({ id: `c${k}`, provedor: 'google', endereco: `caixa-com-nome-bem-comprido-${k}@empresa-de-exemplo.com.br`, nome: 'N'.repeat(60), ativa: true, contas: Array.from({ length: 25 }, (_, j) => ({ id: `k${k}-${j}`, servicoId: 'disney', endereco: `conta-com-nome-comprido-${k}-${j}@empresa-de-exemplo.com.br` })), autorizadaPor: DONO, autorizadaEm: 1, conexao: { estado: 'falha', motivo: 'm'.repeat(300), em: 1 } }));
+		x.caixas = Array.from({ length: 50 }, (_, k) => ({ id: `c${k}`, provedor: 'google', endereco: `caixa-com-nome-bem-comprido-${k}@empresa-de-exemplo.com.br`, nome: 'N'.repeat(60), ativa: true, contas: Array.from({ length: 25 }, (_, j) => ({ id: `k${k}-${j}`, servicoId: 'disney', endereco: `conta-com-nome-comprido-${k}-${j}@empresa-de-exemplo.com.br` })), autorizadaPor: DONO, autorizadaEm: 1, conexao: { estado: 'falha', motivo: 'm'.repeat(300), em: 1 } }));
 		x.vinculos = Array.from({ length: 60 }, (_, k) => ({ id: `v${k}`, caixaId: 'c0', contaId: 'k0-0', clienteId: String(710000000000000100n + BigInt(k)), pedidoId: `ord_${'X'.repeat(60)}`, confirmadoPelaEquipe: false, criadoPor: DONO, criadoEm: k, venceEm: k % 2 ? null : 5 }));
 		x.historico = Array.from({ length: 400 }, (_, k) => ({ id: `h${k}`, caixaId: 'c0', servicoId: 'disney', contaId: 'k0-0', recebidaEm: k, status: 'duvida', entrega: { em: 1, clienteId: A, pedidoId: `ord_${'X'.repeat(60)}` } }));
 		x.auditoria = Array.from({ length: 150 }, () => ({ em: 1, por: DONO, oQue: 'q'.repeat(200) }));
 	});
-	await eml('Cheio: início', ID_EML.inicio);
+	r = await eml('Cheio: início', ID_EML.inicio);
+	igual(menusDe(r.ultimo)[0].options.length, 25, 'o menu mostra 25 caixas');
+	r = await eml('Cheio: início, página 2', `${ID_EML.inicio}:1`);
+	ok(menusDe(r.ultimo)[0].options[0].value === 'c25' && botaoDe(r.ultimo, `${ID_EML.inicio}:2`)?.disabled && !botaoDe(r.ultimo, `${ID_EML.inicio}:0`).disabled, 'e as outras 25 na segunda página');
 	await eml('Cheio: caixa', `${ID_EML.caixa}:c0`);
 	await eml('Cheio: conta', `${ID_EML.conta}:k0-0`);
 	await eml('Cheio: pedidos', `${ID_EML.pedidos}:0`);
