@@ -31,6 +31,7 @@ import { iniciarOlho, pararOlho } from './olho/canal';
 import { declararInventario } from './olho/inventario';
 import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
 import { iniciarPontos, pararPontos } from './pontos/iniciar';
+import { iniciarEsgotados, pararEsgotados } from './esgotados/motor';
 import { iniciarPresentes, pararPresentes } from './presentes/canal';
 import { iniciarEntregues, pararEntregues } from './entregues/motor';
 import { iniciarAfiliados, pararAfiliados } from './afiliados/motor';
@@ -107,6 +108,7 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Entregas por DM e pedidos de avaliação', modulo: 'entregas_dm', iniciar: iniciarPosVenda, parar: pararPosVenda },
 	{ nome: 'Administração de streamings', modulo: 'streamings', iniciar: iniciarStreamings, parar: pararStreamings },
 	{ nome: 'Logs de presentes', modulo: 'presentes', iniciar: iniciarPresentes, parar: pararPresentes },
+	{ nome: 'Alertas de estoque esgotado', modulo: 'esgotados', iniciar: iniciarEsgotados, parar: pararEsgotados },
 	{ nome: 'Compras de Robux', modulo: 'robux', iniciar: iniciarRobux, parar: pararRobux },
 	{ nome: 'Afiliados', modulo: 'afiliados', iniciar: iniciarAfiliados, parar: pararAfiliados },
 	{ nome: 'Níveis de clientes', modulo: 'niveis', iniciar: iniciarNiveis, parar: pararNiveis },

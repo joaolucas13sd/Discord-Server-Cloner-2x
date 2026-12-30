@@ -26,6 +26,7 @@ const ICONE_DA_FUNCAO: Record<Funcao, NomeIcone> = {
 	entregues: 'pacote',
 	decoracoes: 'aparencia',
 	presentes: 'presente',
+	esgotados: 'estoque',
 	robux: 'moedas',
 	afiliados: 'trofeu',
 	niveis: 'diamante',

@@ -8,7 +8,7 @@ import { decodificarEntidades, resumirDescricao, textoDaDescricao, type ResumoDa
  * Só leitura, com a chave da API (v2, permissão products:read; para o canal de compras, também
  * orders:read e, se quiser mostrar quem comprou, customers:read): a do .env (EREEMBY_API_KEY) ou a
  * que o dono do bot colou no painel. As linhas de estoque são as contas e códigos entregues aos
- * clientes: só o /entregar mexe nelas (precisa de stock:write), e elas nunca ficam guardadas nem vão
+ * clientes: só o /entregar e o Editar estoque mexem nelas (precisa de stock:write), e elas nunca ficam guardadas nem vão
  * para o console. A quantidade disponível vem do próprio produto.
  *
  * As variações (com descrições enormes) não são baixadas inteiras a cada consulta: guardo uma
@@ -153,15 +153,17 @@ export interface Catalogo {
 	buscadoEm: number;
 }
 
-/** Só o /entregar escreve na loja (o estoque); o resto do bot só lê. */
+/** Só o /entregar e o Editar estoque dos alertas escrevem na loja (o estoque); o resto do bot só lê. */
 interface Escrita {
-	metodo: 'POST' | 'DELETE';
+	metodo: 'POST' | 'PATCH' | 'DELETE';
 	corpo?: unknown;
 	/** Repetir o mesmo POST com a mesma chave não duplica. */
 	idempotencia?: string;
+	/** A versão que eu li (ETag): se mudou de lá para cá, a loja recusa com 412 e não grava nada. */
+	versao?: string | null;
 }
 
-async function pedir<T>(rota: string, params: Record<string, string | number> = {}, chave = chaveDaLoja(), permissao = 'products:read', escrita?: Escrita): Promise<T> {
+async function pedir<T>(rota: string, params: Record<string, string | number> = {}, chave = chaveDaLoja(), permissao = 'products:read', escrita?: Escrita, aoResponder?: (cabecalhos: Headers) => void): Promise<T> {
 	if (!chave) throw new ErroDaLoja('a loja não está conectada (falta a chave da API da Ereemby)', 'sem_chave');
 	const url = new URL(BASE + rota);
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
@@ -174,6 +176,7 @@ async function pedir<T>(rota: string, params: Record<string, string | number> = 
 				Accept: 'application/json',
 				...(escrita?.corpo !== undefined && { 'Content-Type': 'application/json' }),
 				...(escrita?.idempotencia && { 'Idempotency-Key': escrita.idempotencia }),
+				...(escrita?.versao && { 'If-Match': escrita.versao }),
 			},
 			signal: AbortSignal.timeout(TEMPO_LIMITE),
 		});
@@ -200,6 +203,7 @@ async function pedir<T>(rota: string, params: Record<string, string | number> = 
 		await r.arrayBuffer().catch(() => {});
 		return undefined as T;
 	}
+	aoResponder?.(r.headers);
 	return lerJson<T>(r);
 }
 
@@ -537,7 +541,7 @@ export function variacoesDoProduto(produtoId: string, { atualizar = false } = {}
 /** As variações guardadas de um produto (mesmo vencidas), sem pedir de novo. */
 variacoesDoProduto.agora = (produtoId: string): Variante[] | undefined => variacoesGuardadas.get(produtoId)?.lista;
 
-// ---------- Estoque (só para o /entregar) ----------
+// ---------- Estoque (só para o /entregar e o Editar estoque) ----------
 
 /** Um item à venda: a variação ou, sem variações, o produto. */
 export interface ItemDoEstoque {
@@ -593,6 +597,82 @@ export async function devolverAoEstoque(x: ItemDoEstoque, conteudos: string[], i
 	const devolver = () => pedir(rotaDoEstoque(x), {}, chaveDaLoja(), 'stock:write', { metodo: 'POST', corpo: { lines: conteudos }, idempotencia });
 	await devolver().catch(devolver);
 }
+
+// ---------- Alertas de estoque esgotado ----------
+
+/**
+ * Como o estoque de um item é mudado. 'linhas': cada unidade é um conteúdo que o comprador recebe.
+ * 'quantidade': um número (entrega manual, ou um texto igual para todos com limite). 'sem_limite': nunca esgota.
+ */
+export type JeitoDoEstoque = 'linhas' | 'quantidade' | 'sem_limite';
+
+/** Um item lido agora, direto da loja. */
+export interface EstoqueDeAgora {
+	produtoId: string;
+	nome: string;
+	ativo: boolean;
+	/** null quando a loja não conta o estoque dele. */
+	qtd: number | null;
+	jeito: JeitoDoEstoque;
+	/** A versão lida (ETag), para gravar só se ninguém mudou no meio. */
+	versao: string | null;
+}
+
+const rotaDoItem = (x: ItemDoEstoque) => rotaDoEstoque(x).replace(/\/stock$/, '');
+
+/** O estoque exato de um item, só com esse item na resposta. null = ele não existe mais na loja. */
+export async function estoqueDeAgora(x: ItemDoEstoque): Promise<EstoqueDeAgora | null> {
+	if (!ID_DA_LOJA.test(x.varianteId ?? x.produtoId)) return null;
+	let versao: string | null = null;
+	try {
+		const r = await pedir<Variante & Partial<Produto>>(rotaDoItem(x), {}, chaveDaLoja(), 'products:read', undefined, (h) => void (versao = h.get('etag')));
+		return {
+			produtoId: x.varianteId ? r.product_id : r.id,
+			nome: r.name.trim(),
+			ativo: r.active,
+			qtd: disponivel(r),
+			jeito: !r.inventory_tracked || r.has_variants ? 'sem_limite' : r.delivery?.automatic && r.delivery.type === 'lines' ? 'linhas' : 'quantidade',
+			versao,
+		};
+	} catch (e) {
+		// 400 e 422: a loja não reconhece esse id. Insistir travaria os outros itens da fila
+		if (e instanceof ErroDaLoja && [400, 404, 410, 422].includes(e.extras.status ?? 0)) return null;
+		throw e;
+	}
+}
+
+/** Muda a quantidade de um item que a loja conta por número. Com `versao`, falha com 412 se ele mudou desde a leitura. */
+export const mudarQuantidade = (x: ItemDoEstoque, qtd: number, versao: string | null): Promise<void> =>
+	pedir(rotaDoItem(x), {}, chaveDaLoja(), 'products:write', { metodo: 'PATCH', corpo: { manual_stock_quantity: qtd }, versao });
+
+export interface EventoDeEsgotado {
+	id: string;
+	produtoId: string;
+	varianteId: string | null;
+	em: number;
+}
+const PAGINAS_DE_EVENTOS = 5;
+
+/** Os avisos da própria loja de que um item acabou, do mais antigo para o mais novo (ela guarda 30 dias). Precisa de webhooks:read e stock:read. */
+export async function eventosDeEsgotado(depois: number): Promise<EventoDeEsgotado[]> {
+	const lidos: EventoDeEsgotado[] = [];
+	let cursor: string | null = null;
+	for (let n = 0; n < PAGINAS_DE_EVENTOS; n++) {
+		type Bruto = { id?: unknown; livemode?: unknown; created_at?: unknown; data?: { object?: { product_id?: unknown; variant_id?: unknown } } };
+		const r: { items?: Bruto[]; next_cursor?: string | null } = await pedir('/events', { type: 'stock_level.depleted', created_after: new Date(depois).toISOString(), page_size: 100, ...(cursor && { cursor }) }, chaveDaLoja(), 'webhooks:read');
+		for (const x of r.items ?? []) {
+			const [id, produtoId, varianteId] = [texto(x.id), texto(x.data?.object?.product_id), texto(x.data?.object?.variant_id)];
+			const em = Date.parse(String(x.created_at));
+			if (id && produtoId && Number.isFinite(em) && x.livemode !== false) lidos.push({ id, produtoId, varianteId, em });
+		}
+		cursor = r.next_cursor ?? null;
+		if (!cursor) break;
+	}
+	return lidos.sort((a, b) => a.em - b.em);
+}
+
+/** Depois de mudar o estoque: quem perguntar por esse produto lê da loja de novo. */
+export const esquecerVariacoes = (produtoId: string) => void variacoesGuardadas.delete(produtoId);
 
 /** Um cupom da loja, só com o que a conferência no Discord precisa. Valores em centavos. */
 export interface Cupom {

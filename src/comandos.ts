@@ -72,6 +72,7 @@ import * as protecao from './protecao/hub';
 import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
+import * as esgotados from './esgotados/painel';
 import * as presentes from './presentes/painel';
 import * as afiliados from './afiliados/painel';
 import { tratarDmDeAfiliado } from './afiliados/perfil';
@@ -147,6 +148,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	posVendaPainel,
 	streamingsPainel,
 	presentes,
+	esgotados,
 	robux,
 	afiliados,
 	niveis,
@@ -222,6 +224,7 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	pvf: ['posvenda'],
 	stm: ['streamings'],
 	prs: ['presentes'],
+	esg: ['esgotados'],
 	rbx: ['robux'],
 	afl: ['afiliados'],
 	niv: ['niveis'],

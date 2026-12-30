@@ -31,6 +31,7 @@ export type Funcao =
 	| 'decoracoes'
 	| 'entregues'
 	| 'presentes'
+	| 'esgotados'
 	| 'robux'
 	| 'afiliados'
 	| 'niveis'
@@ -70,6 +71,7 @@ export const FUNCOES: Record<Funcao, { nome: string; permissao: bigint; nomeDaPe
 	entregues: { nome: 'a Central de entregas', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra o link que resgata o presente e o e-mail do cliente
 	presentes: { nome: 'os logs de presentes', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
+	esgotados: { nome: 'os alertas de estoque esgotado', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra quem comprou, a conta do Roblox e quanto pagou
 	robux: { nome: 'as compras de Robux', permissao: PermissionFlagsBits.Administrator, nomeDaPermissao: 'Administrador' },
 	// Mostra quanto cada afiliado fatura e ganha

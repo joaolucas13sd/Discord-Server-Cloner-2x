@@ -23,7 +23,7 @@ import { estadoDoSite, ultimaDoSite } from './site';
 
 const MINUTO = 60_000;
 /** Os módulos que mexem com dinheiro, entrega ou atendimento: um problema neles pesa mais. */
-const IMPORTANTES = new Set(['tickets', 'entregas_dm', 'entregas', 'pedidos', 'identificacao', 'compras', 'vendas', 'presentes', 'robux', 'afiliados', 'niveis', 'entregues', 'streamings', 'nitro', 'decoracoes', 'premios', 'olho']);
+const IMPORTANTES = new Set(['tickets', 'entregas_dm', 'entregas', 'pedidos', 'identificacao', 'compras', 'vendas', 'presentes', 'esgotados', 'robux', 'afiliados', 'niveis', 'entregues', 'streamings', 'nitro', 'decoracoes', 'premios', 'olho']);
 export const ehImportante = (modulo: string | undefined) => !!modulo && IMPORTANTES.has(modulo);
 
 const erroDe = (mensagem: string, mais: Partial<Evidencia> = {}): Evidencia => ({ nome: null, codigo: null, status: null, rota: null, mensagem, onde: null, ...mais });

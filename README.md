@@ -287,6 +287,16 @@ Como funciona cada produto e o que acontece em cada falha: [`docs/central-de-ent
 
 O que o site manda está em [`docs/presentes-site.md`](docs/presentes-site.md).
 
+### Estoque esgotado
+**Configurações → Estoque esgotado** avisa num canal privado quando um produto do site, ou uma variação dele, chega a zero. Vem desligado; ao ligar, o bot cria o canal `📦・logs-estoque` se você não escolheu outro. Só o dono do bot liga.
+
+- **O alerta:** o produto, a variação, o estoque anterior, o atual e o horário, com barra vermelha. Sai **um por esgotamento**: vendas, avisos repetidos e reinícios não repetem. Depois de uma reposição, o mesmo alerta fica verde, e um novo esgotamento gera um alerta novo.
+- **Editar estoque:** o botão abre, só para quem clicou, o estoque daquele item lido na loja na hora. Vale em alertas antigos. Nada muda sem confirmar, e se o item mudar na loja no meio, o bot mostra de novo antes de gravar.
+- **Quem usa:** administradores e os cargos com a função **alertas de estoque esgotado**. Cada edição fica nos registros, com quem fez e de quanto para quanto.
+- **Esgotados agora** lista o que está em zero. **Produtos sem alerta** tira os que se vendem uma vez só.
+
+As permissões da chave e os detalhes estão em [`docs/estoque-esgotado.md`](docs/estoque-esgotado.md).
+
 ### Compras de Robux
 **Configurações → Compras de Robux** publica uma mensagem para cada compra de Robux aprovada no site, com a skin do cliente. Vem desligado; ao ligar, o bot cria o canal `💎・compras-de-robux`, só da equipe, se você não escolheu outro. Vale para as compras aprovadas a partir dali.
 
@@ -1137,6 +1147,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 | Fila das Decorações de Perfil: o mesmo | **Administrador**, ou os cargos com a função **fila de entregas das Decorações de Perfil** |
 | Entregar os pedidos de uma fila (`/nitro`, `/decoracoes` e os botões do canal) | Os mesmos, e os cargos de entregador escolhidos no painel dela |
 | Logs de presentes | **Administrador**, ou os cargos com a função **logs de presentes** |
+| Estoque esgotado e o botão Editar estoque | **Administrador**, ou os cargos com a função **alertas de estoque esgotado** (ligar: só o dono do bot) |
 | Compras de Robux (painel, lista e mandar uma mensagem de novo) | **Administrador**, ou os cargos com a função **compras de Robux**. No Kiro, só os administradores consultam as compras de todos |
 | Níveis de clientes (painel, cargos, reprocessar e histórico) | **Administrador**, ou os cargos com a função **níveis de clientes**. Escolher e criar os cargos pede também **Gerenciar cargos** |
 | Central de entregas (ajustes, todas as entregas e correções) | **Administrador**, ou os cargos com a função **central de entregas** |

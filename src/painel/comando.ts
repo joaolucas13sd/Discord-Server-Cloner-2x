@@ -26,6 +26,7 @@ import { DECORACOES } from '../filas/decoracoes';
 import { NITRO } from '../filas/nitro';
 import { painelDosAjustes } from '../filas/painel';
 import { painelOlho } from '../olho/painel';
+import { painelEsgotados } from '../esgotados/painel';
 import { painelPresentes } from '../presentes/painel';
 import { painelEntregues } from '../entregues/painel';
 import { painelAfiliados } from '../afiliados/painel';
@@ -132,6 +133,7 @@ async function tratarPainel(i: Componente) {
 			if (podeUsar(i.member, 'restock', i.memberPermissions)) return trocar(painelRestock(i.member));
 			if (podeUsar(i.member, 'streamings', i.memberPermissions)) return trocar(painelStreamings(i.member));
 			if (podeUsar(i.member, 'presentes', i.memberPermissions)) return trocar(painelPresentes(i.member));
+			if (podeUsar(i.member, 'esgotados', i.memberPermissions)) return trocar(painelEsgotados(i.member));
 			if (podeUsar(i.member, 'robux', i.memberPermissions)) return trocar(painelRobux(i.member));
 			if (podeUsar(i.member, 'afiliados', i.memberPermissions)) return trocar(painelAfiliados(i.member));
 			if (podeUsar(i.member, 'niveis', i.memberPermissions)) return trocar(painelNiveisDeClientes(i.member));
