@@ -1,6 +1,7 @@
 import { ButtonStyle, DiscordAPIError, MediaGalleryBuilder, MessageFlags, RESTJSONErrorCodes, type AttachmentPayload, type Guild, type MessageCreateOptions } from 'discord.js';
 import { icone } from '../emojis';
 import { escrito } from '../logs/registrar';
+import type { MensagensPermanentes } from '../registro/registro';
 import { prepararImagem } from '../tickets/mensagens';
 import { ENVIAR, nomesFaltando } from '../util/canais';
 import { apagarMensagem, assinaturaDe, mandar, mensagemExiste } from '../util/discord';
@@ -128,18 +129,20 @@ export const tirarPainel = (guild: Guild, canalId: string): Promise<string | nul
 		return null;
 	});
 
-/** Depois de restaurar um backup (os canais são outros): publica de novo os que sumiram. Devolve quantos. */
-export const reenviarPaineisDoAuth = (guild: Guild): Promise<number> =>
-	travado(guild, async () => {
-		let enviados = 0;
-		for (const p of lerConfig(guild.id).paineis) {
-			const canal = canalDeTexto(guild, p.canalId);
-			if (canal && (await mensagemExiste(canal, p.mensagemId))) continue;
-			mudarConfig(guild.id, (c) => (c.paineis = c.paineis.filter((x) => x.canalId !== p.canalId)));
-			if (canal && !(await porNoCanal(guild, canal.id))) enviados++;
+/** Os painéis publicados, para o backup das mensagens (src/permanentes): um que sumiu do canal é publicado de novo. */
+export const paineisPublicados: MensagensPermanentes = {
+	listar: (guild) => lerConfig(guild.id).paineis.map((p) => ({ chave: p.canalId, nome: 'Painel de verificação', tipo: 'painel', ...p })),
+	async refazer(guild, _chave, canalId) {
+		if (!canalId) return null;
+		if (!canalDeTexto(guild, canalId)) {
+			mudarConfig(guild.id, (c) => (c.paineis = c.paineis.filter((p) => p.canalId !== canalId)));
+			return { erro: 'o canal do painel foi apagado: publique em outro no painel do Auth' };
 		}
-		return enviados;
-	});
+		const erro = await publicarPainel(guild, canalId);
+		if (erro) return { erro };
+		return lerConfig(guild.id).paineis.find((p) => p.canalId === canalId) ?? null;
+	},
+};
 
 /** Quantos painéis publicados continuam no lugar (o canal existe). */
 export const paineisNoAr = (guild: Guild): string[] => lerConfig(guild.id).paineis.filter((p) => canalDeTexto(guild, p.canalId)).map((p) => p.canalId);

@@ -4,9 +4,10 @@ import { atualizarSorteio, contarSorteioRealizado, listarSorteios, obterSorteio 
 import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { Sorteio } from '../tipos';
+import type { MensagensPermanentes } from '../registro/registro';
 import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, umaVezSo, insistir, servidorPronto } from '../util/discord';
 import { buscarMembro } from '../util/membros';
-import { canalDeTexto } from '../util/ui';
+import { canalDeTexto, encurtar } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { mensagemDoPremio, mensagemDoResultado, mensagemDoSorteio, totalDeParticipantes } from './mensagem';
 import { tarefa } from '../util/acompanhar';
@@ -85,6 +86,27 @@ export async function atualizarMensagem(s: Sorteio, guild: Guild) {
 	if (!canal || !s.mensagemId) return;
 	await canal.messages.edit(s.mensagemId, mensagemDoSorteio(s, guild));
 }
+
+/** Os sorteios acontecendo, para o backup das mensagens (src/permanentes): quem já participa continua participando. */
+export const sorteiosPublicados: MensagensPermanentes = {
+	listar: (guild) => listarSorteios(guild.id).flatMap((s) => (s.status === 'ativo' && s.mensagemId ? [{ chave: s.id, nome: `Sorteio: ${encurtar(s.titulo, 60)}`, tipo: 'painel' as const, canalId: s.canalId, mensagemId: s.mensagemId }] : [])),
+	async refazer(guild, id) {
+		const s = obterSorteio(id);
+		if (!s || s.guildId !== guild.id || s.status !== 'ativo') return null;
+		const canal = canalDeTexto(guild, s.canalId);
+		if (!canal) return { erro: 'o canal do sorteio foi apagado' };
+		try {
+			const msg = await mandar(canal, mensagemDoSorteio(s, guild), { vezes: 1 });
+			// Terminou enquanto eu mandava: a mensagem dele já é a do resultado
+			const salvo = atualizarSorteio(id, (x) => void (x.status === 'ativo' && (x.mensagemId = msg.id)));
+			if (salvo?.mensagemId === msg.id) return { canalId: canal.id, mensagemId: msg.id };
+			await msg.delete().catch(() => {});
+			return null;
+		} catch (e) {
+			return { erro: explicarErro(e) };
+		}
+	},
+};
 
 /** Atualiza o número de participantes daqui a pouco (junta vários cliques numa edição só). */
 export function atualizarMensagemEmBreve(id: string, guild: Guild) {

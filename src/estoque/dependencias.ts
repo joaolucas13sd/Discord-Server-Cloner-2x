@@ -1,7 +1,7 @@
 import { ID_PAINEL } from '../painel/ids';
 import { declararModulo, soIds } from '../registro/registro';
 import { trecho } from '../util/ui';
-import { definirCanalDosPedidos } from './comando';
+import { definirCanalDosPedidos, mensagensPublicadas } from './comando';
 import { lerConfig } from './dados';
 
 declararModulo({
@@ -27,6 +27,7 @@ declararModulo({
 			salvar: ([id]) => definirCanalDosPedidos(guild, p.id, id),
 		}));
 	},
+	permanentes: mensagensPublicadas,
 	logs: [{ id: 'avisado', nome: 'Cliente avisado do reestoque', descricao: 'Quem avisou, o cliente e o produto.', emoji: 'reestoque' }],
 	alteracoes: [{ dados: 'estoque', campos: {}, listas: [{ caminho: 'paineis', nome: 'Painel de pedir estoque', titulo: 'textos.titulo', ignorar: ['mensagem', 'total', 'avisados'] }] }],
 });

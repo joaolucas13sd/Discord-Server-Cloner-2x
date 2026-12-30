@@ -24,17 +24,17 @@ import { problemaDoBanco } from '../auth/banco';
 import { levarContas } from '../auth/contas';
 import { MODULO_AUTH, type ConfigDoAuth } from '../auth/dados';
 import { MODULO_RESERVA, lerReserva } from '../auth/migracao/dados';
-import { reenviarPaineisDoAuth } from '../auth/paineis';
-import { reenviarMensagensDePedidos } from '../estoque/comando';
 import { moduloDosCanais } from '../filas/dados';
 import { FILAS } from '../filas/todas';
 import { quemFez } from '../logs/autor';
 import { acharEvento, definirCanalDoEvento, definirCanalDoGrupo, definirCanalPadrao, situacaoDoEvento } from '../logs/dados';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
+import { linhasDe } from '../permanentes/banco';
+import { canaisSalvos } from '../permanentes/registro';
+import { restaurarMensagens } from '../permanentes/restaurar';
 import { levarLojaDePontos } from '../pontos/mudanca';
 import { refazerTicketsRestaurados } from '../tickets/atendimento';
 import { MAX_PAINEIS, MODULO_TICKETS, type DadosTickets } from '../tickets/dados';
-import { reenviarPaineisDeTicket } from '../tickets/paineis';
 import type { ConfigServidor, ContaVista } from '../tipos';
 import { diagnosticar } from '../registro/conferir';
 import { servidorPronto } from '../util/discord';
@@ -56,9 +56,9 @@ import {
 	type FeedbackSalvo,
 	type ResumoDoBackup,
 } from './dados';
-import { apagarDiario, guardarRelatorio, lerDiario, relatorioVazio, salvarDiario, servidoresComDiario, type Diario, type OpcoesDaRestauracao, type RelatorioDaRestauracao, type RelatorioGuardado } from './diario';
+import { apagarDiario, contarFalhas, falhasEmTexto, guardarRelatorio, lerDiario, relatorioVazio, salvarDiario, servidoresComDiario, type Diario, type OpcoesDaRestauracao, type RelatorioDaRestauracao, type RelatorioGuardado } from './diario';
 import { atualizarDoDiscord, fazerBackup, retratar } from './fazer';
-import { idsDe, idsTrocados, trocouDeId, uidDe, veioDe } from './identidade';
+import { idsDe, idsTrocados, saiuDeProposito, trocouDeId, uidDe, veioDe } from './identidade';
 
 export type { OpcoesDaRestauracao, RelatorioDaRestauracao };
 export type Progresso = (etapa: string) => void;
@@ -336,7 +336,24 @@ class Restauracao {
 		return !canaisDosTickets(dadosDoServidor(this.guild.id)).has(c.id);
 	}
 
+	/** Um canal feito depois do backup, com um painel ou um anúncio nele, também volta: a cópia da mensagem guardou como ele era. */
+	private canaisDasMensagens() {
+		if (this.so || this.soOEssencial) return;
+		const tenho = new Set(this.b.canais.map((c) => c.id));
+		const trocados = new Map(this.diario.trocados);
+		for (const l of linhasDe(this.b.guildId)) {
+			// O canal já não estava lá quando o backup foi feito: a escolha da equipe vale
+			if (l.situacao === 'perdida' && l.desde < this.b.feitoEm) continue;
+			for (const c of trocarIds(canaisSalvos(l), trocados)) {
+				if (tenho.has(c.id) || (this.mesmo && this.existe(c.id)) || saiuDeProposito(this.b.guildId, uidDe(this.b.guildId, 'canal', c.id))) continue;
+				tenho.add(c.id);
+				this.b.canais.push(c);
+			}
+		}
+	}
+
 	async canais() {
+		this.canaisDasMensagens();
 		const categorias = this.b.canais.filter((c) => c.tipo === ChannelType.GuildCategory).sort(emOrdem);
 		const posicaoDoPai = new Map(categorias.map((c, k) => [c.id, k]));
 		const outros = this.b.canais
@@ -363,6 +380,7 @@ class Restauracao {
 			const novo = await this.criarCanal(c);
 			if (novo) {
 				this.relatorio.canais++;
+				if (c.tipo === ChannelType.GuildCategory) this.relatorio.categorias++;
 				this.relatorio.criados.push(`${c.tipo === ChannelType.GuildCategory ? '' : '#'}${c.nome}`);
 				this.anotar(c.id, novo.id, 'canal');
 			}
@@ -547,8 +565,6 @@ class Restauracao {
 			if (!problemaDoBanco()) levarContas(this.b.guildId, this.guild.id, null);
 		}
 		this.relatorio.config = true;
-		this.relatorio.mensagensDePedidos = await reenviarMensagensDePedidos(this.guild).catch(() => 0);
-		await this.paineis();
 		await refazerTicketsRestaurados(this.guild).catch(() => 0);
 		try {
 			const pontos = await levarLojaDePontos(this.guild, this.b.guildId, this.mapa);
@@ -558,9 +574,17 @@ class Restauracao {
 		}
 	}
 
-	private async paineis() {
-		this.relatorio.paineisDeTicket = await reenviarPaineisDeTicket(this.guild).catch(() => 0);
-		this.relatorio.paineisDoAuth = await reenviarPaineisDoAuth(this.guild).catch(() => 0);
+	/** Os anúncios e os painéis que faltam nos canais, já com as configurações e os canais no lugar. */
+	async mensagens() {
+		const r = await restaurarMensagens(this.guild, { por: this.diario.por, mapa: this.mapa, origem: this.b.guildId, soRecriados: !!(this.opcoes.so || this.opcoes.sozinho), apagados: this.opcoes.anunciosApagados, soDeclaradas: this.soOEssencial, progresso: this.progresso });
+		const { relatorio } = this;
+		relatorio.mensagens = r.mensagens;
+		relatorio.paineis = r.paineis;
+		relatorio.componentes = r.componentes;
+		relatorio.falhas = r.falhas;
+		relatorio.mensagensDePedidos = r.porModulo.estoque ?? 0;
+		relatorio.paineisDeTicket = r.porModulo[MODULO_TICKETS] ?? 0;
+		relatorio.paineisDoAuth = r.porModulo[MODULO_AUTH] ?? 0;
 	}
 
 	/** O servidor reserva já atende: os painéis publicados e os tickets dele continuam, junto com o que vem de lá. */
@@ -615,7 +639,6 @@ class Restauracao {
 		const { boasVindas } = aqui;
 		const recebe = boasVindas && (!boasVindas.canalId || existe(boasVindas.canalId));
 		colocarDadosNoServidor(this.guild.id, { servidor: juntar(aqui.servidor, de.servidor ?? {}) as ConfigServidor, boasVindas: recebe ? null : de.boasVindas, modulos, agendamentos: [] });
-		await this.paineis();
 	}
 
 	/** Os painéis de ticket de lá que faltam aqui, e os daqui que perderam o canal, a categoria ou os cargos. Os tickets daqui continuam. */
@@ -876,19 +899,21 @@ async function executar(guild: Guild, b: BackupDoServidor, diario: Diario, progr
 	if (!r.soOEssencial) await r.etapa('webhooks', () => r.webhooks());
 	if (opcoes.feedbacks) await r.etapa('feedbacks', () => r.feedbacks());
 	if (!r.soOEssencial) await r.etapa('historico', () => r.historico());
+	// Por último: os painéis dependem dos canais, dos cargos e das configurações
+	await r.etapa('mensagens', () => r.mensagens().catch((e) => void relatorio.avisos.push(`mensagens e painéis: ${explicarErro(e)}`)));
 	progresso('Conferindo se ficou tudo certo...');
 	await r.conferir().catch((e) => relatorio.avisos.push(`conferência do fim: ${explicarErro(e)}`));
 	if (r.mesmo || r.soOEssencial) await fazerBackup(guild, diario.por ?? guild.ownerId, { motivo: 'restauracao' }).catch((e) => relatorio.avisos.push(`backup de depois: ${explicarErro(e)}`));
 	else r.guardarComoBackupDaqui();
 	guardarRelatorio(guild.id, paraGuardar(diario, true));
 	apagarDiario(guild.id);
-	console.log(`♻️ Backup de "${b.servidor.nome}" restaurado em "${guild.name}": ${relatorio.cargos} cargos, ${relatorio.canais} canais e ${relatorio.feedbacks} feedbacks.`);
+	console.log(`♻️ Backup de "${b.servidor.nome}" restaurado em "${guild.name}": ${relatorio.cargos} cargos, ${relatorio.canais} canais, ${relatorio.mensagens} mensagens, ${relatorio.paineis} painéis e ${relatorio.feedbacks} feedbacks.`);
 	// Quando o bot recupera sozinho, quem registra é ele (com o que sumiu e quem apagou)
 	if (!opcoes.sozinho) {
 		void registrarEvento(guild, 'backup.restaurado', {
 			por: diario.por,
-			cor: relatorio.problemas?.length || relatorio.avisos.length ? COR_DO_LOG.atencao : COR_DO_LOG.bom,
-			linhas: [['Backup de', escrito(b.servidor.nome)], ['Versão', b.n], ['Cargos criados', relatorio.cargos], ['Canais criados', relatorio.canais], ['Voltaram ao que eram', relatorio.alterados || null], ['Registros religados', relatorio.logs || null], ['Feedbacks', relatorio.feedbacks], ['Ainda errado', relatorio.problemas?.slice(0, 5).join('\n')], ['Não deu certo', relatorio.avisos.slice(0, 5).join('\n')]],
+			cor: contarFalhas(relatorio) ? COR_DO_LOG.atencao : COR_DO_LOG.bom,
+			linhas: [['Backup de', escrito(b.servidor.nome)], ['Versão', b.n], ['Cargos criados', relatorio.cargos], ['Categorias', relatorio.categorias], ['Canais', relatorio.canais - relatorio.categorias], ['Mensagens', relatorio.mensagens], ['Painéis reconstruídos', relatorio.paineis], ['Componentes reativados', relatorio.componentes], ['Voltaram ao que eram', relatorio.alterados || null], ['Registros religados', relatorio.logs || null], ['Feedbacks', relatorio.feedbacks], ['Mensagens que falharam', falhasEmTexto(relatorio.falhas, 5)], ['Ainda errado', relatorio.problemas?.slice(0, 5).join('\n')], ['Não deu certo', relatorio.avisos.slice(0, 5).join('\n')]],
 		});
 	}
 	return relatorio;

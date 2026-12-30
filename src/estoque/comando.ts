@@ -48,7 +48,8 @@ import {
 	type Painel,
 	valorDoCampo,
 } from '../util/ui';
-import { mensagemExiste, apagarMensagem, insistir, umaVezSo } from '../util/discord';
+import type { MensagensPermanentes } from '../registro/registro';
+import { apagarMensagem, insistir, mandar, umaVezSo } from '../util/discord';
 import { ErroDeUsuario, corHex, explicarErro, lerCorHex, lerEmoji } from '../util/validacao';
 import {
 	MAX_COOLDOWN,
@@ -747,33 +748,32 @@ export async function atualizarModeloDosPedidos(guild: Guild): Promise<number> {
 	return feitas;
 }
 
-/**
- * Depois de restaurar um backup: manda de novo as mensagens de pedidos que não existem mais (no
- * servidor novo, os canais são outros). Devolve quantas foram enviadas.
- */
-export async function reenviarMensagensDePedidos(guild: Guild): Promise<number> {
-	let enviadas = 0;
-	for (const p of lerConfig(guild.id).paineis) {
-		const m = p.mensagem;
-		if (!m) continue;
-		const canal = canalDeTexto(guild, m.canalId);
-		if (canal && (await mensagemExiste(canal, m.mensagemId))) continue;
-		let nova: PainelDePedidos['mensagem'] = null;
-		if (canal) {
-			try {
-				const msg = await canal.send(mensagemDePedidos(guild, p, m.enviadaEm));
-				nova = { canalId: canal.id, mensagemId: msg.id, enviadaEm: m.enviadaEm };
-				enviadas++;
-			} catch (e) {
-				console.warn(`Não consegui mandar de novo a mensagem de pedidos em #${canal.name}:`, explicarErro(e));
-			}
+/** As mensagens publicadas, para o backup das mensagens (src/permanentes): uma que sumiu do canal é mandada de novo. */
+export const mensagensPublicadas: MensagensPermanentes = {
+	listar: (guild) => lerConfig(guild.id).paineis.flatMap((p) => (p.mensagem ? [{ chave: p.id, nome: `Pedir estoque: ${trecho(p.textos.titulo, 60)}`, tipo: 'painel' as const, canalId: p.mensagem.canalId, mensagemId: p.mensagem.mensagemId }] : [])),
+	async refazer(guild, id, canalId) {
+		const p = acharPainel(lerConfig(guild.id), id);
+		if (!p) return null;
+		const canal = canalDeTexto(guild, canalId);
+		if (!canal) {
+			mudarPainel(guild.id, id, (x) => {
+				x.mensagem = null;
+			});
+			return { erro: 'o canal da mensagem foi apagado: envie em outro' };
 		}
-		mudarPainel(guild.id, p.id, (x) => {
-			x.mensagem = nova;
-		});
-	}
-	return enviadas;
-}
+		const enviadaEm = p.mensagem?.enviadaEm ?? Date.now();
+		try {
+			const { id: mensagemId } = await mandar(canal, mensagemDePedidos(guild, p, enviadaEm), { vezes: 1 });
+			const nova = { canalId: canal.id, mensagemId };
+			mudarPainel(guild.id, id, (x) => {
+				x.mensagem = { ...nova, enviadaEm };
+			});
+			return nova;
+		} catch (e) {
+			return { erro: explicarErro(e) };
+		}
+	},
+};
 
 const textoDaAtualizacao = (r: string | null) =>
 	r === null

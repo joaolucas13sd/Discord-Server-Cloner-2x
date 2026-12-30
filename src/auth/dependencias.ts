@@ -6,6 +6,7 @@ import { TIPOS, type TipoDeEvento } from './eventos';
 import { ID_AUTH } from './ids';
 import { problemasDaReserva } from './migracao/comum';
 import { MODULO_RESERVA } from './migracao/dados';
+import { paineisPublicados } from './paineis';
 import { falhaDoSite } from './sessoes';
 
 /** O que cada registro do Auth mostra. As mudanças de configuração vão para "Alterações", como as dos outros módulos. */
@@ -88,6 +89,7 @@ declararModulo({
 			},
 		];
 	},
+	permanentes: paineisPublicados,
 	logs: (Object.keys(DESCRICOES) as (keyof typeof DESCRICOES)[]).map(
 		// O que a equipe faz e as emergências ficam sempre no histórico, mesmo que tirem do canal
 		(id): EventoDeclarado => ({ id, nome: TIPOS[id].nome, descricao: DESCRICOES[id], emoji: TIPOS[id].emoji, ...(SEMPRE.has(id) ? { sempreGuarda: true } : {}) }),

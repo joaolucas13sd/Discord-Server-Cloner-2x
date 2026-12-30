@@ -260,7 +260,7 @@ conferir(
 			const r = await clicar(g, 'botao', `bkp:confirmar:${g.id}:${boa}`, dono);
 			igual([porNome(g, 'vendas').length, porNome(g, 'avisos').length, porNome(g, 'dúvidas').length], [1, 1, 1], 'restaurar a versão de antes recria só o que faltou, sem repetir os que já tinham voltado');
 			checarPainel('backup: relatório', r.ultimo);
-			ok(/Conferi tudo: igual ao backup/.test(r.texto), 'o relatório diz que conferiu', r.texto);
+			ok(/Conferi os canais e os cargos: iguais ao backup/.test(r.texto) && /BACKUP RESTAURADO COM SUCESSO/.test(r.texto), 'o relatório diz que conferiu', r.texto);
 			inteiro('falha durante a restauração');
 			// O Discord não responde: não ver os canais não quer dizer que sumiram
 			const [canais, n] = [g.channels.fetch, registro.length];

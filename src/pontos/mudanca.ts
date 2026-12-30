@@ -2,7 +2,7 @@ import type { Guild } from 'discord.js';
 import { trocarIds } from '../backup/dados';
 import { buscarCanal } from '../util/discord';
 import { lojaDe, pontos, transacao } from './banco';
-import { publicarLoja } from './loja';
+import { agendarAtualizacaoDaLoja } from './loja';
 import { abrirAtendimento } from './resgates';
 
 /**
@@ -11,23 +11,20 @@ import { abrirAtendimento } from './resgates';
  * Num servidor novo, se eu não estou mais no antigo, a loja muda para cá com as recompensas e os
  * resgates. Os saldos são de cada pessoa e já valem em qualquer servidor.
  */
-export async function levarLojaDePontos(guild: Guild, de: string, mapa: ReadonlyMap<string, string>): Promise<{ levou: boolean; publicou: boolean }> {
-	const nada = { levou: false, publicou: false };
+export async function levarLojaDePontos(guild: Guild, de: string, mapa: ReadonlyMap<string, string>): Promise<{ levou: boolean }> {
+	const nada = { levou: false };
 	const mesmo = de === guild.id;
 	if (!pontos().lojas[de]) return nada;
 	// O servidor antigo continua de pé (a loja é dele), ou aqui já tem uma loja montada: não mexo
 	if (!mesmo && (guild.client.guilds.cache.has(de) || lojaDe(guild.id).recompensas.length)) return nada;
 
-	const publicada = !!pontos().lojas[de].mensagem;
+	const canalDeAntes = pontos().lojas[de].canalId;
 	const mudou = transacao((t) => {
 		const antes = t.e.lojas[de];
 		const loja = trocarIds(antes, mapa);
 		if (mesmo && JSON.stringify(loja) === JSON.stringify(antes)) return t.descartar(), false;
-		// A mensagem de lá não existe aqui: a loja é postada de novo
-		if (!mesmo) {
-			delete t.e.lojas[de];
-			loja.mensagem = null;
-		}
+		// O número da mensagem de lá fica: é o sinal de que ela estava publicada, e as mensagens permanentes a publicam aqui
+		if (!mesmo) delete t.e.lojas[de];
 		t.e.lojas[guild.id] = loja;
 		for (const x of Object.values(t.e.resgates)) {
 			if (x.guildId !== de) continue;
@@ -56,6 +53,7 @@ export async function levarLojaDePontos(guild: Guild, de: string, mapa: Readonly
 		});
 		await abrirAtendimento(guild, x.id, lojaDe(guild.id).cor).catch(() => null);
 	}
-	const publicou = mudou && publicada ? (await publicarLoja(guild).catch(() => ({ ok: false }))).ok : false;
-	return { levou: mudou, publicou };
+	// A que continua no canal passa a falar dos cargos novos (a que sumiu volta com as mensagens permanentes)
+	if (mudou && canalDeAntes === lojaDe(guild.id).canalId) agendarAtualizacaoDaLoja(guild);
+	return { levou: mudou };
 }

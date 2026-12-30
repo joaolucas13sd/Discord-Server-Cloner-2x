@@ -86,7 +86,7 @@ const TIPOS_SALVOS = new Set<ChannelType>([
 	ChannelType.GuildMedia,
 ]);
 
-function salvarCanal(c: GuildBasedChannel, tickets?: ReadonlySet<string>): CanalSalvo | null {
+export function salvarCanal(c: GuildBasedChannel, tickets?: ReadonlySet<string>): CanalSalvo | null {
 	if (c.isThread() || !TIPOS_SALVOS.has(c.type)) return null;
 	const x = c as GuildBasedChannel & Record<string, unknown>;
 	const num = (v: unknown) => (typeof v === 'number' ? v : null);

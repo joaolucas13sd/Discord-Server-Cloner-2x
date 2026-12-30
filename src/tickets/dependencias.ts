@@ -8,7 +8,7 @@ import { encurtar, trecho } from '../util/ui';
 import { definirCanalDoPainel, definirCanalDosTickets, definirDaOpcao, definirDasDuvidas } from './comando';
 import { MODULO_TICKETS, lerTickets, verTickets } from './dados';
 import { ID_IAC } from './ids';
-import { faltaNoCanal } from './paineis';
+import { faltaNoCanal, paineisPublicados } from './paineis';
 
 declararModulo({
 	id: 'tickets',
@@ -70,6 +70,7 @@ declararModulo({
 			]),
 		];
 	},
+	permanentes: paineisPublicados,
 	logs: [
 		{ id: 'aberto', nome: 'Ticket aberto', descricao: 'Quem abriu, o assunto e o canal.', emoji: 'ticket' },
 		{ id: 'fechado', nome: 'Ticket fechado', descricao: 'Quem fechou, o atendente, a duração, o motivo e o transcript.', emoji: 'cadeado', anexo: true },

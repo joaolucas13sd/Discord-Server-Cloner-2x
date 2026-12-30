@@ -1,7 +1,9 @@
 import { ID_PAINEL } from '../painel/ids';
 import { declararModulo, soIds } from '../registro/registro';
+import { encurtar } from '../util/ui';
 import { definirCanalDosLeiloes } from './comando';
 import { lerLeiloes } from './dados';
+import { leiloesAcontecendo, reenviarLeilao } from './leiloeiro';
 
 declararModulo({
 	id: 'leiloes',
@@ -22,6 +24,14 @@ declararModulo({
 			salvar: ([id]) => definirCanalDosLeiloes(guild, id ?? null),
 		},
 	],
+	permanentes: {
+		listar: (guild) => leiloesAcontecendo(guild.id).flatMap((l) => (l.mensagemId ? [{ chave: l.id, nome: `Leilão: ${encurtar(l.titulo, 60)}`, tipo: 'painel' as const, canalId: l.canalId, mensagemId: l.mensagemId }] : [])),
+		async refazer(guild, id) {
+			if (!leiloesAcontecendo(guild.id).some((l) => l.id === id)) return null;
+			const r = await reenviarLeilao(guild, id);
+			return 'erro' in r ? r : { canalId: r.l.canalId!, mensagemId: r.l.mensagemId! };
+		},
+	},
 	logs: [
 		{ id: 'enviado', nome: 'Leilão enviado', descricao: 'O item, o lance inicial, o canal e quem enviou.', emoji: 'enviar' },
 		{ id: 'encerrado', nome: 'Leilão encerrado', descricao: 'Quem arrematou e por quanto, ou que ninguém deu lance.', emoji: 'martelo' },

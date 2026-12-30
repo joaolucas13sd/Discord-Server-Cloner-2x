@@ -10,10 +10,23 @@ export const ID_BACKUP = {
 	/** Parar de recriar canais por um tempo. */
 	pausar: 'bkp:pausar',
 	sozinho: 'bkp:sozinho',
+	/** As mensagens permanentes (src/permanentes/painel.ts). + ":<página>" */
+	mensagens: 'bkp:mensagens',
+	msgVer: 'bkp:msg-ver',
+	msgPaineis: 'bkp:msg-paineis',
+	msgTudo: 'bkp:msg-tudo',
+	msgConferir: 'bkp:msg-conferir',
+	msgGuardar: 'bkp:msg-guardar',
+	msgGuardarModal: 'bkp:msg-guardar-modal',
+	/** + ":<número no registro>" */
+	msgPublicar: 'bkp:msg-publicar',
+	msgTirar: 'bkp:msg-tirar',
 	restaurar: 'bkp:restaurar',
 	escolher: 'bkp:escolher',
 	/** + ":<servidor do backup>[:anterior|:<versão>]" */
 	confirmar: 'bkp:confirmar',
+	/** Também com os anúncios que alguém apagou à mão. + a mesma coisa */
+	confirmarMsg: 'bkp:confirmar-msg',
 	/** Voltar também o que mudou: primeiro mostra o que vai ser trocado. + a mesma coisa */
 	tudo: 'bkp:tudo',
 	tudoSim: 'bkp:tudo-sim',

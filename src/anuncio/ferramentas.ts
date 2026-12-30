@@ -2,6 +2,7 @@ import { PermissionFlagsBits, type NewsChannel, type TextChannel } from 'discord
 import { declararFerramentas } from '../kiro/registro';
 import { ErroDaFerramenta, FaltaSaber, type QuemPede, type Valores } from '../kiro/tipos';
 import { registrarEvento, verMensagem } from '../logs/registrar';
+import { registrarPermanente } from '../permanentes/registro';
 import type { Rascunho } from '../tipos';
 import { oUnico, procurarNaLista } from '../util/busca';
 import { TIPOS_DE_CANAL, botaoLink, canalDeTexto, encurtar } from '../util/ui';
@@ -52,6 +53,7 @@ declararFerramentas('Anúncios', {
 		const { r, canal } = rascunhoDe(quem, valores);
 		try {
 			const enviada = await enviarNoCanal(canalDeTexto(guild, canal.id)!, montarMensagem(r, { guild }));
+			registrarPermanente(guild, { canalId: canal.id, mensagemId: enviada.id, nome: r.titulo ? `Anúncio: ${encurtar(r.titulo, 60)}` : undefined });
 			void registrarEvento(guild, 'anuncios.enviado', { por: member.id, linhas: [['Onde', `${canal} · ${verMensagem(guild.id, canal.id, enviada.id)}`], ['Marcou', 'ninguém'], ['Por onde', 'pedido ao Kiro']] });
 			return { resposta: `Enviei a mensagem em ${canal}.`, botoes: [botaoLink('Ver a mensagem', enviada.url)], registro: `mensagem enviada em #${canal.name}`, pronta: true };
 		} catch (e) {

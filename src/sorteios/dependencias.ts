@@ -3,6 +3,7 @@ import { ID_PAINEL } from '../painel/ids';
 import { declararModulo, erroGuardado, soIds } from '../registro/registro';
 import { MODULO_DIARIO, lerDiario } from './diario';
 import { definirDoDiario } from './diario-painel';
+import { sorteiosPublicados } from './sorteador';
 
 declararModulo({
 	id: 'sorteios',
@@ -43,6 +44,7 @@ declararModulo({
 			},
 		];
 	},
+	permanentes: sorteiosPublicados,
 	logs: [
 		{ id: 'enviado', nome: 'Sorteio enviado', descricao: 'O prêmio, o canal, quando termina e quem enviou.', emoji: 'enviar' },
 		{ id: 'encerrado', nome: 'Sorteio encerrado', descricao: 'Os ganhadores e quantos participaram.', emoji: 'trofeu' },

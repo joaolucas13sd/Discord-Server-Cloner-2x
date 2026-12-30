@@ -1,8 +1,9 @@
 import { DiscordAPIError, RESTJSONErrorCodes, type Guild } from 'discord.js';
 import { ENVIAR, nomesFaltando } from '../util/canais';
-import { mensagemExiste, mandar } from '../util/discord';
+import type { MensagensPermanentes } from '../registro/registro';
+import { mandar } from '../util/discord';
 import { comTrava } from '../util/trava';
-import { canalDeTexto } from '../util/ui';
+import { canalDeTexto, encurtar } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { iaDisponivel } from './atendimento';
 import { acharPainel, lerTickets, salvarTickets, verTickets, type DadosTickets, type PainelDeTicket } from './dados';
@@ -109,23 +110,20 @@ export function atualizarPainelEmBreve(guild: Guild, painelId: string, espera = 
 	});
 }
 
-/**
- * Depois de restaurar um backup: manda de novo os painéis cuja mensagem não existe mais (no
- * servidor novo, os canais são outros). Devolve quantos foram enviados.
- */
-export async function reenviarPaineisDeTicket(guild: Guild): Promise<number> {
-	let enviados = 0;
-	for (const p of verTickets(guild.id)?.paineis ?? []) {
-		if (!p.mensagemId) continue;
-		const canal = canalDeTexto(guild, p.canalId);
-		if (canal && (await mensagemExiste(canal, p.mensagemId))) continue;
-		const atual = lerTickets(guild.id);
-		const x = acharPainel(atual, p.id);
-		if (!x) continue;
-		x.mensagemId = null;
-		if (!canal) x.canalId = null;
-		salvarTickets(guild.id, atual);
-		if (canal && !('erro' in (await enviarPainel(guild, p.id)))) enviados++;
-	}
-	return enviados;
-}
+/** Os painéis publicados, para o backup das mensagens (src/permanentes): um que sumiu do canal é mandado de novo. */
+export const paineisPublicados: MensagensPermanentes = {
+	listar: (guild) => (verTickets(guild.id)?.paineis ?? []).flatMap((p) => (p.mensagemId ? [{ chave: p.id, nome: `Painel de ticket: ${encurtar(p.nome, 60)}`, tipo: 'painel' as const, canalId: p.canalId, mensagemId: p.mensagemId }] : [])),
+	async refazer(guild, id) {
+		const p = verTickets(guild.id)?.paineis.find((x) => x.id === id);
+		if (!p) return null;
+		if (!canalDeTexto(guild, p.canalId)) {
+			// O canal não volta: o painel fica guardado, esperando a equipe escolher outro
+			const d = lerTickets(guild.id);
+			const x = acharPainel(d, id);
+			if (x) x.canalId = x.mensagemId = null;
+			salvarTickets(guild.id, d);
+			return { erro: 'o canal do painel foi apagado: escolha outro no painel dos tickets' };
+		}
+		return enviarPainel(guild, id);
+	},
+};

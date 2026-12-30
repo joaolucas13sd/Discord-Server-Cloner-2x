@@ -2,6 +2,7 @@ import { ID_PAINEL } from '../painel/ids';
 import { declararModulo, soIds } from '../registro/registro';
 import { encurtar } from '../util/ui';
 import { lojaDe } from './banco';
+import { publicarLoja } from './loja';
 import { definirCanalDaLoja, definirCanalDosResgates, definirCargoDaRecompensa, definirCargoExigido } from './painel';
 import { problemaDoTopico } from './resgates';
 
@@ -65,6 +66,17 @@ declararModulo({
 				salvar: ([id], { member }) => definirCanalDosResgates(guild, id ?? null, member.id),
 			},
 		];
+	},
+	permanentes: {
+		listar(guild) {
+			const { mensagem: m } = lojaDe(guild.id);
+			return m ? [{ chave: 'loja', nome: 'Loja de Pontos', tipo: 'painel', canalId: m.canalId, mensagemId: m.mensagemId }] : [];
+		},
+		async refazer(guild) {
+			if (!lojaDe(guild.id).canalId) return null;
+			const r = await publicarLoja(guild);
+			return r.ok ? lojaDe(guild.id).mensagem : { erro: r.erro };
+		},
 	},
 	logs: [
 		{ id: 'pedido', nome: 'Resgate pedido', descricao: 'Quem resgatou, a recompensa e quantos pontos custou.', emoji: 'presente' },

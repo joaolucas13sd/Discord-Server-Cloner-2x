@@ -31,11 +31,12 @@ import {
 } from '../armazenamento';
 import { icone, recarregarEmojisDoApp } from '../emojis';
 import { escrito, registrarEvento, verMensagem } from '../logs/registrar';
+import { registrarPermanente } from '../permanentes/registro';
 import type { Funcao } from '../permissoes';
 import type { Agendamento, AnuncioComEnvio, Formato, PosicaoImagem, Rascunho, TipoMencao } from '../tipos';
 import { imagemDoFormulario, lerLink, nomeDoLink } from '../util/links';
 import { Tentativas } from '../util/tentativas';
-import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, painelConfirmar, trecho, type Interacao, type Painel, valorDoCampo } from '../util/ui';
+import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, TIPOS_DE_CANAL, canalDeTexto, encurtar, painelConfirmar, trecho, type Interacao, type Painel, valorDoCampo } from '../util/ui';
 import { ErroDeUsuario, explicarErro, lerCorHex, lerEmoji } from '../util/validacao';
 import { CORES, FORMATOS, ID, MAX_BOTOES, MODAL, extrairAnuncio, rascunhoVazio, temConteudo, temDivisoria, temOEssencial } from './base';
 import { enviarNoCanal, enviarPrevia, publicarMensagem } from './envio';
@@ -515,6 +516,7 @@ async function enviar(i: ButtonInteraction<'cached'>, r: Rascunho) {
 				() => false,
 			);
 		}
+		registrarPermanente(i.guild, { canalId: canal.id, mensagemId: msg.id, nome: r.titulo ? `Anúncio: ${encurtar(r.titulo, 60)}` : undefined });
 		marcarComoEnviado(i.guildId, i.user.id, semEdicao(r));
 		enviado = { url: msg.url, canalId: canal.id, publicado };
 		void registrarEvento(i.guild, 'anuncios.enviado', {

@@ -130,6 +130,40 @@ export interface DadosAcompanhados {
 	}[];
 }
 
+export interface LugarDaMensagem {
+	canalId: string;
+	mensagemId: string;
+}
+/** Uma mensagem que o módulo mantém num canal: um painel com botões, a vitrine, um post. */
+export interface MensagemPermanente {
+	/** Única dentro do módulo, e a mesma enquanto a mensagem for a mesma coisa (o id do painel). */
+	chave: string;
+	/** Como aparece para a equipe: "Painel de ticket: Suporte". */
+	nome: string;
+	/** Os anúncios voltam antes dos painéis, e só voltam apagados à mão se a pessoa pedir. */
+	tipo: 'painel' | 'anuncio';
+	canalId: string | null;
+	mensagemId: string;
+	/** Continua guardada (e volta igual) depois que o módulo para de falar dela: um post que fica no canal. */
+	livre?: boolean;
+}
+
+/**
+ * As mensagens permanentes do módulo. Com isto, o backup guarda, publica de novo e confere cada uma sozinho
+ * (src/permanentes): o módulo não precisa de uma restauração própria.
+ */
+export interface MensagensPermanentes {
+	/** As que estão publicadas agora. Mensagens de pedidos, registros e conversas não entram aqui. */
+	listar(guild: Guild): MensagemPermanente[];
+	/**
+	 * Publica de novo com os dados de agora, e o próprio módulo guarda o ID novo. `canalId` é onde ela estava (o módulo
+	 * pode já ter esquecido, quando o canal sumiu). null = o módulo não tem mais isso: foi excluído, terminou.
+	 */
+	refazer?(guild: Guild, chave: string, canalId: string | null): Promise<LugarDaMensagem | { erro: string } | null>;
+	/** A cópia guardada foi publicada: o módulo passa a cuidar dela no lugar da antiga. */
+	trocar?(guild: Guild, antiga: { chave: string; nome: string; mensagemId: string }, nova: LugarDaMensagem): void;
+}
+
 export interface ModuloDeclarado {
 	/** Único: letras minúsculas, números, "_" e "-". */
 	id: string;
@@ -155,6 +189,8 @@ export interface ModuloDeclarado {
 	 * aqui é registrado: nunca ponha chaves, tokens nem dados de clientes.
 	 */
 	alteracoes?: readonly DadosAcompanhados[];
+	/** O que o módulo publica e mantém nos canais: entra no backup das mensagens. */
+	permanentes?: MensagensPermanentes;
 	/** O que mais está errado agora (o último erro, algo que falta), para o Diagnóstico. */
 	problemas?(guild: Guild): string[];
 }

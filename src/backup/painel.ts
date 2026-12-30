@@ -1,8 +1,11 @@
 import { AttachmentBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits, escapeMarkdown, type Guild } from 'discord.js';
-import { icone } from '../emojis';
+import { icone, type NomeIcone } from '../emojis';
 import { contarHistorico, lerArquivo, lerHistorico, problemaDoHistorico } from '../historico/arquivo';
 import { exportarHistorico } from '../historico/exportar';
 import { diagnosticar } from '../registro/conferir';
+import { linhasDe } from '../permanentes/banco';
+import { tratarMensagens } from '../permanentes/painel';
+import { oQueFalta } from '../permanentes/restaurar';
 import { ID_PROTECAO } from '../protecao/ids';
 import { escreverData } from '../util/tempo';
 import { bom, caber, plural, ruim, segundos, voltarPara } from '../util/texto';
@@ -12,6 +15,7 @@ import {
 	FLAGS_PAINEL,
 	botao,
 	container,
+	encurtar,
 	linha,
 	lista,
 	mostrar,
@@ -29,7 +33,7 @@ import { explicarErro } from '../util/validacao';
 import { compararEstruturas, compararVersoes, descreverMudanca, type Mudanca } from './comparar';
 import { automaticoLigado, estaPausado, lerConfigDoBackup, mudarConfigDoBackup } from './config';
 import { MOTIVOS, lerBackup, mudarResumo, resumoDoBackup, temBackup, trocarIds, verVersao, versaoAtual, versoesDe, versoesEstragadas, type BackupDoServidor, type QualBackup, type Versao } from './dados';
-import { lerRelatorios } from './diario';
+import { contarFalhas, falhasEmTexto, lerRelatorios } from './diario';
 import { atualizarDoDiscord, fazerBackup, fazendoBackup, perdaDesdeOUltimo, retratar, salvarLogs } from './fazer';
 import { idsTrocados, servidoresDoHistorico } from './identidade';
 import { ID_BACKUP } from './ids';
@@ -69,6 +73,8 @@ export function problemasAgora(guild: Guild): string[] {
 	if (estragadas) r.push(`${plural(estragadas, 'versão estragada', 'versões estragadas')}`);
 	const sumiram = v ? mudancasDesde(guild, v).filter((m) => m.tipo === 'sumiu') : [];
 	if (sumiram.length) r.push(`${plural(sumiram.length, 'item sumiu', 'itens sumiram')} desde o último backup: ${sumiram.slice(0, 5).map((m) => trecho(m.nome, 40)).join(', ')}${sumiram.length > 5 ? '...' : ''}`);
+	const foraDoAr = oQueFalta(guild).paineis.length;
+	if (foraDoAr) r.push(`${plural(foraDoAr, 'painel não está', 'painéis não estão')} no canal: veja em **Mensagens**`);
 	const logs = semCanal(guild).length;
 	if (logs) r.push(`${plural(logs, 'tipo de registro aponta', 'tipos de registro apontam')} para um canal apagado`);
 	const abertas = lerOcorrencias(guild.id).filter((o) => !o.resolvida).length;
@@ -86,7 +92,7 @@ export function painelBackup(guild: Guild, aviso?: string): Painel {
 	const automatico = automaticoLigado(guild.id);
 	const fazendo = fazendoBackup(guild.id);
 	const ocupado = fazendo || estaRestaurando(guild.id);
-	const topo = [`## ${icone('backup')} Backup do servidor`, '-# Guardo os cargos, as categorias, os canais, as permissões, os registros (logs) e as configurações. Se algo sumir, eu recrio.'];
+	const topo = [`## ${icone('backup')} Backup do servidor`, '-# Guardo os cargos, as categorias, os canais, as permissões, os registros (logs), as configurações e as minhas mensagens permanentes (painéis e anúncios). Se algo sumir, eu recrio.'];
 	if (aviso) topo.push(aviso);
 	const problemas = problemasAgora(guild);
 	const h = contarHistorico(servidoresDoHistorico(guild.id));
@@ -116,7 +122,7 @@ export function painelBackup(guild: Guild, aviso?: string): Painel {
 			botao(ID_BACKUP.verificar, 'Verificar', { emoji: icone('verificado'), desativado: !v }),
 			botao(ID_BACKUP.comparar, 'Comparar', { emoji: icone('repetir'), desativado: !v }),
 		),
-		linha(botao(ID_BACKUP.historico, 'Histórico', { emoji: icone('historico') }), botao(ID_BACKUP.configurar, 'Configurar', { emoji: icone('configuracoes') }), voltarPara(ID_PROTECAO.inicio)),
+		linha(botao(ID_BACKUP.mensagens, 'Mensagens', { emoji: icone('chat') }), botao(ID_BACKUP.historico, 'Histórico', { emoji: icone('historico') }), botao(ID_BACKUP.configurar, 'Configurar', { emoji: icone('configuracoes') }), voltarPara(ID_PROTECAO.inicio)),
 	);
 }
 
@@ -237,6 +243,18 @@ function telaPerda(p: NonNullable<ReturnType<typeof perdaDesdeOUltimo>>): Painel
 /** O que está diferente entre o backup e o servidor agora (só no mesmo servidor). */
 const diferencasDaqui = (guild: Guild, b: BackupDoServidor): Mudanca[] => (b.guildId === guild.id ? compararEstruturas(trocarIds(b, idsTrocados(guild.id)), retratar(guild)) : []);
 
+/** Quantos painéis e anúncios faltam aqui (num servidor novo, todos os de lá). */
+function mensagensQueVoltam(guild: Guild, b: BackupDoServidor): { paineis: number; anuncios: number; apagados: number } {
+	if (b.guildId === guild.id) {
+		const { paineis, perdidos, apagados } = oQueFalta(guild);
+		return { paineis: paineis.length, anuncios: perdidos.length, apagados: apagados.length };
+	}
+	const deLa = linhasDe(b.guildId);
+	const anuncios = deLa.filter((l) => l.tipo === 'anuncio');
+	const apagados = anuncios.filter((l) => l.situacao === 'apagada').length;
+	return { paineis: deLa.length - anuncios.length, anuncios: anuncios.length - apagados, apagados };
+}
+
 /** O que a restauração vai fazer aqui (no mesmo servidor, só o que falta). */
 function previa(guild: Guild, b: BackupDoServidor) {
 	const mesmo = b.guildId === guild.id;
@@ -247,6 +265,7 @@ function previa(guild: Guild, b: BackupDoServidor) {
 		cargos: mesmo ? sumiram.filter((m) => m.o === 'cargo').length : b.cargos.length,
 		canais: mesmo ? sumiram.filter((m) => m.o !== 'cargo').length : b.canais.length,
 		feedbacks: mesmo ? b.feedbacks.filter((f) => !guild.channels.cache.has(trocados.get(f.canalId) ?? f.canalId)).length : b.feedbacks.length,
+		...mensagensQueVoltam(guild, b),
 		nomes: sumiram.map((m) => `${m.o === 'cargo' ? '@' : m.o === 'canal' ? '#' : ''}${trecho(m.nome, 40)}`),
 	};
 }
@@ -261,6 +280,7 @@ export function telaConfirmar(guild: Guild, b: BackupDoServidor, qual: QualBacku
 	const vai = [
 		`${icone('cargo')} **${plural(p.cargos, 'cargo', 'cargos')}** e **${plural(p.canais, 'canal', 'canais')}**, com as permissões e a posição${p.nomes.length ? `\n-# ${p.nomes.slice(0, 12).join(', ')}${p.nomes.length > 12 ? ` e mais ${p.nomes.length - 12}` : ''}` : ''}`,
 		`${icone('configuracoes')} As minhas configurações e os registros (logs), com os canais e cargos novos`,
+		`${icone('chat')} **${plural(p.paineis, 'painel', 'painéis')}** e **${plural(p.anuncios, 'anúncio', 'anúncios')}** que não estão nos canais, com os botões funcionando${p.apagados ? `\n-# ${plural(p.apagados, 'anúncio apagado', 'anúncios apagados')} à mão ${p.apagados === 1 ? 'fica' : 'ficam'} de fora, a não ser que você toque em **Restaurar com os apagados**` : ''}`,
 		`${icone('webhook')} **${p.feedbacks}** ${p.feedbacks === 1 ? 'feedback' : 'feedbacks'} reenviados por webhook, com o nome e a foto de cada cliente`,
 	];
 	if (!p.mesmo) vai.push(`${icone('editar')} O nome, o ícone e as configurações gerais do servidor viram os de lá`);
@@ -279,6 +299,7 @@ export function telaConfirmar(guild: Guild, b: BackupDoServidor, qual: QualBacku
 		container(itens),
 		linha(
 			botao(`${ID_BACKUP.confirmar}:${chave}`, 'Restaurar agora', { estilo: ButtonStyle.Danger, emoji: icone('restaurar'), desativado: semAdmin }),
+			...(p.apagados ? [botao(`${ID_BACKUP.confirmarMsg}:${chave}`, `Restaurar com os apagados (${p.apagados})`, { emoji: icone('anuncio'), desativado: semAdmin })] : []),
 			...(p.mesmo ? [botao(`${ID_BACKUP.tudo}:${chave}`, `Voltar também o que mudou${mudaram ? ` (${mudaram})` : ''}`, { emoji: icone('historico'), desativado: semAdmin })] : []),
 			voltarPara(ID_BACKUP.restaurar),
 		),
@@ -305,30 +326,45 @@ function telaTudo(guild: Guild, b: BackupDoServidor, qual: QualBackup): Painel {
 const telaProgresso = (etapa: string) =>
 	painel(container([texto(`## ${icone('ampulheta')} Restaurando o backup...\n-# ${etapa}\n-# Pode levar alguns minutos. Não precisa esperar aqui: eu aviso na DM quando terminar.`)]));
 
-export function relatorioEmTexto(r: RelatorioDaRestauracao): string[] {
-	const linhas = [
-		`${icone('cargo')} **${r.cargos}** ${r.cargos === 1 ? 'cargo criado' : 'cargos criados'} e **${r.canais}** ${r.canais === 1 ? 'canal' : 'canais'}, com as permissões`,
-		`${icone('configuracoes')} ${r.config ? 'Configurações postas com os canais e cargos novos' : 'Configurações: não mexi'}`,
+/** Os números, a situação e o que falhou, na mesma ordem em qualquer lugar: aqui, na DM e no servidor novo. */
+export function blocosDoRelatorio(r: RelatorioDaRestauracao, onde = ''): ItemDoContainer[] {
+	const falhas = contarFalhas(r);
+	const numeros: [NomeIcone, string, number][] = [
+		['container', 'Categorias restauradas', r.categorias],
+		['canal', 'Canais restaurados', r.canais - r.categorias],
+		['chat', 'Mensagens restauradas', r.mensagens],
+		['painel', 'Painéis reconstruídos', r.paineis],
+		['ligar', 'Componentes reativados', r.componentes],
+		['aviso', 'Falhas encontradas', falhas],
 	];
-	if (r.mensagensDePedidos) linhas.push(`${icone('estoque')} **${r.mensagensDePedidos}** ${r.mensagensDePedidos === 1 ? 'mensagem' : 'mensagens'} de pedir estoque enviadas de novo`);
+	const quais = falhasEmTexto(r.falhas, 8);
+	return [
+		texto(`## ${icone('restaurar')} ${falhas ? 'BACKUP RESTAURADO, COM FALHAS' : 'BACKUP RESTAURADO COM SUCESSO'}${onde ? `\n-# ${onde}` : ''}`),
+		separador(),
+		texto(numeros.map(([i, nome, n]) => `${icone(i)} ${nome}: **${n}**`).join('\n')),
+		separador(),
+		texto(`${icone(falhas ? 'cor_amarelo' : 'cor_verde')} **Status:** Restauração concluída${falhas ? ', com falhas' : ''}.`),
+		...(quais ? [texto(`**Mensagens que falharam**\n${emLista(quais.split('\n').map((l) => `- ${l}`), 1300)}`)] : []),
+		texto(caber(detalhesDoRelatorio(r), 1700).join('\n')),
+	];
+}
+
+function detalhesDoRelatorio(r: RelatorioDaRestauracao): string[] {
+	const linhas = [`${icone('cargo')} **${r.cargos}** ${r.cargos === 1 ? 'cargo criado' : 'cargos criados'}, com as permissões`, `${icone('configuracoes')} ${r.config ? 'Configurações postas com os canais e cargos novos' : 'Configurações: não mexi'}`];
 	if (r.lojaDePontos) linhas.push(`${icone('moedas')} A **Loja de Pontos** veio junto, com as recompensas e os resgates`);
-	if (r.paineisDeTicket) linhas.push(`${icone('ticket')} **${r.paineisDeTicket}** ${r.paineisDeTicket === 1 ? 'painel de ticket enviado' : 'painéis de ticket enviados'} de novo`);
-	if (r.paineisDoAuth) linhas.push(`${icone('verificado')} **${r.paineisDoAuth}** ${r.paineisDoAuth === 1 ? 'painel de verificação enviado' : 'painéis de verificação enviados'} de novo`);
 	if (r.adotados) linhas.push(`${icone('info')} **${r.adotados}** ${r.adotados === 1 ? 'já tinha sido criado' : 'já tinham sido criados'} de novo: usei, sem duplicar`);
 	if (r.reposicionados) linhas.push(`${icone('repetir')} **${r.reposicionados}** ${r.reposicionados === 1 ? 'canal voltou' : 'canais voltaram'} para o lugar de antes`);
 	if (r.alterados) linhas.push(`${icone('historico')} **${r.alterados}** ${r.alterados === 1 ? 'coisa voltou' : 'coisas voltaram'} a ser como no backup`);
 	if (r.logs) linhas.push(`${icone('logs')} **${r.logs}** ${r.logs === 1 ? 'tipo de registro religado' : 'tipos de registro religados'}`);
 	if (r.webhooks.length) linhas.push(`${icone('webhook')} Webhooks criados de novo, com endereço novo (troque onde você usa): ${r.webhooks.map((w) => trecho(w, 80)).slice(0, 6).join(', ')}`);
-	linhas.push(`${icone('webhook')} **${r.feedbacks}** ${r.feedbacks === 1 ? 'feedback reenviado' : 'feedbacks reenviados'}`);
-	if (r.problemas) linhas.push(r.problemas.length ? `${icone('aviso')} Conferi, e ainda está diferente:\n${r.problemas.slice(0, 6).map((p) => `- ${trecho(p, 160)}`).join('\n')}${r.problemas.length > 6 ? `\n-# e mais ${r.problemas.length - 6}` : ''}` : `${icone('verificado')} Conferi tudo: igual ao backup`);
-	if (r.avisos.length) linhas.push(`-# ${icone('aviso')} Não deu certo: ${r.avisos.slice(0, 6).join(' · ')}${r.avisos.length > 6 ? ` (+${r.avisos.length - 6})` : ''}`);
+	if (r.feedbacks) linhas.push(`${icone('feedback')} **${r.feedbacks}** ${r.feedbacks === 1 ? 'feedback reenviado' : 'feedbacks reenviados'}`);
+	if (r.problemas) linhas.push(r.problemas.length ? `${icone('aviso')} Conferi, e ainda está diferente:\n${r.problemas.slice(0, 6).map((p) => `- ${trecho(p, 160)}`).join('\n')}${r.problemas.length > 6 ? `\n-# e mais ${r.problemas.length - 6}` : ''}` : `${icone('verificado')} Conferi os canais e os cargos: iguais ao backup`);
+	if (r.avisos.length) linhas.push(`-# ${icone('aviso')} Não deu certo: ${r.avisos.slice(0, 6).map((a) => encurtar(a, 200)).join(' · ')}${r.avisos.length > 6 ? ` (+${r.avisos.length - 6})` : ''}`);
 	return linhas;
 }
 
-const telaRelatorio = (r: RelatorioDaRestauracao) => {
-	const errado = !!(r.problemas?.length || r.avisos.length);
-	return painel(container([texto(`## ${icone(errado ? 'aviso' : 'sucesso')} Backup restaurado\n${relatorioEmTexto(r).join('\n')}`)], errado ? COR_ATENCAO : 0x57f287), linha(voltarPara(ID_BACKUP.inicio)));
-};
+const corDoRelatorio = (r: RelatorioDaRestauracao) => (contarFalhas(r) ? COR_ATENCAO : 0x57f287);
+const telaRelatorio = (r: RelatorioDaRestauracao) => painel(container(blocosDoRelatorio(r), corDoRelatorio(r)), linha(voltarPara(ID_BACKUP.inicio)));
 
 /** Mostra o andamento, restaura e conta como ficou (também na DM: pode demorar mais que o Discord deixa eu responder). */
 async function restaurarMostrando(i: Interacao, fazer: (progresso: (etapa: string) => void) => Promise<RelatorioDaRestauracao | null>) {
@@ -346,13 +382,13 @@ async function restaurarMostrando(i: Interacao, fazer: (progresso: (etapa: strin
 		const r = await fazer(progresso);
 		if (!r) return void (await mostrar(i, painelBackup(guild, ruim('essa versão do backup não está mais guardada'))));
 		await i.editReply({ ...telaRelatorio(r), flags: FLAGS_PAINEL }).catch(() => {});
-		await i.user.send({ ...painel(container([texto(`## ${icone('sucesso')} Backup restaurado em ${escapeMarkdown(guild.name)}\n${relatorioEmTexto(r).join('\n')}`)], 0x57f287)), flags: FLAGS_PAINEL }).catch(() => {});
+		await i.user.send({ ...painel(container(blocosDoRelatorio(r, `Em ${escapeMarkdown(guild.name)}`), corDoRelatorio(r))), flags: FLAGS_PAINEL }).catch(() => {});
 	} catch (e) {
 		await i.editReply({ ...painelBackup(guild, `${icone('aviso')} A restauração parou: ${explicarErro(e)}.`), flags: FLAGS_PAINEL }).catch(() => {});
 	}
 }
 
-async function confirmar(i: Interacao, chave: string, alterados: boolean) {
+async function confirmar(i: Interacao, chave: string, { alterados = false, anunciosApagados = false }) {
 	if (!i.isButton()) return;
 	const guild = i.guild;
 	const escolha = abrirEscolha(guild, i.user.id, chave);
@@ -362,7 +398,7 @@ async function confirmar(i: Interacao, chave: string, alterados: boolean) {
 	const mesmo = b.guildId === guild.id;
 	console.log(`♻️ ${i.user.tag} pediu para restaurar o backup de "${b.servidor.nome}" em "${guild.name}".`);
 	if (!mesmo && !estaRestaurando(guild.id)) mudarResumo(b.guildId, (r) => (r.restaurado = { para: guild.id, em: Date.now() }));
-	await restaurarMostrando(i, (progresso) => restaurarBackup(guild, b, { feedbacks: true, config: true, servidor: !mesmo, limparPadrao: !mesmo, manter: i.channelId, ...(mesmo && alterados ? { alterados: true } : {}) }, progresso));
+	await restaurarMostrando(i, (progresso) => restaurarBackup(guild, b, { feedbacks: true, config: true, servidor: !mesmo, limparPadrao: !mesmo, manter: i.channelId, ...(mesmo && alterados ? { alterados: true } : {}), ...(anunciosApagados ? { anunciosApagados: true } : {}) }, progresso));
 }
 
 // ---------- Verificar, comparar e histórico ----------
@@ -552,7 +588,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	else if (id === ID_BACKUP.escolher && i.isStringSelectMenu()) {
 		const escolha = abrirEscolha(guild, i.user.id, i.values[0]);
 		await mostrar(i, escolha ? telaConfirmar(guild, escolha.b, escolha.qual) : telaRestaurar(guild, i.user.id, `${icone('aviso')} Esse backup não está mais disponível.`));
-	} else if (id === ID_BACKUP.confirmar || id === ID_BACKUP.tudoSim) await confirmar(i, resto, id === ID_BACKUP.tudoSim);
+	} else if (id === ID_BACKUP.confirmar || id === ID_BACKUP.confirmarMsg || id === ID_BACKUP.tudoSim) await confirmar(i, resto, { alterados: id === ID_BACKUP.tudoSim, anunciosApagados: id === ID_BACKUP.confirmarMsg });
 	else if (id === ID_BACKUP.tudo) {
 		const escolha = abrirEscolha(guild, i.user.id, resto);
 		await mostrar(i, escolha ? telaTudo(guild, escolha.b, escolha.qual) : telaRestaurar(guild, i.user.id, `${icone('aviso')} Esse backup não está mais disponível.`));
@@ -564,6 +600,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	else if (id === ID_BACKUP.baixar) await baixar(i);
 	else if (id === ID_BACKUP.arquivo && i.isStringSelectMenu()) await abrirConversa(i, i.values[0]);
 	else if (id === ID_BACKUP.recriar || id === ID_BACKUP.desfazer || id === ID_BACKUP.desfazerSim) await tratarOcorrencia(i, id, partes[2], partes[3]);
+	else return tratarMensagens(i, id, resto);
 	return true;
 }
 
@@ -573,17 +610,16 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 export async function aoEntrarNoServidor(guild: Guild) {
 	const r = await restaurarSozinho(guild);
 	if (!r) return;
-	const nome = escapeMarkdown(r.aviso.backup.nome);
-	const corpo =
-		r.aviso.tipo === 'sem_permissao'
-			? [
-					`## ${icone('restaurar')} Achei o backup de ${nome}`,
-					`Entrei em **${escapeMarkdown(guild.name)}**, mas sem a permissão **Administrador** não consigo recriar os cargos e os canais.`,
-					`-# Me dê o cargo com Administrador (ou me adicione de novo com essa permissão) e use **/painel → Proteção → Backup → Restaurar**.`,
-				]
-			: [`## ${icone('sucesso')} Servidor restaurado`, `Recriei **${nome}** em **${escapeMarkdown(guild.name)}**:`, ...relatorioEmTexto(r.aviso.relatorio)];
+	const { aviso } = r;
+	const nome = escapeMarkdown(aviso.backup.nome);
+	const semPermissao = [
+		`## ${icone('restaurar')} Achei o backup de ${nome}`,
+		`Entrei em **${escapeMarkdown(guild.name)}**, mas sem a permissão **Administrador** não consigo recriar os cargos e os canais.`,
+		`-# Me dê o cargo com Administrador (ou me adicione de novo com essa permissão) e use **/painel → Proteção → Backup → Restaurar**.`,
+	];
+	const conteudo = aviso.tipo === 'pronto' ? container(blocosDoRelatorio(aviso.relatorio, `Recriei ${nome} em ${escapeMarkdown(guild.name)}`), corDoRelatorio(aviso.relatorio)) : container([texto(semPermissao.join('\n'))], COR_ATENCAO);
 	for (const id of r.para) {
 		const u = await guild.client.users.fetch(id).catch(() => null);
-		await u?.send({ ...painel(container([texto(corpo.join('\n'))], r.aviso.tipo === 'pronto' ? 0x57f287 : 0xfee75c)), flags: FLAGS_PAINEL }).catch(() => {});
+		await u?.send({ ...painel(conteudo), flags: FLAGS_PAINEL }).catch(() => {});
 	}
 }

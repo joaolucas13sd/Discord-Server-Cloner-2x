@@ -4,7 +4,7 @@
  * dados ficam numa pasta só do teste (quem cria é testes/rodar.js).
  */
 import path from 'node:path';
-import { ChannelType, Collection, ComponentType, DiscordAPIError, MessageFlags, MessageFlagsBitField, OverwriteType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
+import { ChannelType, Collection, ComponentType, DiscordAPIError, Embed, MessageFlags, MessageFlagsBitField, Options, OverwriteType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 
 if (!process.env.DATA_DIR || process.env.DISCORD_TOKEN) {
 	console.error('Rode pelo "npm test": as conferências precisam de uma pasta de dados só delas e nunca usam o token do bot.');
@@ -164,14 +164,23 @@ export const client: any = {
 			const n = lista?.findIndex((m: any) => m.id === mensagem) ?? -1;
 			if (n >= 0) lista.splice(n, 1);
 		},
-		post: async () => ({}),
+		post: async (rota = '', { body }: any = {}) => {
+			const id = /^\/channels\/(\d+)\/messages$/.exec(rota)?.[1];
+			const c = id && [...client.guilds.cache.values()].map((g) => g.channels.cache.get(id)).find(Boolean);
+			if (!c || !(body instanceof FormData)) return {};
+			// Como no Discord: os arquivos ganham um endereço, e a mensagem passa a mostrar ele
+			const { attachments = [], ...p } = JSON.parse(String(body.get('payload_json')));
+			const files = await Promise.all(attachments.map(async (a: any) => ({ name: a.filename, conteudo: Buffer.from(await (body.get(`files[${a.id}]`) as Blob).arrayBuffer()) })));
+			const pronto = JSON.parse(JSON.stringify(p).replace(/attachment:\/\/([^"]+)/g, (_t, nome) => `https://cdn.discordapp.com/attachments/1/2/${nome}`));
+			return c.send({ ...pronto, files });
+		},
 		patch: async (rota: string, { body }: any = {}) => {
 			const id = /^\/channels\/(\d+)$/.exec(rota)?.[1];
 			if (id) await [...client.guilds.cache.values()].map((g) => g.channels.cache.get(id)).find(Boolean).pelaApi(body);
 		},
 	},
 	emojis: { cache: new Collection() },
-	options: {},
+	options: Options.createDefault(),
 	ws: { ping: 42 },
 };
 
@@ -850,7 +859,7 @@ export function mensagemDoBot(c: any, p: any) {
 		content: p.content ?? '',
 		flags: new MessageFlagsBitField(p.flags ?? 0),
 		components: recebidos(p.components),
-		embeds: [],
+		embeds: (p.embeds ?? []).map((e: any) => new (Embed as any)(typeof e.toJSON === 'function' ? e.toJSON() : e)),
 		attachments: new Collection((p.files ?? []).map((f: any, k: number) => [String(k), { name: f.name, url: `https://cdn.discordapp.com/attachments/1/2/${f.name}`, size: 100, contentType: 'text/html' }])),
 		author: { id: BOT_ID, bot: true, username: 'botteste', displayName: 'BotTeste', displayAvatarURL: () => `https://cdn.discordapp.com/avatars/${BOT_ID}/bot.png` },
 		get member() {

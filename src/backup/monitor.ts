@@ -11,7 +11,7 @@ import { explicarErro } from '../util/validacao';
 import { compararConfig, compararEstruturas, descreverMudanca, type Mudanca } from './comparar';
 import { MODULO_BACKUP, automaticoLigado, estaPausado, lerConfigDoBackup } from './config';
 import { arrumarVersoes, lerBackup, problemaDaVersao, separarEstragada, trocarIds, versaoAtual, versoesDe, versoesEstragadas, type Versao } from './dados';
-import { lerDiario } from './diario';
+import { falhasEmTexto, lerDiario } from './diario';
 import { BackupSuspeito, atualizarDoDiscord, fazerBackup, retratar } from './fazer';
 import { idsTrocados, recriadoEm, saiuDeProposito, tirarDeProposito, uidDe } from './identidade';
 import { ID_BACKUP } from './ids';
@@ -172,12 +172,15 @@ async function recuperar(guild: Guild, v: Versao, sumiram: Mudanca[], quem: Read
 		const r = await recriarOcorrencia(guild, o, true);
 		if (!r) return avisarQueSumiu(guild, sumiram, quemFoi, o, 'o backup não abriu');
 		const errado = [...(r.problemas ?? []), ...r.avisos];
+		const ruim = errado.length + r.falhas.length;
 		void registrarEvento(guild, 'backup.recuperado', {
-			cor: errado.length ? COR_DO_LOG.atencao : COR_DO_LOG.bom,
+			cor: ruim ? COR_DO_LOG.atencao : COR_DO_LOG.bom,
 			linhas: [
 				['Sumiu', nomes(sumiram)],
 				['Quem apagou', mencoes(quemFoi)],
 				['Recriei', r.criados.map((x) => escapeMarkdown(x)).slice(0, 15).join(', ') || null],
+				['Mensagens e painéis de volta', r.mensagens + r.paineis || null],
+				['Mensagens que falharam', falhasEmTexto(r.falhas, 5)],
 				['Já estava de volta', r.adotados || null],
 				['Registros religados', r.logs || null],
 				['Webhooks com endereço novo', r.webhooks.join(', ')],

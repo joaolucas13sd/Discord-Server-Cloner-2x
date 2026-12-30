@@ -16,6 +16,7 @@ import { iniciarEmails, pararEmails } from './emails/monitor';
 import { iniciarEncomendas, pararEncomendas } from './encomendas/canal';
 import { estado } from './estado';
 import { iniciarHistorico, pararHistorico } from './historico/importar';
+import { iniciarPermanentes, pararPermanentes } from './permanentes/servico';
 import { iniciarBase, pararBase } from './ia/conhecimento';
 import { iniciarGroq, pararGroq } from './ia/groq';
 import { iniciarKiro } from './kiro/canal';
@@ -85,6 +86,8 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Cargo de cliente', modulo: 'clientes', iniciar: iniciarCargoDeCliente, parar: pararCargoDeCliente },
 	{ nome: 'Registros das vendas', modulo: 'vendas', iniciar: iniciarRegistrosDasVendas, parar: pararRegistrosDasVendas },
 	{ nome: 'Atualizações do site', modulo: 'atualizacoes', iniciar: iniciarAtualizacoes, parar: pararAtualizacoes },
+	// Antes do backup: uma restauração que parou no meio precisa do registro das mensagens aberto
+	{ nome: 'Mensagens permanentes', modulo: 'backup', iniciar: iniciarPermanentes, parar: pararPermanentes },
 	{ nome: 'Backup', modulo: 'backup', iniciar: iniciarBackups, parar: pararBackups },
 	{ nome: 'Histórico dos registros', modulo: 'backup', iniciar: iniciarHistorico, parar: pararHistorico },
 	{ nome: 'Tickets', modulo: 'tickets', iniciar: iniciarRelogioDosTickets, parar: pararRelogioDosTickets },

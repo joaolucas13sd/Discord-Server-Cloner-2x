@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { escrito } from '../logs/registrar';
+import type { FalhaDaMensagem } from '../permanentes/restaurar';
 import { ARQUIVO_DO_DIARIO, gravar, pastaDoBackup, servidoresComPasta } from './dados';
 
 /** O que fazer na restauração. */
@@ -16,6 +18,8 @@ export interface OpcoesDaRestauracao {
 	manter?: string | null;
 	/** No mesmo servidor: só estes canais e cargos (os IDs de hoje, ou os que eles tinham). */
 	so?: string[];
+	/** Os anúncios que alguém apagou à mão também voltam (os painéis voltam sempre que alguém pede a restauração). */
+	anunciosApagados?: boolean;
 	/** No mesmo servidor: o que existe e mudou também volta a ser como no backup. */
 	alterados?: boolean;
 	/** O bot recuperou sozinho: não mexe em nada além do que sumiu. */
@@ -30,8 +34,17 @@ export interface OpcoesDaRestauracao {
 
 export interface RelatorioDaRestauracao {
 	cargos: number;
+	/** Os canais criados, com as categorias. */
 	canais: number;
+	categorias: number;
 	feedbacks: number;
+	/** Anúncios, comunicados e posts publicados de novo (src/permanentes). */
+	mensagens: number;
+	/** Painéis refeitos, com os botões e os menus que respondem a quem toca. */
+	paineis: number;
+	componentes: number;
+	/** As mensagens que não voltaram, ou voltaram faltando algo. */
+	falhas: FalhaDaMensagem[];
 	mensagensDePedidos: number;
 	/** Painéis de ticket enviados de novo (e tickets abertos refeitos). */
 	paineisDeTicket: number;
@@ -58,9 +71,15 @@ export interface RelatorioDaRestauracao {
 	avisos: string[];
 }
 export const relatorioVazio = (): RelatorioDaRestauracao => ({
-	cargos: 0, canais: 0, feedbacks: 0, mensagensDePedidos: 0, paineisDeTicket: 0, paineisDoAuth: 0, lojaDePontos: false, config: false,
+	cargos: 0, canais: 0, categorias: 0, feedbacks: 0, mensagens: 0, paineis: 0, componentes: 0, falhas: [], mensagensDePedidos: 0, paineisDeTicket: 0, paineisDoAuth: 0, lojaDePontos: false, config: false,
 	adotados: 0, reposicionados: 0, alterados: 0, logs: 0, webhooks: [], criados: [], problemas: null, avisos: [],
 });
+
+/** Tudo o que não deu certo. */
+export const contarFalhas = (r: RelatorioDaRestauracao): number => r.falhas.length + r.avisos.length + (r.problemas?.length ?? 0);
+/** Uma linha por mensagem: o canal, qual é e o motivo. Os nomes já vêm sem formatação. */
+export const falhasEmTexto = (falhas: readonly FalhaDaMensagem[], max: number): string | null =>
+	falhas.length ? [...falhas.slice(0, max).map((f) => `#${escrito(f.canal)} · ${escrito(f.mensagem)}: ${f.motivo}`), ...(falhas.length > max ? [`e mais ${falhas.length - max}`] : [])].join('\n') : null;
 
 /**
  * O diário de uma restauração que está acontecendo: cada canal criado é anotado na hora. Se o bot cair no meio, ele
@@ -92,7 +111,8 @@ export const salvarDiario = (guildId: string, d: Diario) => gravar(arquivo(guild
 export const apagarDiario = (guildId: string) => fs.rmSync(arquivo(guildId), { force: true });
 export function lerDiario(guildId: string): Diario | null {
 	try {
-		return JSON.parse(fs.readFileSync(arquivo(guildId), 'utf8'));
+		const d = JSON.parse(fs.readFileSync(arquivo(guildId), 'utf8')) as Diario;
+		return { ...d, relatorio: { ...relatorioVazio(), ...d.relatorio } };
 	} catch {
 		return null;
 	}
@@ -116,7 +136,8 @@ const arquivoDosRelatorios = (guildId: string) => path.join(pastaDoBackup(guildI
 /** Do mais novo para o mais antigo. */
 export function lerRelatorios(guildId: string): RelatorioGuardado[] {
 	try {
-		return JSON.parse(fs.readFileSync(arquivoDosRelatorios(guildId), 'utf8'));
+		// Os de antes não falavam das mensagens
+		return (JSON.parse(fs.readFileSync(arquivoDosRelatorios(guildId), 'utf8')) as RelatorioGuardado[]).map((r) => ({ ...relatorioVazio(), ...r }));
 	} catch {
 		return [];
 	}

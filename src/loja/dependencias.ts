@@ -1,19 +1,31 @@
 import type { Guild } from 'discord.js';
-import { declararModulo, erroGuardado, soIds, type CanalDeclarado, type CargoDeclarado, type NomeIcone } from '../registro/registro';
-import { lerAtualizacoes } from './atualizacoes';
+import { declararModulo, erroGuardado, soIds, type CanalDeclarado, type CargoDeclarado, type MensagemPermanente, type NomeIcone } from '../registro/registro';
+import { lerAtualizacoes, salvarAtualizacoes } from './atualizacoes';
 import { definirCanalDasAtualizacoes, definirCargoDasAtualizacoes } from './atualizacoes-painel';
-import { lerDivulgacao } from './divulgacao';
+import { lerDivulgacao, mudarDivulgacao } from './divulgacao';
 import { definirCanalDaDivulgacao, definirCargoDaDivulgacao } from './divulgacao-painel';
 import { ID_ATU, ID_DIV, ID_PROD, MODULO_ATUALIZACOES, MODULO_DIVULGACAO } from './ids';
 import { MODULO_JOGOS_NO_TEMPO, lerJogosNoTempo } from './jogos-tempo-dados';
 import { definirCanalDosPosts, definirCargoDosPosts } from './painel';
-import { TIPOS_DE_POST, lerProdutos, type TipoDePost } from './produtos';
+import { TIPOS_DE_POST, lerProdutos, salvarProdutos, type TipoDePost } from './produtos';
 
 const TIPOS: Record<TipoDePost, { nome: string; emoji: NomeIcone; oQue: string }> = {
 	outros: { nome: 'Produtos', emoji: 'pacote', oQue: 'cada produto novo da loja' },
 	jogos: { nome: 'Jogos', emoji: 'jogo', oQue: 'cada jogo novo da loja' },
 	contas: { nome: 'Contas', emoji: 'usuario', oQue: 'cada conta que entra no estoque' },
 };
+
+const LINK = /\/channels\/(\d+)\/(\d+)\/(\d+)$/;
+/** Os últimos posts, que ficam no canal e valem por si: o módulo só guarda o link de cada um. */
+const postsNoCanal = (guild: Guild, historico: readonly { nome: string; url: string }[]): MensagemPermanente[] =>
+	historico.flatMap((h) => {
+		const [, servidor, canalId, mensagemId] = LINK.exec(h.url) ?? [];
+		return servidor === guild.id ? [{ chave: mensagemId, nome: `Post: ${h.nome}`, tipo: 'anuncio' as const, canalId, mensagemId, livre: true }] : [];
+	});
+const comLinkNovo = <T extends { url: string }>(guild: Guild, historico: T[], antigo: string, nova: { canalId: string; mensagemId: string }): T[] =>
+	historico.map((h) => (LINK.exec(h.url)?.[3] === antigo ? { ...h, url: `https://discord.com/channels/${guild.id}/${nova.canalId}/${nova.mensagemId}` } : h));
+/** As contas ficam de fora: quem cuida das que estão à venda é a leitura da loja, que posta de novo sozinha. */
+const COM_POSTS = ['outros', 'jogos'] as const;
 
 const marcar = (id: string, nome: string, onde: string, c: { cargoId: string | null; canalId: string | null }, emoji: NomeIcone, salvar: (id: string | null) => string): CargoDeclarado => ({
 	id,
@@ -50,6 +62,14 @@ declararModulo({
 				salvar: ([id]) => definirCanalDosPosts(guild, t, id ?? null),
 			}),
 		);
+	},
+	permanentes: {
+		listar: (guild) => COM_POSTS.flatMap((t) => postsNoCanal(guild, lerProdutos(guild.id)[t].historico)),
+		trocar(guild, { mensagemId }, nova) {
+			const c = lerProdutos(guild.id);
+			for (const t of COM_POSTS) c[t].historico = comLinkNovo(guild, c[t].historico, mensagemId, nova);
+			salvarProdutos(guild.id, c);
+		},
 	},
 	logs: [
 		{ id: 'post', nome: 'Post publicado', descricao: 'Um produto, jogo ou conta postado, com o link.', emoji: 'enviar', desligado: true },
@@ -105,6 +125,17 @@ declararModulo({
 			},
 		];
 	},
+	permanentes: {
+		listar(guild) {
+			const { mensagem: m } = lerDivulgacao(guild.id);
+			return m ? [{ chave: 'mensagem', nome: 'Divulgação dos produtos', tipo: 'anuncio', canalId: m.canalId, mensagemId: m.mensagemId }] : [];
+		},
+		trocar(guild, _antiga, nova) {
+			mudarDivulgacao(guild.id, (c) => {
+				c.mensagem = { em: c.mensagem?.em ?? Date.now(), ...nova };
+			});
+		},
+	},
 	logs: [
 		{ id: 'enviada', nome: 'Divulgação enviada', descricao: 'Quando a mensagem saiu e em que canal.', emoji: 'enviar', desligado: true },
 		{ id: 'erro', nome: 'Divulgação que não saiu', descricao: 'O que impediu a divulgação.', emoji: 'aviso' },
@@ -145,6 +176,13 @@ declararModulo({
 				salvar: ([id]) => definirCanalDasAtualizacoes(guild, id ?? null),
 			},
 		];
+	},
+	permanentes: {
+		listar: (guild) => postsNoCanal(guild, lerAtualizacoes(guild.id).historico),
+		trocar(guild, { mensagemId }, nova) {
+			const c = lerAtualizacoes(guild.id);
+			salvarAtualizacoes(guild.id, { ...c, historico: comLinkNovo(guild, c.historico, mensagemId, nova) });
+		},
 	},
 	logs: [
 		{ id: 'post', nome: 'Atualização publicada', descricao: 'Uma novidade do site postada no canal, com o link.', emoji: 'enviar', desligado: true },

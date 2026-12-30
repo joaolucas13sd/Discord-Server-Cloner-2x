@@ -47,6 +47,7 @@ import { carregarRegistro } from './registro/registro';
 import { religar } from './religar';
 import { desligarServicos, ligarServicos } from './servicos';
 import { aoApagarCanalDosTickets, aoMensagemTickets } from './tickets/eventos';
+import { aoMandarMensagem, aoMudarMensagem, aoSumirCanal, aoSumirMensagens } from './permanentes/registro';
 import { emArea } from './util/acompanhar';
 import { cifrarSegredosAntigos } from './util/segredos';
 import { nomeDoFuso } from './util/tempo';
@@ -288,6 +289,12 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	ouvir(client, Events.MessageDelete, 'ao refazer a mensagem de um saque', (m) => (m.guild ? aoApagarSaques(m.guild, m.channelId, [m.id]) : undefined));
 	ouvir(client, Events.MessageBulkDelete, 'ao refazer a mensagem de um saque', (ms, c) => aoApagarSaques(c.guild, c.id, [...ms.keys()]));
 	ouvir(client, Events.MessageBulkDelete, 'ao refazer a mensagem de um pedido', (ms, c) => aoApagarMensagens(c.guild, c.id, [...ms.keys()]));
+	// As mensagens permanentes (painéis, anúncios): guardo uma cópia de cada uma e percebo quando alguma some
+	ouvir(client, Events.MessageCreate, 'ao guardar uma mensagem permanente', aoMandarMensagem);
+	ouvir(client, Events.MessageUpdate, 'ao guardar uma mensagem permanente', (_antes, m) => aoMudarMensagem(m));
+	ouvir(client, Events.MessageDelete, 'ao conferir uma mensagem permanente', (m) => (m.guild ? aoSumirMensagens(m.guild, [m.id]) : undefined));
+	ouvir(client, Events.MessageBulkDelete, 'ao conferir uma mensagem permanente', (ms, c) => aoSumirMensagens(c.guild, [...ms.keys()]));
+	ouvir(client, Events.ChannelDelete, 'ao conferir as mensagens permanentes', (c) => (c.isDMBased() ? undefined : aoSumirCanal(c.guild, c.id)));
 	// O servidor mudou: o backup confere o que foi, e recria o que sumiu
 	ouvir(client, Events.ChannelDelete, 'ao acompanhar o canal apagado', (c) => (c.isDMBased() ? undefined : aoMudarServidor(c.guild)));
 	ouvir(client, Events.ChannelCreate, 'ao acompanhar o canal novo', (c) => aoMudarServidor(c.guild));

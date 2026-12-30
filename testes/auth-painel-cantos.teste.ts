@@ -256,10 +256,11 @@ conferir(
 
 			// Depois de restaurar um backup
 			const ficou = paineisEm(um)[0].id;
-			igual(await paineis.reenviarPaineisDoAuth(g), 0, 'os painéis que continuam lá não são mandados de novo');
+			const voltar = async () => (await mod('permanentes/restaurar').restaurarMensagens(g, { por: null })).paineis;
+			igual(await voltar(), 0, 'os painéis que continuam lá não são mandados de novo');
 			igual(paineisEm(um).map((m: any) => m.id), [ficou], 'a mensagem é a mesma');
 			dois.mensagens.length = 0;
-			igual([await paineis.reenviarPaineisDoAuth(g), paineisEm(dois).length], [1, 1], 'só o que sumiu volta');
+			igual([await voltar(), paineisEm(dois).length], [1, 1], 'só o que sumiu volta');
 
 			// O canal foi apagado
 			g.channels.cache.delete(dois.id);

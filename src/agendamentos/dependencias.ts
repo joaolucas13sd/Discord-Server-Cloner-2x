@@ -43,6 +43,14 @@ declararModulo({
 				return `${icone('sucesso')} Essa mensagem sai em <#${id}>.`;
 			},
 		})),
+	permanentes: {
+		listar: (guild) => listarAgendamentos(guild.id).flatMap((a) => (a.ultimoEnvio ? [{ chave: a.id, nome: `Mensagem automática: ${encurtar(nomeDoAgendamentoNoMenu(a), 60)}`, tipo: 'anuncio' as const, canalId: a.ultimoEnvio.canalId, mensagemId: a.ultimoEnvio.mensagemId }] : [])),
+		trocar(_guild, { chave }, nova) {
+			atualizarAgendamento(chave, (a) => {
+				a.ultimoEnvio = { em: a.ultimoEnvio?.em ?? Date.now(), ...nova };
+			});
+		},
+	},
 	logs: [
 		{ id: 'mudou', nome: 'Mensagem automática mudada', descricao: 'Quem criou, editou, pausou, retomou ou apagou.', emoji: 'editar' },
 		{ id: 'falhou', nome: 'Mensagem automática que não saiu', descricao: 'Qual mensagem, o motivo e se eu tento de novo.', emoji: 'aviso' },
