@@ -80,9 +80,9 @@ Na primeira vez que liga, o bot envia os ícones ao Discord como emojis do aplic
 2. Envie o `bot-hospedagem-PRIVADO.zip` pela área de envio do site ou pelo [bot da Discloud no Discord](https://docs.discloud.com/en/how-to-host-using/discord-bot). Os dois funcionam pelo celular.
 3. Pronto: em alguns segundos o bot aparece online.
 
-A configuração já vai no zip (`discloud.config`): bot, arquivo principal `lib/index.js`, 100 MB de RAM. O token vai no `.env`, que a Discloud lê da raiz do projeto. Guia oficial: [docs.discloud.com](https://docs.discloud.com/en/how-to-host/bots).
+A configuração já vai no zip (`discloud.config`): bot, arquivo principal `lib/index.js`, 512 MB de RAM e `AUTORESTART=true` (religa sozinho se cair). **No plano grátis**, abra o `discloud.config` antes de enviar, troque `RAM=512` por `RAM=100` e apague a linha `AUTORESTART`. O token vai no `.env`, que a Discloud lê da raiz do projeto. Guia oficial: [docs.discloud.com](https://docs.discloud.com/en/how-to-host/bots).
 
-No plano grátis, a Discloud não religa um bot que caiu (a opção `AUTORESTART` é dos planos pagos). Por isso o bot se religa sozinho; se ele cair muitas vezes seguidas, veja o motivo no log.
+A opção `AUTORESTART` só vale do plano Platinum para cima. Sem ela, o bot ainda se religa sozinho depois de um erro, mas não quando a Discloud o desliga por falta de memória: aí ele fica desligado até alguém ligar de novo. Com 100 MB isso pode acontecer num servidor movimentado; se o seu plano tiver mais memória, aumente em **RAM**, no painel do aplicativo.
 
 ## Square Cloud (paga)
 
