@@ -6,17 +6,17 @@ import { responderPerfil } from './perfil';
 /** /perfil, /perfil_afiliado e /cliente. O perfil é sempre o de quem usou o comando: não há como pedir o de outra pessoa. */
 
 type Comando = ChatInputCommandInteraction<'cached'>;
-const mostrar = (o: SlashCommandBooleanOption) => o.setName('mostrar').setDescription('Mostrar para todos neste canal (sem isto, só você vê)');
-const paraTodos = (i: Comando) => i.options.getBoolean('mostrar') ?? false;
+const soEu = (o: SlashCommandBooleanOption) => o.setName('so_eu').setDescription('Só você vê a resposta (sem isto, todos neste canal veem)');
+const paraTodos = (i: Comando) => !i.options.getBoolean('so_eu');
 
 export const perfil = {
-	data: new SlashCommandBuilder().setName('perfil').setDescription('Mostra o seu perfil de cliente: total gasto, rank e cargos').setContexts(InteractionContextType.Guild).addBooleanOption(mostrar),
+	data: new SlashCommandBuilder().setName('perfil').setDescription('Mostra o seu perfil de cliente: total gasto, rank e cargos').setContexts(InteractionContextType.Guild).addBooleanOption(soEu),
 	funcao: null,
 	executar: (i: Comando) => responderPerfil(i, i.guild, paraTodos(i)),
 };
 
 export const perfilDeAfiliado = {
-	data: new SlashCommandBuilder().setName('perfil_afiliado').setDescription('Mostra o seu perfil de afiliado: vendas, rank e recompensas').setContexts(InteractionContextType.Guild).addBooleanOption(mostrar),
+	data: new SlashCommandBuilder().setName('perfil_afiliado').setDescription('Mostra o seu perfil de afiliado: vendas, rank e recompensas').setContexts(InteractionContextType.Guild).addBooleanOption(soEu),
 	funcao: null,
 	executar: (i: Comando) => responderPerfilDeAfiliado(i, i.guild, paraTodos(i)),
 };
@@ -26,7 +26,7 @@ export const cliente = {
 		.setName('cliente')
 		.setDescription('Perfil e consulta de clientes')
 		.setContexts(InteractionContextType.Guild)
-		.addSubcommand((s) => s.setName('perfil').setDescription('Mostra o seu perfil de cliente: total gasto, rank e cargos').addBooleanOption(mostrar))
+		.addSubcommand((s) => s.setName('perfil').setDescription('Mostra o seu perfil de cliente: total gasto, rank e cargos').addBooleanOption(soEu))
 		.addSubcommand((s) =>
 			s
 				.setName('consultar')

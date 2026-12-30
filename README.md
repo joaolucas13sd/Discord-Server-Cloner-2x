@@ -2,6 +2,8 @@
 
 Bot oficial do Discord (discord.js v14 + TypeScript). Ele tem uma inteligência artificial (o [Kiro](docs/kiro.md)) que conversa, consulta e age com as ferramentas do bot conforme o acesso de cada pessoa, anúncios, mensagens automáticas, boas-vindas, tickets com atendimento por IA que aprende com a equipe, sorteios (inclusive um sorteio diário com produtos da loja), leilões, vendas dos produtos do site no próprio Discord (vitrine, estoque de agora, cupom e aviso de reestoque), a Loja de Pontos (Kiro Points: pontos por compra e uma loja de recompensas), posts automáticos da loja e das atualizações do site, automações, proteção do servidor, verificação das contas com o login do Discord e migração de emergência para um servidor reserva (o [Auth](docs/auth.md)), e personalização, tudo num painel só. Os painéis usam o visual novo do Discord e ícones minimalistas próprios.
 
+Quem não tem a permissão **Administrador** do Discord só vê `/perfil` e `/perfil_afiliado`. Para mostrar outro comando a um cargo (os entregadores, por exemplo), abra **Configurações do servidor → Integrações**, toque no bot e no comando e adicione o cargo.
+
 | Comando | O que faz |
 |---|---|
 | `/painel` | Abre o painel de controle, com um botão para cada função |
@@ -365,7 +367,7 @@ O que o site manda está em [`docs/saques-site.md`](docs/saques-site.md).
 - **Um só por vez:** quem muda de nível ganha o cargo novo e perde o anterior. Os cargos que não são destes sete (VIP, afiliado, equipe, 👑 Cliente) nunca mudam aqui.
 - **Quando confere:** a cada compra aprovada, estorno ou vínculo que o site avisa, quando a pessoa entra no servidor, e uma vez por dia com a lista inteira de clientes. O nível sai sempre dos números do site: nada que a pessoa escreve conta.
 - **DM:** quem sobe recebe os parabéns, uma vez por nível, depois que o cargo foi dado. Os clientes de antes ganham o cargo sem DM. Um estorno desce o nível em silêncio.
-- **`/perfil` e `/cliente perfil`:** uma imagem PNG com o avatar, o cargo, o total, as compras, a maior transação, as posições, o total do mês e os sete cargos: os abertos acesos, os que faltam escuros e com cadeado. Só quem pediu vê; com **mostrar**, todos no canal veem. Não dá para pedir o de outra pessoa.
+- **`/perfil` e `/cliente perfil`:** uma imagem PNG com o avatar, o cargo, o total, as compras, a maior transação, as posições, o total do mês e os sete cargos: os abertos acesos, os que faltam escuros e com cadeado. Todos no canal veem; com **so_eu**, só quem pediu vê. Não dá para pedir o de outra pessoa.
 - **`/perfil_afiliado`:** a mesma coisa, com o perfil de afiliado.
 - **`/cliente consultar`:** só da equipe. Mostra o cadastro, as compras e o nível de qualquer cliente. **Nível e cargo** abre a progressão, o cargo que ele tem e **Reprocessar**.
 - **Conferir todos** acerta cargos errados de todo mundo, cerca de 24 clientes por minuto.
@@ -633,7 +635,7 @@ Para abrir os tickets, o bot precisa de **Gerenciar canais**, **Ver canais**, **
 
 A IA que entende o pedido, escolhe a ferramenta do bot, usa e conta o resultado, sem comandos. *"Qual é o status do meu pedido?"*, *"quantos pedidos estão pendentes?"*, *"verifique os últimos erros do bot"*: ela descobre pelo Discord quem está pedindo e só alcança o que o nível da pessoa permite (proprietário, administrador, equipe, cliente ou membro).
 
-- **Onde:** `/kiro`, marcando o bot em qualquer canal, nos canais de dúvidas e nos tickets com IA.
+- **Onde:** `/kiro` (só aparece para administradores), marcando o bot em qualquer canal, nos canais de dúvidas e nos tickets com IA.
 - **Mudar algo** pede a sua confirmação, com o que vai mudar. **Ações críticas** pedem também uma palavra digitada.
 - **Num canal**, o que é particular vira um botão que só quem perguntou abre.
 - **Tudo fica registrado** no canal **logs-kiro**, criado só para a administração, e no histórico.
@@ -645,7 +647,7 @@ Os níveis, as 64 ferramentas, a memória, os registros e o que ela não faz est
 
 A pessoa confirma que a conta é dela com o login oficial do Discord (OAuth2) e ganha os cargos que você escolher. O bot pede só o nome e o ID: nada de senha, e-mail ou token guardado, e ninguém é colocado em servidor nenhum.
 
-- **Verificação:** um botão no canal, com textos, cor e imagem seus, ou `/verificar`. Dá para fazer valer por um tempo, dar um cargo a quem ainda não se verificou, buscar e exportar as contas e ver tudo no histórico.
+- **Verificação:** um botão no canal, com textos, cor e imagem seus, ou `/verificar` (só aparece para administradores). Dá para fazer valer por um tempo, dar um cargo a quem ainda não se verificou, buscar e exportar as contas e ver tudo no histórico.
 - **Migração de emergência:** você prepara um servidor reserva, e o bot copia a estrutura do principal e confere todo dia se ele está pronto. O cliente autoriza, uma pessoa por vez, receber o convite. Se o principal cair, for invadido ou precisar ser trocado, a equipe começa a migração, e cada um que autorizou recebe o seu convite.
 - **Simulação:** o mesmo motor, sem criar convite nem mandar mensagem.
 
@@ -1193,7 +1195,7 @@ O bot confere as permissões sozinho, na hora (por isso o Cargo de Administrador
 
 Em **Configurações → Cargos** dá para liberar uma função só para um cargo, sem as permissões da tabela.
 
-O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode conversar com o Kiro (cada uma com as ferramentas do nível dela), abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras), usar a loja de Kiro Points (`/loja`, `/extrato`, `/ranking` e os botões da mensagem da loja) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
+O dono do servidor, quem tem **Administrador** e quem tem o **Cargo de Administrador** do bot usam tudo (menos a Proteção, no caso do cargo). Qualquer pessoa pode conversar com o Kiro (cada uma com as ferramentas do nível dela), abrir tickets (menos os bloqueados), participar dos sorteios, dar lance nos leilões (se o leilão pede um cargo, só quem tem), pedir produtos pela mensagem de estoque, usar a vitrine e os posts das Vendas no Discord (ver os produtos, conferir cupom, pedir aviso de estoque e ver as próprias compras), usar a loja de Kiro Points (os botões da mensagem da loja) e usar os botões dos posts de Produtos e das Atualizações do site; os botões **Notificar reestoque**, **Dar dole** e **Configurações** (do leilão) só funcionam para a equipe.
 
 ## Quando algo falha
 

@@ -137,7 +137,7 @@ function telaInicial(o: Quem, aviso?: string): Painel {
 			: !reserva.pronto
 				? 'abra **Servidor reserva**: eu copio os canais e os cargos que faltam e confiro se está pronto'
 				: !a.aceita
-					? `peça a autorização dos clientes: eles respondem no botão **Servidor reserva**, que aparece para cada um depois de verificar a conta e em \`/verificar\`${c.pedir ? '' : ' (ligue em **Ajustes**)'}`
+					? `peça a autorização dos clientes: eles respondem no botão **Servidor reserva**, que aparece para cada um depois de verificar a conta e no botão do painel de verificação${c.pedir ? '' : ' (ligue em **Ajustes**)'}`
 					: null;
 	return painel(
 		container([
@@ -345,7 +345,7 @@ const telaDeEscolha = (o: Quem, g: Guild): Painel =>
 		titulo: `Usar ${escrito(g.name, 60)} como reserva?`,
 		linhas: [
 			`${icone('escudo')} É para lá que os clientes vão se o principal se perder. Confira se é mesmo o seu servidor: \`${g.id}\`, com ${plural(g.memberCount, 'membro', 'membros')}.`,
-			`${icone('usuarios')} Depois de verificar a conta, e em \`/verificar\`, cada cliente vê o botão **Servidor reserva** e decide se autoriza receber o convite. Dá para desligar em **Ajustes**.`,
+			`${icone('usuarios')} Depois de verificar a conta, e no botão do painel de verificação, cada cliente vê o botão **Servidor reserva** e decide se autoriza receber o convite. Dá para desligar em **Ajustes**.`,
 			`${icone('sino')} Quem comanda recebe um aviso na DM, com um botão que abre este painel mesmo sem o servidor principal.`,
 			'-# Nada é enviado aos clientes agora.',
 		],
@@ -516,7 +516,7 @@ function telaAjustes(o: Quem, naDm: boolean, aviso?: string): Painel {
 			separador(),
 			texto(
 				[
-					`${icone(c.pedir ? 'ligar' : 'pausar')} **Pedir a autorização** · ${c.pedir ? 'ligado: o botão aparece para quem acabou de se verificar e em `/verificar`' : 'desligado: ninguém novo autoriza'}`,
+					`${icone(c.pedir ? 'ligar' : 'pausar')} **Pedir a autorização** · ${c.pedir ? 'ligado: o botão aparece para quem acabou de se verificar e no botão do painel de verificação' : 'desligado: ninguém novo autoriza'}`,
 					`${icone('info')} **O que vocês dizem ao pedir** · ${c.nota ? escrito(c.nota, 200) : 'só a explicação padrão'}`,
 					`${icone('globo')} **Página de contingência** · ${c.pagina ? `abre durante a migração${link ? `, em ${link}` : ''}` : 'desligada'}${c.pagina && semPagina ? `\n-# ${icone('aviso')} Ainda não funciona: ${escrito(semPagina, 200)}` : ''}`,
 				].join('\n'),
@@ -803,7 +803,7 @@ async function agir(i: Clique, o: Quem, acao: AcaoDaMigracao, [a, b, c]: string[
 			const { pedir, servidorId } = lerReserva(o.principal);
 			if (!pedir && !servidorId) return mostrar(i, telaAjustes(o, naDm, ruim('escolha primeiro o servidor reserva: a pessoa precisa saber o que está autorizando')));
 			mudar(o, pedir ? 'parou de pedir a autorização' : 'começou a pedir a autorização', (x) => (x.pedir = !pedir));
-			return mostrar(i, telaAjustes(o, naDm, bom(pedir ? 'Parei de pedir. Quem já autorizou continua autorizado, e pode revogar quando quiser.' : 'O botão **Servidor reserva** já aparece para quem acabar de se verificar e em `/verificar`.')));
+			return mostrar(i, telaAjustes(o, naDm, bom(pedir ? 'Parei de pedir. Quem já autorizou continua autorizado, e pode revogar quando quiser.' : 'O botão **Servidor reserva** já aparece para quem acabar de se verificar e no botão do painel de verificação.')));
 		}
 		case ID_MIG.pagina: {
 			const { pagina } = lerReserva(o.principal);

@@ -52,7 +52,7 @@ declararModulo({
 	funcao: 'configuracoes',
 	logs: [
 		{ id: 'equipe', nome: 'Comando da equipe', descricao: 'Quem usou, qual comando e em que canal.', emoji: 'robo' },
-		{ id: 'clientes', nome: 'Comando dos clientes', descricao: 'O uso de /loja, /extrato e /ranking.', emoji: 'usuario', desligado: true },
+		{ id: 'clientes', nome: 'Comando dos clientes', descricao: 'O uso de /perfil e /perfil_afiliado, e dos outros comandos sem dados da equipe.', emoji: 'usuario', desligado: true },
 		{ id: 'negado', nome: 'Acesso negado', descricao: 'Quem tentou usar algo do bot sem ter permissão.', emoji: 'proibido' },
 	],
 });

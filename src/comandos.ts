@@ -1,4 +1,4 @@
-import { MessageFlags, REST, Routes, type APIApplication, type ChatInputCommandInteraction, type Interaction } from 'discord.js';
+import { MessageFlags, PermissionFlagsBits, REST, Routes, type APIApplication, type ChatInputCommandInteraction, type Interaction } from 'discord.js';
 import * as agendamentos from './agendamentos/comando';
 import * as anuncio from './anuncio/comando';
 import * as authComando from './auth/comando';
@@ -324,7 +324,15 @@ export function nomesDosComandos() {
 	return nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes.join('');
 }
 
-export const comandosJSON = () => comandos.map((c) => c.data.toJSON());
+/** Os únicos comandos que aparecem para todo mundo. */
+const COMANDOS_DE_TODOS = new Set([niveisComandos.perfil.data.name, niveisComandos.perfilDeAfiliado.data.name]);
+
+/**
+ * O que o Discord recebe. Fora os de todos, cada comando só aparece para quem tem a permissão Administrador. O dono do
+ * servidor pode abrir uma exceção para um cargo em Configurações do servidor → Integrações: por isso cada comando
+ * continua conferindo quem usou.
+ */
+export const comandosJSON = () => comandos.map((c) => ({ ...c.data.toJSON(), default_member_permissions: COMANDOS_DE_TODOS.has(c.data.name) ? null : String(PermissionFlagsBits.Administrator) }));
 
 declararInventario({ comandos: () => comandos.map((c) => c.data.name), botoes: () => Object.keys(PERMISSAO_POR_PREFIXO) });
 

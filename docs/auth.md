@@ -2,7 +2,7 @@
 
 A pessoa confirma que a conta é dela com o **login oficial do Discord** e ganha acesso ao servidor. Se um dia o servidor cair, for invadido ou precisar ser trocado, quem autorizou recebe o convite do servidor reserva.
 
-Painel: `/painel` → **Auth**, ou `/auth` (Administrador, ou os cargos com a função **Auth**). Os clientes usam o botão do painel de verificação ou `/verificar`.
+Painel: `/painel` → **Auth**, ou `/auth` (Administrador, ou os cargos com a função **Auth**). Os clientes usam o botão do painel de verificação. O `/verificar` faz o mesmo e só aparece para administradores.
 
 ## Como a verificação funciona
 
@@ -22,7 +22,7 @@ Painel: `/painel` → **Auth**, ou `/auth` (Administrador, ou os cargos com a fu
 | Quando a pessoa se verificou, e até quando vale | Nenhum token: o do login é cancelado assim que o Discord diz quem é a pessoa |
 | O que ela respondeu sobre o servidor reserva, e quando | A lista de servidores dela |
 
-A pessoa se desvincula quando quiser em `/verificar` → **Desvincular**. A equipe também pode desvincular, ou apagar todos os dados de alguém, em **Usuários**.
+A pessoa se desvincula quando quiser no botão do painel de verificação → **Desvincular**. A equipe também pode desvincular, ou apagar todos os dados de alguém, em **Usuários**.
 
 ## Ligar pela primeira vez
 
@@ -84,7 +84,7 @@ O bot confere o reserva todo dia e avisa se algo mudar. A conferência olha cate
 
 ## A autorização do cliente
 
-Com o reserva escolhido, quem termina de se verificar vê o botão **Servidor reserva** na resposta que só ela vê. Ele também está em `/verificar` e aparece para quem já é verificado e toca no botão do painel. Ele explica o que a pessoa autoriza e o que não acontece. Dizer não não muda mais nada para ela.
+Com o reserva escolhido, quem termina de se verificar vê o botão **Servidor reserva** na resposta que só ela vê. Ele também aparece para quem já é verificado e toca no botão do painel. Ele explica o que a pessoa autoriza e o que não acontece. Dizer não não muda mais nada para ela.
 
 Quem autoriza recebe um comprovante na DM, com a data e dois botões: **Preciso do convite** e **Revogar autorização**. O painel mostra quem autorizou, quem não quis, quem revogou e quem ainda não respondeu.
 

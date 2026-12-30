@@ -8,7 +8,7 @@ Painel: `/painel` → **Kiro** (Administrador, ou os cargos com a função **Kir
 
 | Onde | Como |
 |---|---|
-| `/kiro` | Com a pergunta, ou sem nada para abrir um formulário. Só a pessoa vê |
+| `/kiro` | Com a pergunta, ou sem nada para abrir um formulário. Só a pessoa vê a resposta, e o comando só aparece para administradores |
 | Qualquer canal | Marcando o bot, ou respondendo uma mensagem dele. Dá para desligar no painel |
 | Canais de dúvidas | O mesmo canal da IA dos tickets, agora com as ferramentas |
 | Tickets com IA | O cliente conversa normalmente. A equipe pergunta marcando o bot, e isso não entra na conversa com o cliente |

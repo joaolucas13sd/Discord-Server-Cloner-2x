@@ -51,7 +51,7 @@ const relogio = Date.now;
 let depois = 0;
 Date.now = () => relogio() + depois;
 
-/** Usa o comando e confere o que vale para todos: uma resposta só, que só a pessoa vê e que o Discord aceita. */
+/** Usa o comando e confere o que vale para todos: uma resposta só, que só a pessoa vê (menos os perfis) e que o Discord aceita. */
 async function usar(guild: any, commandName: string, opcoes: any, quem: any) {
 	const onde = `/${[commandName, opcoes.sub].filter(Boolean).join(' ')} (${quem.displayName})`;
 	// Um perfil só pode ser pedido de novo depois de alguns segundos
@@ -64,7 +64,9 @@ async function usar(guild: any, commandName: string, opcoes: any, quem: any) {
 	}
 	igual(r.respostas.length + r.edicoes.length, 1, `${onde}: uma resposta`);
 	igual(r.followUps.length, 0, `${onde}: e nada depois dela`);
-	ok(new MessageFlagsBitField(Number((r.adiado ?? r.respostas[0]).flags ?? 0)).has(MessageFlags.Ephemeral), `${onde}: só a pessoa vê`);
+	// Os perfis são para mostrar: todos no canal veem
+	const perfil = commandName.startsWith('perfil') || (commandName === 'cliente' && (opcoes as any).sub === 'perfil');
+	igual(new MessageFlagsBitField(Number((r.adiado ?? r.respostas[0]).flags ?? 0)).has(MessageFlags.Ephemeral), !perfil, `${onde}: ${perfil ? 'todos no canal veem' : 'só a pessoa vê'}`);
 	// O perfil de cliente é uma imagem sozinha, sem painel
 	if (r.ultimo.files?.length && !r.ultimo.components?.length) return { r, t: '[imagem]' };
 	// O 📺 das streamings, os 🟡 das filas de entrega e o perfil de afiliado vieram do modelo do dono da loja
@@ -89,6 +91,8 @@ conferir('todos os comandos', async () => {
 		igual(new Set(nomes).size, nomes.length, 'sem nome repetido');
 		const leiame = fs.readFileSync(path.join(SRC, '..', 'README.md'), 'utf8');
 		igual(nomes.filter((n) => !leiame.includes(`| \`/${n}`)), [], 'todos estão no README');
+		igual(registrados.filter((c) => c.default_member_permissions === null).map((c) => c.name).sort(), ['perfil', 'perfil_afiliado'], 'só /perfil e /perfil_afiliado aparecem para todo mundo');
+		igual(registrados.filter((c) => !['perfil', 'perfil_afiliado'].includes(c.name) && c.default_member_permissions !== '8').map((c) => c.name), [], 'os outros só aparecem para quem tem Administrador');
 		const partes = (o: any): any[] => [o, ...(o.options ?? []).flatMap(partes)];
 		for (const c of registrados) {
 			igual(c.contexts, [0], `/${c.name}: só dentro de um servidor`);

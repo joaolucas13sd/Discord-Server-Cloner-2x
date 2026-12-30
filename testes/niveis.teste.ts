@@ -320,11 +320,11 @@ conferir('níveis de clientes', async () => {
 	let antes = quantas('clientes/perfil');
 	let r = await comando('perfil', lorena);
 	const img = imagem(r)!;
-	igual([img?.subarray(1, 4).toString('latin1'), img?.readUInt32BE(16), img?.readUInt32BE(20), quantas('clientes/perfil') - antes, efemera(r.adiado), r.ultimo.content], ['PNG', 1600, 1096, 1, true, ''], '/perfil pergunta ao site e responde só com a imagem, para quem pediu');
+	igual([img?.subarray(1, 4).toString('latin1'), img?.readUInt32BE(16), img?.readUInt32BE(20), quantas('clientes/perfil') - antes, efemera(r.adiado), r.ultimo.content], ['PNG', 1600, 1096, 1, false, ''], '/perfil pergunta ao site e responde só com a imagem, para todos no canal');
 	igual(site.pedidas.at(-1)!.dados, { discord_id: lorena.id }, 'com o Discord de quem pediu');
 	igual([!r.ultimo.components?.length, r.ultimo.allowedMentions], [true, { parse: [] }], 'a imagem vai sozinha, como na referência');
-	r = await comando('perfil', lorena, { mostrar: true });
-	igual([efemera(r.adiado), Buffer.compare(imagem(r)!, img)], [false, 0], 'com "mostrar", todos veem, e a imagem guardada é usada');
+	r = await comando('perfil', lorena, { so_eu: true });
+	igual([efemera(r.adiado), Buffer.compare(imagem(r)!, img)], [true, 0], 'com "so_eu", só quem pediu vê, e a imagem guardada é usada');
 	const guardadas = () => fs.readdirSync(path.join(process.env.DATA_DIR!, 'niveis-imagens'));
 	const g1 = guardadas();
 	comprar(lorena, 10, { semAviso: true });
@@ -353,7 +353,7 @@ conferir('níveis de clientes', async () => {
 	// ---------- Os comandos ----------
 	const comandos = mod('comandos').comandosJSON();
 	const doDiscord = (x: string) => comandos.find((c: any) => c.name === x);
-	igual([doDiscord('perfil').options.map((o: any) => [o.name, o.type]), doDiscord('perfil_afiliado').options.map((o: any) => o.name), doDiscord('cliente').options.map((o: any) => o.name)], [[['mostrar', 5]], ['mostrar'], ['perfil', 'consultar']], '/perfil não aceita o ID de ninguém');
+	igual([doDiscord('perfil').options.map((o: any) => [o.name, o.type]), doDiscord('perfil_afiliado').options.map((o: any) => o.name), doDiscord('cliente').options.map((o: any) => o.name)], [[['so_eu', 5]], ['so_eu'], ['perfil', 'consultar']], '/perfil não aceita o ID de ninguém');
 	r = await comando('cliente', lorena, { sub: 'consultar', id: breno.id });
 	ok(/permissão/i.test(r.texto) && !r.texto.includes('Esmeralda'), '/cliente consultar é só da equipe');
 	const chefe = membro(G, DONO, []);
@@ -368,7 +368,9 @@ conferir('níveis de clientes', async () => {
 	mod('afiliados/banco').abrir();
 	mod('afiliados/dados').mudarConfig(G.id, (c: any) => void (c.ativo = true));
 	r = await comando('perfil_afiliado', lorena);
-	igual([imagem(r)?.subarray(1, 4).toString('latin1'), efemera(r.adiado), site.pedidas.at(-1)], ['PNG', true, { rota: 'afiliados/perfil', dados: { discord_id: lorena.id } }], '/perfil_afiliado mostra o de quem pediu');
+	igual([imagem(r)?.subarray(1, 4).toString('latin1'), efemera(r.adiado), site.pedidas.at(-1)], ['PNG', false, { rota: 'afiliados/perfil', dados: { discord_id: lorena.id } }], '/perfil_afiliado mostra o de quem pediu, para todos no canal');
+	r = await comando('perfil_afiliado', lorena, { so_eu: true });
+	igual(efemera(r.adiado), true, 'e com "so_eu", só para quem pediu');
 	r = await comando('perfil_afiliado', breno);
 	ok(!imagem(r) && /não achei um afiliado/i.test(textos(r.ultimo)), 'e quem não é afiliado fica sabendo');
 	mod('afiliados/motor').pararAfiliados();

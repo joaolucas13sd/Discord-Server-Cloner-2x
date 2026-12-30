@@ -189,7 +189,7 @@ export async function tratarDm(i: ButtonInteraction): Promise<void> {
 	switch (acao) {
 		case ID_AUTDM.novo:
 		case ID_AUTDM.preciso: {
-			if (!estaAutorizada(principal, pessoa) && !estaBanida(principal, pessoa)) return void (await responder(ruim('você revogou esta autorização, e por isso não mando mais o convite. Se mudou de ideia, autorize de novo em /verificar, no servidor')));
+			if (!estaAutorizada(principal, pessoa) && !estaBanida(principal, pessoa)) return void (await responder(ruim('você revogou esta autorização, e por isso não mando mais o convite. Se mudou de ideia, autorize de novo no botão do painel de verificação, no servidor')));
 			const r = await conviteParaQuemPediu(client, principal, pessoa);
 			await responder(explicarPedido(client, principal, r), ...('convite' in r ? [linha(botaoLink('Entrar no servidor', linkDoConvite(r.convite.codigo), icone('entrada')))] : []));
 			break;
@@ -203,7 +203,7 @@ export async function tratarDm(i: ButtonInteraction): Promise<void> {
 			break;
 		case ID_AUTDM.revogarSim: {
 			const r = responderAutorizacao(client, principal, pessoa, false);
-			await responder(r ? bom(`Autorização revogada. ${servidorPronto(client, principal) ? 'Se mudar de ideia, use `/verificar` no servidor.' : ''}`.trim()) : ruim('esta autorização já não valia'));
+			await responder(r ? bom(`Autorização revogada. ${servidorPronto(client, principal) ? 'Se mudar de ideia, toque no botão do painel de verificação, no servidor.' : ''}`.trim()) : ruim('esta autorização já não valia'));
 			break;
 		}
 	}

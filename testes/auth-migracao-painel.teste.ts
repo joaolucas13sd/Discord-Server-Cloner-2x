@@ -437,7 +437,7 @@ conferir('o painel da migração', async () => {
 		t = await clique(resp, ID_MIG.pedir);
 		igual([cfg().pedir, await vejoOBotao(), /Parei de pedir/.test(t.t)], [false, false, true], 'parar de pedir tira o botão');
 		t = await clique(resp, ID_MIG.pedir);
-		igual([cfg().pedir, await vejoOBotao(), /para quem acabar de se verificar e em `\/verificar`/.test(t.t)], [true, true, true], 'e voltar a pedir devolve');
+		igual([cfg().pedir, await vejoOBotao(), /para quem acabar de se verificar e no botão do painel de verificação/.test(t.t)], [true, true, true], 'e voltar a pedir devolve');
 		contas.apagarDadosDaPessoa(g.id, semResposta.id);
 		await clique(resp, ID_MIG.pagina);
 		igual(cfg().pagina, false, 'a página de contingência desliga');

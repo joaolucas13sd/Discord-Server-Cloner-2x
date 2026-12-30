@@ -49,7 +49,7 @@ declararFerramentas(
 			const porque = preencher(lerConfig(guild.id).aparencia.porque, { servidor: guild.name });
 			return {
 				resposta,
-				dados: [resposta, ...(porque ? [`Por que verificar: ${porque}`] : []), ...(reserva ? [reserva.linha] : []), 'A pessoa também vê e muda isso em /verificar.'].map((t) => semMarcacao(textoPuro(t, guild))).join('\n'),
+				dados: [resposta, ...(porque ? [`Por que verificar: ${porque}`] : []), ...(reserva ? [reserva.linha] : []), 'A pessoa também vê e muda isso no botão do painel de verificação.'].map((t) => semMarcacao(textoPuro(t, guild))).join('\n'),
 				blocos: reserva ? [reserva.linha] : [],
 				botoes: [
 					...(ativa || semLogin ? [] : [botao(ID_VERIF.comecar, vencida ? 'Verificar de novo' : 'Verificar minha conta', { estilo: ButtonStyle.Success, emoji: icone('verificado') })]),
