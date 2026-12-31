@@ -15,6 +15,7 @@ import {
 	type Falha,
 	type OrigemDoPremio,
 	type Premio,
+	type Saida,
 	type StatusDaChave,
 	type StatusDoPremio,
 } from './banco';
@@ -92,6 +93,15 @@ function reservar(e: EstadoDosPremios, agora: number, c: Chave, p: Premio) {
 	p.resumo = c.resumo;
 	p.codigo = c.codigo;
 	mover(e, agora, null, `reservada para ${numeroDoPremio(p.numero)}`, c.numero);
+}
+
+/** A chave deixa de valer no site (envio.ts leva o pedido). Se ela continuar no estoque, vai de novo depois. */
+export function tirarDoSite(e: EstadoDosPremios, agora: number, c: Chave, porque: Saida['porque'], valor = c.valor) {
+	c.site = null;
+	const { tipo, numero, resumo, codigo, final } = c;
+	const antes = e.saindo?.find((s) => s.resumo === resumo);
+	// Duas mudanças seguidas de valor: no site ainda está o primeiro
+	e.saindo = [...(e.saindo ?? []).filter((s) => s !== antes), { tipo, numero, resumo, codigo, final, valor: antes?.valor ?? valor, porque, em: agora }];
 }
 
 const linhasDoPremio = (p: Premio): [string, string | null][] => [
@@ -206,6 +216,7 @@ export function editarValor(numero: number, valor: number, por: string): Acontec
 		const antes = c.valor;
 		c.valor = valor;
 		c.mudouEm = agora;
+		tirarDoSite(e, agora, c, 'valor', antes);
 		mover(e, agora, por, `valor de ${formatarValor(c.tipo, antes)} para ${formatarValor(c.tipo, valor)}`, numero);
 		return [{ canal: 'estoque' as const, titulo: 'Valor de chave alterado', tom: 'atencao' as const, por, linhas: [['Chave', descrever(c)], ['Antes', formatarValor(c.tipo, antes)], ['Agora', formatarValor(c.tipo, valor)]] as [string, string][] }];
 	}) ?? [];
@@ -218,6 +229,7 @@ export function ativarChave(numero: number, ativa: boolean, por: string): Aconte
 		c.status = ativa ? 'disponivel' : 'desativada';
 		c.motivo = ativa ? null : 'desativada pela equipe';
 		c.mudouEm = agora;
+		if (!ativa) tirarDoSite(e, agora, c, 'desativada');
 		mover(e, agora, por, ativa ? 'reativada' : 'desativada', numero);
 		const acontecimentos: Acontecimento[] = [{ canal: 'estoque', titulo: ativa ? 'Chave reativada' : 'Chave desativada', tom: 'atencao', por, linhas: [['Chave', descrever(c)], ['Valor', formatarValor(c.tipo, c.valor)]] }];
 		if (ativa) ligarQuemEsperava(e, agora, c.tipo, acontecimentos);
@@ -229,6 +241,7 @@ export function removerChave(numero: number, por: string): Acontecimento[] {
 	return transacao((e, agora) => {
 		const c = chaveLivre(e, numero);
 		e.chaves = e.chaves.filter((x) => x !== c);
+		tirarDoSite(e, agora, c, 'removida');
 		mover(e, agora, por, `removida do estoque (final ${c.final}, ${formatarValor(c.tipo, c.valor)})`, numero);
 		return [{ canal: 'estoque' as const, titulo: 'Chave removida', tom: 'atencao' as const, por, linhas: [['Chave', descrever(c)], ['Valor', formatarValor(c.tipo, c.valor)]] as [string, string][] }];
 	}) ?? [];
@@ -244,6 +257,7 @@ export function removerChaves(tipo: TipoDePremio, ate: number, por: string): { r
 		if (!saem.size) return SEM_MUDANCA;
 		const total = formatarValor(tipo, [...saem].reduce((s, c) => s + c.valor, 0));
 		e.chaves = e.chaves.filter((c) => !saem.has(c));
+		for (const c of saem) tirarDoSite(e, agora, c, 'removida');
 		mover(e, agora, por, `removeu ${saem.size} ${saem.size === 1 ? 'chave' : 'chaves'} do estoque de uma vez (${total})`);
 		const linhas: [string, string][] = [['Produto', NOME_DO_PRODUTO[tipo]], ['Chaves removidas', String(saem.size)], ['Valor somado', total]];
 		return { removidas: saem.size, acontecimentos: [{ canal: 'estoque' as const, titulo: 'Chaves removidas', tom: 'atencao' as const, por, linhas }] };
@@ -538,6 +552,7 @@ export function mudarStatus(numero: number, para: StatusDoPremio, por: string, o
 			if (c.status !== novo) {
 				c.status = novo;
 				c.mudouEm = agora;
+				if (novo === 'desativada') tirarDoSite(e, agora, c, 'cancelada');
 				// O cliente já viu o código: cancelado, ele não volta para o estoque
 				c.motivo = novo === 'desativada' ? `prêmio ${numeroDoPremio(p.numero)} cancelado` : null;
 				mover(e, agora, por, `${NOME_DA_CHAVE[novo].toLowerCase()} (${numeroDoPremio(p.numero)}: ${nomes[para]})`, c.numero);

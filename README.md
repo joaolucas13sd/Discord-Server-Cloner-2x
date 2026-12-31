@@ -152,6 +152,7 @@ O passo a passo do Google e da Microsoft e tudo o que o bot não entrega estão 
 - **Valor do prêmio:** é sempre o cadastrado na chave. Se o site mostrar outro, ou a chave não existir, estiver desativada ou já usada, o prêmio vai para **Em análise** e a equipe é avisada.
 - **Reabastecer estoque:** muitas chaves de uma vez, coladas ou por arquivo `.txt`. O bot mostra as novas, as repetidas e as já cadastradas antes de gravar.
 - **Pagamentos:** o bot não transfere dinheiro. **Pago** só entra quando alguém da equipe confirma e digita o valor, e fica gravado quem foi e quando.
+- **Chaves na página do site:** cada chave cadastrada vai sozinha para o site, e a removida ou desativada sai de lá. O painel mostra as recusadas, com o motivo.
 - **Cada chave uma vez só:** a gravação é tudo ou nada, e prêmios nunca são apagados. O arquivo (`data/premios.json`) é cifrado nas partes sensíveis, tem 14 cópias diárias e fica fora do backup do servidor.
 
 O passo a passo, os eventos do site e o que fazer em cada falha estão em [`docs/premios.md`](docs/premios.md).

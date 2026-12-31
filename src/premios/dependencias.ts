@@ -1,9 +1,11 @@
 import { lojaConfigurada } from '../loja/ereemby';
+import { recebeAqui } from '../pedidos/dados';
 import { declararModulo, erroGuardado, type EventoDeclarado } from '../registro/registro';
 import { canalDeTexto } from '../util/ui';
 import { MODULO_PREMIOS, canaisDosPremios, daqui, definirCanal, premios, type CanalDosPremios } from './banco';
 import { CANAIS_DOS_PREMIOS, NOME_DO_CANAL, avisarJa, problemaDoCanalDePremios, ultimoErroDosAvisos } from './canal';
-import { TIPOS } from './formatos';
+import { chavesNoSite, falhaDoEnvio } from './envio';
+import { NOME_DO_PRODUTO, TIPOS } from './formatos';
 import { ID_PRM } from './ids';
 import { leituraDosPremios } from './loja';
 
@@ -41,10 +43,22 @@ declararModulo({
 			return [e instanceof Error ? e.message : String(e)];
 		}
 		const { config, falhas } = dados;
-		if (!daqui(guild.id) || !config.ativo) return [];
+		if (!daqui(guild.id)) return [];
+		// As chaves vão para a página do site mesmo com o reconhecimento desligado
+		const noSite = recebeAqui(guild.id)
+			? [
+					...erroGuardado(falhaDoEnvio(), 'Envio das chaves ao site'),
+					...TIPOS.flatMap((t) => {
+						const n = chavesNoSite(t).recusadas.length;
+						return n ? [`o site recusou ${n} ${n === 1 ? 'chave' : 'chaves'} (Prêmios → ${NOME_DO_PRODUTO[t]})`] : [];
+					}),
+				]
+			: [];
+		if (!config.ativo) return noSite;
 		const canais = canaisDosPremios(guild.id);
 		const l = leituraDosPremios();
 		return [
+			...noSite,
 			...(lojaConfigurada() ? [] : ['falta conectar a loja (Produtos → Conectar loja)']),
 			...TIPOS.filter((t) => config.produtos[t].length).flatMap((t) => problemaDoCanalDePremios(guild, t) ?? []),
 			...CANAIS_DOS_PREMIOS.filter((c) => (c === 'pagamentos' || c === 'estoque') && canalDeTexto(guild, canais[c])).flatMap((c) => problemaDoCanalDePremios(guild, c) ?? []),

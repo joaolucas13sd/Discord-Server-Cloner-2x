@@ -20,8 +20,8 @@ Para o bot já receber a chave Pix e o usuário do Roblox junto com a compra, cr
 **Raspadinha Pix** (ou **Roleta Robux**) → **Reabastecer estoque**. Uma chave por linha, com o valor ao lado:
 
 ```
-PX-XXXX-XXXX-XXXX-XXXX 10,00
-PX-XXXX-XXXX-XXXX-XXXX 5
+PX-XXXX-XXXX 10,00
+PX-XXXX-XXXX 5
 ```
 
 Sem o valor ao lado, vale o **Valor padrão**. Para muitas de uma vez, envie um arquivo `.txt` no mesmo formato. Antes de gravar, o bot mostra quantas são novas, a soma, as repetidas na lista, as já cadastradas e as linhas que não entendeu.
@@ -38,6 +38,22 @@ A chave é o código que a loja entrega ao cliente: cadastre aqui os mesmos cód
 Editar o valor nunca muda um prêmio já vendido.
 
 Para esvaziar o estoque de uma vez: **Ver chaves** → **Remover todas**. O bot pergunta antes e tira só as que ainda não saíram; as que já estão num prêmio ficam, com o histórico. Isto não mexe no estoque da loja: tire os códigos de lá também.
+
+## As chaves na página do site
+
+Com os **Pedidos do site** conectados neste servidor, cada chave nova vai sozinha para o site na hora do cadastro, com o valor dela. Só depois disso o código funciona na página da Roleta ou da Raspadinha. Vale mesmo com o reconhecimento desligado.
+
+- As que já estavam no bot também vão, inclusive as vendidas que ainda não foram usadas.
+- Remover, desativar ou cancelar o prêmio tira a chave do site. Editar o valor tira e manda de novo com o valor novo.
+- Com o site fora do ar, nada se perde: o bot tenta de novo sozinho.
+- A tela de cada produto mostra quantas valem na página, quantas esperam o envio e quais foram recusadas, com o motivo. **Enviar ao site** tenta na hora.
+
+| O site só aceita | Roleta Robux | Raspadinha Pix |
+|---|---|---|
+| Formato | `RN-XXXX-XXXX` | `PX-XXXX-XXXX` |
+| Valores | 10, 50, 100, 500, 1.000, 5.000 ou 10.000 Robux | R$ 1, R$ 2, R$ 5, R$ 10 ou R$ 20 |
+
+Se o site já tiver o código com outro prêmio, ele não troca sozinho: abra a chave e use **Usar … no site**. Se o cliente já tiver usado um código que a equipe removeu ou mudou, o bot avisa em **Logs de alterações no estoque**, com o prêmio que a página mostrou.
 
 ## Pagamentos e entregas
 
@@ -78,7 +94,7 @@ fetch('https://SEU-WORKER.workers.dev/resgate', {
 
 A resposta nunca diz se o código vale. Um resgate também nunca confirma uma compra sozinho: o bot só o junta a um pedido pago com o mesmo código.
 
-> **Os códigos precisam ser longos.** Se a página compara o código com uma lista pública de resumos (SHA-256), qualquer pessoa pode testar combinações no próprio computador até achar um código curto. Use pelo menos 16 letras e números sorteados por código.
+> Sem o site conectado, os códigos precisam ser longos (16 letras e números sorteados, ou mais), para ninguém descobrir por tentativa.
 
 ## Compra enviada pelo servidor do site
 
@@ -124,7 +140,7 @@ Respostas: `200 {"ok":true,"repetido":false}`; `400` com os campos inválidos; `
 
 ## Dados
 
-- `data/premios.json`: as chaves (`chaves`), os prêmios com o histórico (`premios`), os movimentos do estoque (`movimentos`), as falhas (`falhas`) e a configuração (`config`). Os códigos, os nomes, as chaves Pix e os usuários do Roblox ficam cifrados com a chave do cofre.
+- `data/premios.json`: as chaves (`chaves`), as que ainda têm de sair do site (`saindo`), os prêmios com o histórico (`premios`), os movimentos do estoque (`movimentos`), as falhas (`falhas`) e a configuração (`config`). Os códigos, os nomes, as chaves Pix e os usuários do Roblox ficam cifrados com a chave do cofre.
 - `data/premios.json.bak` e `data/backups-premios/`: a versão anterior e uma cópia por dia (14).
 - Cabem até 10 mil chaves, contando as já usadas.
 - Fica fora do backup do servidor: restaurar um backup nunca devolve ao estoque uma chave já usada.

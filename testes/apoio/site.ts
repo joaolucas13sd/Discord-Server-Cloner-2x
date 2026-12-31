@@ -79,6 +79,8 @@ export const site = {
 	/** O saldo de cada afiliado, em centavos: pedir um saque reserva, rejeitar devolve, pagar gasta (docs/saques-site.md) */
 	saldos: new Map<string, { disponivel: number; reservado: number }>(),
 	saques: new Map<string, Reg>(),
+	/** As chaves da Roleta e da Raspadinha que o site aceita, pelo código */
+	chaves: new Map<string, { tipo: string; valor: number; usada: boolean }>(),
 	/** O que o bot contou dos saques e o site aceitou, uma vez cada */
 	decisoes: [] as Reg[],
 	/** O erro que afiliados/saques/status devolve */
@@ -283,6 +285,26 @@ export function mudarSaqueNoSite(id: string, situacao: string, op: { motivo?: st
 const rotasDosSaques: Record<string, (d: any) => any> = {
 	// A situação é sempre a de agora, mesmo num aviso que esperou
 	'afiliados/saques/pegar': ({ limite }) => ({ eventos: site.avisosDe.saques.slice(0, Math.min(20, limite)).map((e) => (site.saques.has(e.saque.id) && !e.fixo ? { ...e, ...verSaqueNoSite(site.saques.get(e.saque.id)!, e.tipo.endsWith('requested')) } : e)) }),
+	// As chaves da Roleta e da Raspadinha: o que o serviço de pedidos responde a `premios/chaves/...`
+	'premios/chaves/enviar'({ tipo, chaves }) {
+		if (!Array.isArray(chaves) || !chaves.length || chaves.length > 100) throw falha(400, 'quantidade', 'Mande de 1 a 100 chaves.');
+		const [formato, valores] = tipo === 'roleta' ? [/^RN-[A-Z0-9]{4}-[A-Z0-9]{4}$/, [10, 50, 100, 500, 1000, 5000, 10000]] : [/^PX-[A-Z0-9]{4}-[A-Z0-9]{4}$/, [100, 200, 500, 1000, 2000]];
+		const r = { ok: true, aceitas: [] as string[], ja_existiam: [] as string[], recusadas: [] as Reg[] };
+		for (const { codigo, valor } of chaves) {
+			const ja = site.chaves.get(codigo);
+			const motivo = !formato.test(codigo) ? 'formato_invalido' : !valores.includes(valor) ? 'valor_invalido' : codigo.includes('TEST') ? 'codigo_de_teste' : ja && ja.valor !== valor ? 'valor_diferente' : null;
+			if (motivo) r.recusadas.push({ codigo, motivo });
+			else if (ja) r.ja_existiam.push(codigo);
+			else (site.chaves.set(codigo, { tipo, valor, usada: false }), r.aceitas.push(codigo));
+		}
+		return r;
+	},
+	'premios/chaves/remover'({ codigos }) {
+		if (!Array.isArray(codigos) || !codigos.length || codigos.length > 100) throw falha(400, 'quantidade', 'Mande de 1 a 100 chaves.');
+		const r = { ok: true, removidas: [] as string[], ja_usadas: [] as string[], nao_achadas: [] as string[] };
+		for (const c of codigos) (!site.chaves.has(c) ? r.nao_achadas : site.chaves.get(c)!.usada ? r.ja_usadas : (site.chaves.delete(c), r.removidas)).push(c);
+		return r;
+	},
 	'afiliados/saques/confirmar': (d) => confirmar(['saques'], d),
 	'afiliados/saques/ver'({ id }) {
 		const s = site.saques.get(id);
@@ -542,7 +564,7 @@ async function noSite(url: URL, init: any) {
 	if (!f) return json({ eventos: [], pedidos: [] });
 	if (site.quebradas.has(rota)) return json({ erro: 'interno', mensagem: 'x' }, 500);
 	// O mesmo webhook-id é a mesma chamada: devolve a mesma resposta
-	const responder = (r: any) => (/^(?:nitro\/|afiliados\/|clientes\/perfil$)/.test(rota) ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
+	const responder = (r: any) => (/^(?:nitro\/|afiliados\/|premios\/|clientes\/perfil$)/.test(rota) ? assinada(JSON.stringify(r), h['webhook-id']) : json(r));
 	if (vistos.has(h['webhook-id'])) return responder(vistos.get(h['webhook-id']));
 	const dados = metodo === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(init.body);
 	site.pedidas.push({ rota, dados });

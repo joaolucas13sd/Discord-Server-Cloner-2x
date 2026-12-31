@@ -11,6 +11,7 @@ import { plural, voltarPara, segundos, bom, ruim } from '../util/texto';
 import { COR_ATENCAO, botao, campo, canalDeTexto, container, encurtar, linha, lista, mostrar, opcao, painel, painelConfirmar, rotulo, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
 import { ErroDoPremio, SEM_MUDANCA, canaisDosPremios, daqui, definirCanal, premios, transacao, type CanalDosPremios, type Chave, type StatusDaChave } from './banco';
 import { CANAIS_DOS_PREMIOS, NOME_DO_CANAL, avisarJa, porAvisar, problemaDoCanalDePremios, registrar, ultimoErroDosAvisos } from './canal';
+import { FORMATO_NO_SITE, chavesNoSite, enviarAoSite, falhaDoEnvio, faltaMandar, porQueRecusou, siteAceita, tentarRecusadas, trocarNoSite, valoresNoSite } from './envio';
 import { ICONE_DO_PRODUTO, NOME_DO_PRODUTO, TIPOS, ehTipo, formatarValor, lerValor, numeroDaChave, numeroDoPremio, type TipoDePremio } from './formatos';
 import { ID_PRM, ID_PRP } from './ids';
 import { leituraDosPremios, lerLojaJa, reconhecerPedido } from './loja';
@@ -26,6 +27,8 @@ import { reprocessarFalha } from './site';
 
 const POR_PAGINA = 10;
 const LIMITE_DO_ARQUIVO = 1024 * 1024;
+/** Quanto a pessoa espera a resposta do site; depois disso, o envio continua sozinho. */
+const ESPERA_DO_SITE = 12_000;
 const STATUS: readonly StatusDaChave[] = ['disponivel', 'reservada', 'utilizada', 'desativada'];
 const ICONE_DA_CHAVE = { disponivel: 'cor_verde', reservada: 'cor_amarelo', utilizada: 'sucesso', desativada: 'cor_vermelho' } as const;
 const chavesDo = (tipo: TipoDePremio) => premios().chaves.filter((c) => c.tipo === tipo);
@@ -153,7 +156,32 @@ function porValor(tipo: TipoDePremio): string[] {
 	return linhas;
 }
 
-function painelEstoque(tipo: TipoDePremio, aviso?: string): Painel {
+/** Como as chaves estão na página do site, e o motivo de cada recusa. */
+function linhasDoSite(guild: Guild, tipo: TipoDePremio): string[] {
+	if (!recebeAqui(guild.id)) return [`${icone('aviso')} **Na página do site** · sem conexão. Conecte em **Pedidos do site**: sem isso, o código não funciona na página.`];
+	const { aceitas, esperando, recusadas, saindo } = chavesNoSite(tipo);
+	const falha = esperando || saindo ? falhaDoEnvio() : null;
+	return [
+		`${icone(recusadas.length || falha ? 'aviso' : esperando || saindo ? 'ampulheta' : 'cor_verde')} **Na página do site** · ${[plural(aceitas, 'chave vale', 'chaves valem'), ...(esperando ? [`${esperando} esperando o envio`] : []), ...(recusadas.length ? [plural(recusadas.length, 'recusada', 'recusadas')] : [])].join(' · ')}`,
+		...(falha ? [`-# ${ruim(`o último envio falhou <t:${segundos(falha.em)}:R>: ${trecho(falha.motivo, 160)}. Tento de novo sozinho`)}`] : []),
+		...recusadas.slice(0, 6).map((c) => `-# ${numeroDaChave(c.numero)} (final ${c.final}): ${porQueRecusou(c)}`),
+		...(recusadas.length > 6 ? [`-# … e mais ${recusadas.length - 6}`] : []),
+	];
+}
+
+/** Leva a mudança ao site antes de responder. O aviso diz se ela não chegou lá. */
+async function comOSite(i: Componente | ModalSubmitInteraction<'cached'>, aviso: string): Promise<string> {
+	if (!recebeAqui(i.guild.id) || !faltaMandar()) return aviso;
+	if (!i.deferred) await i.deferUpdate();
+	const recusadas = () => TIPOS.reduce((s, t) => s + chavesNoSite(t).recusadas.length, 0);
+	const antes = recusadas();
+	let relogio: NodeJS.Timeout | undefined;
+	const motivo = await Promise.race([enviarAoSite(i.client), new Promise<string>((r) => void (relogio = setTimeout(() => r('ele está demorando'), ESPERA_DO_SITE)))]);
+	clearTimeout(relogio);
+	return motivo ? `${aviso}\n-# ${icone('aviso')} O site ainda não recebeu: ${trecho(motivo, 160)}. Tento de novo sozinho.` : recusadas() > antes ? `${aviso}\n-# ${ruim(`o site recusou ${plural(recusadas() - antes, 'chave', 'chaves')}: veja o motivo abaixo`)}` : `${aviso}\n-# ${icone('check')} O site já recebeu.`;
+}
+
+function painelEstoque(guild: Guild, tipo: TipoDePremio, aviso?: string): Painel {
 	const { produtos } = premios().config;
 	const faixas = porValor(tipo);
 	const disponivel = chavesDo(tipo).filter((c) => c.status === 'disponivel');
@@ -166,11 +194,13 @@ function painelEstoque(tipo: TipoDePremio, aviso?: string): Painel {
 			texto(['**Disponíveis por prêmio**', ...(faixas.length ? [...faixas, `-# Soma: ${formatarValor(tipo, disponivel.reduce((s, c) => s + c.valor, 0))}`] : ['-# Nenhuma chave disponível: reabasteça o estoque.'])].join('\n')),
 			separador(),
 			texto(`${icone('sacola')} **Produtos da loja** · ${produtos[tipo].length ? encurtarNomes(produtos[tipo]) : 'nenhum: sem isto eu não sei quais compras são deste prêmio'}`),
+			texto(linhasDoSite(guild, tipo).join('\n')),
 		]),
 		linha(
 			botao(`${ID_PRM.reabastecer}:${tipo}`, 'Reabastecer estoque', { estilo: ButtonStyle.Success, emoji: icone('reestoque') }),
 			botao(`${ID_PRM.chaves}:${tipo}:todas:0`, 'Ver chaves', { estilo: ButtonStyle.Primary, emoji: icone('chave') }),
 			botao(`${ID_PRM.produtos}:${tipo}`, 'Produtos da loja', { emoji: icone('sacola') }),
+			botao(`${ID_PRM.enviar}:${tipo}`, 'Enviar ao site', { emoji: icone('repetir'), desativado: !recebeAqui(guild.id) || !faltaEnviar(tipo) }),
 		),
 		linha(
 			botao(`${ID_PRP.lista}:${tipo}:todos:0`, tipo === 'pix' ? 'Histórico de raspadinhas' : 'Histórico de entregas', { emoji: icone('historico') }),
@@ -178,6 +208,11 @@ function painelEstoque(tipo: TipoDePremio, aviso?: string): Painel {
 			voltarPara(ID_PRM.inicio),
 		),
 	);
+}
+
+function faltaEnviar(tipo: TipoDePremio): boolean {
+	const s = chavesNoSite(tipo);
+	return s.esperando + s.saindo + s.recusadas.length > 0;
 }
 
 type Filtro = StatusDaChave | 'todas';
@@ -215,7 +250,7 @@ function painelChaves(tipo: TipoDePremio, filtro: Filtro, pagina: number, aviso?
 
 const acharChave = (numero: number): Chave | undefined => premios().chaves.find((c) => c.numero === numero);
 
-function painelChave(numero: number, aviso?: string): Painel {
+function painelChave(guild: Guild, numero: number, aviso?: string): Painel {
 	const c = acharChave(numero);
 	if (!c) return painelPremiosSemChave(aviso);
 	const livre = c.premio === null;
@@ -233,6 +268,7 @@ function painelChave(numero: number, aviso?: string): Painel {
 					`**Status:** ${icone(ICONE_DA_CHAVE[c.status])} ${NOME_DA_CHAVE[c.status]}${c.motivo ? ` · ${escrito(c.motivo, 100)}` : ''}`,
 					...(p ? [`**Usada em:** ${numeroDoPremio(p.numero)}${p.pedidoId ? ` · pedido \`${p.pedidoId}\`` : ''}`] : []),
 					`**Cadastrada:** <t:${segundos(c.criadaEm)}:f> por <@${c.criadaPor}>`,
+					...(recebeAqui(guild.id) && (c.status === 'disponivel' || c.status === 'reservada') ? [`**Na página do site:** ${!c.site ? 'esperando o envio' : c.site.estado === 'aceita' ? 'vale' : porQueRecusou(c)}`] : []),
 					...(livre ? [] : [`-# ${icone('cadeado')} Já faz parte de um prêmio: o valor e o histórico dela não mudam.`]),
 				].join('\n'),
 			),
@@ -245,6 +281,7 @@ function painelChave(numero: number, aviso?: string): Painel {
 		),
 		linha(
 			botao(`${ID_PRM.codigo}:${numero}`, 'Ver código', { emoji: icone('olho') }),
+			...(c.site?.motivo === 'valor_diferente' && recebeAqui(guild.id) ? [botao(`${ID_PRM.trocar}:${numero}`, `Usar ${formatarValor(c.tipo, c.valor)} no site`, { emoji: icone('repetir') })] : []),
 			...(p ? [botao(`${ID_PRP.painel}:${p.numero}`, 'Abrir o prêmio', { emoji: icone('presente') })] : []),
 			voltarPara(`${ID_PRM.chaves}:${c.tipo}:todas:0`),
 		),
@@ -300,7 +337,7 @@ const modalReabastecer = (tipo: TipoDePremio) =>
 
 async function lerReabastecimento(i: ModalSubmitInteraction<'cached'>, tipo: TipoDePremio) {
 	await i.deferUpdate();
-	const voltar = (aviso: string) => mostrar(i, painelEstoque(tipo, aviso));
+	const voltar = (aviso: string) => mostrar(i, painelEstoque(i.guild, tipo, aviso));
 	const bruto = i.fields.getTextInputValue('valor').trim();
 	const padrao = bruto ? lerValor(tipo, bruto) : null;
 	if (bruto && padrao === null) return voltar(ruim('não entendi o valor padrão'));
@@ -323,7 +360,11 @@ async function lerReabastecimento(i: ModalSubmitInteraction<'cached'>, tipo: Tip
 
 	const valores = new Map<number, number>();
 	for (const c of novas) valores.set(c.valor, (valores.get(c.valor) ?? 0) + 1);
-	const fracas = novas.filter((c) => c.codigo.replace(/[^A-Z0-9]/g, '').length < CODIGO_FORTE).length;
+	// Com o site conectado, quem protege os códigos é ele (só o formato curto vale lá)
+	const comSite = recebeAqui(i.guild.id);
+	const fracas = comSite ? 0 : novas.filter((c) => c.codigo.replace(/[^A-Z0-9]/g, '').length < CODIGO_FORTE).length;
+	const foraDoFormato = comSite ? novas.filter((c) => !siteAceita(tipo, c).formato).length : 0;
+	const semPremio = comSite ? novas.filter((c) => !siteAceita(tipo, c).valor).length : 0;
 	const mais = (n: number, max: number) => (n > max ? ` e mais ${n - max}` : '');
 	return mostrar(
 		i,
@@ -340,6 +381,8 @@ async function lerReabastecimento(i: ModalSubmitInteraction<'cached'>, tipo: Tip
 							...(jaCadastradas.length ? [`${icone('proibido')} **Já cadastradas (ficam de fora)** · ${jaCadastradas.length}\n-# ${jaCadastradas.slice(0, 8).map((c) => `${numeroDaChave(c.numero)} (final ${c.final}, ${NOME_DA_CHAVE[c.status].toLowerCase()})`).join(', ')}${mais(jaCadastradas.length, 8)}`] : []),
 							...(repetidasNaLista.length ? [`${icone('copiar')} **Repetidas na lista (contam uma vez)** · ${repetidasNaLista.length}\n-# ${repetidasNaLista.slice(0, 10).map((f) => `final ${f}`).join(', ')}${mais(repetidasNaLista.length, 10)}`] : []),
 							...(invalidas.length ? [`${icone('aviso')} **Linhas que não entendi** · ${invalidas.length}\n-# ${invalidas.slice(0, 8).map((x) => `linha ${x.linha}: ${x.motivo}`).join('; ')}${mais(invalidas.length, 8)}`] : []),
+							...(foraDoFormato ? [`${icone('aviso')} ${plural(foraDoFormato, 'código está', 'códigos estão')} fora do formato ${FORMATO_NO_SITE[tipo]}: o site não aceita, e o cliente não conseguiria usar.`] : []),
+							...(semPremio ? [`${icone('aviso')} ${plural(semPremio, 'chave tem', 'chaves têm')} um valor que a página não tem. Ela tem: ${valoresNoSite(tipo)}.`] : []),
 							...(fracas ? [`${icone('aviso')} ${plural(fracas, 'código é curto', 'códigos são curtos')}: com menos de ${CODIGO_FORTE} letras e números, dá para descobrir por tentativa. Prefira códigos longos e sorteados.`] : []),
 						].join('\n'),
 					),
@@ -537,22 +580,31 @@ async function tratarBotao(i: Componente) {
 			return mostrar(i, painelCanais(guild, problema ? ruim(`escolhi, mas não posto ali ainda: ${problema}`) : bom(`${NOME_DO_CANAL[qual]}: ${i.values[0] ? `<#${i.values[0]}>` : 'nenhum'}.`)));
 		}
 		case 'estoque':
-			return ehTipo(a) ? mostrar(i, painelEstoque(a)) : undefined;
+			return ehTipo(a) ? mostrar(i, painelEstoque(guild, a)) : undefined;
+		case 'enviar': {
+			if (!ehTipo(a)) return;
+			tentarRecusadas(a);
+			const aviso = await comOSite(i, faltaMandar() ? `${icone('info')} Mandei as chaves que faltavam.` : `${icone('info')} Não falta nenhuma chave.`);
+			return mostrar(i, painelEstoque(guild, a, aviso));
+		}
+		case 'trocar':
+			trocarNoSite(numero);
+			return mostrar(i, painelChave(guild, numero, await comOSite(i, bom('Troquei o prêmio dela no site.'))));
 		case 'chaves':
 			return ehTipo(a) ? mostrar(i, painelChaves(a, lerFiltro(b), Number(c))) : undefined;
 		case 'filtro':
 			return ehTipo(a) && i.isStringSelectMenu() ? mostrar(i, painelChaves(a, lerFiltro(i.values[0]), 0)) : undefined;
 		case 'abrir':
-			return i.isStringSelectMenu() ? mostrar(i, painelChave(Number(i.values[0]))) : undefined;
+			return i.isStringSelectMenu() ? mostrar(i, painelChave(guild, Number(i.values[0]))) : undefined;
 		case 'valor': {
 			const k = acharChave(numero);
-			return k && k.premio === null ? i.showModal(modalValor(k)) : mostrar(i, painelChave(numero));
+			return k && k.premio === null ? i.showModal(modalValor(k)) : mostrar(i, painelChave(guild, numero));
 		}
 		case 'ativar':
-			return mostrar(i, painelChave(numero, tentar(guild, () => ativarChave(numero, b === '1', i.user.id), b === '1' ? 'Reativada.' : 'Desativada: ela não é mais distribuída.')));
+			return mostrar(i, painelChave(guild, numero, await comOSite(i, tentar(guild, () => ativarChave(numero, b === '1', i.user.id), b === '1' ? 'Reativada.' : 'Desativada: ela não é mais distribuída.'))));
 		case 'remover': {
 			const k = acharChave(numero);
-			if (!k || k.premio !== null) return mostrar(i, painelChave(numero));
+			if (!k || k.premio !== null) return mostrar(i, painelChave(guild, numero));
 			return mostrar(
 				i,
 				painelConfirmar({
@@ -567,7 +619,8 @@ async function tratarBotao(i: Componente) {
 		}
 		case 'removersim': {
 			const tipo = acharChave(numero)?.tipo ?? 'pix';
-			return mostrar(i, painelChaves(tipo, 'todas', 0, tentar(guild, () => removerChave(numero, i.user.id), `${numeroDaChave(numero)} removida.`)));
+			const aviso = await comOSite(i, tentar(guild, () => removerChave(numero, i.user.id), `${numeroDaChave(numero)} removida.`));
+			return mostrar(i, painelChaves(tipo, 'todas', 0, aviso));
 		}
 		case 'limpar': {
 			if (!ehTipo(a)) return;
@@ -583,7 +636,7 @@ async function tratarBotao(i: Componente) {
 					linhas: [
 						`Elas somam ${formatarValor(a, livres.reduce((s, k) => s + k.valor, 0))} e ainda não saíram em nenhum prêmio. Não dá para desfazer: para voltar, só cadastrando de novo.`,
 						...(presas ? [`${plural(presas, 'chave que já está num prêmio continua', 'chaves que já estão num prêmio continuam')} aqui, com o histórico.`] : []),
-						'Isto não mexe na loja: se os códigos ainda estão no estoque do site, tire de lá também.',
+						'Elas deixam de funcionar na página do site. O estoque do produto na loja não muda: se os códigos ainda estão lá, tire também.',
 					],
 					sim: { id: `${ID_PRM.limparSim}:${a}:${Math.max(...livres.map((k) => k.numero))}`, rotulo: 'Remover todas' },
 					nao: { id: `${ID_PRM.chaves}:${a}:todas:0` },
@@ -596,7 +649,8 @@ async function tratarBotao(i: Componente) {
 			// Só até a mais nova que a pessoa viu: o que alguém cadastrou nesse meio-tempo fica
 			const r = removerChaves(a, ate, i.user.id);
 			registrar(guild, r.acontecimentos);
-			return mostrar(i, painelChaves(a, 'todas', 0, r.removidas ? bom(`Removi ${plural(r.removidas, 'chave', 'chaves')} de ${NOME_DO_PRODUTO[a]}.`) : ruim('não há mais chave para remover')));
+			const aviso = r.removidas ? await comOSite(i, bom(`Removi ${plural(r.removidas, 'chave', 'chaves')} de ${NOME_DO_PRODUTO[a]}.`)) : ruim('não há mais chave para remover');
+			return mostrar(i, painelChaves(a, 'todas', 0, aviso));
 		}
 		case 'codigo': {
 			const k = acharChave(numero);
@@ -614,19 +668,21 @@ async function tratarBotao(i: Componente) {
 				const r = reabastecer(l.tipo, l.novas, i.user.id);
 				registrar(guild, r.acontecimentos);
 				avisarJa(guild);
+				const total = await comOSite(i, bom(`Adicionei ${plural(r.adicionadas, 'chave', 'chaves')} (${formatarValor(l.tipo, r.total)}). Disponíveis agora: ${quantas(l.tipo, 'disponivel')}.`));
 				return mostrar(
 					i,
 					painelEstoque(
+						guild,
 						l.tipo,
 						[
-							bom(`Adicionei ${plural(r.adicionadas, 'chave', 'chaves')} (${formatarValor(l.tipo, r.total)}). Disponíveis agora: ${quantas(l.tipo, 'disponivel')}.`),
+							total,
 							...(r.ignoradas ? [`-# ${plural(r.ignoradas, 'já tinha sido cadastrada', 'já tinham sido cadastradas')} nesse meio-tempo.`] : []),
 							...(r.ligados ? [`-# ${plural(r.ligados, 'compra que esperava a chave foi identificada', 'compras que esperavam a chave foram identificadas')}.`] : []),
 						].join('\n'),
 					),
 				);
 			} catch (e) {
-				if (e instanceof ErroDoPremio) return mostrar(i, painelEstoque(l.tipo, ruim(e.message)));
+				if (e instanceof ErroDoPremio) return mostrar(i, painelEstoque(guild, l.tipo, ruim(e.message)));
 				throw e;
 			}
 		}
@@ -672,10 +728,10 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			return ehTipo(dado) ? lerReabastecimento(i, dado) : undefined;
 		case 'valor': {
 			const k = acharChave(Number(dado));
-			if (!k) return mostrar(i, painelChave(Number(dado)));
+			if (!k) return mostrar(i, painelChave(guild, Number(dado)));
 			const valor = lerValor(k.tipo, i.fields.getTextInputValue('valor'));
-			if (valor === null) return mostrar(i, painelChave(k.numero, ruim(`não entendi o valor. Digite como ${k.tipo === 'pix' ? '10,00' : '1000'}`)));
-			return mostrar(i, painelChave(k.numero, tentar(guild, () => editarValor(k.numero, valor, i.user.id), `O prêmio agora é ${formatarValor(k.tipo, valor)}.`)));
+			if (valor === null) return mostrar(i, painelChave(guild, k.numero, ruim(`não entendi o valor. Digite como ${k.tipo === 'pix' ? '10,00' : '1000'}`)));
+			return mostrar(i, painelChave(guild, k.numero, await comOSite(i, tentar(guild, () => editarValor(k.numero, valor, i.user.id), `O prêmio agora é ${formatarValor(k.tipo, valor)}.`))));
 		}
 		case 'buscar':
 			if (!ehTipo(dado)) return;

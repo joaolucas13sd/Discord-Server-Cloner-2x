@@ -29,6 +29,10 @@ export const ID_PRM = {
 	/** + ":<tipo>:<número da mais nova que a pessoa viu>" */
 	limparSim: 'prm:limparsim',
 	codigo: 'prm:codigo',
+	/** Manda ao site o que falta e o que ele recusou: + ":<tipo>" */
+	enviar: 'prm:enviar',
+	/** O site tem o código com outro prêmio: + ":<número>" */
+	trocar: 'prm:trocar',
 	/** + ":<tipo>" */
 	reabastecer: 'prm:reabastecer',
 	/** + ":<código do lote>" */

@@ -2,6 +2,7 @@ import type { Client } from 'discord.js';
 import { ErroDaLoja, buscarPedidoDePremio, lojaConfigurada, pedidosDePremios, type ItemDePremio, type PedidoDePremio } from '../loja/ereemby';
 import { premios, resumir, transacao } from './banco';
 import { postarPremios, registrar, registrarFalha, servidorDosPremios } from './canal';
+import { RITMO_DO_ENVIO, esquecerEnvio, voltaDoEnvio } from './envio';
 import { TIPOS, codigosNoTexto, palpiteDoCodigo, type TipoDePremio } from './formatos';
 import { reconhecerCompra, reembolsarPedido, type Acontecimento } from './regras';
 import { repetir } from '../util/acompanhar';
@@ -158,6 +159,7 @@ export async function reconhecerPedido(client: Client<true>, id: string): Promis
 
 let relogioDaLoja: NodeJS.Timeout | null = null;
 let relogioDosAvisos: NodeJS.Timeout | null = null;
+let relogioDoEnvio: NodeJS.Timeout | null = null;
 const calado = (p: Promise<unknown>) => p.catch((e) => console.error('Prêmios:', e instanceof Error ? e.message : String(e)));
 
 export function iniciarPremios(client: Client<true>) {
@@ -172,14 +174,21 @@ export function iniciarPremios(client: Client<true>) {
 		const guild = servidorDosPremios(client);
 		if (guild?.available && premios().premios.some((p) => p.aviso !== 'ok')) return calado(postarPremios(guild));
 	}, ritmoDosPremios.avisar);
+	// Vale mesmo com o reconhecimento desligado: quem comprou precisa conseguir usar o código na página
+	const enviar = () => calado(voltaDoEnvio(client));
+	relogioDoEnvio = repetir('Prêmios: chaves no site', enviar, RITMO_DO_ENVIO);
+	relogioDoEnvio.unref();
 	relogioDaLoja.unref();
 	relogioDosAvisos.unref();
 	ler();
+	void enviar();
 }
 export function pararPremios() {
 	if (relogioDaLoja) clearInterval(relogioDaLoja);
 	if (relogioDosAvisos) clearInterval(relogioDosAvisos);
-	relogioDaLoja = relogioDosAvisos = null;
+	if (relogioDoEnvio) clearInterval(relogioDoEnvio);
+	relogioDaLoja = relogioDosAvisos = relogioDoEnvio = null;
+	esquecerEnvio();
 	ultima = null;
 	falhas = proxima = 0;
 }

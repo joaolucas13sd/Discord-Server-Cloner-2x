@@ -40,6 +40,22 @@ export interface Chave {
 	criadaPor: string;
 	mudouEm: number;
 	motivo: string | null;
+	/** O que o site disse dela. Sem isto, falta mandar (envio.ts). */
+	site?: { em: number; estado: 'aceita' | 'recusada'; motivo: string | null } | null;
+}
+
+/** Uma chave que tem de sair do site. Fica aqui mesmo depois de removida do estoque, até o site responder. */
+export interface Saida {
+	tipo: TipoDePremio;
+	numero: number;
+	resumo: string;
+	/** O código, cifrado. */
+	codigo: string;
+	final: string;
+	/** O valor que o site tinha. */
+	valor: number;
+	porque: 'removida' | 'desativada' | 'valor' | 'cancelada';
+	em: number;
 }
 
 export interface PassoDoPremio {
@@ -134,6 +150,7 @@ export interface EstadoDosPremios {
 	proximaChave: number;
 	proximoPremio: number;
 	chaves: Chave[];
+	saindo?: Saida[];
 	premios: Premio[];
 	falhas: Falha[];
 	movimentos: Movimento[];
