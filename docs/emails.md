@@ -80,23 +80,32 @@ Dentro da caixa, **Adicionar conta**: escolha o serviço e escreva o e-mail cada
 
 ## 4. Ligar o pedido do cliente
 
-Na maioria dos casos o bot liga sozinho: quando o cliente pede um código no ticket e a loja registrou que **entregou essa conta a ele**, num pedido pago e no prazo, a ligação é feita na hora (dá para desligar em **Regras**). Para conferir, o bot lê o que foi entregue só na memória: a senha da conta não é guardada nem mostrada.
+Bastam dois e-mails: o **da compra** (o que o cliente usou no site) e o **da conta** (o que ele recebeu). Não é preciso ID de pedido nem confirmação.
 
-Para ligar à mão, no ticket do cliente: **Painel Staff → Conta e códigos**, escolha o pedido pago e a conta que ele recebeu. O bot avisa o cliente com o botão **Pegar código**. Também dá para ligar pela tela da conta.
+**O cliente liga sozinho.** Ele escreve os dois no ticket, em qualquer ordem, ou no formulário do botão **Pegar código**. O bot procura uma compra paga e no prazo com esse e-mail:
 
-Se o cliente comprou sem ligar o Discord à loja, use **Outro pedido** com o ID (`ord_...`) e marque que você conferiu que é dele. Um pedido ligado na loja a outro Discord é sempre recusado.
+- a loja registrou que **entregou essa conta** nela; ou
+- ela é desse serviço e a loja não registrou conta nenhuma (entrega feita à mão). Nesse caso, cada compra vale para uma conta só.
+
+Quem comprou com o Discord ligado à loja só precisa do e-mail da conta. Depois de ligado, o cliente não escreve mais nada: pede e recebe. Dá para desligar em **Regras → Ligar o pedido sozinho**.
+
+**A equipe liga.** No ticket, **Painel Staff → Conta e códigos → Ligar pelos e-mails**: os mesmos dois e-mails. Vale mesmo que a loja não tenha registrado a entrega ou que a compra esteja noutro Discord, e fica na auditoria com o nome de quem ligou. Também dá para escolher um pedido da lista, ou ligar pela tela da conta (o cliente e o e-mail da compra).
+
+O bot chama a equipe quando os e-mails não batem duas vezes, quando a compra está ligada na loja a outro Discord e quando a equipe já desligou aquele pedido.
+
+> Quem sabe os dois e-mails de uma compra sem Discord ligado à loja consegue pegar o código dela. Peça aos clientes que não passem esses dados.
 
 ## 5. O cliente recebe o código
 
-**Pela conversa.** O cliente escreve no ticket que precisa do código. A IA de atendimento pede o e-mail da conta, procura a mensagem mais recente e manda o código **no canal do ticket**, com o e-mail mascarado. Onde a IA não atende (opção sem IA, a equipe assumiu, limite do dia, IA fora do ar), o bot reconhece o pedido sozinho e segue as mesmas regras.
+**Pela conversa.** O cliente escreve no ticket que precisa do código. A IA de atendimento pede os dois e-mails, procura a mensagem mais recente e manda o código **no canal do ticket**, com o e-mail mascarado. Onde a IA não atende (opção sem IA, a equipe assumiu, limite do dia, IA fora do ar), o bot reconhece o pedido sozinho e segue as mesmas regras.
 
 - **Não funcionou ou expirou**: o cliente avisa, pede outro na tela do serviço e o bot procura de novo. Ele só manda um código **mais novo** que o último entregue.
 - **Não chegou**: o bot explica o que fazer. Depois de três buscas sem código, chama a equipe.
-- **De quem é a conta**: saber o e-mail não basta. Precisa haver um pedido pago do cliente ligado a ela. Sem isso, a resposta é a mesma com o e-mail cadastrado ou não, e na segunda tentativa a equipe é chamada.
+- **De quem é a conta**: só o e-mail da conta não basta. Se faltar o da compra, o bot pede. A resposta é a mesma com o e-mail cadastrado ou não, e na segunda tentativa errada a equipe é chamada.
 - Quem está no ticket (a equipe e as pessoas adicionadas) vê o código. Ele some da mensagem quando vence, em no máximo 10 minutos, e não aparece no transcript nem na conversa que a IA lê.
 - Cada consulta fica em **Histórico → Consultas** e no canal de logs: ticket, cliente, e-mail mascarado, serviço, horário, se achou, se foi reenvio e o resultado.
 
-**Pelo botão.** O cliente pede o código na tela do serviço e toca em **Pegar código**. O bot procura por cerca de 75 segundos e mostra o código **só para ele**. Com o código pela conversa desligado em **Regras**, quem escreve pedindo um código recebe este botão.
+**Pelo botão.** O cliente pede o código na tela do serviço e toca em **Pegar código**. Na primeira vez, escreve os dois e-mails. O bot procura por cerca de 75 segundos e mostra o código **só para ele**. Com o código pela conversa desligado em **Regras**, quem escreve pedindo um código recebe este botão.
 
 O bot não entrega quando:
 

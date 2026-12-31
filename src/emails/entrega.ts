@@ -5,8 +5,8 @@ import { buscarPedidoParaPontos, lojaConfigurada } from '../loja/ereemby';
 import { ESPERA_CHAMAR, chamarEquipe, ehDaEquipe, estaFechando, mudarTicket } from '../tickets/atendimento';
 import { acharOpcao, acharPainel, numeroDoTicket, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
 import { segundos } from '../util/texto';
-import { COR_ATENCAO, FLAGS_PAINEL, FLAGS_PAINEL_NOVO, botao, container, linha, lista, opcao, painel, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
-import { acharCaixa, acharConta, emailsEmUso, nomeDoServico, verEmails, vinculosDaConta, vinculosDoCliente, type Vinculo } from './dados';
+import { COR_ATENCAO, FLAGS_PAINEL, botao, container, linha, lista, opcao, painel, responder, separador, texto, trecho, type Componente, type Interacao, type ItemDoContainer, type Painel } from '../util/ui';
+import { acharCaixa, acharConta, emailsEmUso, nomeDoServico, regraLigada, verEmails, vinculosDaConta, vinculosDoCliente, type Vinculo } from './dados';
 import { linhaDoCodigo } from './esconder';
 import { ID_COD } from './ids';
 import { simples } from './leitor';
@@ -24,7 +24,7 @@ const MINUTO = 60_000;
 /** Quanto o bot espera a mensagem chegar antes de pedir para tentar de novo (os testes encurtam). */
 export const esperaDoCodigo = { max: 75_000, passo: 4000 };
 /** Conta de um cliente só: vale o código que chegou pouco antes do pedido. */
-const ANTES_DO_PEDIDO = 10 * MINUTO;
+export const ANTES_DO_PEDIDO = 10 * MINUTO;
 /** Conta com mais de um cliente: só o que chegou depois do pedido (com folga para os relógios). */
 const ANTES_SE_DIVIDIDA = MINUTO;
 /** O código some da tela depois disso (ou quando vencer). */
@@ -35,8 +35,9 @@ const codigoCurto = (pedidoId: string) => pedidoId.replace(/^ord_/, '').slice(-8
 export const nomeDoPedido = (pedidoId: string) => `#${codigoCurto(pedidoId)}`;
 
 const tela = (itens: ItemDoContainer[], cor?: number) => painel(container(itens, cor));
-const recado = (conteudo: string, ...botoes: Parameters<typeof linha>) => tela(botoes.length ? [texto(conteudo), linha(...botoes)] : [texto(conteudo)], COR_ATENCAO);
+export const recado = (conteudo: string, ...botoes: Parameters<typeof linha>) => tela(botoes.length ? [texto(conteudo), linha(...botoes)] : [texto(conteudo)], COR_ATENCAO);
 export const botaoEquipe = () => botao(ID_COD.equipe, 'Falar com a equipe', { emoji: icone('suporte') });
+const botaoOutraConta = () => botao(ID_COD.emails, 'Outra conta', { emoji: icone('chave') });
 const botaoDeNovo = (v: Pick<Vinculo, 'id'>, rotulo = 'Verificar de novo') => botao(`${ID_COD.de}:${v.id}`, rotulo, { estilo: ButtonStyle.Primary, emoji: icone('repetir') });
 
 // ---------- O pedido na loja ----------
@@ -44,9 +45,9 @@ const botaoDeNovo = (v: Pick<Vinculo, 'id'>, rotulo = 'Verificar de novo') => bo
 const conferidos = new Map<string, { em: number; motivo: string | null }>();
 
 /** Por que este pedido não dá direito ao código agora (null = está tudo certo). */
-export async function recusaDoPedido(v: Pick<Vinculo, 'pedidoId' | 'clienteId' | 'confirmadoPelaEquipe'>): Promise<string | null> {
+export async function recusaDoPedido(v: Pick<Vinculo, 'pedidoId' | 'clienteId' | 'confirmadoPelaEquipe' | 'porEmails'>): Promise<string | null> {
 	if (!lojaConfigurada()) return 'não consigo conferir o seu pedido agora';
-	const chave = `${v.pedidoId}:${v.clienteId}:${v.confirmadoPelaEquipe}`;
+	const chave = `${v.pedidoId}:${v.clienteId}:${v.confirmadoPelaEquipe}:${!!v.porEmails}`;
 	const antes = conferidos.get(chave);
 	if (antes && Date.now() - antes.em < 30_000) return antes.motivo;
 	let motivo: string | null;
@@ -55,7 +56,7 @@ export async function recusaDoPedido(v: Pick<Vinculo, 'pedidoId' | 'clienteId' |
 		if (!p) motivo = 'não achei o seu pedido na loja';
 		else if (p.status !== 'paid') motivo = 'o seu pedido não está mais como pago na loja';
 		else if (p.banido) motivo = 'o seu pedido precisa ser conferido pela equipe';
-		else if (p.discordId ? p.discordId !== v.clienteId : !v.confirmadoPelaEquipe) motivo = 'este pedido não está ligado à sua conta do Discord';
+		else if (!v.porEmails && (p.discordId ? p.discordId !== v.clienteId : !v.confirmadoPelaEquipe)) motivo = 'este pedido não está ligado à sua conta do Discord';
 		else motivo = null;
 	} catch {
 		// Sem a resposta da loja, não envio: e não guardo, para a próxima tentativa conferir de novo
@@ -86,13 +87,13 @@ const entreguesNaHora = (guildId: string, clienteId: string, agora = Date.now())
 
 // ---------- As telas ----------
 
-function telaDeEscolha(guildId: string, vinculos: Vinculo[]): Painel {
+export function telaDeEscolha(guildId: string, vinculos: Vinculo[]): Painel {
 	const d = verEmails(guildId);
 	const opcoes = vinculos.slice(0, 25).map((v) => {
 		const achada = acharConta(d, v.contaId)!;
 		return opcao(v.id, nomeDoServico(d, achada.conta.servicoId), { emoji: icone('chave'), descricao: `Pedido ${nomeDoPedido(v.pedidoId)}` });
 	});
-	return tela([texto(`## ${icone('chave')} Código de verificação\nDe qual conta você precisa do código?`), linha(lista(ID_COD.qual, ...opcoes).setPlaceholder('Escolha a conta'))]);
+	return tela([texto(`## ${icone('chave')} Código de verificação\nDe qual conta você precisa do código?`), linha(lista(ID_COD.qual, ...opcoes).setPlaceholder('Escolha a conta')), linha(botaoOutraConta())]);
 }
 
 const telaProcurando = (servico: string, v: Vinculo) =>
@@ -121,7 +122,7 @@ const telaDoCodigo = (servico: string, c: CodigoEntregue, v: Vinculo, some: numb
 				`-# ${icone('cadeado')} Só você vê este código. Não passe para ninguém: a nossa equipe nunca pede.`,
 			].join('\n'),
 		),
-		linha(botaoDeNovo(v, 'Preciso de outro código'), botaoEquipe()),
+		linha(botaoDeNovo(v, 'Preciso de outro código'), botaoOutraConta(), botaoEquipe()),
 	]);
 
 const telaEscondido = (v: Vinculo) => recado(`${icone('cadeado')} O código foi escondido por segurança. Precisa de outro? Peça um novo na tela do serviço e verifique aqui.`, botaoDeNovo(v), botaoEquipe());
@@ -134,6 +135,7 @@ const telaNaoChegou = (servico: string, v: Vinculo) =>
 			'-# Às vezes a mensagem demora alguns minutos.',
 		].join('\n'),
 		botaoDeNovo(v),
+		botaoOutraConta(),
 		botaoEquipe(),
 	);
 
@@ -162,16 +164,14 @@ function saiuDaTela(mensagemId: string) {
 }
 
 /** Mostra uma tela só para quem clicou: na mensagem que já é dele, ou numa nova. */
-async function mostrarSo(i: Componente, p: Painel) {
+async function mostrarSo(i: Interacao, p: Painel) {
 	// Se havia um código nesta mensagem, ele sai da tela agora: o relógio dele não pode esconder o que vier depois
-	saiuDaTela(i.message.id);
-	if (i.deferred || i.replied) await i.editReply({ ...p, flags: FLAGS_PAINEL });
-	else if (i.message.flags.has(MessageFlags.Ephemeral)) await i.update({ ...p, flags: FLAGS_PAINEL });
-	else await i.reply({ ...p, flags: FLAGS_PAINEL_NOVO });
+	if (i.message) saiuDaTela(i.message.id);
+	await responder(i, p);
 }
 
 /** Mostra o código (a tela "Estamos verificando" já está lá) e marca a hora de esconder. */
-async function mostrarCodigo(i: Componente, p: Painel, v: Vinculo, some: number) {
+async function mostrarCodigo(i: Interacao, p: Painel, v: Vinculo, some: number) {
 	const { id } = await i.editReply({ ...p, flags: FLAGS_PAINEL });
 	saiuDaTela(id);
 	const relogio = setTimeout(() => {
@@ -256,7 +256,7 @@ export async function buscarCodigo(q: Quem, v: Vinculo, o: OpcoesDaBusca): Promi
 export const escondeEm = (c: CodigoEntregue) => Math.min(c.venceEm, Date.now() + MOSTRAR_POR);
 
 /** Pelo botão: tudo só na tela de quem clicou. */
-async function procurar(i: Componente, q: Quem, v: Vinculo) {
+export async function procurar(i: Interacao, q: Quem, v: Vinculo) {
 	const d = verEmails(q.guild.id);
 	const servico = nomeDoServico(d, acharConta(d, v.contaId)?.conta.servicoId ?? '');
 	const nome = trecho(servico, 40);
@@ -310,7 +310,7 @@ async function chamar(i: Componente, q: Quem) {
 }
 
 /** Quem clicou é o dono deste ticket, e ele está aberto? Se não, explica (só para quem clicou) e devolve null. */
-export async function donoDoTicket(i: Componente): Promise<Quem | null> {
+export async function donoDoTicket(i: Interacao): Promise<Quem | null> {
 	const ticket = i.channelId ? ticketDoCanal(i.guildId, i.channelId) : undefined;
 	if (!ticket) {
 		await mostrarSo(i, recado(`${icone('ticket')} Este botão só funciona dentro do seu ticket de atendimento.`));
@@ -346,7 +346,7 @@ export async function tratarEntrega(i: Interacao): Promise<boolean> {
 		if (v) await procurar(i, q, v);
 		else await mostrarSo(i, recado(`${icone('aviso')} O seu acesso a esta conta terminou. Se isso não está certo, fale com a equipe.`, botaoEquipe()));
 	} else if (!vinculos.length) {
-		await mostrarSo(i, recado(`## ${icone('info')} Nenhuma conta ligada ainda\nNenhum pedido seu está ligado a uma conta com código de verificação. A equipe confere o seu pedido e faz isso aqui no ticket.`, botaoEquipe()));
+		await mostrarSo(i, recado(`## ${icone('info')} Nenhuma conta ligada ainda\nEscreva o **e-mail da compra** e o **e-mail da conta** que você recebeu, e eu procuro o código.`, botao(ID_COD.emails, 'Escrever os e-mails', { estilo: ButtonStyle.Primary, emoji: icone('email') }), botaoEquipe()));
 	} else if (vinculos.length === 1) await procurar(i, q, vinculos[0]);
 	else await mostrarSo(i, telaDeEscolha(i.guildId, vinculos));
 	return true;
@@ -374,7 +374,8 @@ export const pareceUmPedidoDeCodigo = (conteudo: string) => {
 /** O cliente escreveu pedindo o código: mando o botão (e a IA não precisa responder). */
 export async function responderPedidoDeCodigo(m: Message<true>, ticket: Readonly<Ticket>): Promise<boolean> {
 	if (m.author.id !== ticket.donoId || !emailsEmUso(m.guildId) || !pareceUmPedidoDeCodigo(m.content)) return false;
-	if (!vinculosDoCliente(verEmails(m.guildId), m.author.id).length) return false;
+	const d = verEmails(m.guildId);
+	if (!regraLigada(d, 'sozinho') && !vinculosDoCliente(d, m.author.id).length) return false;
 	const antes = convidados.get(ticket.canalId) ?? 0;
 	if (Date.now() - antes < ESPERA_CONVITE) return false;
 	if (convidados.size > 500) convidados.clear();

@@ -394,10 +394,10 @@ async function umaResposta(guild: Guild, canalId: string) {
 	// A análise viu que não era um reembolso nem uma garantia
 	if (decisao.acao === 'analisar_pedido') return chamar('nao-sabe');
 	if (decisao.acao === 'buscar_codigo' && decisao.codigo) {
-		// Só vale o e-mail que o dono do ticket escreveu, na conversa ou no formulário de abertura
+		// Só valem os e-mails que o dono do ticket escreveu, na conversa ou no formulário de abertura; o que a IA escolheu vai por último
 		const escritos = [...t.respostas.map((r) => r.resposta), ...doDono.map((m) => m.content)].flatMap(emailsNoTexto);
 		const { email, servico } = decisao.codigo;
-		const enviada = await atenderPedidoDeCodigo(guild, canalId, { email: escritos.includes(email) ? email : null, servicoId: servico || null });
+		const enviada = await atenderPedidoDeCodigo(guild, canalId, { emails: escritos.includes(email) ? [...escritos.filter((e) => e !== email), email] : escritos, servicoId: servico || null });
 		if (enviada) ultimaResposta.set(canalId, { lidoAte, resposta: BigInt(enviada) });
 		return contarResposta();
 	}

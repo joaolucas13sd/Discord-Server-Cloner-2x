@@ -10,6 +10,9 @@ export const ID_COD = {
 	/** cod:de:<vínculo> */
 	de: 'cod:de',
 	equipe: 'cod:equipe',
+	/** Abre o formulário com o e-mail da compra e o da conta. */
+	emails: 'cod:emails',
+	modal: 'cod:m',
 	/** No código mandado pela conversa do ticket: cod:outro:<vínculo> */
 	outro: 'cod:outro',
 } as const;

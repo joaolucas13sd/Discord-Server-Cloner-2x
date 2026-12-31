@@ -5,7 +5,7 @@ import { buscarComprasDoCliente, lojaConfigurada, comoConectarALoja } from '../l
 import { ID_CFG, ID_PAINEL } from '../painel/ids';
 import { ehAdministrador, ehDonoDoBot, podeUsar } from '../permissoes';
 import { atualizarAbertura } from '../tickets/atendimento';
-import { numeroDoTicket, ticketDoCanal } from '../tickets/dados';
+import { numeroDoTicket, ticketDoCanal, type Ticket } from '../tickets/dados';
 import { escreverData } from '../util/tempo';
 import { segundos, plural, bom, ruim, voltarPara, caber } from '../util/texto';
 import {
@@ -52,12 +52,14 @@ import {
 	vinculoVale,
 	vinculosDaConta,
 	type Caixa,
+	type Conta,
 	type DadosDosEmails,
 	type StatusDaMensagem,
 	type Vinculo,
 	regraLigada,
 } from './dados';
-import { mensagemDoCodigo, nomeDoPedido } from './entrega';
+import { ligarPelaEquipe } from './direito';
+import { ANTES_DO_PEDIDO, mensagemDoCodigo, nomeDoPedido } from './entrega';
 import { ID_EML } from './ids';
 import { desligarPedido, ligarPedido } from './ligar';
 import { PROVEDORES, lerCaixa, ultimaLeitura } from './monitor';
@@ -423,8 +425,7 @@ function telaConta(member: GuildMember, contaId: string, aviso?: string): Painel
 const modalLigarPedido = (contaId: string) =>
 	modal(`pedido:${contaId}`, 'Ligar pedido').addLabelComponents(
 		rotulo('Cliente').setUserSelectMenuComponent(new UserSelectMenuBuilder().setCustomId('cliente').setRequired(true)),
-		rotulo('ID do pedido na loja', 'Começa com ord_. Está na página do pedido, na Ereemby.').setTextInputComponent(campo('pedido', { max: 80, obrigatorio: true, dica: 'ord_...' })),
-		rotulo('Confirmo que o pedido é deste cliente', 'Só é preciso quando o cliente não ligou o Discord à conta da loja.').setCheckboxComponent(new CheckboxBuilder().setCustomId('confirmo').setDefault(false)),
+		rotulo('E-mail da compra', 'O que o cliente usou no site.').setTextInputComponent(campo('compra', { max: 100, obrigatorio: true, dica: 'cliente@email.com' })),
 	);
 
 function telaPedidos(guild: Guild, qual: unknown, aviso?: string): Painel {
@@ -653,8 +654,8 @@ const modalApp = (p: ProvedorId) =>
 
 // ---------- No ticket ----------
 
-function menusDeContas(d: DadosDosEmails, pedidoId: string) {
-	const contas = d.caixas.flatMap((c) => c.contas.map((k) => ({ c, k }))).sort((a, b) => nomeDoServico(d, a.k.servicoId).localeCompare(nomeDoServico(d, b.k.servicoId), 'pt-BR'));
+function menusDeContas(d: DadosDosEmails, pedidoId: string, so?: readonly Conta[]) {
+	const contas = d.caixas.flatMap((c) => c.contas.map((k) => ({ c, k }))).filter(({ k }) => !so || so.some((x) => x.id === k.id)).sort((a, b) => nomeDoServico(d, a.k.servicoId).localeCompare(nomeDoServico(d, b.k.servicoId), 'pt-BR'));
 	return Array.from({ length: Math.min(4, Math.ceil(contas.length / 25)) }, (_, n) =>
 		linha(
 			lista(
@@ -690,13 +691,13 @@ async function telaDoTicket(i: Interacao, aviso?: string): Promise<Painel> {
 		try {
 			compras = await buscarComprasDoCliente(t.donoId, 25);
 		} catch {
-			falha = 'a loja não respondeu agora: tente de novo ou use o ID do pedido';
+			falha = 'a loja não respondeu agora: tente de novo';
 		}
 	}
 	if (falha) itens.push(texto(ruim(falha)));
-	else if (!compras.length) itens.push(texto(`${icone('info')} Não achei pedidos pagos ligados ao Discord deste cliente. Se ele comprou sem ligar o Discord, use **Outro pedido**.`));
+	else if (!compras.length) itens.push(texto(`${icone('info')} Toque em **Ligar pelos e-mails** e escreva o e-mail da compra e o da conta. Só isso.`));
 	else {
-		itens.push(texto('Qual pedido dá direito aos códigos?'));
+		itens.push(texto('Escolha o pedido, ou toque em **Ligar pelos e-mails** e escreva o e-mail da compra e o da conta.'));
 		itens.push(
 			linha(
 				lista(
@@ -706,17 +707,18 @@ async function telaDoTicket(i: Interacao, aviso?: string): Promise<Painel> {
 			),
 		);
 	}
-	return painel(container(itens), linha(botao(ID_EML.ticketOutro, 'Outro pedido', { emoji: icone('pedido') })));
+	return painel(container(itens), linha(botao(ID_EML.ticketOutro, 'Ligar pelos e-mails', { estilo: ButtonStyle.Success, emoji: icone('email') })));
 }
 
-const modalOutroPedido = () =>
-	modal('tkoutro', 'Outro pedido').addLabelComponents(
-		rotulo('ID do pedido na loja', 'Começa com ord_. Está na página do pedido, na Ereemby.').setTextInputComponent(campo('pedido', { max: 80, obrigatorio: true, dica: 'ord_...' })),
-		rotulo('Conferi que este pedido é deste cliente', 'Fica registrado na auditoria com o seu nome.').setCheckboxComponent(new CheckboxBuilder().setCustomId('confirmo').setDefault(false)),
+const modalDosEmails = () =>
+	modal('tkoutro', 'Ligar pelos e-mails').addLabelComponents(
+		rotulo('E-mail da compra', 'O que o cliente usou no site.').setTextInputComponent(campo('compra', { max: 100, obrigatorio: true, dica: 'cliente@email.com' })),
+		rotulo('E-mail da conta', 'O da conta que ele recebeu, onde o código chega.').setTextInputComponent(campo('conta', { max: 100, obrigatorio: true, dica: 'conta@email.com' })),
 	);
 
-function telaEscolherConta(d: DadosDosEmails, pedidoId: string, confirmado: boolean): Painel {
-	const menus = menusDeContas(d, `${pedidoId}${confirmado ? '!' : ''}`);
+/** `so`: a equipe escreveu os e-mails, e este serve a mais de um serviço (o "!" leva isso até a escolha). */
+function telaEscolherConta(d: DadosDosEmails, pedidoId: string, so?: readonly Conta[]): Painel {
+	const menus = menusDeContas(d, `${pedidoId}${so ? '!' : ''}`, so);
 	return painel(
 		container([
 			texto(`## ${icone('chave')} Pedido ${nomeDoPedido(pedidoId)}\n${menus.length ? 'Qual conta este cliente recebeu? Ele vai poder pegar os códigos dela, e só dela.' : 'Nenhuma conta cadastrada ainda. Cadastre em **/painel → Configurações → E-mails**.'}`),
@@ -730,14 +732,18 @@ async function ligarNoTicket(i: Componente, pedido: string, contaId: string) {
 	const t = i.channelId ? ticketDoCanal(i.guildId, i.channelId) : undefined;
 	if (!t) return mostrar(i, await telaDoTicket(i));
 	await i.deferUpdate();
-	const confirmado = pedido.endsWith('!');
-	const r = await ligarPedido(i.guild, i.user.id, { contaId, clienteId: t.donoId, pedidoId: pedido.replace('!', ''), confirmado });
-	if ('erro' in r) return mostrar(i, await telaDoTicket(i, ruim(r.erro)));
+	const peloEmail = pedido.endsWith('!');
+	const r = await ligarPedido(i.guild, i.user.id, { contaId, clienteId: t.donoId, pedidoId: pedido.replace('!', ''), confirmado: peloEmail, ...(peloEmail ? { como: 'equipe' as const, desde: Date.now() - ANTES_DO_PEDIDO } : {}) });
+	return 'erro' in r ? mostrar(i, await telaDoTicket(i, ruim(r.erro))) : avisarQueLigou(i, t, [r.vinculo]);
+}
+
+/** O cliente já pode pegar o código: aviso no ticket, com o botão. */
+async function avisarQueLigou(i: Interacao, t: Readonly<Ticket>, vinculos: Vinculo[]) {
 	const d = verEmails(i.guildId);
-	const servico = nomeDoServico(d, acharConta(d, contaId)?.conta.servicoId ?? '');
+	const servico = [...new Set(vinculos.map((v) => nomeDoServico(d, acharConta(d, v.contaId)?.conta.servicoId ?? '')))].join(' e ');
 	const canal = canalDeTexto(i.guild, t.canalId);
 	const avisou = await canal
-		?.send(mensagemDoCodigo(t.donoId, `${icone('chave')} <@${t.donoId}>, o seu pedido ${nomeDoPedido(r.vinculo.pedidoId)} já pode receber os códigos do **${trecho(servico, 40)}**. Quando a tela do serviço pedir um código, toque no botão: ele aparece só para você.`))
+		?.send(mensagemDoCodigo(t.donoId, `${icone('chave')} <@${t.donoId}>, o seu pedido ${nomeDoPedido(vinculos[0].pedidoId)} já pode receber os códigos do **${trecho(servico, 40)}**. Quando a tela do serviço pedir um código, toque no botão: ele aparece só para você.`))
 		.catch(() => null);
 	await atualizarAbertura(i.guild, t.canalId);
 	await mostrar(i, await telaDoTicket(i, avisou ? bom(`Pedido ligado ao **${trecho(servico, 40)}**. Avisei o cliente aqui no ticket.`) : ruim('liguei o pedido, mas não consegui avisar no ticket: confira as minhas permissões no canal')));
@@ -955,8 +961,8 @@ async function tratarBotao(i: Componente) {
 				modal('regras', 'Regras').addLabelComponents(
 					rotulo('Códigos por hora para cada cliente', 'De 1 a 20.').setTextInputComponent(campo('hora', { max: 2, obrigatorio: true, valor: String(d.regras.porHora) })),
 					rotulo('Por quantos dias o pedido vale', 'Vale para os próximos pedidos ligados. 0 = sem prazo.').setTextInputComponent(campo('dias', { max: 4, obrigatorio: true, valor: String(d.regras.dias) })),
-					rotulo('Mandar o código pela conversa', 'A IA (ou o bot) pede o e-mail da conta e manda o código no ticket.').setCheckboxComponent(new CheckboxBuilder().setCustomId('conversa').setDefault(regraLigada(d, 'conversa'))),
-					rotulo('Ligar o pedido sozinho', 'Quando a loja registrou que entregou essa conta ao cliente.').setCheckboxComponent(new CheckboxBuilder().setCustomId('sozinho').setDefault(regraLigada(d, 'sozinho'))),
+					rotulo('Mandar o código pela conversa', 'A IA (ou o bot) pede os dois e-mails e manda o código no ticket.').setCheckboxComponent(new CheckboxBuilder().setCustomId('conversa').setDefault(regraLigada(d, 'conversa'))),
+					rotulo('Ligar o pedido sozinho', 'Pelo e-mail da compra e o da conta, sem esperar a equipe.').setCheckboxComponent(new CheckboxBuilder().setCustomId('sozinho').setDefault(regraLigada(d, 'sozinho'))),
 					rotulo('Enviar códigos de recuperação de senha', 'Só de contas com um cliente. Quem recebe pode trocar a senha.').setCheckboxComponent(new CheckboxBuilder().setCustomId('recuperacao').setDefault(regraLigada(d, 'recuperacao'))),
 				),
 			);
@@ -978,12 +984,12 @@ async function tratarBotao(i: Componente) {
 			await i.deferUpdate();
 			return mostrar(i, await telaDoTicket(i));
 		case ID_EML.ticketPedido:
-			return mostrar(i, telaEscolherConta(d, valor, false));
+			return mostrar(i, telaEscolherConta(d, valor));
 		case ID_EML.ticketConta:
 			return ligarNoTicket(i, a, valor);
 		case ID_EML.ticketOutro:
 			if (!i.isButton()) return;
-			return i.showModal(modalOutroPedido());
+			return i.showModal(modalDosEmails());
 		default:
 			return mostrar(i, painelEmails(member));
 	}
@@ -1076,14 +1082,18 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			const cliente = i.fields.getSelectedUsers('cliente', true).first();
 			if (!cliente || cliente.bot) return mostrar(i, telaConta(member, a, ruim('escolha o cliente (uma pessoa, não um bot)')));
 			await i.deferUpdate();
-			const r = await ligarPedido(guild, i.user.id, { contaId: a, clienteId: cliente.id, pedidoId: ler('pedido'), confirmado: marcado(i, 'confirmo') });
+			const k = acharConta(d, a)?.conta;
+			if (!k) return mostrar(i, painelEmails(member, SUMIU()));
+			const r = await ligarPelaEquipe(guild, i.user.id, { clienteId: cliente.id, compra: ler('compra'), conta: k.endereco, contaId: a });
 			return mostrar(i, telaConta(member, a, 'erro' in r ? ruim(r.erro) : bom(`Pedido ligado: <@${cliente.id}> pega os códigos no ticket dele.`)));
 		}
 		case 'tkoutro': {
 			await i.deferUpdate();
-			const pedidoId = ler('pedido');
-			if (!/^ord_[A-Za-z0-9]{1,64}$/.test(pedidoId)) return mostrar(i, await telaDoTicket(i, ruim('o ID do pedido começa com ord_ e tem só letras e números')));
-			return mostrar(i, telaEscolherConta(d, pedidoId, marcado(i, 'confirmo')));
+			const t = i.channelId ? ticketDoCanal(guildId, i.channelId) : undefined;
+			if (!t) return mostrar(i, await telaDoTicket(i));
+			const r = await ligarPelaEquipe(guild, i.user.id, { clienteId: t.donoId, compra: ler('compra'), conta: ler('conta') });
+			if ('erro' in r) return mostrar(i, await telaDoTicket(i, ruim(r.erro)));
+			return 'contas' in r ? mostrar(i, telaEscolherConta(d, r.pedidoId, r.contas)) : avisarQueLigou(i, t, r.vinculos);
 		}
 		case 'servico': {
 			const antes = servicosDe(d).find((s) => s.id === a);

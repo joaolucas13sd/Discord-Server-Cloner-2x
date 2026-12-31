@@ -55,12 +55,14 @@ export interface Vinculo {
 	contaId: string;
 	clienteId: string;
 	pedidoId: string;
-	/** A loja não diz de qual Discord é o pedido: a equipe confirmou, ou o cliente confirmou o e-mail da compra com um código. */
+	/** A loja não diz de qual Discord é o pedido: a equipe confirmou, ou o cliente disse o e-mail da compra. */
 	confirmadoPelaEquipe: boolean;
+	/** A equipe escreveu o e-mail da compra e o da conta: vale mesmo com a compra noutro Discord. */
+	porEmails?: true;
 	/** Quem da equipe ligou, ou o próprio bot (a loja entregou essa conta neste pedido). */
 	criadoPor: string;
 	criadoEm: number;
-	/** Ligado pela entrega da loja: a conta é do cliente desde então. Sem isto, vale desde que foi ligado. */
+	/** A conta é do cliente desde a entrega ou a compra. Sem isto, vale desde que foi ligado. */
 	desde?: number;
 	/** null = sem prazo. */
 	venceEm: number | null;
@@ -113,7 +115,7 @@ export interface DadosDosEmails {
 		dias: number;
 		/** Achar e mandar o código pela conversa do ticket (sem isto: ligado). */
 		conversa?: boolean;
-		/** Ligar o pedido sozinho quando a loja registrou a entrega dessa conta (sem isto: ligado). */
+		/** Ligar o pedido sozinho, pelo e-mail da compra e o da conta ou pela entrega da loja (sem isto: ligado). */
 		sozinho?: boolean;
 		/** Mandar também os códigos de recuperação de senha, de contas com um cliente só (sem isto: desligado). */
 		recuperacao?: boolean;

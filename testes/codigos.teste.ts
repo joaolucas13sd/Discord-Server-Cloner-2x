@@ -46,8 +46,8 @@ conferir('códigos no ticket', async () => {
 	const agora = new Date().toISOString();
 	const antes = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
 	const pedidos: Record<string, any> = {};
-	const pedido = (id: string, discord: string | null, nome: string, conteudo: string, em = agora) =>
-		(pedidos[id] = { id, payment_status: 'paid', paid_at: em, created_at: em, updated_at: em, amount_total: 1990, currency: 'BRL', customer: { email: 'comprador@exemplo.com', discord_id: discord }, items: [{ name: nome, quantity: 1 }], line_items: [{ id: `li_${id}`, name: nome, quantity: 1, unit_amount: 1990, deliveries: [{ content: conteudo, created_at: em }] }] });
+	const pedido = (id: string, discord: string | null, nome: string, conteudo: string, em = agora, email = 'comprador@exemplo.com') =>
+		(pedidos[id] = { id, payment_status: 'paid', paid_at: em, created_at: em, updated_at: em, amount_total: 1990, currency: 'BRL', customer: { email, discord_id: discord }, items: [{ name: nome, quantity: 1 }], line_items: [{ id: `li_${id}`, name: nome, quantity: 1, unit_amount: 1990, deliveries: [{ content: conteudo, created_at: em }] }] });
 	pedido('ord_disney', OUTRO, 'Disney+ Premium 30 dias', `E-mail: ${CONTA}\nSenha: SenhaDaConta123`, antes(2));
 	let lojaFora = false;
 	const naLoja: string[] = [];
@@ -57,7 +57,7 @@ conferir('códigos no ticket', async () => {
 		if (lojaFora) throw foraDoAr();
 		const id = /\/orders\/(\w+)$/.exec(url.pathname)?.[1];
 		if (id) return pedidos[id] ? json(pedidos[id]) : json({ error: 'x' }, 404);
-		return json({ items: /\/orders$/.test(url.pathname) ? Object.values(pedidos).filter((p) => p.customer.discord_id === url.searchParams.get('discord_id')) : [] });
+		return json({ items: /\/orders$/.test(url.pathname) ? Object.values(pedidos).filter((p) => (url.searchParams.has('search') ? p.customer.email === url.searchParams.get('search') : p.customer.discord_id === url.searchParams.get('discord_id'))) : [] });
 	}) as typeof fetch;
 
 	// ---------- A caixa ----------
@@ -101,7 +101,7 @@ conferir('códigos no ticket', async () => {
 	const t1 = await novoTicket();
 	const antesDaBusca = naLoja.length;
 	await escrever(t1, cliente, 'oi, preciso do código de verificação do disney');
-	ok(/e-mail da conta/.test(ultima(t1)), 'pediu o código sem o e-mail: o bot pede o e-mail', ultima(t1));
+	ok(/e-mail da compra/.test(ultima(t1)) && /e-mail da conta/.test(ultima(t1)) && !/pedido|ID/.test(ultima(t1)), 'pediu o código sem os e-mails: o bot pede os dois, e só eles', ultima(t1));
 	igual(naLoja.length, antesDaBusca, 'sem o e-mail, não procura nada');
 	chegou('111111', Date.now() - 5 * MINUTO);
 	chegou('222222', Date.now() - 2 * MINUTO);
@@ -155,18 +155,89 @@ conferir('códigos no ticket', async () => {
 	// ---------- De quem é a conta ----------
 	const t2 = await novoTicket(intruso);
 	await escrever(t2, intruso, `me manda o código de acesso, o email é ${CONTA}`);
+	const faltaDoCadastrado = ultima(t2);
+	ok(/falta só um/.test(faltaDoCadastrado) && !/\d{6}/.test(faltaDoCadastrado), 'só o e-mail da conta não basta: pede o da compra', faltaDoCadastrado);
+	await escrever(t2, intruso, 'intruso@exemplo.com');
 	const recusaDoCadastrado = ultima(t2);
-	ok(/não achei uma compra sua/.test(recusaDoCadastrado) && !/\d{6}/.test(recusaDoCadastrado), 'sabe o e-mail, mas não comprou: não recebe', recusaDoCadastrado);
+	ok(/não achei uma compra sua/.test(recusaDoCadastrado) && !/\d{6}/.test(recusaDoCadastrado), 'sabe o e-mail da conta, mas não comprou: não recebe', recusaDoCadastrado);
 	igual(vinculos().length, 1, 'e nada é ligado');
-	await escrever(t2, intruso, 'tenta naoexiste@exemplo.com');
+	await escrever(t2, intruso, 'tenta outro@exemplo.com');
 	ok(t2.mensagens.some((m: any) => /não consegui confirmar que a conta/.test(dito(m))) && /<@&/.test(doBot(t2)), 'na segunda vez, a equipe é chamada', doBot(t2));
 	const t2b = await novoTicket(intruso);
 	_esquecerConversas();
 	await escrever(t2b, intruso, 'código de acesso do naoexiste@exemplo.com');
-	igual(ultima(t2b).replace(/`[^`]+`/, 'x'), recusaDoCadastrado.replace(/`[^`]+`/, 'x'), 'e-mail cadastrado ou não: a mesma resposta (não conta quais contas existem)');
+	igual(ultima(t2b), faltaDoCadastrado, 'e-mail cadastrado ou não: a mesma pergunta (não conta quais contas existem)');
+	await escrever(t2b, intruso, 'intruso@exemplo.com');
+	igual(ultima(t2b), recusaDoCadastrado, 'e a mesma resposta');
 	chegou('353535');
 	await escrever(t1, intruso, `código de verificação ${CONTA}`);
 	ok(!/353535/.test(doBot(t1)), 'outra pessoa escrevendo no ticket do cliente não recebe nada');
+
+	// ---------- Só os dois e-mails: sem Discord na loja, em qualquer ordem ----------
+	const MAE = 'conta.mae@exemplo.com';
+	const NA_MAO = 'conta.na.mao@exemplo.com';
+	mudarEmails(g.id, (x: any) => x.caixas[0].contas.push({ id: 'cm', servicoId: 'disney', endereco: MAE }, { id: 'cn', servicoId: 'disney', endereco: NA_MAO }));
+	pedido('ord_mae', null, 'Disney+ Premium', `${MAE}:senha`, antes(1), 'mae@exemplo.com');
+	pedido('ord_filha', null, 'Disney+ Premium', 'Abra um ticket para receber a sua conta', antes(1), 'filha@exemplo.com');
+	pedido('ord_alheio', '799999999999999999', 'Disney+ Premium', `${MAE}:senha`, antes(1), 'alheio@exemplo.com');
+	const mae = membro(g, '600000000000000020', []);
+	const filha = membro(g, '600000000000000021', []);
+	const doEmail = (de: string, codigo: string) => chegou(codigo, Date.now(), { para: de });
+	_esquecerConversas();
+	let tm = await novoTicket(mae);
+	await escrever(tm, mae, 'preciso do código de verificação');
+	doEmail(MAE, '121212');
+	await escrever(tm, mae, `compra: mae@exemplo.com\nconta: ${MAE}`);
+	ok(/# `121212`/.test(ultima(tm)), 'os dois e-mails numa mensagem: recebe na hora', ultima(tm));
+	igual(vinculos().filter((v: any) => v.clienteId === mae.id).map((v: any) => [v.pedidoId, v.contaId, v.criadoPor]), [['ord_mae', 'cm', BOT_ID]], 'ligado sozinho à compra desse e-mail');
+	_esquecerConversas();
+	tm = await novoTicket(mae);
+	doEmail(MAE, '131313');
+	await escrever(tm, mae, 'preciso do código de verificação de novo');
+	ok(/# `131313`/.test(ultima(tm)), 'da próxima vez, nem os e-mails ele precisa escrever', ultima(tm));
+	const tf = await novoTicket(filha);
+	doEmail(NA_MAO, '141414');
+	await escrever(tf, filha, `código de acesso do disney ${NA_MAO}`);
+	ok(/falta só um/.test(ultima(tf)), 'um de cada vez também serve: pede o outro', ultima(tf));
+	await escrever(tf, filha, 'filha@exemplo.com');
+	ok(/# `141414`/.test(ultima(tf)), 'entrega feita à mão, sem a conta na loja: vale pela compra do serviço', ultima(tf));
+	doEmail(MAE, '151515');
+	_esquecerConversas();
+	const tf2 = await novoTicket(filha);
+	await escrever(tf2, filha, `código de acesso ${MAE} filha@exemplo.com`);
+	ok(/não achei uma compra sua/.test(ultima(tf2)) && !/151515/.test(doBot(tf2)), 'mas a mesma compra não abre a conta de outra pessoa', ultima(tf2));
+	igual(consultas()[0].resultado, 'não confirmei que a conta é do cliente: essa compra já está ligada a outra conta', 'e o registro diz o porquê');
+	_esquecerConversas();
+	await escrever(tf2, filha, `código de acesso ${MAE} alheio@exemplo.com`);
+	ok(/não achei uma compra sua/.test(ultima(tf2)) && !/151515/.test(doBot(tf2)), 'compra ligada na loja a outro Discord: vai para a equipe', ultima(tf2));
+
+	// Pelo botão: um formulário com os dois e-mails, e o código só para quem pediu
+	const nova = membro(g, '600000000000000022', []);
+	pedido('ord_nova', null, 'Disney+ Premium', `Login ${MAE} Senha x`, antes(1), 'nova@exemplo.com');
+	_esquecerConversas();
+	const tn = await novoTicket(nova);
+	const semConta = await clicar(g, 'botao', 'cod:pedir', nova, { channelId: tn.id });
+	ok(idsDe(semConta.ultimo).includes('cod:emails'), 'sem conta ligada: o botão oferece escrever os e-mails');
+	const form = await clicar(g, 'botao', 'cod:emails', nova, { channelId: tn.id });
+	igual(JSON.stringify(form.modal).match(/"custom_id":"[^"]+/g), ['"custom_id":"cod:m', '"custom_id":"compra', '"custom_id":"conta'], 'o formulário tem só dois campos');
+	const mandar = (compra: string, conta: string, quem: any = nova) => clicar(g, 'modal', 'cod:m', quem, { channelId: tn.id, campos: { compra, conta } });
+	ok(/não parece certo/.test((await mandar('nova', MAE)).texto), 'e-mail torto: pede para conferir');
+	const errado = await mandar('nova@exemplo.com', 'naoexiste@exemplo.com');
+	ok(/Não achei uma compra com esses e-mails/.test(errado.texto) && idsDe(errado.ultimo).includes('cod:emails'), 'e-mails que não batem: dá para tentar de novo', errado.texto);
+	ok(/Só quem abriu/.test((await mandar('nova@exemplo.com', MAE, intruso)).texto), 'outra pessoa não usa o formulário do ticket');
+	caixa.splice(caixa.findIndex((m) => /151515/.test(m.texto)), 1);
+	_codigosNaMemoria().clear();
+	setTimeout(() => doEmail(MAE, '161616'), 20);
+	const certo = await mandar(' Nova@Exemplo.com', MAE.toUpperCase());
+	ok(/161616/.test(textos(certo.ultimo)) && !/161616/.test(doBot(tn)), 'os dois certos: o código aparece só para quem pediu', certo.texto);
+	checarPainel('código pelo formulário', certo.ultimo, { emojiDoUsuario: true });
+	lojaFora = true;
+	_esquecerEntregas();
+	ok(/A loja não respondeu/.test((await mandar('nova@exemplo.com', NA_MAO)).texto), 'loja fora do ar: diz isso');
+	lojaFora = false;
+	mudarEmails(g.id, (x: any) => ((x.caixas[0].contas = x.caixas[0].contas.filter((k: any) => !['cm', 'cn'].includes(k.id))), (x.vinculos = x.vinculos.filter((v: any) => v.contaId === 'ct1' || v.contaId === 'ct2'))));
+	for (const id of ['ord_mae', 'ord_filha', 'ord_alheio', 'ord_nova']) delete pedidos[id];
+	_esquecerConversas();
 
 	// O mesmo e-mail em outro serviço: a compra do Disney+ não dá o código do Netflix
 	mudarEmails(g.id, (x: any) => x.caixas[0].contas.push({ id: 'ct3', servicoId: 'netflix', endereco: CONTA }));
@@ -180,21 +251,21 @@ conferir('códigos no ticket', async () => {
 	pedido('ord_velho', OUTRO, 'Netflix Premium', `${LIVRE}:senha`, antes(45));
 	chegou('717171', Date.now(), { para: LIVRE, de: 'info@account.netflix.com', texto: 'Seu código de acesso é 717171. Ele expira em 15 minutos.' });
 	const t4 = await novoTicket();
-	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE}`);
+	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE} comprador@exemplo.com`);
 	ok(/não achei uma compra sua/.test(ultima(t4)), 'a compra passou do prazo: não vale', ultima(t4));
 	pedido('ord_devolvido', OUTRO, 'Netflix Premium', `${LIVRE}:senha`);
 	pedidos.ord_devolvido.payment_status = 'refunded';
 	_esquecerConversas();
-	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE}`);
+	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE} comprador@exemplo.com`);
 	ok(/não achei uma compra sua/.test(ultima(t4)), 'reembolsada: não vale', ultima(t4));
 	pedido('ord_parecido', OUTRO, 'Netflix Premium', `x${LIVRE}:senha`);
 	_esquecerConversas();
-	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE}`);
+	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE} comprador@exemplo.com`);
 	ok(/não achei uma compra sua/.test(ultima(t4)), 'um e-mail parecido não é o mesmo e-mail');
 	mudarEmails(g.id, (x: any) => (x.regras.sozinho = false));
 	pedido('ord_novo', OUTRO, 'Netflix Premium', `Login: ${LIVRE}\nSenha: x`);
 	_esquecerConversas();
-	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE}`);
+	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE} comprador@exemplo.com`);
 	ok(/não achei uma compra sua/.test(ultima(t4)), 'com "Ligar o pedido sozinho" desligado, só a equipe liga');
 	mudarEmails(g.id, (x: any) => (x.regras.sozinho = true));
 	_esquecerConversas();
@@ -204,12 +275,12 @@ conferir('códigos no ticket', async () => {
 	mudarEmails(g.id, (x: any) => (x.caixas[0].contas = x.caixas[0].contas.filter((k: any) => k.id !== 'ct4')));
 	ok(desligarPedido(g, DONO, vinculos().find((v: any) => v.contaId === 'ct2').id), 'a equipe desliga');
 	_esquecerConversas();
-	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE}`);
+	await escrever(t4, cliente, `código de acesso do netflix ${LIVRE} comprador@exemplo.com`);
 	ok(/não achei uma compra sua/.test(ultima(t4)) && !vinculos().some((v: any) => v.contaId === 'ct2'), 'o que a equipe desligou, o bot não liga de novo');
 	_esquecerConversas();
-	for (let k = 0; k < 8; k++) await atenderPedidoDeCodigo(g, t4.id, { email: LIVRE, servicoId: null });
+	for (let k = 0; k < 8; k++) await atenderPedidoDeCodigo(g, t4.id, { emails: [LIVRE, 'comprador@exemplo.com'], servicoId: null });
 	const conferidas = naLoja.length;
-	await atenderPedidoDeCodigo(g, t4.id, { email: LIVRE, servicoId: null });
+	await atenderPedidoDeCodigo(g, t4.id, { emails: [LIVRE, 'comprador@exemplo.com'], servicoId: null });
 	igual(naLoja.length, conferidas, 'depois de várias tentativas, para de conferir na loja');
 
 	// ---------- A loja fora do ar, a conta dividida e a troca de senha ----------
@@ -262,9 +333,9 @@ conferir('códigos no ticket', async () => {
 	const pedidoAIa = JSON.stringify(pedidosAIa.at(-1));
 	ok(/buscar_codigo/.test(pedidoAIa) && /servico: \\+"disney\\+"/.test(pedidoAIa), 'a ferramenta de e-mail está entre as da IA');
 
-	respostas.push({ acao: 'buscar_codigo', email: 'inventado@exemplo.com', servico: 'disney' });
-	await escrever(t7, cliente, 'acho que é o do disney');
-	ok(await ate(() => /Me manda aqui o \*\*e-mail da conta/.test(ultima(t7)), 2000), 'a IA inventou um e-mail: o bot pede o de verdade', ultima(t7));
+	respostas.push({ acao: 'buscar_codigo', email: 'inventado@exemplo.com', servico: 'netflix' });
+	await escrever(t7, cliente, 'acho que é o do netflix');
+	ok(await ate(() => /Me manda aqui \*\*dois e-mails/.test(ultima(t7)), 2000), 'a IA inventou um e-mail: o bot pede os de verdade', ultima(t7));
 	chegou('454545');
 	respostas.push({ acao: 'buscar_codigo', email: CONTA, servico: 'disney', mensagem: 'Achei! Seu código é 000000' });
 	await escrever(t7, cliente, CONTA);

@@ -135,11 +135,11 @@ Para o registro de saída mostrar a data de entrada e os cargos de quem entrou a
 Mostra o que impede cada módulo de funcionar: um canal ou cargo apagado, uma permissão que falta, um cargo acima do cargo do bot, o último erro. O `/painel` avisa quando há algum problema.
 
 ### E-mails
-O **Gerenciamento de e-mails** acompanha caixas do Gmail, do Outlook e as que o fornecedor da conta mostra por um link (hdbsoftware.com.br), reconhece os códigos de verificação (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os serviços que você adicionar) e entrega o código ao cliente dentro do ticket: na conversa (a IA pede o e-mail, procura e manda o mais recente) ou pelo botão, só para ele.
+O **Gerenciamento de e-mails** acompanha caixas do Gmail, do Outlook e as que o fornecedor da conta mostra por um link (hdbsoftware.com.br), reconhece os códigos de verificação (Disney+, Netflix, HBO Max, Prime Video, Spotify, Crunchyroll e os serviços que você adicionar) e entrega o código ao cliente dentro do ticket: na conversa (a IA pede os dois e-mails, procura e manda o mais recente) ou pelo botão, só para ele.
 
 - O dono da caixa autoriza na página oficial (OAuth 2.0), só para leitura. O bot nunca pede a senha.
 - Em **Conectar caixa → Vários links**, cole uma lista de `e-mail:link` para cadastrar vários e-mails do mesmo serviço de uma vez.
-- A equipe liga o pedido pago do cliente à conta que ele recebeu, em **Painel Staff → Conta e códigos** no ticket. O cliente toca em **Pegar código** ou escreve que precisa do código.
+- Para receber, o cliente só diz o **e-mail da compra** e o **e-mail da conta**, no ticket ou em **Pegar código**. A equipe também liga pelos mesmos dois, em **Painel Staff → Conta e códigos**.
 - Antes de entregar, o bot confere de novo o ticket, o prazo e o pedido na loja. Cada código vai para uma pessoa só.
 - O código nunca vai para o disco nem para os registros. O histórico mostra o serviço, a caixa, a data, o pedido e quem recebeu.
 

@@ -1005,29 +1005,38 @@ export async function buscarConteudoEntregue(pedidoId: string, itemId: string): 
 	return linha ? objetos(linha.deliveries).flatMap((d) => (typeof d.content === 'string' && d.content.trim() ? [d.content] : [])) : null;
 }
 
+const TEM_EMAIL = /[^\s@:|;,]+@[^\s@:|;,]+\.[a-z]{2,}/i;
 /**
- * De quais destes serviços a loja entregou, neste pedido pago, a conta com este e-mail? `termos`: por serviço, como ele
- * pode aparecer (em minúsculas e sem acentos). O conteúdo entregue é só comparado aqui dentro: não sai desta função.
+ * De quais destes serviços a loja entregou, neste pedido pago, a conta com este e-mail? E em `semConta`, os que ele
+ * comprou sem a loja ter escrito conta nenhuma (a entrega foi feita à mão). `termos`: por serviço, como ele pode aparecer
+ * (em minúsculas e sem acentos). O conteúdo entregue é só comparado aqui dentro: não sai desta função.
  */
-export async function servicosEntregues(pedidoId: string, email: string, termos: Readonly<Record<string, readonly string[]>>): Promise<{ servicos: string[]; em: number } | null> {
+export async function servicosEntregues(pedidoId: string, email: string, termos: Readonly<Record<string, readonly string[]>>): Promise<{ servicos: string[]; semConta: string[]; em: number } | null> {
 	const p = (await pedidoCru(pedidoId)) as { payment_status?: unknown; paid_at?: unknown; line_items?: unknown } | null;
 	if (texto(p?.payment_status) !== 'paid') return null;
 	const inteiro = (t: string) => new RegExp(`(^|[^a-z0-9._%+-])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9_%+-])`);
 	const doEmail = inteiro(email.trim().toLowerCase());
 	const palavra = (t: string) => new RegExp(`(^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`);
+	const citados = (t: string) => {
+		const simples = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		return Object.keys(termos).filter((id) => termos[id].some((x) => palavra(x).test(simples)));
+	};
+	const pagoEm = Date.parse(texto(p?.paid_at) ?? '') || 0;
 	const servicos = new Set<string>();
+	const semConta = new Set<string>();
 	let em = 0;
 	for (const l of objetos(p?.line_items)) {
+		if (!objetos(l.deliveries).some((e) => typeof e.content === 'string' && TEM_EMAIL.test(e.content))) for (const id of citados(texto(l.name) ?? '')) semConta.add(id);
 		for (const entrega of objetos(l.deliveries)) {
 			const conteudo = typeof entrega.content === 'string' ? entrega.content : '';
 			if (!doEmail.test(conteudo.toLowerCase())) continue;
-			const tudo = `${texto(l.name) ?? ''}\n${conteudo}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-			const daqui = Object.keys(termos).filter((id) => termos[id].some((t) => palavra(t).test(tudo)));
+			const daqui = citados(`${texto(l.name) ?? ''}\n${conteudo}`);
 			for (const id of daqui) servicos.add(id);
-			if (daqui.length) em = Math.max(em, Date.parse(texto(entrega.created_at) ?? '') || Date.parse(texto(p?.paid_at) ?? '') || 0);
+			if (daqui.length) em = Math.max(em, Date.parse(texto(entrega.created_at) ?? '') || pagoEm);
 		}
 	}
-	return servicos.size && em ? { servicos: [...servicos], em } : null;
+	em ||= pagoEm;
+	return (servicos.size || semConta.size) && em ? { servicos: [...servicos], semConta: [...semConta], em } : null;
 }
 
 async function pedidoCru(id: string): Promise<unknown> {

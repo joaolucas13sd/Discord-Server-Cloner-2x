@@ -100,13 +100,13 @@ globalThis.fetch = (async (u: any, init: any = {}) => {
 		if (est.loja !== 200) return json({}, est.loja);
 		const m = /\/orders\/(.+)$/.exec(url.pathname);
 		if (m) return pedidos[m[1]] ? json(pedidos[m[1]]) : json({}, 404);
-		if (url.pathname.endsWith('/orders')) return json({ items: Object.values(pedidos).filter((p: any) => p.payment_status === 'paid' && p.customer.discord_id === url.searchParams.get('discord_id')) });
+		if (url.pathname.endsWith('/orders')) return json({ items: Object.values(pedidos).filter((p: any) => (url.searchParams.has('search') ? p.customer.email === url.searchParams.get('search') : p.payment_status === 'paid' && p.customer.discord_id === url.searchParams.get('discord_id'))) });
 		return json({ items: [] });
 	}
 	return json({}, 404);
 }) as any;
 const pedido = (id: string, discordId: string | null, extra: any = {}) =>
-	(pedidos[id] = { id, payment_status: 'paid', updated_at: '2026-12-20T00:00:00Z', paid_at: '2026-12-20T00:00:00Z', amount_total: 1990, currency: 'BRL', items: [{ product_id: 'p1', name: 'Disney+ 30 dias', quantity: 1, price: 1990 }], customer: { email: 'pessoal@cliente.com', discord_id: discordId, name: 'Fulano' }, ...extra });
+	(pedidos[id] = { id, payment_status: 'paid', updated_at: '2026-12-20T00:00:00Z', paid_at: '2026-12-20T00:00:00Z', amount_total: 1990, currency: 'BRL', items: [{ product_id: 'p1', name: 'Disney+ 30 dias', quantity: 1, price: 1990 }], customer: { email: `${id.toLowerCase()}.pessoal@cliente.com`, discord_id: discordId, name: 'Fulano' }, ...extra });
 /** Os pedidos conferidos ficam 30 s na memória: os testes não esperam. */
 const zerar = () => entrega._esquecerEntregas();
 
@@ -330,12 +330,13 @@ setInterval(() => {}, 1000);
 	pedido('ord_BETO', B);
 	pedido('ord_SEMDISCORD', null);
 	pedido('ord_REEMB', A, { payment_status: 'refunded' });
-	const ligar = (contaId: string, quem: any, id: string, confirmo = false) => eml('Ligar pedido', `${ID_EML.modal}:pedido:${contaId}`, { campos: { cliente: [{ id: quem.id, bot: false }], pedido: id, confirmo } }, 'modal');
+	/** O formulário só tem o cliente e o e-mail da compra. */
+	const ligar = (contaId: string, quem: any, id: string) => eml('Ligar pedido', `${ID_EML.modal}:pedido:${contaId}`, { campos: { cliente: [{ id: quem.id, bot: false }], compra: `${id.toLowerCase()}.pessoal@cliente.com` } }, 'modal');
 	r = await eml('Modal ligar pedido', `${ID_EML.ligarPedido}:${disney.id}`);
-	ok(/não liguei/i.test((await ligar(disney.id, ana, 'ord_BETO', true)).texto), 'pedido de outro cliente: recusa mesmo confirmando');
-	ok(/não está mais como pago/.test((await ligar(disney.id, ana, 'ord_REEMB')).texto), 'pedido reembolsado: recusa');
-	ok(/ord_/.test((await ligar(disney.id, ana, '../orders')).texto) && /não achei/.test((await ligar(disney.id, ana, 'ord_NADA')).texto), 'pedido que não existe');
-	ok(/marque a confirmação/.test((await ligar(disney.id, xavier, 'ord_SEMDISCORD')).texto), 'pedido sem Discord: pede a confirmação da equipe');
+	igual(JSON.stringify(r.modal).match(/"custom_id":"(?!eml)[^"]+/g), ['"custom_id":"cliente', '"custom_id":"compra'], 'ligar pedido: só o cliente e o e-mail da compra');
+	ok(/não achei nenhuma compra paga/i.test((await ligar(disney.id, ana, 'ord_REEMB')).texto), 'pedido reembolsado: recusa');
+	r = await ligar(disney.id, ana, 'ord_NADA');
+	ok(/não achei nenhuma compra paga/i.test(r.texto) && !r.texto.includes('ord_nada.pessoal'), 'e-mail sem compra: diz isso, com o e-mail escondido', r.texto);
 	est.loja = 500;
 	zerar();
 	ok(/loja não respondeu/.test((await ligar(disney.id, ana, 'ord_ANA')).texto) && !dadosE.lerEmails(G).vinculos.length, 'loja fora do ar: não liga');
@@ -360,9 +361,29 @@ setInterval(() => {}, 1000);
 	const antesT = tBeto.mensagens.length;
 	r = await eml('Ticket: ligado', menuConta.custom_id, { channelId: tBeto.id, values: [netflix.id] }, 'lista', daEquipe);
 	ok(/Pedido ligado/.test(r.texto) && tBeto.mensagens.length === antesT + 1 && botaoDe(tBeto.mensagens.at(-1).p, ID_COD.pedir), 'ligou, e o cliente recebeu o botão no ticket');
-	r = await eml('Ticket: outro pedido', `${ID_EML.modal}:tkoutro`, { channelId: tX.id, campos: { pedido: 'ord_SEMDISCORD', confirmo: true } }, 'modal', daEquipe);
-	await eml('Ticket: outro ligado', menusDe(r.ultimo)[0].custom_id, { channelId: tX.id, values: [disney.id] }, 'lista', daEquipe);
-	ok(dadosE.lerEmails(G).vinculos.some((v: any) => v.clienteId === X && v.confirmadoPelaEquipe && v.criadoPor === E), 'pedido sem Discord ligado com a confirmação registrada');
+	r = await eml('Ticket: os e-mails', ID_EML.ticketOutro, { channelId: tX.id }, 'botao', daEquipe);
+	igual(JSON.stringify(r.modal).match(/"custom_id":"(?!eml)[^"]+/g), ['"custom_id":"compra', '"custom_id":"conta'], 'no ticket: só o e-mail da compra e o da conta');
+	const pelosEmails = (compra: string, conta: string) => eml('Ticket: pelos e-mails', `${ID_EML.modal}:tkoutro`, { channelId: tX.id, campos: { compra, conta } }, 'modal', daEquipe);
+	const doX = () => dadosE.lerEmails(G).vinculos.filter((v: any) => v.clienteId === X);
+	ok(/não está cadastrada/.test((await pelosEmails('ord_semdiscord.pessoal@cliente.com', 'nada@gmail.com')).texto) && !doX().length, 'conta que não existe: diz o que falta');
+	est.loja = 500;
+	ok(/loja não respondeu/.test((await pelosEmails('ord_semdiscord.pessoal@cliente.com', disney.endereco)).texto) && !doX().length, 'loja fora do ar: não liga');
+	est.loja = 200;
+	const antesX = tX.mensagens.length;
+	r = await pelosEmails(' Streaming+Disney@Gmail.com ', 'ORD_SEMDISCORD.pessoal@cliente.com');
+	ok(/Pedido ligado/.test(r.texto) && botaoDe(tX.mensagens.at(-1).p, ID_COD.pedir) && tX.mensagens.length === antesX + 1, 'os dois e-mails bastam, até trocados, e o cliente recebe o botão', r.texto);
+	igual(doX().map((v: any) => [v.pedidoId, v.contaId, v.porEmails, v.criadoPor]), [['ord_SEMDISCORD', disney.id, true, E]], 'com quem ligou registrado');
+	// O mesmo e-mail em dois serviços, e a compra não diz qual: falta só escolher. A compra está noutro Discord
+	pedido('ord_OUTRODC', '710000000000000099', { items: [{ product_id: 'p2', name: 'Combo', quantity: 1, price: 1990 }], line_items: [{ id: 'l1', name: 'Combo', quantity: 1, unit_amount: 1990, deliveries: [] }] });
+	dadosE.mudarEmails(G, (x: any) => x.caixas[0].contas.push({ id: 'dupla', servicoId: 'disney', endereco: netflix.endereco }));
+	r = await pelosEmails('ord_outrodc.pessoal@cliente.com', netflix.endereco);
+	igual(menusDe(r.ultimo)[0]?.options.map((o: any) => o.value).sort(), [netflix.id, 'dupla'].sort(), 'o e-mail serve a dois serviços: só essas duas para escolher');
+	r = await eml('Ticket: escolhida', menusDe(r.ultimo)[0].custom_id, { channelId: tX.id, values: [netflix.id] }, 'lista', daEquipe);
+	igual(doX().map((v: any) => v.pedidoId), ['ord_SEMDISCORD', 'ord_OUTRODC'], 'a equipe liga mesmo com a compra noutro Discord');
+	zerar();
+	igual(await entrega.recusaDoPedido(doX()[1]), null, 'e na hora do código ela continua valendo');
+	ok(await entrega.recusaDoPedido({ ...doX()[1], porEmails: undefined }), 'sem a equipe, não');
+	dadosE.mudarEmails(G, (x: any) => ((x.vinculos = x.vinculos.filter((v: any) => v.pedidoId !== 'ord_OUTRODC')), (x.caixas[0].contas = x.caixas[0].contas.filter((k: any) => k.id !== 'dupla'))));
 	r = await clicar(g, 'botao', ID_EML.remover.concat(`:${cx.id}`), daEquipe);
 	ok(/Administrador/.test(JSON.stringify(r.respostas)), 'suporte com a função não remove caixa');
 	r = await clicar(g, 'botao', `${ID_EML.removerSim}:${cx.id}`, daEquipe);
@@ -477,11 +498,11 @@ setInterval(() => {}, 1000);
 	dadosE.mudarEmails(G, (x: any) => (x.regras.porHora = 5));
 	dadosE.mudarEmails(G, (x: any) => (x.vinculos.find((v: any) => v.clienteId === A).venceEm = Date.now() - 1));
 	r = await pedir('Prazo vencido', ana, tAna);
-	ok(/Nenhuma conta ligada/.test(r.texto), 'prazo vencido: não recebe mais');
+	ok(/Nenhuma conta ligada/.test(r.texto) && botaoDe(r.ultimo, ID_COD.emails), 'prazo vencido: não recebe mais, e pode escrever os e-mails');
 	dadosE.mudarEmails(G, (x: any) => (x.vinculos.find((v: any) => v.clienteId === A).venceEm = Date.now() + 60 * MIN));
 
 	// Escolher entre dois pedidos
-	pedido('ord_ANA2', A);
+	pedido('ord_ANA2', A, { paid_at: new Date().toISOString() });
 	await ligar(netflix.id, ana, 'ord_ANA2');
 	r = await pedir('Escolher a conta', ana, tAna);
 	igual(menusDe(r.ultimo)[0]?.options.length, 2, 'dois pedidos: pergunta qual');
@@ -489,7 +510,7 @@ setInterval(() => {}, 1000);
 	setTimeout(() => caixaGmail.push(msg('netflix.com', 'streaming@gmail.com', 'Seu código', 'Seu código é 6603')), 40);
 	zerar();
 	r = await pedir('Escolheu', ana, tAna, ID_COD.qual, { values: [vNet], efemera: true });
-	ok(!/6602/.test(todas(r)), 'código que chegou antes de ligar o pedido não é entregue');
+	ok(!/6602/.test(todas(r)), 'código que chegou antes da compra não é entregue');
 	ok(/6603/.test(textos(r.ultimo)) && !r.respostas.length, 'escolheu a Netflix: na mesma mensagem');
 
 	// Chamar a equipe

@@ -1,33 +1,28 @@
 import { ButtonStyle, MessageFlags, type Client, type Guild, type Message, type TextChannel, type NewsChannel } from 'discord.js';
 import { lerModulo, mudarModulo, servidoresComModulo } from '../armazenamento';
 import { icone } from '../emojis';
-import { daEreemby } from '../identificacao/pedido';
 import { mascararEmail } from '../identificacao/verificacao';
 import { emailCadastrado, verAndamento } from '../identificacao/dados';
-import { COR_DO_LOG, registrarEvento } from '../logs/registrar';
-import { buscarComprasDoCliente, buscarComprasPorEmail, lojaConfigurada, servicosEntregues } from '../loja/ereemby';
 import { ESPERA_CHAMAR, chamarEquipe, mudarTicket } from '../tickets/atendimento';
-import { acharOpcao, acharPainel, numeroDoTicket, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
+import { acharOpcao, acharPainel, ticketDoCanal, verTickets, type DadosTickets, type Ticket } from '../tickets/dados';
 import { textoDosComponentes } from '../tickets/transcript';
 import { apagarMensagem, insistir, sumiu } from '../util/discord';
 import { segundos } from '../util/texto';
 import { botao, canalDeTexto, container, linha, separador, texto, trecho, type Interacao } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { acharConta, emailsEmUso, nomeDoServico, regraLigada, registrarConsulta, servicosDe, verEmails, vinculosDoCliente, type Conta, type DadosDosEmails, type Vinculo } from './dados';
+import { acharConta, emailsEmUso, nomeDoServico, regraLigada, servicosDe, verEmails, vinculosDoCliente, type DadosDosEmails, type Vinculo } from './dados';
+import { _esquecerConferencias, acharDireito, anotarConsulta, separarEmails, termosDo } from './direito';
 import { botaoEquipe, buscarCodigo, donoDoTicket, escondeEm, esperaDoCodigo, pareceUmPedidoDeCodigo, type Busca } from './entrega';
 import { linhaDoCodigo, semCodigo } from './esconder';
 import { ID_COD } from './ids';
 import { simples } from './leitor';
-import { chaveDoLigamento, ligarPedido, prazoDoPedido } from './ligar';
 import type { CodigoEntregue } from './monitor';
-import { ehPronto, type Servico } from './servicos';
 
 /**
- * O código pela conversa do ticket: o cliente pede, diz o e-mail da conta e recebe o código no canal. Quem conduz é a
- * IA (a ação "buscar_codigo"); onde ela não atende, o bot reconhece o pedido sozinho (responderSemIa).
+ * O código pela conversa do ticket: o cliente diz o e-mail da compra e o da conta e recebe o código no canal. Quem conduz
+ * é a IA (a ação "buscar_codigo"); onde ela não atende, o bot reconhece o pedido sozinho (responderSemIa).
  *
- * Saber o e-mail não dá direito ao código. Ele só sai se um pedido pago deste cliente está ligado a essa conta: pela
- * equipe, ou porque a loja registrou que entregou justamente essa conta a ele. Sem isso, o caso vai para a equipe.
+ * Os dois e-mails bastam, e um só não: a loja precisa ter uma compra paga que ligue um ao outro (direito.ts).
  */
 
 type Canal = TextChannel | NewsChannel;
@@ -53,20 +48,16 @@ function servicoNoTexto(guildId: string, t: string): string | null {
 	return citados.length === 1 ? citados[0].id : null;
 }
 const tem = (normal: string, termo: string) => new RegExp(`(^|[^a-z0-9])${termo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(normal);
-/** Como o serviço pode aparecer: "disney+", "disneyplus", "disney". */
-function termosDo(s: Servico): string[] {
-	const nome = simples(s.nome).trim();
-	return [...new Set([nome, nome.replace(/\+/g, 'plus').replace(/\s+/g, ''), nome.replace(/\+/g, ' plus'), ...(ehPronto(s.id) ? [nome.split(/[\s+]/)[0]] : [])])].filter((x) => x.length >= 3);
-}
-
 // ---------- O que já aconteceu neste ticket ----------
 
 interface Situacao {
 	/** O que o bot perguntou e está esperando (só onde a IA não atende). */
 	espera: 'email' | 'novo' | null;
-	email: string | null;
+	/** Os que o cliente já escreveu, do mais velho para o mais novo. */
+	emails: string[];
 	servicoId: string | null;
-	/** E-mails que não deu para confirmar e buscas seguidas sem código novo. */
+	/** Vezes que pedi o outro e-mail, que não deu para confirmar e buscas seguidas sem código novo. */
+	faltou: number;
 	semDireito: number;
 	vazias: number;
 	/** O último código mandado. */
@@ -78,95 +69,9 @@ function situacaoDo(canalId: string): Situacao {
 	const agora = Date.now();
 	for (const [id, s] of situacoes) if (agora - s.em > 24 * HORA) situacoes.delete(id);
 	let s = situacoes.get(canalId);
-	if (!s) situacoes.set(canalId, (s = { espera: null, email: null, servicoId: null, semDireito: 0, vazias: 0, mandadoEm: 0, em: agora }));
+	if (!s) situacoes.set(canalId, (s = { espera: null, emails: [], servicoId: null, faltou: 0, semDireito: 0, vazias: 0, mandadoEm: 0, em: agora }));
 	s.em = agora;
 	return s;
-}
-
-/** Conferências na loja por hora de cada pessoa: ninguém testa e-mails até acertar. */
-const conferencias = new Map<string, number[]>();
-const CONFERENCIAS_POR_HORA = 6;
-function passouDasConferencias(chave: string, agora = Date.now()): boolean {
-	const recentes = (conferencias.get(chave) ?? []).filter((em) => agora - em < HORA);
-	if (conferencias.size > 1000) conferencias.clear();
-	if (recentes.length >= CONFERENCIAS_POR_HORA) return true;
-	conferencias.set(chave, [...recentes, agora]);
-	return false;
-}
-
-// ---------- De quem é o e-mail ----------
-
-const DIA = 24 * HORA;
-/** Compras olhadas para achar a entrega da conta. */
-const MAX_COMPRAS = 12;
-
-/** Os pedidos pagos que são com certeza deste cliente, do mais novo para o mais antigo (true = confirmado pelo e-mail da compra). */
-async function pedidosDele(guildId: string, t: Readonly<Ticket>, desde: number): Promise<[string, boolean][]> {
-	const achados = new Map<string, { em: number; confirmado: boolean }>();
-	for (const c of await buscarComprasDoCliente(t.donoId, 25)) achados.set(c.id, { em: c.pagoEm, confirmado: false });
-	const confirmadas = (verAndamento(guildId, t.canalId)?.compras ?? []).filter((c) => daEreemby(c.pedido)).map((c) => ({ id: c.pedido, em: c.em }));
-	const cadastrado = confirmadas.length ? null : emailCadastrado(guildId, t.donoId);
-	if (cadastrado) confirmadas.push(...(await buscarComprasPorEmail(cadastrado, 1)).map((c) => ({ id: c.id, em: c.criadaEm })));
-	for (const c of confirmadas) if (!achados.has(c.id)) achados.set(c.id, { em: c.em, confirmado: true });
-	return [...achados]
-		.filter(([, c]) => c.em >= desde)
-		.sort((a, b) => b[1].em - a[1].em)
-		.slice(0, MAX_COMPRAS)
-		.map(([id, c]) => [id, c.confirmado]);
-}
-
-/** Liga a conta sozinho quando a loja entregou ela a este cliente. Lança se a loja não responder. */
-async function ligarPelaEntrega(guild: Guild, t: Readonly<Ticket>, email: string, contas: readonly Conta[]): Promise<Vinculo[]> {
-	const d = verEmails(guild.id);
-	if (!d || !contas.length || !lojaConfigurada() || !regraLigada(d, 'sozinho')) return [];
-	const agora = Date.now();
-	const termos = Object.fromEntries(servicosDe(d).filter((s) => contas.some((c) => c.servicoId === s.id)).map((s) => [s.id, termosDo(s)]));
-	const ligados: Vinculo[] = [];
-	for (const [pedidoId, confirmado] of await pedidosDele(guild.id, t, d.regras.dias ? agora - d.regras.dias * DIA : 0)) {
-		const entregou = await servicosEntregues(pedidoId, email, termos);
-		if (!entregou) continue;
-		const prazo = prazoDoPedido(d, entregou.em);
-		if (prazo !== null && prazo <= agora) continue;
-		for (const conta of contas) {
-			// A equipe desligou este pedido: só ela liga de novo
-			if (!entregou.servicos.includes(conta.servicoId) || ligados.some((v) => v.contaId === conta.id) || d.desligados?.includes(chaveDoLigamento(pedidoId, conta.id))) continue;
-			const r = await ligarPedido(guild, guild.client.user.id, { contaId: conta.id, clienteId: t.donoId, pedidoId, confirmado, entregueEm: entregou.em });
-			if ('vinculo' in r) ligados.push(r.vinculo);
-		}
-		if (ligados.length === contas.length) break;
-	}
-	return ligados;
-}
-
-type Direito = { vinculo: Vinculo } | { escolher: string[] } | { outroServico: string[] } | { semDireito: string } | { lojaFora: true };
-
-/** Qual conta com este e-mail é deste cliente. */
-async function acharDireito(guild: Guild, t: Readonly<Ticket>, email: string, servicoId: string | null): Promise<Direito> {
-	const d = verEmails(guild.id);
-	const servicoDe = (v: Vinculo) => acharConta(d, v.contaId)!.conta.servicoId;
-	const deles = vinculosDoCliente(d, t.donoId).filter((v) => acharConta(d, v.contaId)?.conta.endereco === email);
-	const contas = (d?.caixas ?? []).flatMap((c) => c.contas).filter((c) => c.endereco === email);
-	const escolher = (vinculos: Vinculo[]): Direito | null => {
-		const servem = servicoId ? vinculos.filter((v) => servicoDe(v) === servicoId) : vinculos;
-		const servicos = [...new Set(servem.map(servicoDe))];
-		if (servicos.length > 1) return { escolher: servicos };
-		return servem.length ? { vinculo: [...servem].sort((a, b) => b.criadoEm - a.criadoEm)[0] } : null;
-	};
-	const pronto = escolher(deles);
-	if (pronto) return pronto;
-	const faltam = contas.filter((c) => !servicoId || c.servicoId === servicoId);
-	if (faltam.length) {
-		if (passouDasConferencias(`${guild.id}:${t.donoId}`)) return { semDireito: 'muitos e-mails tentados em uma hora' };
-		try {
-			const r = escolher(await ligarPelaEntrega(guild, t, email, faltam));
-			if (r) return r;
-		} catch (e) {
-			console.warn('E-mails: não consegui conferir as compras de um cliente:', explicarErro(e));
-			return { lojaFora: true };
-		}
-	}
-	if (deles.length) return { outroServico: [...new Set(deles.map(servicoDe))] };
-	return { semDireito: contas.length ? 'a conta existe, mas nenhum pedido deste cliente prova que é dele' : 'nenhuma conta cadastrada com esse e-mail' };
 }
 
 // ---------- As mensagens no ticket ----------
@@ -288,6 +193,16 @@ const lista = (guildId: string, ids: string[]) => {
 	return nomes.length < 2 ? (nomes[0] ?? '') : `${nomes.slice(0, -1).join(', ')} ou ${nomes.at(-1)}`;
 };
 
+/** O que o cliente escreveu, sem repetir: o mais novo fica por último. */
+const juntar = (antes: readonly string[], novos: readonly string[]) => [...antes.filter((e) => !novos.includes(e)), ...new Set(novos)].slice(-5);
+
+/** A conta deste cliente, quando só uma serve (null = nenhuma, ou mais de uma). */
+function unicaConta(guildId: string, clienteId: string, servicoId: string | null): Vinculo | null {
+	const d = verEmails(guildId);
+	const servem = vinculosDoCliente(d, clienteId).filter((v) => !servicoId || acharConta(d, v.contaId)!.conta.servicoId === servicoId);
+	return new Set(servem.map((v) => v.contaId)).size === 1 ? servem.sort((a, b) => b.criadoEm - a.criadoEm)[0] : null;
+}
+
 /** Quando chegou o último código desta conta que este cliente já recebeu, e se foi neste ticket. */
 function ultimoRecebido(d: Readonly<DadosDosEmails> | undefined, v: Vinculo, t: Readonly<Ticket>) {
 	const meus = (d?.historico ?? []).filter((r) => r.contaId === v.contaId && r.entrega?.clienteId === t.donoId);
@@ -295,13 +210,13 @@ function ultimoRecebido(d: Readonly<DadosDosEmails> | undefined, v: Vinculo, t: 
 }
 
 export interface PedidoDeCodigo {
-	/** O e-mail que o cliente escreveu (null = ainda não escreveu). */
-	email: string | null;
+	/** Os e-mails que o cliente escreveu: o da conta e o da compra, em qualquer ordem (o último vale mais). */
+	emails: readonly string[];
 	servicoId: string | null;
 }
 
 /**
- * Atende o pedido de código no canal do ticket, do e-mail ao resultado. Devolve o ID da última mensagem que mandou
+ * Atende o pedido de código no canal do ticket, dos e-mails ao resultado. Devolve o ID da última mensagem que mandou
  * (null = a equipe foi chamada, ou não deu para escrever).
  */
 export async function atenderPedidoDeCodigo(guild: Guild, canalId: string, p: PedidoDeCodigo): Promise<string | null> {
@@ -310,35 +225,23 @@ export async function atenderPedidoDeCodigo(guild: Guild, canalId: string, p: Pe
 	if (!t || !canal || !conversaLigada(guild.id)) return null;
 	const s = situacaoDo(canalId);
 	const falar = (conteudo: string) => dizer(canal, t.donoId, conteudo);
-	const { email } = p;
 	const servicoId = servicosDe(verEmails(guild.id)).some((x) => x.id === p.servicoId) ? p.servicoId : null;
 	s.servicoId = servicoId ?? s.servicoId;
-	if (!email) {
-		s.espera = 'email';
-		return falar(`<@${t.donoId}>, claro! Me manda aqui o **e-mail da conta** em que o código chega (o que você recebeu na compra) que eu procuro para você.`);
-	}
-	s.email = email;
+	s.emails = juntar(s.emails, p.emails);
 	s.espera = null;
-	const registrar = (resultado: string, o: { achou?: boolean; reenvio?: boolean; servico?: string | null } = {}) => {
-		const servico = o.servico ?? servicoId;
-		const c = { em: Date.now(), ticket: t.numero, clienteId: t.donoId, email: mascararEmail(email), servicoId: servico, achou: !!o.achou, reenvio: !!o.reenvio, resultado };
-		registrarConsulta(guild.id, c);
-		void registrarEvento(guild, 'emails.consulta', {
-			cor: o.achou ? COR_DO_LOG.bom : COR_DO_LOG.atencao,
-			linhas: [
-				['Ticket', `#${numeroDoTicket(t.numero)} · <#${canalId}> (\`${canalId}\`)`],
-				['Cliente', `<@${t.donoId}>`],
-				['E-mail informado', c.email],
-				['Serviço', servico ? trecho(nomeDoServico(verEmails(guild.id), servico), 40) : 'não informado'],
-				['Consulta', `<t:${segundos(c.em)}:F>`],
-				['Código encontrado', o.achou ? 'sim' : 'não'],
-				['Reenvio', o.reenvio ? 'sim' : 'não'],
-				['Resultado', resultado],
-			],
-		});
-	};
-
-	const direito = await acharDireito(guild, t, email, servicoId);
+	// Já tem uma conta ligada, e só uma serve: não precisa de e-mail nenhum
+	const pronto = s.emails.length ? null : unicaConta(guild.id, t.donoId, servicoId);
+	if (!s.emails.length && !pronto) {
+		s.espera = 'email';
+		return falar(
+			emailCadastrado(guild.id, t.donoId)
+				? `<@${t.donoId}>, claro! Me manda aqui o **e-mail da conta** em que o código chega (o que você recebeu na compra) que eu procuro para você.`
+				: `<@${t.donoId}>, claro! Me manda aqui **dois e-mails** que eu procuro para você:\n• o **e-mail da compra** (o que você usou no site)\n• o **e-mail da conta** em que o código chega (o que você recebeu)`,
+		);
+	}
+	const falado = separarEmails(verEmails(guild.id), s.emails).conta ?? s.emails.at(-1) ?? '';
+	const direito = pronto ? { vinculo: pronto } : await acharDireito(guild, t, s.emails, servicoId);
+	const registrar = (resultado: string) => anotarConsulta(guild, t, falado, resultado, { servicoId });
 	if ('lojaFora' in direito) {
 		registrar('a loja não respondeu para conferir a compra');
 		return falar(`<@${t.donoId}>, não consegui conferir a sua compra agora porque a loja não respondeu. Me chama de novo aqui daqui a um minuto.`);
@@ -352,21 +255,27 @@ export async function atenderPedidoDeCodigo(guild: Guild, canalId: string, p: Pe
 		registrar('o cliente pediu um serviço que não é o da conta dele');
 		return falar(`<@${t.donoId}>, com esse e-mail, a sua conta é do ${lista(guild.id, direito.outroServico)}. É desse código que você precisa?`);
 	}
-	if ('semDireito' in direito) {
-		registrar(`não confirmei que a conta é do cliente: ${direito.semDireito}`);
+	if ('faltaACompra' in direito && ++s.faltou < 3) {
+		s.espera = 'email';
+		return falar(`<@${t.donoId}>, falta só um. Preciso do **e-mail da compra** (o que você usou no site) e do **e-mail da conta** (o que você recebeu): me manda o outro?`);
+	}
+	if (!('vinculo' in direito)) {
+		registrar(`não confirmei que a conta é do cliente: ${'semDireito' in direito ? direito.semDireito : 'só disse um dos e-mails'}`);
 		// A mesma resposta com o e-mail cadastrado ou não: ela não conta para ninguém quais contas a loja tem
-		if (++s.semDireito < 2) {
+		if ('semDireito' in direito && ++s.semDireito < 2) {
 			s.espera = 'email';
-			return falar(`<@${t.donoId}>, não achei uma compra sua com o e-mail \`${mascararEmail(email)}\`. Confere se é o **e-mail da conta que você recebeu** (e não o que você usou para comprar) e me manda de novo?`);
+			return falar(`<@${t.donoId}>, não achei uma compra sua com esses e-mails. Confere os dois e me manda de novo: o **e-mail da compra** (o que você usou no site) e o **e-mail da conta** (o que você recebeu).`);
 		}
-		return passarParaAEquipe(guild, canal, t, `<@${t.donoId}> precisa de um código, mas não consegui confirmar que a conta é dessa pessoa. Se estiver tudo certo, ligue o pedido em **Painel Staff → Conta e códigos**.`);
+		return passarParaAEquipe(guild, canal, t, `<@${t.donoId}> precisa de um código, mas não consegui confirmar que a conta é dessa pessoa. Se estiver tudo certo, use **Painel Staff → Conta e códigos → Ligar pelos e-mails**.`);
 	}
 
 	const v = direito.vinculo;
 	const conta = acharConta(verEmails(guild.id), v.contaId)?.conta;
 	if (!conta) return null;
 	s.semDireito = 0;
+	s.faltou = 0;
 	s.servicoId = conta.servicoId;
+	s.emails = juntar(s.emails, [conta.endereco]);
 	const nome = trecho(nomeDoServico(verEmails(guild.id), conta.servicoId), 40);
 	const { chegouEm, reenvio } = ultimoRecebido(verEmails(guild.id), v, t);
 	let cartao: string | null = null;
@@ -374,7 +283,7 @@ export async function atenderPedidoDeCodigo(guild: Guild, canalId: string, p: Pe
 	try {
 		r = await buscarCodigo({ guild, ticket: t, clienteId: t.donoId }, v, {
 			comecou: async () => {
-				cartao = (await canal.send(cartaoProcurando(nome, email)).catch(() => null))?.id ?? null;
+				cartao = (await canal.send(cartaoProcurando(nome, conta.endereco)).catch(() => null))?.id ?? null;
 			},
 			depoisDe: chegouEm ? chegouEm + 1 : 0,
 			repetir: false,
@@ -382,12 +291,12 @@ export async function atenderPedidoDeCodigo(guild: Guild, canalId: string, p: Pe
 	} finally {
 		if (cartao) await insistir(() => apagarMensagem(guild.client, canalId, cartao!), 1).catch(() => {});
 	}
-	const log = (resultado: string, achou = false) => registrar(resultado, { achou, reenvio, servico: conta.servicoId });
+	const log = (resultado: string, achou = false) => anotarConsulta(guild, t, conta.endereco, resultado, { achou, reenvio, servicoId: conta.servicoId });
 	switch (r.tipo) {
 		case 'codigo': {
 			const { codigo } = r;
 			const some = escondeEm(codigo);
-			const enviada = await insistir(() => canal.send(cartaoDoCodigo(t.donoId, nome, email, codigo, v, some, reenvio)), 2).catch((e) => {
+			const enviada = await insistir(() => canal.send(cartaoDoCodigo(t.donoId, nome, conta.endereco, codigo, v, some, reenvio)), 2).catch((e) => {
 				console.warn('E-mails: não consegui mandar um código no ticket:', explicarErro(e));
 				return null;
 			});
@@ -452,7 +361,7 @@ export async function responderSemIa(m: Message<true>, t: Readonly<Ticket>): Pro
 	if (m.author.id !== t.donoId || !conversaLigada(m.guildId)) return false;
 	const s = situacoes.get(t.canalId);
 	const normal = simples(m.content);
-	const [email = null] = emailsNoTexto(m.content);
+	const emails = emailsNoTexto(m.content);
 	const semEmail = m.content.replace(/\S+@\S+/g, ' ');
 	const pede = pedeCodigoPorEmail(semEmail);
 	const servicoId = servicoNoTexto(m.guildId, semEmail);
@@ -462,17 +371,21 @@ export async function responderSemIa(m: Message<true>, t: Readonly<Ticket>): Pro
 		await atenderPedidoDeCodigo(m.guild, t.canalId, p);
 		return true;
 	};
-	if (email && (pede || s?.espera === 'email')) return atender({ email, servicoId: servicoId ?? s?.servicoId ?? null });
+	if (emails.length && (pede || s?.espera === 'email')) return atender({ emails, servicoId: servicoId ?? s?.servicoId ?? null });
 	// "É do Netflix": respondendo de qual serviço é o código
-	if (s?.espera === 'email' && s.email && servicoId) return atender({ email: s.email, servicoId });
-	if (s?.mandadoEm && s.email && Date.now() - s.mandadoEm < HORA && normal.length < 400 && FALHOU.test(normal)) {
+	if (s?.espera === 'email' && s.emails.length && servicoId) return atender({ emails: [], servicoId });
+	if (s?.mandadoEm && Date.now() - s.mandadoEm < HORA && normal.length < 400 && FALHOU.test(normal)) {
 		s.espera = 'novo';
 		const canal = canalDeTexto(m.guild, t.canalId);
 		if (canal) await dizer(canal, t.donoId, `<@${t.donoId}>, sem problema. Peça **um código novo** na tela do serviço (o anterior deixa de valer), tente de novo e me avise aqui assim que pedir: eu procuro o mais recente.`);
 		return true;
 	}
-	if (s?.espera === 'novo' && s.email && (pede || CONFIRMOU.test(normal))) return atender({ email: s.email, servicoId: servicoId ?? s.servicoId });
-	if (pede) return atender({ email: s?.mandadoEm ? s.email : null, servicoId });
+	if (s?.espera === 'novo' && (pede || CONFIRMOU.test(normal))) return atender({ emails: [], servicoId: servicoId ?? s.servicoId });
+	if (pede) {
+		// Os e-mails que não deram certo não valem para um pedido novo
+		if (s && !s.mandadoEm) s.emails = [];
+		return atender({ emails: [], servicoId });
+	}
 	return false;
 }
 
@@ -489,13 +402,13 @@ export async function tratarConversaDoCodigo(i: Interacao): Promise<boolean> {
 		return true;
 	}
 	await i.deferUpdate();
-	await atenderPedidoDeCodigo(q.guild, q.ticket.canalId, { email: conta.endereco, servicoId: conta.servicoId });
+	await atenderPedidoDeCodigo(q.guild, q.ticket.canalId, { emails: [conta.endereco], servicoId: conta.servicoId });
 	return true;
 }
 
 /** Para os testes. */
 export function _esquecerConversas() {
 	situacoes.clear();
-	conferencias.clear();
+	_esquecerConferencias();
 	pararCodigosNaTela();
 }

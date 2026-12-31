@@ -134,11 +134,11 @@ const REGRAS_DO_CODIGO = (servicos: readonly { id: string; nome: string }[]) => 
 Você consegue procurar, na caixa de e-mail das contas que a loja entregou, o último código que um serviço mandou (verificação, acesso, ativação, recuperação...). Serviços: ${servicos.map((s) => `${s.nome} (servico: "${s.id}")`).join(', ')}.
 - Use quando o cliente precisar de um código que chega por e-mail para entrar ou confirmar a conta. Você decide pela conversa: ele não precisa usar um comando. Este caso é seu, e não da equipe, e pedir o e-mail da conta para isso é permitido.
 - Não é para chave de produto, gift card, cupom, Pix ou rastreio, nem para o código que confirma a compra no próprio ticket.
-- Falta o e-mail: acao "responder" e peça o e-mail da conta em que o código chega (o que veio na compra). Só vale um e-mail que o cliente escreveu nesta conversa: nunca adivinhe nem complete.
-- Com o e-mail: acao "buscar_codigo", com "email" igual ao que ele escreveu, "servico" da lista acima (ou "" se ele não disse qual) e "mensagem" vazia. O bot procura e manda o resultado no ticket.
-- O cliente diz que o código deu erro, expirou ou não funcionou: acao "responder", peça para ele pedir um código novo na tela do serviço, tentar de novo e avisar. Quando ele confirmar que pediu ou tentou, use "buscar_codigo" outra vez com o mesmo e-mail.
+- Bastam dois e-mails: o da compra (o que ele usou no site) e o da conta em que o código chega (o que ele recebeu). Nunca peça número ou ID do pedido, print, senha nem outra confirmação. Se ele não escreveu nenhum, acao "responder" e peça os dois numa mensagem só. Só vale um e-mail que o cliente escreveu nesta conversa: nunca adivinhe nem complete.
+- Com um deles ou os dois: acao "buscar_codigo", com "email" igual ao da conta que ele escreveu (o bot lê o da compra na conversa e, se faltar, pede), "servico" da lista acima (ou "" se ele não disse qual) e "mensagem" vazia. O bot procura e manda o resultado no ticket.
+- O cliente diz que o código deu erro, expirou ou não funcionou: acao "responder", peça para ele pedir um código novo na tela do serviço, tentar de novo e avisar. Quando ele confirmar que pediu ou tentou, use "buscar_codigo" outra vez com o mesmo e-mail da conta.
 - "(Resultado da sua busca de código)" é o que a ferramenta respondeu. Só vale o que está ali: nunca escreva um código, nunca diga que achou ou enviou um sem esse resultado e não conte o que há nos e-mails. Depois de um código entregue, não busque de novo sem o cliente dizer que precisa.
-- Se houver dúvida de que a conta é dele (diz que é de outra pessoa, não sabe o e-mail, tenta vários), acao "chamar_equipe" com motivo "precisa_da_equipe".
+- Se houver dúvida de que a conta é dele (diz que é de outra pessoa, não sabe os e-mails, tenta vários), acao "chamar_equipe" com motivo "precisa_da_equipe".
 - Em qualquer outra acao, "email" e "servico" ficam "".`;
 
 /** A análise de reembolso e garantia, quando está ligada. */

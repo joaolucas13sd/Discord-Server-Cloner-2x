@@ -22,6 +22,7 @@ import { tratarConversaDoCodigo } from './emails/conversa';
 import { icone } from './emojis';
 import * as emails from './emails/painel';
 import { tratarEntrega } from './emails/entrega';
+import { tratarFormulario } from './emails/formulario';
 import { tratarAviso } from './encomendas/canal';
 import * as encomendas from './encomendas/painel';
 import * as clientesCargo from './clientes/cargo-comando';
@@ -137,6 +138,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	pontosCliente,
 	emails,
 	{ tratarComponente: tratarConversaDoCodigo },
+	{ tratarComponente: tratarFormulario },
 	{ tratarComponente: tratarEntrega },
 	encomendas,
 	{ tratarComponente: tratarAviso },
