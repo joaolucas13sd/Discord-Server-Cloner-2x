@@ -65,6 +65,8 @@ conferir('chaves dos prêmios no site', async () => {
 	tela('chaves-estoque', x.ultimo);
 	ok(!/RN-(?:NOVA|LONGO)/.test(x.texto), 'sem o código inteiro');
 	ok(/o site recusou 2 chaves/.test(problemas()), 'e no diagnóstico');
+	const alerta = mod('olho/verificacoes').conferirModulos(g).find((q: any) => /recusou 2 chaves/.test(q.problema));
+	ok(/formato e com os prêmios que a página tem/.test(alerta?.causas[0]) && /Enviar ao site/.test(alerta.solucoes.join(' ')), 'o Olho de Deus diz a causa e o que fazer', alerta);
 	let r = await registrado();
 	ok(/Chaves enviadas ao site/.test(r) && /O site recusou chaves/.test(r) && !/(?:RN|PX)-(?!XXXX)[A-Z0-9]{4}/.test(r), 'os registros contam, sem nenhum código');
 	igual([await enviar(), quantas('premios/chaves/enviar')], [null, 3], 'as recusadas não ficam indo de novo');

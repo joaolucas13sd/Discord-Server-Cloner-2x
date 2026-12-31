@@ -608,6 +608,14 @@ conferir('olho de deus', async () => {
 	const naPrimeira = textos('site').length - q;
 	await volta(); await volta();
 	igual([naPrimeira, textos('site').length - q], [10, 23], 'muitos de uma vez saem aos poucos, sem faltar nenhum');
+	const semCausa = { chave: 'causa', origem: 'bot', area: 'x', problema: 'x', gravidade: 'baixo', evidencias: ['1'], causas: ['não sei'], solucoes: [] };
+	const daCausa = D.anotarProblema(G.id, semCausa);
+	const editar = (a: object) => {
+		D.mudarOcorrencia(G.id, daCausa, (o: any) => void (o.mudou = false));
+		D.atualizarProblema(G.id, daCausa, a);
+		return D.ocorrenciaDe(G.id, daCausa).mudou;
+	};
+	igual([editar({ ...semCausa, evidencias: ['2'] }), editar({ ...semCausa, causas: ['agora sei'] })], [false, true], 'a mensagem só é editada quando o problema ou a causa mudam');
 	for (let k = 0; k < 130; k++) D.anotarProblema(G.id, { chave: `cheio:${k}`, origem: 'bot', area: 'x', problema: 'x', gravidade: 'baixo', evidencias: [], causas: [], solucoes: [], tipo: 'evento' });
 	ok(abertas().length <= 100, 'há um limite de ocorrências abertas');
 	for (const o of abertas()) D.resolver(G.id, o.id, 'teste');

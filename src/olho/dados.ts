@@ -267,8 +267,8 @@ export function atualizarProblema(guildId: string, id: string, a: Achado) {
 	if (!o) return;
 	const igual = o.problema === a.problema && o.gravidade === a.gravidade && JSON.stringify([o.evidencias, o.causas, o.solucoes]) === JSON.stringify([a.evidencias, a.causas, a.solucoes]);
 	if (igual) return;
-	// O horário e os números da evidência mudam a toda hora: só edito a mensagem se o problema mudou
-	const importa = o.problema !== a.problema || o.gravidade !== a.gravidade;
+	// O horário e os números da evidência mudam a toda hora: só edito a mensagem se o problema ou a causa mudou
+	const importa = o.problema !== a.problema || o.gravidade !== a.gravidade || o.causas[0] !== a.causas[0];
 	mudarOcorrencia(guildId, id, (x) => void Object.assign(x, { problema: a.problema, gravidade: a.gravidade, evidencias: a.evidencias, causas: a.causas, solucoes: a.solucoes, ultimaEm: Date.now(), mudou: x.mudou || importa }));
 }
 
