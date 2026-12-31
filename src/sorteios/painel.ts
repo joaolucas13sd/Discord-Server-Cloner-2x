@@ -33,9 +33,13 @@ import {
 	type Painel,
 } from '../util/ui';
 import { lerDiario, proximoSorteio } from './diario';
-import { ID_SRT, ID_SRTD, MODAL_SRT } from './ids';
+import { ID_SRT, ID_SRTD, ID_SRTV, MODAL_SRT } from './ids';
 import { COR_SORTEIO, linkDoSorteio, totalDeEntradas, totalDeParticipantes } from './mensagem';
+import { resumoDaProva, resumoDosRequisitos } from './requisitos';
+import { semValidacaoAinda } from './sorteador';
 import { UNIDADES, descreverDuracao } from './tempo';
+import { ESTADOS, doSorteio, emAberto } from './validacao';
+import { resumoDaValidacao } from './validacao-painel';
 
 const terminou = (s: Sorteio) => s.status === 'encerrado' || s.status === 'cancelado';
 
@@ -71,7 +75,7 @@ export function painelSorteios(guild: Guild, aviso?: string): Painel {
 		: diario.pausado
 			? 'pausado, esperando os novos produtos'
 			: `ligado · próximo <t:${segundos(proximoSorteio(diario))}:R>`;
-	linhas.push(`${icone('calendario')} Sorteio diário: ${situacaoDiario}`);
+	linhas.push(`${icone('calendario')} Sorteio diário: ${situacaoDiario}`, `${icone('escudo')} Validação de ganhadores: ${resumoDaValidacao(guild)}`);
 	return painel(
 		container([texto(topo.join('\n')), separador(), texto(linhas.join('\n'))], COR_SORTEIO),
 		linha(
@@ -79,7 +83,7 @@ export function painelSorteios(guild: Guild, aviso?: string): Painel {
 			botao(ID_SRT.gerenciar, 'Gerenciar sorteios', { emoji: icone('regras') }),
 			botao(ID_SRTD.inicio, 'Sorteio diário', { estilo: ButtonStyle.Primary, emoji: icone('calendario') }),
 		),
-		linha(voltarPainel()),
+		linha(botao(ID_SRTV.inicio, 'Validação de ganhadores', { emoji: icone('escudo') }), voltarPainel()),
 	);
 }
 
@@ -134,7 +138,7 @@ export function modalPremio(s: Sorteio) {
 		.setTitle('Prêmio na DM')
 		.addTextDisplayComponents(
 			texto(
-				'Assim que o sorteio terminar, eu envio o prêmio na DM de quem ganhar.\n-# Pode ser um texto, um link ou um código. Deixe vazio para não entregar nada na DM.',
+				'Depois que a prova do ganhador for **aprovada**, eu envio este texto na DM dele.\n-# Pode ser um texto, um link ou um código. Deixe vazio para não entregar nada na DM.',
 			),
 		)
 		.addLabelComponents(
@@ -171,6 +175,8 @@ function resumo(s: Sorteio): string {
 			.map((l) => `> ${l}`)
 			.join('\n'),
 		`${icone('trofeu')} ${plural(s.vencedores, 'vencedor', 'vencedores')} · ${icone('ampulheta')} dura ${descreverDuracao(s.duracao)} · ${icone('presente')} Prêmio na DM: ${premio}`,
+		`${icone('regras')} Requisitos: ${resumoDosRequisitos(s.requisitos)}`,
+		`${icone('camera')} Prova do ganhador: ${resumoDaProva(s.prova)}`,
 	].join('\n');
 }
 
@@ -207,6 +213,8 @@ export function painelConfigurar(s: Sorteio, guild: Guild, aviso?: string): Pain
 			botao(`${ID_SRT.enviar}:${s.id}`, 'Enviar sorteio', { estilo: ButtonStyle.Success, emoji: icone('enviar'), desativado: falta.length > 0 }),
 			botao(`${ID_SRT.editar}:${s.id}`, 'Editar informações', { emoji: icone('editar') }),
 			botao(`${ID_SRT.premio}:${s.id}`, 'Prêmio na DM', { emoji: icone('presente') }),
+			botao(`${ID_SRT.requisitos}:${s.id}`, 'Requisitos', { emoji: icone('regras') }),
+			botao(`${ID_SRT.prova}:${s.id}`, 'Prova', { emoji: icone('camera') }),
 		),
 	];
 	if (falta.length) itens.push(texto(`-# ${icone('aviso')} Para enviar falta: ${falta.join(' · ')}`));
@@ -289,6 +297,7 @@ export function painelDetalhe(s: Sorteio, guild: Guild, aviso?: string): Painel 
 	const topo = [`## ${icone('sorteio')} ${escapeMarkdown(s.titulo)}`, `-# ${st.emoji()} ${st.nome} · ID \`${s.id}\``];
 	if (aviso) topo.push(aviso);
 
+	const antigos = s.status === 'encerrado' ? semValidacaoAinda(s) : [];
 	const linhas: string[] = [];
 	if (s.canalId) linhas.push(`${icone('canal')} **Canal:** <#${s.canalId}>`);
 	if (s.status === 'ativo' && s.terminaEm) linhas.push(`${icone('ampulheta')} **Termina:** <t:${segundos(s.terminaEm)}:F> · <t:${segundos(s.terminaEm)}:R>`);
@@ -297,7 +306,7 @@ export function painelDetalhe(s: Sorteio, guild: Guild, aviso?: string): Painel 
 		linhas.push(`${icone('aviso')} O Discord não respondeu na hora de escolher os ganhadores (${trecho(s.adiado.motivo, 120)}). Ninguém foi eliminado: tento de novo <t:${segundos(s.adiado.ate)}:R>.`);
 	}
 	if (s.status === 'encerrado' && s.aConcluir) {
-		linhas.push(`${icone('ampulheta')} Ainda falta ${s.aConcluir.anunciar ? 'contar o resultado no canal' : 'entregar prêmios na DM'}: tento de novo <t:${segundos(s.aConcluir.ate)}:R>.`);
+		linhas.push(`${icone('ampulheta')} Ainda falta ${s.aConcluir.anunciar ? 'contar o resultado no canal' : 'abrir a validação dos ganhadores'}: tento de novo <t:${segundos(s.aConcluir.ate)}:R>.`);
 	}
 	if (terminou(s) && s.encerradoEm) linhas.push(`${icone('relogio')} **${s.status === 'cancelado' ? 'Cancelado' : 'Terminou'}:** <t:${segundos(s.encerradoEm)}:F>`);
 	const entradas = totalDeEntradas(s);
@@ -309,6 +318,8 @@ export function painelDetalhe(s: Sorteio, guild: Guild, aviso?: string): Painel 
 	if (s.cargosPermitidos.length) linhas.push(`${icone('cadeado')} **Quem pode participar:** ${s.cargosPermitidos.map((id) => `<@&${id}>`).join(', ')}`);
 	if (s.cargosDuplos.length) linhas.push(`${icone('estrela')} **Entrada dupla:** ${s.cargosDuplos.map((id) => `<@&${id}>`).join(', ')}`);
 	linhas.push(`${icone('presente')} **Prêmio na DM:** ${s.premio ? (s.premio.porLinha ? 'um diferente para cada vencedor' : 'sim') : 'não'}`);
+	if (s.status === 'ativo' || s.requisitos?.ativo) linhas.push(`${icone('regras')} **Requisitos:** ${resumoDosRequisitos(s.requisitos)}`);
+	if (s.status === 'ativo') linhas.push(`${icone('camera')} **Prova do ganhador:** ${resumoDaProva(s.prova)}`);
 
 	if (s.status === 'encerrado') {
 		linhas.push(
@@ -316,11 +327,11 @@ export function painelDetalhe(s: Sorteio, guild: Guild, aviso?: string): Painel 
 				? `${icone('trofeu')} **Ganhadores:** ${s.ganhadores.map((id) => `<@${id}>`).join(', ')}`
 				: `${icone('info')} **Ganhadores:** ninguém pôde ganhar`,
 		);
-		if (s.premio && s.ganhadores.length) {
-			const falhas = s.ganhadores.filter((id) => s.entregas[id] && !s.entregas[id].ok);
-			const ok = s.ganhadores.filter((id) => s.entregas[id]?.ok).length;
-			linhas.push(`${icone('presente')} **Prêmios entregues:** ${ok}/${s.ganhadores.length}`);
-			for (const id of falhas.slice(0, 10)) linhas.push(`-# ${icone('aviso')} <@${id}>: ${s.entregas[id].motivo ?? 'não chegou'}`);
+		const validacoes = doSorteio(s.guildId, s.id);
+		if (validacoes.length || Object.keys(s.entregas).length) {
+			linhas.push(`${icone('presente')} **Prêmios entregues:** ${s.ganhadores.filter((id) => s.entregas[id]?.ok || validacoes.some((v) => v.pessoa === id && v.estado === 'entregue')).length}/${s.ganhadores.length}`);
+			for (const v of validacoes.slice(-10)) linhas.push(`-# ${ESTADOS[v.estado].emoji} <@${v.pessoa}>: ${ESTADOS[v.estado].nome.toLowerCase()} (validação \`#${v.id}\`)`);
+			for (const id of antigos.slice(0, 10)) linhas.push(`-# ${icone('aviso')} <@${id}>: ${s.entregas[id].motivo ?? 'não chegou'}`);
 		}
 	}
 
@@ -334,12 +345,13 @@ export function painelDetalhe(s: Sorteio, guild: Guild, aviso?: string): Painel 
 			acoes.push(
 				botao(`${ID_SRT.encerrar}:${s.id}`, 'Encerrar agora', { estilo: ButtonStyle.Success, emoji: icone('trofeu') }),
 				botao(`${ID_SRT.cancelar}:${s.id}`, 'Cancelar sorteio', { estilo: ButtonStyle.Danger, emoji: icone('proibido') }),
+				botao(`${ID_SRT.requisitos}:${s.id}`, 'Requisitos', { emoji: icone('regras') }),
+				botao(`${ID_SRT.prova}:${s.id}`, 'Prova', { emoji: icone('camera') }),
 			);
 			break;
 		case 'encerrado': {
 			acoes.push(botao(`${ID_SRT.sortearOutro}:${s.id}`, 'Sortear outro', { estilo: ButtonStyle.Primary, emoji: icone('dado') }));
-			const falhou = s.premio && s.ganhadores.some((id) => s.entregas[id] && !s.entregas[id].ok);
-			if (falhou) acoes.push(botao(`${ID_SRT.reentregar}:${s.id}`, 'Reenviar prêmios', { emoji: icone('presente') }));
+			if (antigos.length) acoes.push(botao(`${ID_SRT.validar}:${s.id}`, 'Pedir a prova', { emoji: icone('presente') }));
 			break;
 		}
 	}
@@ -367,7 +379,7 @@ export const painelConfirmarCancelar = (s: Sorteio): Painel =>
 
 export function painelConfirmarEncerrar(s: Sorteio): Painel {
 	const linhas = [
-		`Eu escolho agora ${plural(s.vencedores, 'ganhador', 'ganhadores')} entre ${plural(totalDeParticipantes(s), 'participante', 'participantes')} de “${escapeMarkdown(s.titulo)}”${s.premio ? ', aviso no canal e mando o prêmio na DM' : ' e aviso no canal'}.`,
+		`Eu escolho agora ${plural(s.vencedores, 'ganhador', 'ganhadores')} entre ${plural(totalDeParticipantes(s), 'participante', 'participantes')} de “${escapeMarkdown(s.titulo)}”, aviso no canal e peço a prova na DM. O prêmio só sai depois da aprovação.`,
 	];
 	if (s.terminaEm && s.terminaEm > Date.now()) linhas.push(`-# Pelo horário, ele terminaria <t:${segundos(s.terminaEm)}:R>. Depois de encerrar não dá para reabrir.`);
 	else linhas.push('-# Depois de encerrar não dá para reabrir.');
@@ -384,13 +396,13 @@ export function painelConfirmarEncerrar(s: Sorteio): Painel {
 
 export function painelConfirmarApagar(s: Sorteio): Painel {
 	const rascunho = s.status === 'rascunho';
-	const falhas = s.ganhadores.filter((g) => s.premio && !s.entregas[g]?.ok).length;
+	const falhas = doSorteio(s.guildId, s.id).filter(emAberto).length;
 	const linhas = [
 		rascunho
 			? `O rascunho “${escapeMarkdown(s.titulo)}” some com tudo o que já foi configurado.`
-			: `“${escapeMarkdown(s.titulo)}” some do histórico: não dá mais para sortear outro ganhador nem reenviar o prêmio.`,
+			: `“${escapeMarkdown(s.titulo)}” some do histórico: não dá mais para sortear outro ganhador nem entregar o que falta.`,
 	];
-	if (falhas) linhas.push(`${icone('aviso')} ${plural(falhas, 'prêmio ainda não chegou', 'prêmios ainda não chegaram')} na DM de quem ganhou.`);
+	if (falhas) linhas.push(`${icone('aviso')} ${plural(falhas, 'ganhador ainda espera', 'ganhadores ainda esperam')} a validação: apagando, ela é cancelada e o prêmio não sai mais. O histórico fica.`);
 	if (!rascunho) linhas.push('-# A mensagem no canal continua lá.');
 	return painelConfirmar({
 		emoji: icone('lixeira'),

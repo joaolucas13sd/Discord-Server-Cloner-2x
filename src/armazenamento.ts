@@ -461,7 +461,7 @@ export function atualizarSorteio(id: string, mudar: (s: Sorteio) => void, { logo
 	if (!antes && terminou(s)) {
 		// Guarda só os últimos sorteios encerrados de cada servidor
 		const historico = d.sorteios
-			.filter((x) => x.guildId === s.guildId && terminou(x))
+			.filter((x) => x.guildId === s.guildId && terminou(x) && !x.validando)
 			.sort((a, b) => (b.encerradoEm ?? 0) - (a.encerradoEm ?? 0));
 		const sobra = new Set(historico.slice(HISTORICO_SORTEIOS).map((x) => x.id));
 		if (sobra.size) d.sorteios = d.sorteios.filter((x) => !sobra.has(x.id));

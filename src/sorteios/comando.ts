@@ -3,11 +3,12 @@ import { ButtonStyle, MessageFlags, escapeMarkdown, type ButtonInteraction, type
 import { LIMITE_SORTEIOS, apagarSorteio, atualizarSorteio, criarSorteio, obterSorteio } from '../armazenamento';
 import { icone } from '../emojis';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
-import type { Sorteio, UnidadeDeTempo } from '../tipos';
+import type { RequisitosSorteio, Sorteio, UnidadeDeTempo } from '../tipos';
 import { insistir, mandar } from '../util/discord';
 import { Tentativas } from '../util/tentativas';
+import { bom, plural } from '../util/texto';
 import { comTrava } from '../util/trava';
-import { botao, canalDeTexto, container, lerInteiro, linha, marcado, mostrar, painel, texto, type Componente, type Interacao } from '../util/ui';
+import { botao, canalDeTexto, container, lerInteiro, linha, marcado, mostrar, painel, texto, type Componente, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { ID_PUBLICO, ID_SRT, MODAL_SRT } from './ids';
 import { linhasDoEnviado, mensagemDoSorteio, totalDeParticipantes } from './mensagem';
@@ -25,8 +26,10 @@ import {
 	valoresDoSorteio,
 	type ValoresSorteio,
 } from './painel';
-import { atualizarMensagem, atualizarMensagemEmBreve, encerrarSorteio, entregarPremios, reprogramarSorteios, sortearOutro } from './sorteador';
+import { atualizarMensagem, atualizarMensagemEmBreve, encerrarSorteio, reprogramarSorteios, sortearOutro, validarAntigos } from './sorteador';
+import { lerProvaDoFormulario, lerRequisitos, modalProva, modalRequisitos, mudouOPedido, requisitosDe, telaDeConfirmar, telaDosRequisitos } from './requisitos';
 import { ehUnidade, fimDoSorteio, problemaDaDuracao } from './tempo';
+import { cancelarDoSorteio } from './validacao';
 
 export { painelSorteios } from './painel';
 
@@ -34,6 +37,7 @@ const MAX_VENCEDORES = 50;
 
 /** O que a pessoa escreveu num formulário com erro (para preencher de novo). */
 const tentativas = new Tentativas<ValoresSorteio>();
+const tentativasDosRequisitos = new Tentativas<RequisitosSorteio>();
 
 function novoId(): string {
 	let id: string;
@@ -114,6 +118,12 @@ async function tratarPainel(i: Componente) {
 				return mostrar(i, painelDetalhe(s, i.guild, `${icone('info')} O sorteio já terminou: o prêmio não muda mais.`));
 			}
 			return i.showModal(modalPremio(s));
+		case ID_SRT.requisitos:
+		case ID_SRT.prova:
+			if (!i.isButton()) return;
+			if (s.status !== 'rascunho' && s.status !== 'ativo') return mostrar(i, painelDetalhe(s, i.guild, `${icone('info')} O sorteio já terminou: os requisitos não mudam mais.`));
+			if (`srt:${acao}` === ID_SRT.prova) return i.showModal(modalProva(`${MODAL_SRT.prova}:${s.id}`, s.prova));
+			return i.showModal(modalRequisitos(`${MODAL_SRT.requisitos}:${s.id}`, tentativasDosRequisitos.pegar(i, s.id) ?? s.requisitos));
 
 		case ID_SRT.enviar:
 			await i.deferUpdate();
@@ -152,6 +162,7 @@ async function tratarPainel(i: Componente) {
 				if (x.status !== 'ativo') return;
 				x.status = 'cancelado';
 				x.encerradoEm = Date.now();
+				delete x.viram;
 				cancelou = true;
 			});
 			if (!cancelado) return mostrar(i, painelGerenciar(i.guild, `${icone('aviso')} Esse sorteio não existe mais.`));
@@ -190,15 +201,11 @@ async function tratarPainel(i: Componente) {
 			);
 		}
 
-		case ID_SRT.reentregar: {
-			if (s.status !== 'encerrado' || !s.premio) return mostrar(i, painelDetalhe(s, i.guild));
+		case ID_SRT.validar: {
 			await i.deferUpdate();
-			const falhas = s.ganhadores.filter((g) => s.entregas[g] && !s.entregas[g].ok);
-			const entregues = await entregarPremios(s.id, i.guild, falhas);
-			return mostrar(
-				i,
-				painelDetalhe(obterSorteio(s.id) ?? s, i.guild, `${icone('presente')} Reenviei: ${entregues} de ${falhas.length} prêmio(s) chegaram.`),
-			);
+			const n = await validarAntigos(s.id, i.guild).catch((e) => explicarErro(e));
+			const aviso = typeof n === 'string' ? `${icone('aviso')} Não consegui abrir a validação: ${n}.` : `${icone('presente')} ${plural(n, 'ganhador entrou', 'ganhadores entraram')} na validação: já falei com ${n === 1 ? 'ele' : 'eles'} na DM.`;
+			return mostrar(i, painelDetalhe(obterSorteio(s.id) ?? s, i.guild, aviso));
 		}
 
 		case ID_SRT.apagar:
@@ -207,6 +214,7 @@ async function tratarPainel(i: Componente) {
 		case ID_SRT.confirmarApagar:
 			if (s.status === 'ativo') return mostrar(i, painelDetalhe(s, i.guild, `${icone('aviso')} Encerre ou cancele o sorteio antes de apagar.`));
 			apagarSorteio(s.id);
+			if (!rascunho) cancelarDoSorteio(s.guildId, s.id, i.user.id);
 			return mostrar(
 				i,
 				rascunho ? painelSorteios(i.guild, `${icone('lixeira')} Rascunho apagado.`) : painelGerenciar(i.guild, `${icone('lixeira')} Sorteio apagado do histórico.`),
@@ -322,14 +330,40 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			x.premio = textoPremio ? { texto: textoPremio, porLinha, usadas: 0 } : null;
 		})!;
 		const aviso = textoPremio
-			? `${icone('presente')} Prêmio salvo: ${porLinha ? 'cada vencedor recebe uma linha diferente' : 'todos os vencedores recebem o mesmo texto'} na DM.`
+			? `${icone('presente')} Prêmio salvo: ${porLinha ? 'cada vencedor recebe uma linha diferente' : 'todos os vencedores recebem o mesmo texto'} na DM, depois da aprovação.`
 			: `${icone('proibido')} Sem prêmio na DM.`;
-		if (atualizado.status === 'ativo') {
-			await atualizarMensagem(atualizado, i.guild).catch(() => {});
-			return mostrar(i, painelDetalhe(atualizado, i.guild, aviso));
-		}
-		return mostrar(i, painelConfigurar(atualizado, i.guild, aviso));
+		return mostrarMudanca(i, atualizado, aviso);
 	}
+
+	if (`srt:m:${formulario}` === MODAL_SRT.requisitos || `srt:m:${formulario}` === MODAL_SRT.prova) {
+		if (s.status !== 'rascunho' && s.status !== 'ativo') return mostrar(i, painelDetalhe(s, i.guild, `${icone('info')} O sorteio terminou enquanto você escrevia: nada mudou.`));
+		if (`srt:m:${formulario}` === MODAL_SRT.prova) {
+			const prova = lerProvaDoFormulario(i);
+			return mostrarMudanca(i, atualizarSorteio(s.id, (x) => (x.prova = prova))!, bom(prova.pedir ? 'Quem ganhar manda um print, e o prêmio espera a aprovação.' : 'Não peço print neste sorteio. O prêmio continua esperando a aprovação.'));
+		}
+		const { valores, erro } = lerRequisitos(i);
+		if (erro) {
+			tentativasDosRequisitos.guardar(i, s.id, valores);
+			return mostrarMudanca(i, s, `${icone('aviso')} Nada mudou: ${erro}. Toque em **Requisitos** de novo: o que você escreveu foi guardado.`);
+		}
+		const atualizado = atualizarSorteio(s.id, (x) => {
+			// Quem já tinha visto precisa ver o que mudou. Quem já participa continua participando
+			if (mudouOPedido(x.requisitos, valores)) delete x.viram;
+			x.requisitos = valores;
+		})!;
+		return mostrarMudanca(i, atualizado, bom(valores.ativo ? `Requisitos ligados: quem tocar em **Participar** vê o botão **${escapeMarkdown(valores.botao)}** e confirma antes de entrar.` : 'Requisitos desligados: tocar em **Participar** já inscreve.'));
+	}
+}
+
+/** Mostra a tela do sorteio. Se ele já está no canal, a mensagem de lá muda junto (é a mesma). */
+async function mostrarMudanca(i: ModalSubmitInteraction<'cached'>, s: Sorteio, aviso: string) {
+	if (s.status !== 'ativo') return mostrar(i, painelConfigurar(s, i.guild, aviso));
+	if (!i.deferred) await i.deferUpdate();
+	const editou = await atualizarMensagem(s, i.guild).then(
+		() => true,
+		() => false,
+	);
+	return mostrar(i, painelDetalhe(obterSorteio(s.id) ?? s, i.guild, editou ? aviso : `${aviso}\n-# ${icone('aviso')} Não consegui atualizar a mensagem no canal agora, mas o que mudou já vale nos botões.`));
 }
 
 // ---------- Mensagem do sorteio (qualquer membro) ----------
@@ -337,7 +371,9 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 /** Responde só para quem clicou. Na mensagem só dela (o "Sair do sorteio"), troca a resposta em vez de mandar outra. */
 function responder(i: ButtonInteraction<'cached'>, conteudo: string, cor: number | null, sair?: string) {
 	const itens = [texto(conteudo), ...(sair ? [linha(botao(`${ID_PUBLICO.sair}:${sair}`, 'Sair do sorteio', { estilo: ButtonStyle.Danger, emoji: icone('saida') }))] : [])];
-	const p = painel(container(itens, cor));
+	return responderCom(i, painel(container(itens, cor)));
+}
+function responderCom(i: ButtonInteraction<'cached'>, p: Painel) {
 	if (i.message.flags.has(MessageFlags.Ephemeral)) return i.update({ ...p, flags: MessageFlags.IsComponentsV2 });
 	return i.reply({ ...p, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
 }
@@ -353,7 +389,7 @@ async function tratarPublico(i: ButtonInteraction<'cached'>) {
 
 	if (`sorteio:${acao}` === ID_PUBLICO.sair) {
 		if (!s.participantes[i.user.id]) return responder(i, `${icone('info')} Você não está participando de **${escapeMarkdown(s.titulo)}**.`, null);
-		atualizarSorteio(s.id, (x) => delete x.participantes[i.user.id], { logo: false });
+		atualizarSorteio(s.id, (x) => void (delete x.participantes[i.user.id], delete x.entrou?.[i.user.id]), { logo: false });
 		atualizarMensagemEmBreve(s.id, i.guild);
 		return responder(i, `${icone('saida')} Você saiu do sorteio **${escapeMarkdown(s.titulo)}**.\n-# Para voltar, toque em **Participar** de novo${fim}.`, null);
 	}
@@ -369,13 +405,25 @@ async function tratarPublico(i: ButtonInteraction<'cached'>) {
 			0xed4245,
 		);
 	}
+	const r = requisitosDe(s);
+	if (r && !s.viram?.[i.user.id]) {
+		// Ver os requisitos não inscreve: só guardo que ela já viu, para o próximo toque pedir a confirmação
+		const jaMudou = `sorteio:${acao}` === ID_PUBLICO.confirmar;
+		await responderCom(i, telaDosRequisitos(s, r, jaMudou));
+		return void atualizarSorteio(s.id, (x) => void (mudouOPedido(x.requisitos, r) || ((x.viram ??= {})[i.user.id] = Date.now())), { logo: false });
+	}
+	if (r && `sorteio:${acao}` !== ID_PUBLICO.confirmar) return responderCom(i, telaDeConfirmar(s, r));
+
 	const dupla = s.cargosDuplos.find((c) => i.member.roles.cache.has(c));
-	const atualizado = atualizarSorteio(s.id, (x) => (x.participantes[i.user.id] = dupla ? 2 : 1), { logo: false });
+	const atualizado = atualizarSorteio(s.id, (x) => {
+		x.participantes[i.user.id] = dupla ? 2 : 1;
+		if (r) (x.entrou ??= {})[i.user.id] = Date.now();
+	}, { logo: false });
 	atualizarMensagemEmBreve(s.id, i.guild);
 	const extra = dupla ? `\n${icone('estrela')} Você tem **2 chances** por causa do cargo <@&${dupla}>.` : '';
 	return responder(
 		i,
-		`### ${icone('participar')} Você está participando!\n**${escapeMarkdown(s.titulo)}**${extra}\n-# ${totalDeParticipantes(atualizado ?? s)} participantes${fim}${s.premio ? ' · se ganhar, o prêmio chega na sua DM' : ''}`,
+		`### ${icone('participar')} Você está participando!\n**${escapeMarkdown(s.titulo)}**${extra}\n-# ${totalDeParticipantes(atualizado ?? s)} participantes${fim}\n-# Se ganhar, eu falo com você na DM: deixe as mensagens diretas do servidor abertas.`,
 		0x57f287,
 		s.id,
 	);

@@ -45,6 +45,7 @@ import { iniciarInscricoes, pararInscricoes } from './restock/inscricoes';
 import { iniciarFila, pararFila } from './site/fila';
 import { iniciarSolicitacoes, pararSolicitacoes } from './solicitacoes/caso';
 import { iniciarSorteioDiario, pararSorteioDiario } from './sorteios/diario';
+import { iniciarValidacao, pararValidacao } from './sorteios/validacao-motor';
 import { iniciarSorteador, pararSorteador } from './sorteios/sorteador';
 import { iniciarStreamings, pararStreamings } from './streamings/rodada';
 import { iniciarRelogioDosTickets, pararRelogioDosTickets } from './tickets/atendimento';
@@ -72,6 +73,8 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Boas-vindas', modulo: 'boas_vindas', iniciar: retomarExclusoes, parar: pararExclusoes },
 	{ nome: 'Call', modulo: 'call', iniciar: (c) => entrarNasCalls(c), parar: pararCall },
 	{ nome: 'Mensagens automáticas', modulo: 'automaticas', iniciar: iniciarAgendador, parar: pararAgendador },
+	// Antes dos sorteios: um que acabou com o bot desligado já encontra o banco aberto
+	{ nome: 'Validação de ganhadores', modulo: 'sorteios', iniciar: iniciarValidacao, parar: pararValidacao },
 	{ nome: 'Sorteios', modulo: 'sorteios', iniciar: iniciarSorteador, parar: pararSorteador },
 	{ nome: 'Sorteio diário', modulo: 'sorteios', iniciar: iniciarSorteioDiario, parar: pararSorteioDiario },
 	{ nome: 'Leilões', modulo: 'leiloes', iniciar: iniciarLeiloes, parar: pararLeiloes },

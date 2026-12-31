@@ -162,7 +162,7 @@ conferir(
 			const mapa = roteador.slice(roteador.indexOf('PERMISSAO_POR_PREFIXO:'), roteador.indexOf('const prefixoDe'));
 			const declarados = new Set([...mapa.matchAll(/^\t(\w+): /gm)].map((m) => m[1]));
 			// Os que chegam na DM são tratados antes, fora do servidor
-			const daDm = ['afdm', 'fbdm', 'nvdm', 'srtdm', 'tktdm'];
+			const daDm = ['afdm', 'fbdm', 'nvdm', 'srtdm', 'srtvdm', 'tktdm'];
 			ok(usados.size > 30, 'achei os começos de customId no código', [...usados]);
 			igual([...usados].filter((p) => !declarados.has(p) && !daDm.includes(p)), [], 'todo começo usado por um módulo está em PERMISSAO_POR_PREFIXO');
 			// Sem permissão declarada, ninguém usa (nem o dono)

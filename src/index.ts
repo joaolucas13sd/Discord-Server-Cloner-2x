@@ -31,6 +31,8 @@ import { aoTrocarACorDosIcones, iconesProntos, sincronizarIcones } from './emoji
 import { tirarLinhasBrancas } from './tema/linha-branca';
 import { atualizarMensagensComNovosIcones } from './tema/mensagens';
 import { aoApagarSaques } from './afiliados/saques-canal';
+import { aoApagarValidacoes } from './sorteios/validacao-canal';
+import { aoMensagemNaDm } from './sorteios/validacao-dm';
 import { aoApagarCanal, aoApagarMensagens } from './filas/canais';
 import { aoEscreverNaFila } from './filas/cliques';
 import { declararInventario, inventario } from './olho/inventario';
@@ -163,6 +165,8 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 		GatewayIntentBits.GuildExpressions,
 		// Mensagens novas: monitor de feedbacks, moderação, tickets e canais de dúvidas
 		GatewayIntentBits.GuildMessages,
+		// Mensagens na DM do bot: o print de quem ganhou um sorteio
+		GatewayIntentBits.DirectMessages,
 		// Convites criados: Invite Tracker
 		GatewayIntentBits.GuildInvites,
 		// Registro de auditoria: Sistema Anti-Raid
@@ -176,8 +180,9 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	const client = new Client({
 		intents,
 		// Quem sai sem estar na memória ainda aparece no registro de saídas. As mensagens nunca ficam na memória:
-		// sem Partials.Message, o Discord avisaria das edições e o bot não ficaria sabendo
-		partials: [Partials.GuildMember, Partials.Message],
+		// sem Partials.Message, o Discord avisaria das edições e o bot não ficaria sabendo (e sem Partials.Channel, das
+		// mensagens numa DM)
+		partials: [Partials.GuildMember, Partials.Message, Partials.Channel],
 		// Guarda na memória só o que o bot usa: cabe em hospedagens com pouca RAM (ex.: 100 MB)
 		makeCache: Options.cacheWithLimits({
 			...Options.DefaultMakeCacheSettings,
@@ -288,6 +293,9 @@ async function iniciar(p: Privilegiadas): Promise<void> {
 	ouvir(client, Events.MessageDelete, 'ao refazer a mensagem de um pedido', (m) => (m.guild ? aoApagarMensagens(m.guild, m.channelId, [m.id]) : undefined));
 	ouvir(client, Events.MessageDelete, 'ao refazer a mensagem de um saque', (m) => (m.guild ? aoApagarSaques(m.guild, m.channelId, [m.id]) : undefined));
 	ouvir(client, Events.MessageBulkDelete, 'ao refazer a mensagem de um saque', (ms, c) => aoApagarSaques(c.guild, c.id, [...ms.keys()]));
+	ouvir(client, Events.MessageCreate, 'na DM de um ganhador', aoMensagemNaDm);
+	ouvir(client, Events.MessageDelete, 'ao refazer o cartão de um ganhador', (m) => (m.guild ? aoApagarValidacoes(m.guild, m.channelId, [m.id]) : undefined));
+	ouvir(client, Events.MessageBulkDelete, 'ao refazer o cartão de um ganhador', (ms, c) => aoApagarValidacoes(c.guild, c.id, [...ms.keys()]));
 	ouvir(client, Events.MessageBulkDelete, 'ao refazer a mensagem de um pedido', (ms, c) => aoApagarMensagens(c.guild, c.id, [...ms.keys()]));
 	// As mensagens permanentes (painéis, anúncios): guardo uma cópia de cada uma e percebo quando alguma some
 	ouvir(client, Events.MessageCreate, 'ao guardar uma mensagem permanente', aoMandarMensagem);

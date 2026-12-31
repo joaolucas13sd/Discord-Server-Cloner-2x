@@ -51,7 +51,7 @@ function permissoesDe({ quemVe, funcao }: Pick<CanalAutomatico, 'quemVe' | 'func
 		...[...cargos].map((id): OverwriteData => ({ id, allow: tenho([P.ViewChannel, P.SendMessages, P.ReadMessageHistory]), type: OverwriteType.Role })),
 		...soLeem.map((id): OverwriteData => ({ id, allow: tenho([P.ViewChannel, P.ReadMessageHistory]), type: OverwriteType.Role })),
 		// Quem não é administrador deixaria de ver o canal que acabou de criar
-		...(ehAdministrador(member, permissoes) ? [] : [{ id: member.id, allow: tenho([P.ViewChannel, P.SendMessages, P.ReadMessageHistory]), type: OverwriteType.Member }]),
+		...(member.id === eu.id || ehAdministrador(member, permissoes) ? [] : [{ id: member.id, allow: tenho([P.ViewChannel, P.SendMessages, P.ReadMessageHistory]), type: OverwriteType.Member }]),
 	];
 }
 

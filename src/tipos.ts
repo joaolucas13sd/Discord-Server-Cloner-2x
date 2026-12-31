@@ -172,6 +172,34 @@ export interface PremioSorteio {
 	usadas?: number;
 }
 
+/** O que a pessoa precisa fazer antes de participar. Cada sorteio tem os seus, com o próprio link. */
+export interface RequisitosSorteio {
+	ativo: boolean;
+	titulo: string;
+	descricao: string;
+	/** Aonde o botão leva. */
+	link: string;
+	/** O texto do botão. */
+	botao: string;
+}
+
+/** O que o ganhador precisa provar antes de receber o prêmio. */
+export interface ProvaSorteio {
+	/** Desligado, não peço print: o prêmio continua esperando a aprovação. */
+	pedir: boolean;
+	/** O que o print precisa mostrar. Vazio = uso os requisitos do sorteio. */
+	texto: string;
+}
+
+/** O produto da loja que saiu no sorteio diário. */
+export interface ProdutoDoSorteio {
+	id: string;
+	campoId: string;
+	nome: string;
+	/** Depois da aprovação, entrego uma unidade do estoque da loja. */
+	doEstoque: boolean;
+}
+
 export type StatusSorteio = 'rascunho' | 'ativo' | 'encerrado' | 'cancelado';
 
 export interface EntregaPremio {
@@ -180,8 +208,6 @@ export interface EntregaPremio {
 	linha?: number;
 	/** Por que não chegou (ex.: DM fechada). */
 	motivo?: string;
-	/** O Discord falhou agora (e não a DM fechada): tento de novo sozinho. */
-	denovo?: boolean;
 }
 
 export interface Sorteio {
@@ -217,13 +243,23 @@ export interface Sorteio {
 	link?: string | null;
 	/** Feito pelo sorteio diário. */
 	diario?: boolean;
+	produto?: ProdutoDoSorteio | null;
+	requisitos?: RequisitosSorteio | null;
+	/** Quem já tocou em Participar e viu os requisitos → quando. Ainda não participa. */
+	viram?: Record<string, number>;
+	/** Quem confirmou os requisitos → quando. */
+	entrou?: Record<string, number>;
+	prova?: ProvaSorteio | null;
+	/** Um ganhador ainda espera a validação: o sorteio não sai do histórico. */
+	validando?: boolean;
 	/** O Discord não respondeu na hora de escolher os ganhadores: quando tento de novo. */
 	adiado?: { ate: number; vezes: number; motivo: string } | null;
 	/**
 	 * Já terminou, mas ainda falta contar o resultado no canal ou entregar os prêmios. Fica salvo para
 	 * continuar depois de um reinício ou de uma falha do Discord.
 	 */
-	aConcluir?: { anunciar: string[] | null; outro: boolean; ate: number; vezes: number } | null;
+	/** `validar`: quem ganhou agora e precisa passar pela validação. */
+	aConcluir?: { anunciar: string[] | null; validar?: string[]; outro: boolean; ate: number; vezes: number } | null;
 }
 
 /** Produtos: um tipo de post automático da loja (Produtos, Jogos ou Contas). */
@@ -442,8 +478,13 @@ export interface ConfigSorteioDiario {
 	/** Modelos da mensagem: {premio}, {produto}, {campo}, {preco} e {link} são trocados. */
 	titulo: string;
 	descricao: string;
-	/** O que chega na DM de quem ganhar. Vazio = nada. */
+	/** O que chega na DM de quem ganhar, depois da aprovação. Vazio = nada. */
 	mensagemPremio: string;
+	/** Valem para cada sorteio que sair. Os textos aceitam os mesmos {campos}. */
+	requisitos?: RequisitosSorteio | null;
+	prova?: ProvaSorteio | null;
+	/** Depois da aprovação, entrego uma unidade do estoque da loja (se o produto tiver entrega automática). */
+	doEstoque: boolean;
 	/** No fim de cada rodada, pergunta na DM se continua com os mesmos produtos. */
 	perguntar: boolean;
 	/** Quem ligou o sorteio diário: recebe a pergunta e os avisos. */

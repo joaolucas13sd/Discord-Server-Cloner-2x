@@ -88,6 +88,7 @@ function mostrarValor(guild: Guild, v: unknown): string | null {
 	if (typeof v === 'string') {
 		if (guild.channels.cache.has(v)) return `<#${v}>`;
 		if (guild.roles.cache.has(v)) return `<@&${v}>`;
+		if (guild.members.cache.has(v)) return `<@${v}>`;
 		return null;
 	}
 	if (Array.isArray(v)) {

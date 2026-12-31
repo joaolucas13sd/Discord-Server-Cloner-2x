@@ -23,6 +23,7 @@ import { icone } from '../emojis';
 import { escrito, registrarEvento } from '../logs/registrar';
 import { corDaCapa } from '../loja/cor-da-capa';
 import { ID_CFG } from '../painel/ids';
+import { buscarMembro } from '../util/membros';
 import { segundos, voltarPara } from '../util/texto';
 import { comTrava } from '../util/trava';
 import { conteudoDaEntrega } from './conteudo';
@@ -429,6 +430,54 @@ async function entregar(p: Pedido): Promise<{ ok: boolean; entregues: number; te
 	return { ok: true, entregues: n, texto: `Entreguei **${n}× ${escapeMarkdown(p.nome)}** na DM de ${p.para}.${faltou}${duvida}` };
 }
 
+/** Entrega e anota. Duas entregas do mesmo item, uma de cada vez. */
+async function entregarEAnotar(guild: Guild, p: Pedido, quem: string) {
+	const r = await comTrava(`etg:${p.item.varianteId ?? p.item.produtoId}`, () => entregar(p));
+	if (r.entregues) {
+		const c = lerEntregas(guild.id);
+		c.historico = [...c.historico, { em: Date.now(), por: p.porId, para: p.para.id, produto: p.nome, quantidade: r.entregues }].slice(-MAX_HISTORICO);
+		salvarEntregas(guild.id, c);
+		void registrarEvento(guild, 'entregas.feita', { por: p.porId, pessoa: p.para, linhas: [['Produto', escrito(p.nome)], ['Quantidade', r.entregues]] });
+		console.log(`🚚 ${quem} em "${guild.name}": entreguei ${r.entregues}× ${p.nome}.`);
+		if (p.item.varianteId) void variacoesDoProduto(p.item.produtoId, { atualizar: true }).catch(() => {});
+	}
+	return r;
+}
+
+/** Uma unidade pronta para sair do estoque, ou por que a equipe precisa entregar por conta própria. */
+export type DoEstoque = { entregar: () => ReturnType<typeof entregar> } | { equipe: string };
+
+/**
+ * O prêmio de um sorteio, pelo mesmo caminho do /entregar: uma unidade, do estoque da loja para a DM. Vale a mesma regra
+ * de quem pode entregar, conferida em quem aprovou. Lança quando a loja não responde.
+ */
+export async function premioDoEstoque(guild: Guild, porId: string, produtoId: string, campoId: string, para: User): Promise<DoEstoque> {
+	if (!lojaConfigurada()) return { equipe: 'a loja não está conectada' };
+	const membro = await buscarMembro(guild, porId);
+	if (!membro || !(await podeEntregar(membro, membro.permissions))) return { equipe: 'quem aprovou não pode usar o /entregar' };
+	const cat = await buscarCatalogo();
+	const produto = cat.produtos.find((x) => x.id === produtoId);
+	const variante = produto?.has_variants ? (await variacoesDoProduto(produto.id, { atualizar: true })).find((v) => v.id === campoId) : undefined;
+	if (!produto || (produto.has_variants && !variante)) return { equipe: 'o produto não está mais na loja' };
+	const alvo = variante ?? produto;
+	if (!automatico(alvo)) return { equipe: 'este produto é de entrega manual na loja' };
+	const item: ItemDoEstoque = { produtoId: produto.id, varianteId: variante?.id ?? null };
+	if (!(await linhasDoEstoque(item, 1)).length) return { equipe: 'este produto está sem estoque na loja' };
+	const p: Pedido = {
+		guildId: guild.id,
+		porId,
+		para,
+		quantidade: 1,
+		item,
+		unico: conteudoUnico(alvo),
+		nome: trecho(variante ? `${produto.name.trim()} | ${variante.name.trim()}` : produto.name.trim(), 200),
+		banner: linkHttp(variante?.image) ?? linkHttp([...(produto.images ?? [])].sort((a, b) => a.position - b.position)[0]?.url),
+		alerta: null,
+		em: Date.now(),
+	};
+	return { entregar: () => entregarEAnotar(guild, p, 'prêmio de sorteio') };
+}
+
 // ---------- Botões ----------
 
 export async function tratarComponente(i: Interacao): Promise<boolean> {
@@ -460,16 +509,7 @@ export async function tratarComponente(i: Interacao): Promise<boolean> {
 	// Um toque só: o segundo não acha mais o pedido
 	pedidos.delete(codigo);
 	await mostrar(i, aviso(`${icone('ampulheta')} Entregando...`));
-	// Duas entregas do mesmo item, uma de cada vez
-	const r = await comTrava(`etg:${p.item.varianteId ?? p.item.produtoId}`, () => entregar(p));
-	if (r.entregues) {
-		const c = lerEntregas(i.guildId);
-		c.historico = [...c.historico, { em: Date.now(), por: p.porId, para: p.para.id, produto: p.nome, quantidade: r.entregues }].slice(-MAX_HISTORICO);
-		salvarEntregas(i.guildId, c);
-		void registrarEvento(i.guild, 'entregas.feita', { por: i.user.id, pessoa: p.para, linhas: [['Produto', escrito(p.nome)], ['Quantidade', r.entregues]] });
-		console.log(`🚚 /entregar em "${i.guild.name}": ${i.user.tag} entregou ${r.entregues}× ${p.nome} para ${p.para.tag}.`);
-		if (p.item.varianteId) void variacoesDoProduto(p.item.produtoId, { atualizar: true }).catch(() => {});
-	}
+	const r = await entregarEAnotar(i.guild, p, '/entregar');
 	const files = r.sobra ? [new AttachmentBuilder(Buffer.from(r.sobra.join('\n'), 'utf8'), { name: 'nao-entregue.txt' })] : [];
 	const itens: ItemDoContainer[] = [texto(`${icone(r.ok ? 'sucesso' : 'aviso')} ${r.texto}`)];
 	if (files.length) itens.push(new FileBuilder().setURL('attachment://nao-entregue.txt'));

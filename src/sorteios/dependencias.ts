@@ -1,9 +1,13 @@
+import { listarSorteios } from '../armazenamento';
 import { icone } from '../emojis';
 import { ID_PAINEL } from '../painel/ids';
 import { declararModulo, erroGuardado, soIds } from '../registro/registro';
 import { MODULO_DIARIO, lerDiario } from './diario';
+import { problema } from './banco';
 import { definirDoDiario } from './diario-painel';
 import { sorteiosPublicados } from './sorteador';
+import { CANAL_DA_APROVACAO, definirCanal, problemaDoCanal } from './validacao-canal';
+import { MODULO_VALIDACAO, lerConfig } from './validacao-config';
 
 declararModulo({
 	id: 'sorteios',
@@ -42,6 +46,16 @@ declararModulo({
 					return id ? `${icone('sucesso')} O sorteio diário sai em <#${id}>.` : `${icone('info')} Sem canal, o sorteio diário não sai.`;
 				},
 			},
+			{
+				id: 'aprovacao',
+				nome: 'Canal da aprovação dos ganhadores',
+				descricao: 'Onde chegam as provas de quem ganhou, com os botões do administrador principal. Só a administração pode ver.',
+				emoji: 'escudo',
+				ids: soIds(lerConfig(guild.id).canal),
+				automatico: CANAL_DA_APROVACAO,
+				problema: lerConfig(guild.id).canal ? problemaDoCanal(guild) : null,
+				salvar: ([id]) => definirCanal(guild, id ?? null),
+			},
 		];
 	},
 	permanentes: sorteiosPublicados,
@@ -50,7 +64,11 @@ declararModulo({
 		{ id: 'encerrado', nome: 'Sorteio encerrado', descricao: 'Os ganhadores e quantos participaram.', emoji: 'trofeu' },
 		{ id: 'cancelado', nome: 'Sorteio cancelado', descricao: 'Quem cancelou e qual era o prêmio.', emoji: 'proibido' },
 		{ id: 'outro', nome: 'Outro ganhador sorteado', descricao: 'Quem pediu e quem ganhou no lugar.', emoji: 'dado' },
-		{ id: 'premio', nome: 'Prêmio que não chegou', descricao: 'Quem ganhou e não recebeu o prêmio na DM.', emoji: 'aviso' },
+		{ id: 'prova', nome: 'Prova recebida', descricao: 'Quem ganhou, o prêmio e em que tentativa. A imagem fica só no canal da aprovação.', emoji: 'camera' },
+		{ id: 'decisao', nome: 'Decisão sobre uma prova', descricao: 'Aprovada, rejeitada, nova prova ou prazo encerrado: quem decidiu e o motivo.', emoji: 'escudo', sempreGuarda: true },
+		{ id: 'entregue', nome: 'Prêmio de sorteio entregue', descricao: 'Quem recebeu, o prêmio e quem aprovou. O conteúdo nunca aparece.', emoji: 'presente', sempreGuarda: true },
+		{ id: 'premio', nome: 'Prêmio que não chegou', descricao: 'Uma entrega aprovada que falhou, ou uma prova que não chegou ao canal.', emoji: 'aviso' },
+		{ id: 'dm', nome: 'Ganhador sem DM', descricao: 'Quem ganhou e não recebeu o meu aviso, e por quê.', emoji: 'aviso' },
 		{ id: 'diario_erro', nome: 'Sorteio diário que não saiu', descricao: 'O que impediu o sorteio do dia.', emoji: 'aviso' },
 	],
 	alteracoes: [
@@ -69,11 +87,24 @@ declararModulo({
 				descricao: 'Descrição',
 				mensagemPremio: 'Mensagem do prêmio',
 				perguntar: 'Perguntar no fim da rodada',
+				requisitos: 'Requisitos do sorteio diário',
+				prova: 'Prova do ganhador do sorteio diário',
+				doEstoque: 'Entregar do estoque da loja depois de aprovar',
+			},
+		},
+		{
+			dados: MODULO_VALIDACAO,
+			campos: {
+				canal: 'Canal da aprovação dos ganhadores',
+				principal: 'Administrador principal dos sorteios',
+				prazoHoras: 'Prazo para mandar a prova (horas)',
+				reenvio: 'Aceitar outra imagem depois de rejeitar',
+				pedido: 'Pedido padrão da prova',
 			},
 		},
 	],
 	problemas: (guild) => {
 		const c = lerDiario(guild.id);
-		return c.ativo ? erroGuardado(c.ultimoErro, 'sorteio diário') : [];
+		return [...(c.ativo ? erroGuardado(c.ultimoErro, 'sorteio diário') : []), ...(problema() && listarSorteios(guild.id).length ? [`o banco da validação de ganhadores não abriu (${problema()}): nenhum prêmio de sorteio sai até ele voltar`] : [])];
 	},
 });

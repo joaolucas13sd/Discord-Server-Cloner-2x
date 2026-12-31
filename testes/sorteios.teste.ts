@@ -28,6 +28,7 @@ async function giros(fazer: () => Promise<unknown>): Promise<number> {
 
 conferir('sorteios e leilões', async () => {
 	_mudarEsperas([1, 1, 1]);
+	require(`${SRC}/sorteios/banco`).abrir();
 	const g = criarServidor('730000000000000001', 'Loja de teste', DONO);
 	const dono = g.members.cache.get(DONO);
 	const pessoa = membro(g, OUTRO, []);

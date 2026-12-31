@@ -4,8 +4,6 @@ import {
 	MediaGalleryBuilder,
 	MediaGalleryItemBuilder,
 	MessageFlags,
-	SectionBuilder,
-	ThumbnailBuilder,
 	escapeMarkdown,
 	type Guild,
 } from 'discord.js';
@@ -16,8 +14,9 @@ import type { Sorteio } from '../tipos';
 import { segundos, plural } from '../util/texto';
 import { botao, container, linha, separador, texto, type ItemDoContainer } from '../util/ui';
 import { ID_PUBLICO } from './ids';
+import { requisitosDe } from './requisitos';
 
-/** As mensagens que todo mundo vê: o sorteio no canal, o resultado e o prêmio na DM. */
+/** As mensagens que todo mundo vê: o sorteio no canal, e o resultado. O que vai na DM de quem ganhou fica em validacao-mensagens.ts. */
 
 export const COR_SORTEIO = 0xf5a623;
 const COR_ENCERRADO = 0x57f287;
@@ -54,7 +53,8 @@ export function mensagemDoSorteio(s: Sorteio, guild: Guild) {
 	);
 	if (s.cargosPermitidos.length) info.push(`${icone('cadeado')} **Quem pode participar** ${mencionar(s.cargosPermitidos, '@&')}`);
 	if (s.cargosDuplos.length) info.push(`${icone('estrela')} **Entrada dupla** ${mencionar(s.cargosDuplos, '@&')} · 2 chances`);
-	if (s.premio && s.status !== 'cancelado') info.push(`${icone('presente')} O prêmio chega na DM de quem ganhar`);
+	if (ativo && requisitosDe(s)) info.push(`${icone('regras')} **Tem requisitos** · toque em **Participar** para conferir`);
+	if (ativo) info.push(`${icone('presente')} Quem ganhar recebe uma DM minha, e o prêmio é liberado depois da aprovação da equipe`);
 	itens.push(separador(), texto(info.join('\n')));
 
 	if (encerrado) {
@@ -97,7 +97,7 @@ export function mensagemDoResultado(s: Sorteio, novos: string[], outro = false) 
 			outro ? `### ${icone('dado')} Novo ganhador sorteado` : `### ${icone('trofeu')} Resultado do sorteio`,
 			`Parabéns ${mencionar(novos, '@')}! ${novos.length === 1 ? 'Você ganhou' : 'Vocês ganharam'} **${escapeMarkdown(s.titulo)}**.`,
 		);
-		if (s.premio) linhas.push(`-# ${icone('presente')} O prêmio foi enviado na DM. Se não chegou, abra a DM e chame a equipe.`);
+		linhas.push(`-# ${icone('presente')} Mandei ${novos.length === 1 ? 'para você' : 'para cada um'}, na DM, o que falta para receber o prêmio. Se não chegou, abra a DM e me mande uma mensagem.`);
 	} else {
 		linhas.push(
 			`### ${icone('info')} Sorteio encerrado sem ganhador`,
@@ -110,31 +110,6 @@ export function mensagemDoResultado(s: Sorteio, novos: string[], outro = false) 
 		components: [container([texto(linhas.join('\n'))], novos.length ? COR_ENCERRADO : null)],
 		flags: MessageFlags.IsComponentsV2 as const,
 		allowedMentions: { users: novos },
-	};
-}
-
-/** O prêmio, como chega na DM de quem ganhou. */
-export function mensagemDoPremio(s: Sorteio, guild: Guild, premio: string) {
-	const topo = [
-		`## ${icone('presente')} Você ganhou!`,
-		`Parabéns! Você ganhou o sorteio **${escapeMarkdown(s.titulo)}** em **${escapeMarkdown(guild.name)}**.`,
-	].join('\n');
-	const icon = guild.iconURL({ size: 256 });
-	const itens: ItemDoContainer[] = [
-		icon ? new SectionBuilder().addTextDisplayComponents(texto(topo)).setThumbnailAccessory(new ThumbnailBuilder().setURL(icon)) : texto(topo),
-		separador(),
-	];
-	const blocos = blocosDeTexto(trocarAtalhos(premio, guild));
-	blocos.forEach((b, n) => {
-		if (n) itens.push(separador());
-		itens.push(texto(b));
-	});
-	const link = linkDoSorteio(s);
-	itens.push(separador(), texto(`-# ${icone('sorteio')} Sorteio de **${escapeMarkdown(guild.name)}**${link ? ` · [Ver sorteio](${link})` : ''}`));
-	return {
-		components: [container(itens, COR_SORTEIO)],
-		flags: MessageFlags.IsComponentsV2 as const,
-		allowedMentions: { parse: [] as [] },
 	};
 }
 

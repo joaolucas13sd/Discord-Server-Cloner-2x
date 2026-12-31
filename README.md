@@ -39,7 +39,7 @@ O painel de controle aparece só para quem chamou. No topo ficam um banner e um 
 | **Automações** | Mensagens automáticas, Lock-Unlock, Monitorar feedbacks e Invite Tracker |
 | **Boas-vindas** | O painel do `/boas_vindas` |
 | **Tickets** | Painéis de ticket, as configurações do atendimento, a IA de atendimento, os canais de dúvidas e o ranking da equipe |
-| **Sorteios** | Criar e gerenciar sorteios, e o Sorteio diário com produtos da loja |
+| **Sorteios** | Criar e gerenciar sorteios (com requisitos para participar), o Sorteio diário com produtos da loja e a Validação de ganhadores |
 | **Kiro** | A IA da loja: as ferramentas dela, quem alcança o quê, os cupons que ela divulga e o que já foi pedido |
 | **Leilões** | Leilões com lances, dou-lhe e tópico de discussão, e os que estão acontecendo |
 | **Pedir estoque** | Mensagem para os clientes pedirem produtos, com canal de logs e aviso de reestoque |
@@ -103,7 +103,7 @@ Vale o canal do evento; sem ele, o do módulo; sem ele, o padrão. Cada registro
 | Vendas | Venda aprovada, pagamento devolvido, cargo de cliente dado, aviso de estoque mandado * |
 | Produtos | Avaliação que não foi postada, post publicado *, post que não saiu, loja conectada ou desconectada, divulgação enviada *, divulgação que não saiu |
 | Entregas | Produto entregue (nunca o conteúdo) |
-| Sorteios | Enviado, encerrado, cancelado, outro ganhador, prêmio que não chegou, sorteio diário que não saiu |
+| Sorteios | Enviado, encerrado, cancelado, outro ganhador, prova recebida, decisão sobre uma prova, prêmio entregue, prêmio que não chegou, ganhador sem DM, sorteio diário que não saiu |
 | E-mails e códigos | Consulta de código pelo ticket, código entregue, código recusado, pedido ligado ou desligado, caixa conectada ou removida, falha numa caixa, contas e serviços (o código nunca aparece) |
 | Prêmios (Raspadinha Pix e Roleta Robux) | Quatro canais: compras da Raspadinha, compras da Roleta, pagamentos e entregas, estoque de chaves e configuração (a chave Pix nunca aparece inteira) |
 | Encomendas do site | Encomenda recebida, situação da encomenda, falha nas encomendas, conexão com o site (o contato do cliente nunca aparece) |
@@ -660,12 +660,20 @@ No painel, **Sorteios** mostra quantos sorteios estão ativos, quantos já foram
 
 1. **Realizar sorteio** abre um formulário: título, descrição (até 1.000 caracteres), quantos vencedores (1 a 50) e a duração em segundos, minutos, horas, dias ou meses (de 10 segundos a 12 meses).
 2. Depois escolha o **canal**, os **cargos que podem participar** (vazio = todo mundo) e os **cargos com 2 entradas**.
-3. Opcional: **Prêmio na DM**. O texto vai automaticamente para a DM de quem ganhar. Marque **Um prêmio diferente para cada vencedor** para entregar códigos diferentes, um por linha.
-4. **Enviar sorteio**: a mensagem aparece no canal com os botões **Participar** e **Sair**, o número de participantes e o horário do fim.
+3. Opcional: **Prêmio na DM**. O texto vai para a DM de quem ganhar, depois que a prova dele for aprovada. Marque **Um prêmio diferente para cada vencedor** para entregar códigos diferentes, um por linha.
+4. Opcional: **Requisitos** (o que a pessoa precisa fazer antes de participar, com um link só deste sorteio) e **Prova** (o que o print do ganhador precisa mostrar).
+5. **Enviar sorteio**: a mensagem aparece no canal com os botões **Participar** e **Sair**, o número de participantes e o horário do fim.
 
-Quando o tempo acaba, o bot sorteia (quem tem 2 entradas tem o dobro de chance), avisa no canal mencionando só os ganhadores e entrega os prêmios na DM. **Gerenciar sorteios** mostra cada sorteio, com as opções de encerrar agora, cancelar, sortear outro ganhador, reenviar prêmios que não chegaram e apagar do histórico.
+Quando o tempo acaba, o bot sorteia (quem tem 2 entradas tem o dobro de chance), avisa no canal mencionando só os ganhadores e pede na DM de cada um um print que comprove os requisitos. **Gerenciar sorteios** mostra cada sorteio, com as opções de encerrar agora, cancelar, mudar os requisitos, sortear outro ganhador e apagar do histórico.
 
 Quem saiu do servidor ou perdeu o cargo exigido não pode ganhar. Se o bot estiver desligado na hora do fim, ele encerra o sorteio quando voltar. Até 25 sorteios em andamento ou em configuração por servidor.
+
+### Requisitos e validação de ganhadores
+
+- **Requisitos:** com eles ligados, o primeiro toque em **Participar** mostra o que falta fazer, com o link daquele sorteio, e o segundo pede a confirmação. Só a confirmação inscreve.
+- **Validação:** **nenhum prêmio sai sem aprovação.** O ganhador manda o print na DM do bot, a imagem chega no canal privado `🔎・aprovação-sorteios`, e só o **administrador principal** (uma pessoa, escolhida pelo ID do Discord) aprova, rejeita ou pede outra prova. Depois de aprovar, o bot entrega o prêmio.
+
+Configure em **Sorteios → Validação de ganhadores**. Os detalhes estão em [`docs/sorteios.md`](docs/sorteios.md).
 
 ### Sorteio diário
 
@@ -673,7 +681,8 @@ Em **Sorteios → Sorteio diário**, o bot faz sozinho um sorteio por dia com um
 
 - Escolha o **canal**, o **horário**, a **duração**, quantos **vencedores**, os **cargos que podem participar** e os **produtos** (e, em cada produto, os campos que podem sair).
 - Todo dia, no horário, sai um dos produtos escolhidos com um dos campos dele. Cada produto sai uma vez por rodada, e os campos variam de uma rodada para outra. Com um produto só, o bot passa por todos os campos dele; os que têm estoque saem primeiro.
-- A mensagem tem a imagem do produto e o botão **Ver na loja**. Os textos aceitam `{premio}`, `{produto}`, `{campo}`, `{preco}` e `{link}`; quem ganha recebe na DM o texto do prêmio (o padrão pede para abrir um ticket). O bot não entrega contas nem códigos da loja.
+- A mensagem tem a imagem do produto e o botão **Ver na loja**. Os textos aceitam `{premio}`, `{produto}`, `{campo}`, `{preco}` e `{link}`; o texto do prêmio vai na DM do ganhador quando é a equipe que entrega (o padrão pede para abrir um ticket).
+- Depois da aprovação, o bot tira uma unidade do estoque da loja e manda na DM, se o produto for de entrega automática e tiver estoque. Senão, a equipe entrega. Dá para desligar em **Prova e entrega**.
 - No fim de cada rodada, o bot pergunta na DM se continua com os mesmos produtos ou se você quer escolher outros (dá para escolher pela própria DM). A DM vai para quem ligou o sorteio diário ou, se essa pessoa não puder mais mexer nos sorteios, para o dono do servidor.
 - **Sortear agora** faz o sorteio do dia na hora. Se o sorteio não sair (canal apagado, loja fora do ar…), o bot tenta 3 vezes e avisa na DM.
 
@@ -1210,7 +1219,7 @@ O bot foi feito para terminar o que começou, mesmo que o Discord caia ou que el
 - **Botões que apagam ou desconectam algo** perguntam antes. Um botão de um painel antigo responde "Esse botão é de um painel antigo" em vez de falhar.
 
 ## Dados salvos
-Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), as mensagens permanentes (`data/permanentes.db`, com cópias em `data/backups-permanentes/`, e as imagens delas em `data/permanentes/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As compras de Robux ficam em `data/robux.db`, com cópias em `data/backups-robux/`. As vendas e os números dos afiliados ficam em `data/afiliados.db`, com cópias em `data/backups-afiliados/`, e as últimas imagens do perfil em `data/afiliados-imagens/`. Os níveis de clientes e a progressão de cada um ficam em `data/niveis.db`, e as últimas imagens do perfil em `data/niveis-imagens/`. As entregas confirmadas ficam em `data/entregues.db`, com cópias em `data/backups-entregues/`, e as capturas em `data/entregues-provas/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
+Tudo o que o bot salva fica na pasta `data/`: configurações, rascunhos, modelos, imagens e vídeos, mensagens automáticas, sorteios, leilões (com os lances e a imagem), pedidos de estoque, os tickets (os abertos, os 300 últimos fechados, as avaliações e o ranking da equipe), o que a IA sabe e aprendeu (o que a equipe ensinou, as lições, o jeito de escrever e o texto lido do site), os produtos e as atualizações do site que já viraram post (e o banner delas), as avaliações do site já postadas (só o código e a data de cada uma), a vitrine, os posts e os avisos de estoque das Vendas no Discord, a chave da loja, a chave pública da loja, o token do tema, as chaves da IA (Claude e Groq) e o token do segundo bot colados no painel, o que o Kiro lembra de cada pessoa (cifrado), os backups do servidor (`data/backups/`), o histórico dos registros (`data/historico/`), as mensagens permanentes (`data/permanentes.db`, com cópias em `data/backups-permanentes/`, e as imagens delas em `data/permanentes/`), convites e as regras de proteção. Os Kiro Points ficam num arquivo só deles, `data/kiro-points.json` (carteiras, extrato, pedidos processados, recompensas, resgates e auditoria), com uma cópia por dia em `data/backups-pontos/`. As contas verificadas, as autorizações, as migrações e o histórico do Auth ficam em `data/auth.db`, com uma cópia por dia em `data/backups-auth/`. Os pedidos das filas de entrega, com o histórico de cada um, ficam em `data/nitro.db` e `data/decoracoes.db`, com cópias em `data/backups-nitro/` e `data/backups-decoracoes/`. As compras de Robux ficam em `data/robux.db`, com cópias em `data/backups-robux/`. As vendas e os números dos afiliados ficam em `data/afiliados.db`, com cópias em `data/backups-afiliados/`, e as últimas imagens do perfil em `data/afiliados-imagens/`. As validações dos ganhadores dos sorteios ficam em `data/sorteios.db`, com cópias em `data/backups-sorteios/`, e as imagens em `data/provas-sorteios/`. Os níveis de clientes e a progressão de cada um ficam em `data/niveis.db`, e as últimas imagens do perfil em `data/niveis-imagens/`. As entregas confirmadas ficam em `data/entregues.db`, com cópias em `data/backups-entregues/`, e as capturas em `data/entregues-provas/`. As chaves coladas no painel (loja, tema, IA, Brawl Stars, segundo bot e Client Secret do Auth) e as autorizações das caixas de e-mail ficam cifradas, e a chave da cifra é o arquivo `data/cofre.chave` (ou `COFRE_CHAVE`, no `.env`). Se trocar o bot de computador ou hospedagem, leve essa pasta junto. Para guardar em outro lugar, defina `DATA_DIR` no `.env`.
 
 ## Scripts
 - `npm run build`: compila o código para `lib/` e tira de lá o que não existe mais em `src/`

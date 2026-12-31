@@ -5,18 +5,21 @@ import { quemFez } from '../logs/autor';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import type { Sorteio } from '../tipos';
 import type { MensagensPermanentes } from '../registro/registro';
-import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, umaVezSo, insistir, servidorPronto } from '../util/discord';
+import { codigoDe, esperaDaTentativa, falhaPassageira, mandar, insistir, servidorPronto } from '../util/discord';
 import { buscarMembro } from '../util/membros';
 import { canalDeTexto, encurtar } from '../util/ui';
 import { explicarErro } from '../util/validacao';
-import { mensagemDoPremio, mensagemDoResultado, mensagemDoSorteio, totalDeParticipantes } from './mensagem';
+import { mensagemDoResultado, mensagemDoSorteio, totalDeParticipantes } from './mensagem';
 import { tarefa } from '../util/acompanhar';
+import { abrirValidacoes, doSorteio } from './validacao';
+import { validarAgora } from './validacao-motor';
 
 /**
- * Encerra os sorteios na hora certa, sorteia quem ganhou e entrega os prêmios na DM.
+ * Encerra os sorteios na hora certa, sorteia quem ganhou e abre a validação de cada ganhador (validacao.ts). Daqui nenhum
+ * prêmio sai: a entrega só acontece depois da aprovação do administrador principal.
  * Tudo fica salvo em data/dados.json: se o bot estiver desligado na hora, ele encerra quando voltar.
  * Se o Discord não responder na hora de escolher os ganhadores, ninguém é eliminado: tento de novo
- * daqui a pouco. O anúncio e os prêmios também continuam de onde pararam.
+ * daqui a pouco. O anúncio e as validações também continuam de onde pararam.
  */
 
 /** Olha os sorteios pelo menos a cada hora (e exatamente na hora do próximo fim). */
@@ -59,7 +62,7 @@ export function reprogramarSorteios() {
 	relogio = setTimeout(tarefa('Sorteios', verificar), Math.max(proximo - agora + 50, 250));
 }
 
-/** Quando mexer nesse sorteio de novo: encerrar (ou tentar outra vez) ou terminar o anúncio e as entregas. */
+/** Quando mexer nesse sorteio de novo: encerrar (ou tentar outra vez) ou terminar o anúncio e abrir as validações. */
 function proximoPasso(s: Sorteio): number | null {
 	if (s.status === 'ativo') return s.terminaEm === null ? null : Math.max(s.terminaEm, s.adiado?.ate ?? 0);
 	return s.status === 'encerrado' && s.aConcluir ? s.aConcluir.ate : null;
@@ -148,41 +151,6 @@ export async function sortear(guild: Guild, s: Sorteio, quantos: number, excluir
 	return ganhadores;
 }
 
-/** Entrega o prêmio na DM de cada ganhador (e guarda quem recebeu). Devolve quantos chegaram. */
-export async function entregarPremios(id: string, guild: Guild, para: string[]): Promise<number> {
-	let entregues = 0;
-	for (const userId of para) {
-		const s = obterSorteio(id);
-		if (!s?.premio) break;
-		const linhas = s.premio.porLinha ? s.premio.texto.split('\n').map((l) => l.trim()).filter(Boolean) : null;
-		// Quem já tinha uma linha (entrega que falhou antes) recebe a mesma
-		let linha = s.entregas[userId]?.linha;
-		if (linhas && linha === undefined && (s.premio.usadas ?? 0) < linhas.length) linha = s.premio.usadas ?? 0;
-		const premio = linhas ? (linha !== undefined ? linhas[linha] : undefined) : s.premio.texto;
-
-		let motivo: string | undefined;
-		let denovo = false;
-		if (!premio) motivo = 'acabaram as linhas do prêmio';
-		else {
-			try {
-				const usuario = await guild.client.users.fetch(userId);
-				await usuario.send({ ...mensagemDoPremio(s, guild, premio), ...umaVezSo(codigoDe('premio', id, userId)) });
-				entregues++;
-			} catch (e) {
-				motivo = explicarErro(e);
-				denovo = falhaPassageira(e);
-			}
-		}
-		atualizarSorteio(id, (x) => {
-			x.entregas[userId] = { ok: !motivo, ...(linha !== undefined ? { linha } : {}), ...(motivo ? { motivo } : {}), ...(denovo ? { denovo } : {}) };
-			if (x.premio && linhas && linha !== undefined) x.premio.usadas = Math.max(x.premio.usadas ?? 0, linha + 1);
-		});
-		// O que vou tentar de novo sozinho ainda não é um problema para a equipe
-		if (motivo && !denovo) void registrarEvento(guild, 'sorteios.premio', { cor: COR_DO_LOG.ruim, linhas: [['Sorteio', escrito(s.titulo)], ['Ganhador', `<@${userId}>`], ['Motivo', motivo], ['O que fazer', 'Sorteios → Gerenciar → Reenviar prêmios']] });
-	}
-	return entregues;
-}
-
 async function anunciar(s: Sorteio, guild: Guild, novos: string[], outro: boolean) {
 	const canal = canalDeTexto(guild, s.canalId);
 	if (!canal) return;
@@ -204,7 +172,7 @@ function adiar(id: string, e: unknown): string {
 	return motivo;
 }
 
-/** Encerra o sorteio agora: sorteia, atualiza a mensagem, anuncia e entrega os prêmios. */
+/** Encerra o sorteio agora: sorteia, atualiza a mensagem, anuncia e pede a prova a quem ganhou. */
 export async function encerrarSorteio(id: string): Promise<{ ok: true; ganhadores: string[] } | { erro: string }> {
 	const s = obterSorteio(id);
 	if (!s || s.status !== 'ativo') return { erro: 'esse sorteio não está acontecendo' };
@@ -231,7 +199,9 @@ export async function encerrarSorteio(id: string): Promise<{ ok: true; ganhadore
 			x.ganhadores = ganhadores;
 			x.encerradoEm = Date.now();
 			x.adiado = null;
-			x.aConcluir = { anunciar: ganhadores, outro: false, vezes: 0, ate: Date.now() };
+			// Só servia para saber quem já tinha visto os requisitos
+			delete x.viram;
+			x.aConcluir = { anunciar: ganhadores, validar: ganhadores, outro: false, vezes: 0, ate: Date.now() };
 		})!;
 		contarSorteioRealizado(s.guildId, totalDeParticipantes(encerrado));
 		void registrarEvento(guild, 'sorteios.encerrado', {
@@ -249,10 +219,10 @@ export async function encerrarSorteio(id: string): Promise<{ ok: true; ganhadore
 }
 
 /**
- * Depois de escolhidos os ganhadores: atualiza a mensagem, conta o resultado no canal e entrega os
- * prêmios. O que já foi feito fica salvo, então um reinício no meio continua sem repetir. Se o
+ * Depois de escolhidos os ganhadores: atualiza a mensagem, conta o resultado no canal e abre a validação
+ * de cada um (é ela que fala com o ganhador e, depois de aprovada, entrega). O que já foi feito fica salvo, então um reinício no meio continua sem repetir. Se o
  * Discord falhar, tento de novo mais tarde; se for um "não pode" (sem permissão, canal apagado),
- * repetir não adianta: sigo para as entregas.
+ * repetir não adianta: sigo para as validações.
  */
 async function concluir(id: string, guild: Guild): Promise<void> {
 	const s = obterSorteio(id);
@@ -273,20 +243,20 @@ async function concluir(id: string, guild: Guild): Promise<void> {
 		}
 		if (!falhou) atualizarSorteio(id, (x) => (x.aConcluir ? (x.aConcluir.anunciar = null) : undefined));
 	}
-	// Quem ainda não teve uma tentativa, ou teve uma que falhou por instabilidade (a DM fechada fica no
-	// painel, em "Reenviar prêmios")
-	const falta = (g: string) => {
-		const e = obterSorteio(id)?.entregas[g];
-		return !e || !!e.denovo;
-	};
-	if (s.premio) {
-		await entregarPremios(id, guild, s.ganhadores.filter(falta));
-		falhou ||= s.ganhadores.some(falta);
+	// Quem ganhou antes de existir a validação e já recebeu não entra
+	let semValidacao = false;
+	try {
+		abrirValidacoes(guild, s, s.aConcluir.validar ?? s.ganhadores);
+	} catch (e) {
+		console.error(`❌ Sorteio ${id}: não consegui abrir a validação dos ganhadores (${explicarErro(e)}). Nenhum prêmio sai; tento de novo.`);
+		semValidacao = true;
 	}
+	if (!semValidacao) await validarAgora(guild, id).catch((e) => console.error(`Sorteio ${id}: não consegui avisar os ganhadores agora: ${explicarErro(e)}`));
 	atualizarSorteio(id, (x) => {
 		if (!x.aConcluir) return;
 		const vezes = x.aConcluir.vezes + 1;
-		x.aConcluir = !falhou || vezes > MAX_CONCLUIR ? null : { ...x.aConcluir, vezes, ate: Date.now() + esperaDaTentativa(vezes) };
+		// Sem a validação, o ganhador ficaria esquecido: essa parte eu tento até dar certo
+		x.aConcluir = !semValidacao && (!falhou || vezes > MAX_CONCLUIR) ? null : { ...x.aConcluir, vezes, ate: Date.now() + esperaDaTentativa(vezes) };
 	});
 }
 
@@ -305,7 +275,7 @@ async function retomarConclusao(id: string): Promise<void> {
 	}
 }
 
-/** Sorteia mais um ganhador (sem repetir quem já ganhou), anuncia e entrega o prêmio. */
+/** Sorteia mais um ganhador (sem repetir quem já ganhou), anuncia e pede a prova a ele. */
 export async function sortearOutro(id: string, guild: Guild): Promise<{ ok: true; ganhador: string | null } | { erro: string }> {
 	const s = obterSorteio(id, guild.id);
 	if (!s || s.status !== 'encerrado') return { erro: 'esse sorteio ainda não terminou' };
@@ -324,7 +294,7 @@ export async function sortearOutro(id: string, guild: Guild): Promise<{ ok: true
 			x.ganhadores.push(novo);
 			// Se o resultado do sorteio ainda não tinha saído no canal, os dois vão na mesma mensagem
 			const pendentes = x.aConcluir?.anunciar;
-			x.aConcluir = { anunciar: pendentes ? [...pendentes, novo] : [novo], outro: !pendentes, vezes: 0, ate: Date.now() };
+			x.aConcluir = { anunciar: pendentes ? [...pendentes, novo] : [novo], validar: [...(x.aConcluir ? (x.aConcluir.validar ?? x.ganhadores) : []), novo], outro: !pendentes, vezes: 0, ate: Date.now() };
 		});
 		if (!atualizado) return { erro: 'o sorteio foi apagado' };
 		void registrarEvento(guild, 'sorteios.outro', { por: quemFez(), linhas: [['Prêmio', escrito(s.titulo)], ['Novo ganhador', `<@${novo}>`]] });
@@ -334,4 +304,18 @@ export async function sortearOutro(id: string, guild: Guild): Promise<{ ok: true
 		encerrando.delete(id);
 		reprogramarSorteios();
 	}
+}
+
+/** Um prêmio que não chegou antes de existir a validação: o ganhador entra nela agora. */
+export async function validarAntigos(id: string, guild: Guild): Promise<number> {
+	const s = obterSorteio(id, guild.id);
+	const quem = s?.status === 'encerrado' ? semValidacaoAinda(s) : [];
+	if (!s || !quem.length) return 0;
+	const novas = abrirValidacoes(guild, s, quem);
+	await validarAgora(guild, id);
+	return novas;
+}
+export function semValidacaoAinda(s: Sorteio): string[] {
+	const tem = new Set(doSorteio(s.guildId, s.id).map((v) => v.pessoa));
+	return s.ganhadores.filter((g) => s.entregas[g] && !s.entregas[g].ok && !tem.has(g));
 }

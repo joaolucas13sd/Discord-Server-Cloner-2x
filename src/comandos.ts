@@ -73,6 +73,8 @@ import * as protecao from './protecao/hub';
 import * as moderacao from './protecao/moderacao';
 import * as sorteios from './sorteios/comando';
 import * as sorteioDiario from './sorteios/diario-painel';
+import { tratarDm as tratarDmDaProva } from './sorteios/validacao-dm';
+import * as validacaoDosSorteios from './sorteios/validacao-painel';
 import * as esgotados from './esgotados/painel';
 import * as presentes from './presentes/painel';
 import * as afiliados from './afiliados/painel';
@@ -112,6 +114,7 @@ const modulos: { tratarComponente(i: Interacao): Promise<boolean> }[] = [
 	dm,
 	sorteios,
 	sorteioDiario,
+	validacaoDosSorteios,
 	leiloes,
 	estoque,
 	produtos,
@@ -242,6 +245,8 @@ const PERMISSAO_POR_PREFIXO: Record<string, readonly Funcao[] | 'qualquer' | 'pu
 	slc: ['solicitacoes'],
 	// As mensagens dos canais: sorteios, leilões, pedir estoque, posts da loja e vitrine das vendas
 	sorteio: 'publico',
+	// A validação dos ganhadores (confere se é da administração e, para decidir, se é o administrador principal)
+	srtv: 'publico',
 	// (o dou-lhe e as configurações do leilão conferem a equipe)
 	leilao: 'publico',
 	estoque: 'publico',
@@ -357,7 +362,7 @@ function registrarComando(i: ChatInputCommandInteraction<'cached'>) {
 
 /** O módulo dos botões que ficam nos canais e na DM. Os dos painéis saem do `abrir` de cada módulo. */
 const MODULO_DO_PREFIXO: Record<string, string> = {
-	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
+	sorteio: 'sorteios', srtdm: 'sorteios', srt: 'sorteios', srtd: 'sorteios', srtv: 'sorteios', srtvdm: 'sorteios', leilao: 'leiloes', lei: 'leiloes', estoque: 'estoque', est: 'estoque', loja: 'posts', vndc: 'vendas',
 	tkt: 'tickets', tktdm: 'tickets', tkc: 'tickets', tkf: 'tickets', kp: 'pontos', kpr: 'pontos', kpa: 'pontos', cod: 'emails', ens: 'encomendas', prp: 'premios', plp: 'pedidos', plt: 'pedidos',
 	idt: 'identificacao', cli: 'clientes', cgc: 'clientes', slt: 'solicitacoes', pvdm: 'entregas_dm', stdm: 'streamings', afdm: 'afiliados', saq: 'afiliados', nvdm: 'niveis', lde: 'restock', ntr: 'nitro', dcr: 'decoracoes', ipl: 'impulsos', etg: 'entregas', ent: 'entregues', kib: 'kiro', verif: 'auth', autdm: 'auth', mig: 'auth', fbdm: 'feedbacks', anu: 'anuncios', bv: 'boas_vindas', dm: 'dm',
 };
@@ -390,6 +395,11 @@ async function tratar(i: Interaction): Promise<{ erro?: unknown; demorou?: strin
 		// A pergunta do fim da rodada do sorteio diário também chega na DM
 		if ((i.isButton() || i.isStringSelectMenu()) && i.customId.startsWith('srtdm:')) {
 			await sorteioDiario.tratarDm(i);
+			return;
+		}
+		// O ganhador de mais de um sorteio diz de qual é a imagem que mandou
+		if ((i.isButton() || i.isStringSelectMenu()) && i.customId.startsWith('srtvdm:')) {
+			await tratarDmDaProva(i);
 			return;
 		}
 		// A avaliação do atendimento (nota e comentário) chega na DM de quem abriu o ticket

@@ -1,6 +1,7 @@
 import {
 	ButtonStyle,
 	ChannelSelectMenuBuilder,
+	CheckboxBuilder,
 	MessageFlags,
 	ModalBuilder,
 	RoleSelectMenuBuilder,
@@ -15,9 +16,10 @@ import { obterSorteio } from '../armazenamento';
 import { icone } from '../emojis';
 import { buscarCatalogo, comoConectarALoja, formatarPreco, lojaConfigurada, type Catalogo } from '../loja/ereemby';
 import { podeUsar } from '../permissoes';
-import type { ConfigSorteioDiario, UnidadeDeTempo } from '../tipos';
+import type { ConfigSorteioDiario, RequisitosSorteio, UnidadeDeTempo } from '../tipos';
 import { buscarMembro } from '../util/membros';
 import { formatarHorario, lerHorario, nomeDoFuso } from '../util/tempo';
+import { Tentativas } from '../util/tentativas';
 import { segundos, plural, listaCurta } from '../util/texto';
 import {
 	FLAGS_PAINEL,
@@ -29,6 +31,7 @@ import {
 	lerInteiro,
 	linha,
 	lista,
+	marcado,
 	mostrar,
 	opcao,
 	painel,
@@ -62,6 +65,7 @@ import {
 	type CampoDaLoja,
 } from './diario';
 import { ID_SRT, ID_SRTD, ID_SRTDM, MODAL_SRTD } from './ids';
+import { lerProvaDoFormulario, lerRequisitos, modalProva, modalRequisitos, resumoDaProva, resumoDosRequisitos } from './requisitos';
 import { COR_SORTEIO, linkDoSorteio } from './mensagem';
 import { UNIDADES, descreverDuracao, ehUnidade, problemaDaDuracao } from './tempo';
 
@@ -165,6 +169,8 @@ export function painelDiario(guild: Guild, aviso?: string): Painel {
 			`${icone('texto')} **Mensagem e prêmio**\n-# Título: “${trecho(c.titulo, 50)}” · Prêmio na DM: ${premioNaDm}`,
 			botao(ID_SRTD.textos, 'Textos', { emoji: icone('editar') }),
 		),
+		texto(`${icone('regras')} **Requisitos:** ${resumoDosRequisitos(c.requisitos)}\n${icone('camera')} **Prova do ganhador:** ${resumoDaProva(c.prova)}\n${icone('entrega')} **Depois da aprovação:** ${c.doEstoque ? 'entrego 1 unidade do estoque da loja, se houver' : 'a equipe entrega'}`),
+		linha(botao(ID_SRTD.requisitos, 'Requisitos', { emoji: icone('regras') }), botao(ID_SRTD.prova, 'Prova e entrega', { emoji: icone('camera') })),
 		secao(
 			`${icone(c.perguntar ? 'sino' : 'sem_sino')} **Pergunta no fim da rodada:** ${c.perguntar ? 'ligada' : 'desligada'}\n-# Quando tudo sair, pergunto na DM de ${quem} se continuo com os mesmos produtos.`,
 			botao(ID_SRTD.perguntar, c.perguntar ? 'Desligar' : 'Ligar', { emoji: icone(c.perguntar ? 'sem_sino' : 'sino') }),
@@ -388,7 +394,7 @@ function modalTextos(c: ConfigSorteioDiario) {
 			rotulo('Descrição', 'Até 1.000 caracteres. Aceita negrito, links, ícones e --- para dividir.').setTextInputComponent(
 				campo('descricao', { longo: true, max: 1000, obrigatorio: true, valor: c.descricao }),
 			),
-			rotulo('Prêmio na DM', 'O que chega na DM de quem ganhar. Deixe vazio para não mandar nada.').setTextInputComponent(
+			rotulo('Prêmio na DM', 'Vai na DM depois da aprovação, quando é a equipe que entrega. Vazio = um aviso simples.').setTextInputComponent(
 				campo('premio', { longo: true, max: 2000, valor: c.mensagemPremio, dica: 'Ex: Abra um ticket para resgatar {premio}' }),
 			),
 		);
@@ -422,14 +428,33 @@ async function tratarModal(i: ModalSubmitInteraction<'cached'>) {
 			),
 		);
 	}
+	if (i.customId === MODAL_SRTD.requisitos) {
+		const { valores, erro } = lerRequisitos(i);
+		if (erro) {
+			tentativasDosRequisitos.guardar(i, 'requisitos', valores);
+			return mostrar(i, painelDiario(i.guild, `${icone('aviso')} Nada mudou: ${erro}. Toque em **Requisitos** de novo: o que você escreveu foi guardado.`));
+		}
+		c.requisitos = valores;
+		salvarDiario(i.guildId, c);
+		return mostrar(i, painelDiario(i.guild, `${icone('sucesso')} Requisitos ${valores.ativo ? 'ligados' : 'desligados'}.\n${PARA_OS_PROXIMOS}`));
+	}
+	if (i.customId === MODAL_SRTD.prova) {
+		c.prova = lerProvaDoFormulario(i);
+		c.doEstoque = marcado(i, 'estoque');
+		salvarDiario(i.guildId, c);
+		return mostrar(i, painelDiario(i.guild, `${icone('sucesso')} Salvo. O prêmio continua esperando a aprovação do administrador principal.\n${PARA_OS_PROXIMOS}`));
+	}
 	if (i.customId === MODAL_SRTD.textos) {
 		c.titulo = i.fields.getTextInputValue('titulo').replace(/\s+/g, ' ').trim() || c.titulo;
 		c.descricao = i.fields.getTextInputValue('descricao').trim() || c.descricao;
 		c.mensagemPremio = i.fields.getTextInputValue('premio').trim();
 		salvarDiario(i.guildId, c);
-		return mostrar(i, painelDiario(i.guild, `${icone('sucesso')} Textos salvos.${c.mensagemPremio ? '' : ' Quem ganhar não recebe nada na DM.'}`));
+		return mostrar(i, painelDiario(i.guild, `${icone('sucesso')} Textos salvos.${c.mensagemPremio ? '' : ' Quando a equipe for entregar, o ganhador recebe só um aviso simples.'}`));
 	}
 }
+
+const tentativasDosRequisitos = new Tentativas<RequisitosSorteio>();
+const PARA_OS_PROXIMOS = '-# Vale para os próximos sorteios. O que já está no canal muda em **Gerenciar sorteios**.';
 
 // ---------- Botões e menus do painel ----------
 
@@ -530,6 +555,16 @@ async function tratarPainel(i: Componente) {
 		case ID_SRTD.textos:
 			if (!i.isButton()) return;
 			return i.showModal(modalTextos(c));
+		case ID_SRTD.requisitos:
+			if (!i.isButton()) return;
+			return i.showModal(modalRequisitos(MODAL_SRTD.requisitos, tentativasDosRequisitos.pegar(i, 'requisitos') ?? c.requisitos, true));
+		case ID_SRTD.prova:
+			if (!i.isButton()) return;
+			return i.showModal(
+				modalProva(MODAL_SRTD.prova, c.prova).addLabelComponents(
+					rotulo('Entregar do estoque da loja depois de aprovar', 'Só produtos de entrega automática, e só se quem aprova pode usar o /entregar.').setCheckboxComponent(new CheckboxBuilder().setCustomId('estoque').setDefault(c.doEstoque)),
+				),
+			);
 		case ID_SRTD.perguntar:
 			c.perguntar = !c.perguntar;
 			return salvar(c.perguntar ? `${icone('sino')} Vou perguntar na DM no fim de cada rodada.` : `${icone('sem_sino')} Não vou mais perguntar: no fim de cada rodada, eu continuo com os mesmos produtos.`);

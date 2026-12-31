@@ -82,6 +82,10 @@ const ate = async (cond: () => unknown, msg: string, ms = 3000) => {
 
 	// ---------- Sorteio ----------
 	console.log('Sorteio');
+	require(`${SRC}/sorteios/banco`).abrir();
+	const validacao = require(`${SRC}/sorteios/validacao`);
+	const { rodadaDaValidacao } = require(`${SRC}/sorteios/validacao-motor`);
+	const avisoDe = (id: string) => validacao.ultimoAviso(validacao.doSorteio(G, id)[0].id);
 	const base = (id: string, extra: any = {}) => ({
 		id, guildId: G, titulo: `Sorteio ${id}`, descricao: 'd', vencedores: 1, duracao: '1h', canalId: geral.id, cargosPermitidos: [], cargosDuplos: [], premio: { texto: 'KEY-1', porLinha: false, usadas: 0 },
 		status: 'ativo', participantes: { [A]: 1 }, mensagemId: null, terminaEm: Date.now() - 1000, ganhadores: [], entregas: {}, autorId: DONO, criadoEm: Date.now(), enviadoEm: Date.now(), encerradoEm: null, ...extra,
@@ -108,9 +112,9 @@ const ate = async (cond: () => unknown, msg: string, ms = 3000) => {
 	sorteador.reprogramarSorteios();
 	await ate(() => banco.obterSorteio('s-queda')?.status === 'encerrado' && !banco.obterSorteio('s-queda').aConcluir, 'o Discord voltou: o sorteio termina sozinho');
 	s = banco.obterSorteio('s-queda');
-	ok(s.ganhadores[0] === A && !s.adiado && geral.mensagens.length === postadas + 1 && dmsDe(A) === antesDaAna + 1 && s.entregas[A]?.ok, 'ganhador, resultado e prêmio: uma vez só');
+	ok(s.ganhadores[0] === A && !s.adiado && geral.mensagens.length === postadas + 1 && dmsDe(A) === antesDaAna + 1 && !s.entregas[A], 'ganhador, resultado e pedido da prova: uma vez só, e o prêmio não sai');
 
-	// O anúncio falha; o prêmio chega; na tentativa seguinte só o anúncio sai
+	// O anúncio falha; o pedido da prova chega; na tentativa seguinte só o anúncio sai
 	geral.falharEnvio = fora();
 	const mAnuncio = geral.mensagens.length;
 	await noAr.call(null, base('s-anuncio', {})).catch(() => null);
@@ -121,14 +125,14 @@ const ate = async (cond: () => unknown, msg: string, ms = 3000) => {
 	const dmAntes = dmsDe(A);
 	await sorteador.encerrarSorteio('s-anuncio2');
 	s = banco.obterSorteio('s-anuncio2');
-	ok(s.status === 'encerrado' && s.aConcluir?.anunciar?.[0] === A && s.aConcluir.vezes === 1 && dmsDe(A) === dmAntes + 1, 'o anúncio não saiu: fica anotado, e o prêmio já foi entregue', s.aConcluir);
+	ok(s.status === 'encerrado' && s.aConcluir?.anunciar?.[0] === A && s.aConcluir.vezes === 1 && dmsDe(A) === dmAntes + 1, 'o anúncio não saiu: fica anotado, e o pedido da prova já foi', s.aConcluir);
 	geral.falharEnvio = null;
 	// Reinício no meio
 	sorteador.pararSorteador();
 	banco.atualizarSorteio('s-anuncio2', (x: any) => (x.aConcluir.ate = Date.now() - 1));
 	sorteador.iniciarSorteador(client);
 	await ate(() => !banco.obterSorteio('s-anuncio2').aConcluir, 'depois de reiniciar: conta o resultado que faltava');
-	ok(geral.mensagens.length === n2 + 1 && dmsDe(A) === dmAntes + 1, 'o anúncio sai uma vez e o prêmio não se repete', [geral.mensagens.length - n2, dmsDe(A) - dmAntes, mAnuncio]);
+	ok(geral.mensagens.length === n2 + 1 && dmsDe(A) === dmAntes + 1, 'o anúncio sai uma vez e o pedido não se repete', [geral.mensagens.length - n2, dmsDe(A) - dmAntes, mAnuncio]);
 	const codigo = geral.mensagens.at(-1).p.nonce;
 	ok(typeof codigo === 'string' && codigo.length <= 25 && geral.mensagens.at(-1).p.enforceNonce === true, 'o anúncio leva o código que não deixa repetir', codigo);
 
@@ -137,20 +141,18 @@ const ate = async (cond: () => unknown, msg: string, ms = 3000) => {
 	envioAna.falhar(fora());
 	await noAr(base('s-dm'));
 	await sorteador.encerrarSorteio('s-dm');
-	s = banco.obterSorteio('s-dm');
-	ok(s.entregas[A]?.denovo && s.aConcluir && s.aConcluir.anunciar === null, 'a DM falhou agora: a entrega fica para a próxima tentativa', s.entregas[A]);
+	ok(!banco.obterSorteio('s-dm').aConcluir && avisoDe('s-dm').estado === 'esperando' && avisoDe('s-dm').vezes === 1, 'a DM falhou agora: o pedido fica para a próxima tentativa', avisoDe('s-dm'));
 	envioAna.voltar();
 	const antesDoPremio = dmsDe(A);
 	const canalAntes = geral.mensagens.length;
-	banco.atualizarSorteio('s-dm', (x: any) => (x.aConcluir.ate = Date.now() - 1));
-	sorteador.reprogramarSorteios();
-	await ate(() => !banco.obterSorteio('s-dm').aConcluir, 'a DM voltou: o prêmio chega');
-	ok(banco.obterSorteio('s-dm').entregas[A].ok && dmsDe(A) === antesDoPremio + 1 && geral.mensagens.length === canalAntes, 'só o prêmio que faltava (sem anunciar de novo)');
+	require(`${SRC}/sorteios/banco`).rodar('UPDATE avisos SET proxima = 0, comecou = NULL');
+	await rodadaDaValidacao(client);
+	ok(avisoDe('s-dm').estado === 'enviado' && dmsDe(A) === antesDoPremio + 1 && geral.mensagens.length === canalAntes, 'a DM voltou: só o pedido que faltava (sem anunciar de novo)');
 	envioAna.falhar(api(50007, 403));
 	await noAr(base('s-fechada'));
 	await sorteador.encerrarSorteio('s-fechada');
 	s = banco.obterSorteio('s-fechada');
-	ok(!s.aConcluir && s.entregas[A]?.ok === false && !s.entregas[A].denovo, 'DM fechada: não fica tentando (o painel tem "Reenviar prêmios")', s.entregas[A]);
+	ok(!s.aConcluir && avisoDe('s-fechada').estado === 'falhou', 'DM fechada: não fica tentando (o painel tem "Avisar de novo")', avisoDe('s-fechada'));
 	envioAna.voltar();
 	// Quem saiu do servidor de verdade é pulado
 	await noAr(base('s-saiu', { participantes: { '719999999999999999': 2, [B]: 1 } }));

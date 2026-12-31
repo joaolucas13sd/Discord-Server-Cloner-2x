@@ -530,6 +530,7 @@ const pedido = (id: string, extra: any = {}) => {
 	// Sorteios
 	const sorteio = (sid: string, x: any) => ({ id: sid, guildId: G, titulo: 'Nitro *de* teste', descricao: '', vencedores: 1, duracao: { minutos: 60 }, canalId: geral.id, cargosPermitidos: [], cargosDuplos: [], premio: null, status: 'ativo', participantes: { [comum.id]: 1, [locutor.id]: 1 }, mensagemId: null, terminaEm: Date.now() + 9e6, ganhadores: [], entregas: {}, autorId: DONO, criadoEm: 1, enviadoEm: 1, encerradoEm: null, ...x });
 	banco.criarSorteio(sorteio('srtum00001', {}));
+	require(`${R}/sorteios/banco`).abrir();
 	banco.criarSorteio(sorteio('srtdois001', { status: 'encerrado', ganhadores: [comum.id], encerradoEm: 1 }));
 	const tc = await achou('sorteios.cancelado', ['de', DONO, geral.id, 'Participantes'], () => toque(g, 'botao', 'srt:cancelar-sim:srtum00001', dono));
 	ok(tc.includes('Nitro \\\\*de\\\\* teste'), 'o que alguém escreveu aparece como foi escrito, sem virar formatação');

@@ -50,6 +50,7 @@ export const padraoDiario = (): ConfigSorteioDiario => ({
 	titulo: TITULO_PADRAO,
 	descricao: DESCRICAO_PADRAO,
 	mensagemPremio: PREMIO_PADRAO,
+	doEstoque: true,
 	perguntar: true,
 	responsavel: null,
 	pausado: false,
@@ -469,6 +470,9 @@ export async function sortearDoDia(guild: Guild, { agora = Date.now(), sorteador
 			imagem: escolha.campo.imagem ?? null,
 			link: escolha.url,
 			diario: true,
+			produto: { id: escolha.produto.id, campoId: escolha.campo.id, nome: premio, doEstoque: c.doEstoque },
+			requisitos: c.requisitos && { ...c.requisitos, titulo: limitar(preencher(c.requisitos.titulo, valores), MAX_TITULO), descricao: limitar(preencher(c.requisitos.descricao, valores), 1000) },
+			prova: c.prova && { ...c.prova, texto: limitar(preencher(c.prova.texto, valores), 1000) },
 		};
 		if (!criarSorteio(s)) return falhou(guild.id, `o servidor já tem ${LIMITE_SORTEIOS} sorteios em andamento (encerre algum em Gerenciar sorteios)`, agora);
 
