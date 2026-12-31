@@ -131,6 +131,8 @@ Nunca mande e-mail, CPF, telefone, senha nem o conteúdo entregue.
 
 O formato é sempre o mesmo, com a situação do pedido **no momento**. Quem comprou sem conectar o Discord também entra na fila: o canal é criado só com a equipe, e o cliente ganha acesso quando chega um `NITRO_ORDER_UPDATED` com o `discord_id`.
 
+Enquanto esse aviso não chega, o bot também liga o cliente ao canal quando tem uma prova de que a compra é dele: ele confirmou por código o e-mail da compra num ticket, ou o site respondeu que a compra é da conta ligada ao Discord dele (nas consultas de clientes e nos avisos de `clientes/eventos/pegar`). Um número de pedido digitado nunca serve. Um aviso posterior com `discord_id: null` não tira o acesso de quem o bot ligou assim; um com outro `discord_id` vale mais, e troca o cliente do canal.
+
 **Na primeira vez:** mande um `NITRO_ORDER_PAID` só dos pedidos pagos que ainda não foram entregues. Os aprovados mais de 7 dias antes de a fila ser ligada voltam com `pedido_antigo`.
 
 ### Motivos de recusa

@@ -49,6 +49,8 @@ export interface PedidoDoSite {
 	/** Como a entrega está no painel do site, e quando ele disse. */
 	entrega?: { situacao: Situacao; em: number } | null;
 }
+/** Como sei de quem é uma compra que o site mandou sem o Discord: o cliente confirmou o e-mail dela, ou o site disse que é dele. */
+export type Prova = 'email' | 'site';
 export interface Pedido extends Omit<PedidoDoSite, 'motivo' | 'entrega' | 'servidor' | 'impulsos'> {
 	/** A fila dele. */
 	fila: Fila;
@@ -78,6 +80,8 @@ export interface Pedido extends Omit<PedidoDoSite, 'motivo' | 'entrega' | 'servi
 	cartao: string | null;
 	/** O cliente já vê o canal? 'fora' = ele não está no servidor. */
 	acesso: 'falta' | 'tem' | 'fora';
+	/** O cliente foi achado aqui, e não veio no aviso da compra (null = veio, ou ainda não sei quem é). */
+	achado: Prova | null;
 	/** Quem perde o acesso: o cliente que trocou de conta no site, ou o presenteador. Mais de um, com vírgula. */
 	sair: string | null;
 	/** Os cargos que eu pus no canal. */
@@ -158,6 +162,20 @@ export function mudarPresenca(f: Fila, guildId: string, pessoa: string, entrou: 
 	for (const id of quais) bancoDa(f).rodar(`UPDATE pedidos SET acesso = ?, ${REFAZER} WHERE guild = ? AND id = ?`, para, guildId, id);
 	return quais;
 }
+/** Os pedidos que esperam a entrega sem ninguém saber de quem são. Num presente, quem diz é o presenteador. */
+const SEM_DONO = `pessoa IS NULL AND presente IS NULL AND pago = 1 AND teste = 0 AND ${DA_FILA}`;
+export const semDono = (f: Fila, guildId: string): string[] => bancoDa(f).todos<{ id: string }>(`SELECT id FROM pedidos WHERE guild = ? AND ${SEM_DONO}`, guildId).map((x) => x.id);
+/** Este pedido é desta pessoa: ela ganha o canal. null = ele já tem dono, ou não espera mais. */
+export function darDono(f: Fila, guildId: string, id: string, pessoa: string, prova: Prova): Pedido | null {
+	return bancoDa(f).transacao(() => {
+		if (!bancoDa(f).rodar(`UPDATE pedidos SET pessoa = ?, achado = ?, acesso = 'falta', mudou = ?, ${REFAZER} WHERE guild = ? AND id = ? AND ${SEM_DONO}`, pessoa, prova, Date.now(), guildId, id)) return null;
+		const p = verPedido(f, guildId, id)!;
+		anotar(p, 'cliente', prova === 'email' ? `<@${pessoa}> confirmou o e-mail da compra num ticket` : `A conta do site de <@${pessoa}> é a desta compra`);
+		return p;
+	});
+}
+/** Os pedidos desta compra que ainda esperam a entrega. */
+export const ligadosACompra = (f: Fila, guildId: string, compra: string): Pedido[] => varios(f, `guild = ? AND (id = ? OR compra = ?) AND ${DA_FILA}`, guildId, compra, compra);
 /** O canal não existe mais. O pedido continua igual, e o canal é criado de novo se ele ainda espera a entrega. */
 export function perderCanal(p: Pedido): Pedido {
 	refazer(p);
@@ -323,12 +341,13 @@ function guardarDoSite(f: Fila, guildId: string, x: PedidoDoSite, teste: boolean
 	if (x.sequencia <= antes.sequencia) return 'repetido';
 	// Num presente, quem comprou é o presenteador: o atendimento que já passou para o presenteado não volta
 	const { presente, transferido } = antes;
-	const dono = transferido ? antes.pessoa : (x.pessoa ?? (presente ? antes.pessoa : null));
+	// Quem achei aqui continua enquanto o site não disser outro: para ele, a compra segue sem Discord
+	const dono = transferido ? antes.pessoa : (x.pessoa ?? (presente || antes.achado ? antes.pessoa : null));
 	const trocou = dono !== antes.pessoa;
 	const comprador = presente ? (x.pessoa ?? antes.presenteador) : null;
 	rodar(
-		`UPDATE pedidos SET sequencia = ?, pago = ?, pessoa = ?, sair = ?, acesso = ?, cliente = ?, itens = ?, total = ?, moeda = ?, aprovado = ?, mudou = ?, presenteador = ?, presenteadorNome = ?, conferir = NULL, servidor = COALESCE(?, servidor), servidorNaCompra = COALESCE(servidorNaCompra, ?), impulsos = COALESCE(?, impulsos), ${REFAZER} WHERE guild = ? AND id = ?`,
-		x.sequencia, Number(x.pago), dono, trocou ? comMais(antes.sair, antes.pessoa) : antes.sair, trocou ? 'falta' : antes.acesso, transferido ? antes.cliente : x.cliente, itens, x.total, x.moeda, x.aprovado || antes.aprovado, agora,
+		`UPDATE pedidos SET sequencia = ?, pago = ?, pessoa = ?, achado = ?, sair = ?, acesso = ?, cliente = ?, itens = ?, total = ?, moeda = ?, aprovado = ?, mudou = ?, presenteador = ?, presenteadorNome = ?, conferir = NULL, servidor = COALESCE(?, servidor), servidorNaCompra = COALESCE(servidorNaCompra, ?), impulsos = COALESCE(?, impulsos), ${REFAZER} WHERE guild = ? AND id = ?`,
+		x.sequencia, Number(x.pago), dono, x.pessoa ? null : antes.achado, trocou ? comMais(antes.sair, antes.pessoa) : antes.sair, trocou ? 'falta' : antes.acesso, transferido ? antes.cliente : x.cliente, itens, x.total, x.moeda, x.aprovado || antes.aprovado, agora,
 		comprador, presente ? (x.cliente ?? antes.presenteadorNome) : null, x.servidor ?? null, x.servidor ?? null, x.impulsos ?? null, guildId, x.id,
 	);
 	anotarServidor(antes, x.servidor);

@@ -179,6 +179,7 @@ Nos tickets sobre produtos, o cliente informa o e-mail da compra, confirma com u
 - **Entrega:** vale o que a loja registrou. Pago não quer dizer entregue.
 - **Ver produto entregue:** mostra aos administradores a conta, a chave ou o código que a loja entregou. Só quem clicou vê, e nada fica no canal.
 - **Ajustes:** mensagens, status, nome do canal, compras por página, cargos que consultam e registros.
+- **Compra com canal de entrega** (Nitro, Decorações de Perfil e Impulsos): quem comprou sem o Discord conectado e se identifica depois, pelo e-mail confirmado ou pela conta do site, ganha acesso ao canal que já foi criado. O ticket manda uma mensagem com o botão **Ir para a entrega**, e o cartão do pedido mostra o canal. Os tickets abertos são conferidos sozinhos, e quem conecta o Discord no site entra sem precisar de ticket. Escolher a compra pelo ID do pedido, na consulta da equipe, não dá acesso ao canal.
 
 Ligue em cada opção: **Tickets → painel → opção → Identificação da compra**. Passo a passo e falhas: [`docs/identificacao-de-compras.md`](docs/identificacao-de-compras.md).
 

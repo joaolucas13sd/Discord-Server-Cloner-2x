@@ -4,6 +4,7 @@ import { integracaoAqui, lerIntegracao } from '../clientes/dados';
 import { ErroDoSite, buscarFicha, situacaoDoPedido, type Ficha } from '../clientes/api';
 import { ErroDoEmail } from '../emails/provedores/comum';
 import { icone } from '../emojis';
+import { canalDaEntrega } from '../filas/donos';
 import { COR_DO_LOG, escrito, registrarEvento } from '../logs/registrar';
 import { conteudoDaEntrega } from '../entregas/conteudo';
 import { ErroDaLoja, buscarComprasPorEmail, buscarConteudoEntregue, buscarLoja, lojaConfigurada } from '../loja/ereemby';
@@ -13,13 +14,14 @@ import { acharOpcao, acharPainel, numeroDoTicket, slug, ticketDoCanal, verTicket
 import { agendarRespostaDaIa } from '../tickets/eventos';
 import { ehAdminDoBot } from '../permissoes';
 import { renomearCanal } from '../util/canal-privado';
-import { sumiu } from '../util/discord';
+import { linkDoCanal, sumiu } from '../util/discord';
 import { ruim } from '../util/texto';
 import { comTrava } from '../util/trava';
 import { FLAGS_PAINEL_NOVO, botao, campo, canalDeTexto, container, encurtar, linha, painel, rotulo, separador, texto, trecho, type Interacao, type Painel } from '../util/ui';
 import { explicarErro } from '../util/validacao';
 import { blocosDoPedido, montarCartao, preencher, type ParaOCartao } from './cartao';
 import { cadastrarEmail, emailCadastrado, lerConfig, mudarAndamento, naLista, naListaDoSite, podeConsultar, verAndamento, type Andamento, type CompraNaLista } from './dados';
+import { abrirEntregas, ligarDoTicket } from './entrega';
 import { SERVICOS_DE_ENVIO, enviarEmail, envioDeEmail, textoDoCodigo } from './envio';
 import { ID_IDT } from './ids';
 import { carregarCompra, preco, temConteudo, type SituacaoDaCompra } from './pedido';
@@ -62,17 +64,20 @@ const opcaoDo = (guildId: string, t: Pick<Ticket, 'painelId' | 'opcaoId'>) => {
 /** Dá para achar as compras pelo e-mail? Precisa da loja, e de como confirmar que o e-mail é da pessoa. */
 const podePeloEmail = (guildId: string) => lojaConfigurada() && (!!envioDeEmail() || lerConfig(guildId).discordVale);
 
-type DoCartao = Omit<ParaOCartao, 'donoId' | 'codigo' | 'cadastrado' | 'paginaDeConexao' | 'peloEmail'>;
+type DoCartao = Omit<ParaOCartao, 'donoId' | 'codigo' | 'cadastrado' | 'entrega' | 'paginaDeConexao' | 'peloEmail'>;
 /** Mostra a etapa de agora: no mesmo cartão, ou num novo no fim da conversa. Uma troca por vez em cada ticket. */
 function publicar(guild: Guild, canalId: string, x: DoCartao = {}, novo = false): Promise<void> {
 	return comTrava(`identificacao:${canalId}`, async () => {
+		// Antes do cartão: ele mostra o canal da entrega, e o cliente já precisa conseguir abrir
+		await ligarDoTicket(guild, canalId);
 		const t = ticketDoCanal(guild.id, canalId);
 		const a = verAndamento(guild.id, canalId);
 		const canal = canalDeTexto(guild, canalId);
 		if (!t || !a || !canal || estaFechando(canalId)) return;
 		const pendente = a.etapa === 'codigo' ? emailPendente(canalId, t.donoId) : null;
 		const cadastrado = emailCadastrado(guild.id, t.donoId);
-		const cartao = montarCartao(a, lerConfig(guild.id), { ...x, donoId: t.donoId, paginaDeConexao: lerIntegracao().paginaDeConexao, peloEmail: podePeloEmail(guild.id), ...(cadastrado ? { cadastrado: mascararEmail(cadastrado) } : {}), ...(pendente ? { codigo: { email: mascararEmail(pendente.email), venceEm: pendente.venceEm } } : {}) }, novo && a.etapa !== 'email' && a.etapa !== 'conectar');
+		const entrega = a.escolhida ? canalDaEntrega(guild.id, a.escolhida.pedido, t.donoId) : null;
+		const cartao = montarCartao(a, lerConfig(guild.id), { ...x, donoId: t.donoId, paginaDeConexao: lerIntegracao().paginaDeConexao, peloEmail: podePeloEmail(guild.id), ...(cadastrado ? { cadastrado: mascararEmail(cadastrado) } : {}), entrega: entrega ? { canal: entrega, link: linkDoCanal(guild.id, entrega) } : null, ...(pendente ? { codigo: { email: mascararEmail(pendente.email), venceEm: pendente.venceEm } } : {}) }, novo && a.etapa !== 'email' && a.etapa !== 'conectar');
 		if (a.mensagemId && !novo) {
 			try {
 				return void (await canal.messages.edit(a.mensagemId, cartao));
@@ -476,6 +481,8 @@ async function agir(i: Interacao, acao: string, a1: string | undefined, a2: stri
 			// Sem resposta, o menu volta a ficar sem nada escolhido
 			if (!s) return publicar(guild, canalId);
 			await selecionar(guild, canalId, s, i.user.id, s.numero ?? p.numero ?? null);
+			const entrega = canalDaEntrega(guild.id, p.pedido, t.donoId);
+			if (entrega) return dizer(`${icone('entrega')} A entrega de **${trecho(s.item.nome, 150)}** é em <#${entrega}>. Fale com a equipe por lá.`);
 			return dizer(`${icone('check')} Ticket para tratar sobre o produto **${trecho(s.item.nome, 150)}**. Por favor, forneça as informações necessárias e aguarde a equipe.`);
 		}
 		case 'entregue':
@@ -511,6 +518,8 @@ async function agir(i: Interacao, acao: string, a1: string | undefined, a2: stri
 			const certo = await carregar(i, pedido.id, daLista.id, dizer, daLista.nome);
 			if (!certo) return;
 			esquecerCodigo(canalId);
+			// A lista veio da conta do site deste cliente
+			await abrirEntregas(guild, canalId, [pedido.id], 'site');
 			await selecionar(guild, canalId, certo, i.user.id, certo.numero ?? pedido.numero);
 			return dizer(`${icone('sucesso')} Este ticket agora é sobre **${trecho(certo.item.nome, 150)}**.`);
 		}

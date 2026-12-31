@@ -94,6 +94,8 @@ const VERSOES: readonly string[] = [
 	ALTER TABLE pedidos ADD COLUMN quadroFeito TEXT;
 	ALTER TABLE pedidos ADD COLUMN quadroVezes INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE pedidos ADD COLUMN quadroProxima INTEGER NOT NULL DEFAULT 0;`,
+	// Como achei o cliente de um pedido que o site mandou sem o Discord dele
+	'ALTER TABLE pedidos ADD COLUMN achado TEXT;',
 ];
 
 const bancos = paraCadaFila((f) => criarBanco({ nome: f.id, titulo: f.nome, versoes: VERSOES }));

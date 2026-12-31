@@ -35,6 +35,8 @@ export interface ParaOCartao {
 	paginaDeConexao?: string | null;
 	/** Dá para identificar pelo e-mail (há um serviço de envio)? */
 	peloEmail?: boolean;
+	/** O canal em que a equipe entrega o pedido escolhido, que o cliente já vê. */
+	entrega?: { canal: string; link: string } | null;
 	/** O pedido escolhido, como está na loja. */
 	situacao?: SituacaoDaCompra;
 }
@@ -179,6 +181,7 @@ function corpo(a: Readonly<Andamento>, c: Readonly<ConfigDaIdentificacao>, x: Pa
 					separador(),
 					...(s ? blocosDoPedido(s, c, x.donoId) : []),
 					...aviso,
+					...(x.entrega ? [separador(), texto(`### ${icone('entrega')} O seu pedido tem um canal de entrega\n<@${x.donoId}>, a equipe entrega este produto em <#${x.entrega.canal}>. Continue por lá.`), linha(botaoLink('Ir para a entrega', x.entrega.link, icone('seta_direita')))] : []),
 					separador(),
 					texto(preencher(c.textos.selecionadoTexto, { cliente: `<@${x.donoId}>`, produto: nome, pedido: `\`${a.escolhida?.pedido ?? ''}\`` }).slice(0, 1000)),
 					linha(

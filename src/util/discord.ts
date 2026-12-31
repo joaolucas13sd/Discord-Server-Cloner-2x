@@ -180,3 +180,6 @@ export function mandar(
 	const pronta = { ...mensagem, ...umaVezSo(codigo) };
 	return insistir(() => canal.send(pronta), vezes);
 }
+
+/** Abre o canal no Discord. */
+export const linkDoCanal = (guildId: string, canalId: string) => `https://discord.com/channels/${guildId}/${canalId}`;

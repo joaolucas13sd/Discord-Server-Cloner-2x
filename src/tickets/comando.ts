@@ -30,7 +30,7 @@ import { recebeAqui } from '../pedidos/dados';
 import { telaDosPedidos } from '../pedidos/ticket';
 import { ehDonoDoBot } from '../permissoes';
 import { renomearCanal } from '../util/canal-privado';
-import { insistir, mandar, sumiu } from '../util/discord';
+import { insistir, linkDoCanal, mandar, sumiu } from '../util/discord';
 import { imagemDoFormulario, type ImagemEnviada } from '../util/links';
 import { escreverData, lerHorario } from '../util/tempo';
 import { Tentativas } from '../util/tentativas';
@@ -196,8 +196,6 @@ const opcaoDoTicket = (guildId: string, t: Pick<Ticket, 'painelId' | 'opcaoId'>)
 	const d = verTickets(guildId) as DadosTickets | undefined;
 	return d ? acharOpcao(acharPainel(d, t.painelId), t.opcaoId) : undefined;
 };
-
-const linkDoCanal = (guildId: string, canalId: string) => `https://discord.com/channels/${guildId}/${canalId}`;
 
 // ---------- Abrir ----------
 

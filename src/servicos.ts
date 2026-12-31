@@ -27,7 +27,9 @@ import { iniciarDivulgacao, pararDivulgacao } from './loja/divulgacao';
 import { iniciarJogosNoTempo, pararJogosNoTempo } from './loja/jogos-tempo';
 import { iniciarProdutos, pararProdutos } from './loja/produtos';
 import { iniciarFila as iniciarFilaDeEntrega, pararFila as pararFilaDeEntrega } from './filas/rodada';
+import { iniciarDonos, pararDonos } from './filas/donos';
 import { FILAS } from './filas/todas';
+import { ligarDosTickets } from './identificacao/entrega';
 import { iniciarOlho, pararOlho } from './olho/canal';
 import { declararInventario } from './olho/inventario';
 import { iniciarPedidos, pararPedidos } from './pedidos/leitura';
@@ -120,6 +122,8 @@ const SERVICOS: readonly Servico[] = [
 	{ nome: 'Níveis de clientes', modulo: 'niveis', iniciar: iniciarNiveis, parar: pararNiveis },
 	// Filas de Nitro, de Decorações de Perfil e de Impulsos: cada uma liga, falha e para sozinha
 	...FILAS.map((f): Servico => ({ nome: f.nome, modulo: f.id, iniciar: (c) => iniciarFilaDeEntrega(f, c), parar: () => pararFilaDeEntrega(f) })),
+	// Depois das filas: quem comprou sem o Discord conectado e já se identificou num ticket
+	{ nome: 'Clientes das filas', modulo: 'identificacao', iniciar: (c) => iniciarDonos(c, ligarDosTickets), parar: pararDonos },
 	// Depois de quem recebe: busca no Worker o que o site mandou
 	{ nome: 'Fila do site', modulo: 'encomendas', iniciar: iniciarFila, parar: pararFila },
 	// Com o token do segundo bot no .env, confiro ele em segundo plano; e retomo as DMs que faltaram
